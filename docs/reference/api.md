@@ -1,0 +1,17 @@
+# HTTP API
+
+Served by `conn serve` on port 8090. Every route except `/healthz`, `/` and `/static/*` needs
+`Authorization: Bearer <CONN_TOKEN>` when a token is set. The OpenAPI page is at `/docs`.
+
+| Route | Does |
+|---|---|
+| `GET /healthz` | `{"ok": true, "site": ...}` |
+| `GET /` | The console |
+| `GET /api/info` | Version, site, viewer, neighbors, panels and actions |
+| `GET /api/overview?viewer=` | Every panel: `[{name, title, columns, rows, error}]` |
+| `GET /api/panels/{name}?viewer=` | One panel; `404` if it isn't configured |
+| `POST /api/act` | `{action, target, fields, viewer}`: forward an [action](../how-it-works/actions.md). `404` for an unknown action, `422` for a missing target or field, `502` with the owner's answer if the owner refuses or doesn't answer. |
+
+```bash
+curl localhost:8090/api/overview -H "Authorization: Bearer $CONN_TOKEN"
+```

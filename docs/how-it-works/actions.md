@@ -1,0 +1,21 @@
+# Actions
+
+An action is one call on the owner's own API. Conn forwards who is asking (the viewer) and returns the owner's
+answer. If the owner refuses (a requester approving their own command, a task already claimed), the refusal comes
+back unchanged as a `502` with the owner's status and message.
+
+| Action | Goes to | Body sent |
+|---|---|---|
+| `claim_task` | Dispatch `POST /tasks/{id}/claim` | `{"person": viewer}` |
+| `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result}` |
+| `approve_command` | Helm `POST /commands/{id}/approve` | `{"by": viewer, "note": fields.note}` |
+| `reject_command` | Helm `POST /commands/{id}/reject` | `{"by": viewer, "note": fields.note}` |
+| `ask` | Seer `POST /ask` | `{"question": fields.question, "entities": fields.entities, "asked_by": viewer}` |
+
+The list is an allowlist in `src/conn/actions.py`. There is deliberately no action that writes to equipment or edits
+another piece's data directly: a change to equipment is a Helm command, and Helm decides.
+
+```bash
+curl -X POST localhost:8090/api/act -H "Authorization: Bearer $CONN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"action": "approve_command", "target": "cmd_01J...", "fields": {"note": "Plumber is here"}}'
+```

@@ -1,0 +1,15 @@
+# Conn on one machine, next to the other pieces at their default ports. Leave out any piece you don't run:
+# its panels say so, and the rest of the screen still works.
+site: local
+viewer: adam                 # whose work "My work" shows, until the shared sign-in says who is looking
+http:
+  port: 8090
+  # token: set CONN_TOKEN instead of writing it here
+neighbors:
+  lattice:  {url: "http://localhost:8095", token: "${LATTICE_TOKEN}"}
+  relay:    {url: "http://localhost:8096", token: "${RELAY_TOKEN}"}
+  # sigint: {url: "http://localhost:<port>", token: "${SIGINT_TOKEN}"}   # its alerts already arrive through Relay
+  dispatch: {url: "http://localhost:8100", token: "${DISPATCH_TOKEN}"}
+  helm:     {url: "http://localhost:8102", token: "${HELM_TOKEN}"}
+  seer:     {url: "http://localhost:8104", token: "${SEER_TOKEN}"}
+panels: [health, alerts, work, cases, commands, answers]

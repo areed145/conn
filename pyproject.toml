@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "conn-console"
+version = "0.1.0"
+description = "The unified console: one screen over Lattice, Relay, Sigint, Dispatch, Helm and Seer"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+authors = [{ name = "Adam Reed" }]
+# Conn keeps no data and has no Relay connection of its own: it reads each piece's HTTP API, Relay's included.
+dependencies = [
+  "pydantic>=2.6",
+  "PyYAML>=6.0",
+  "httpx>=0.27",
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+]
+
+[project.optional-dependencies]
+mcp = ["fastmcp>=2.10"]
+docs = ["mkdocs-material>=9.5,<10"]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.23",
+  "ruff>=0.5",
+  "mypy>=1.10",
+  "types-PyYAML",
+  "fastmcp>=2.10",
+]
+all = ["conn-console[mcp]"]
+
+[project.scripts]
+conn = "conn.cli:main"
+
+# Panel types are plug-ins. The six built in need no entry point; another package adds one in its own pyproject:
+#   [project.entry-points."conn.panels"]
+#   sites = "mypkg.panels:Sites"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/conn"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+extend-exclude = ["branding"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src/conn"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["fastmcp.*", "uvicorn.*"]
+ignore_missing_imports = true
