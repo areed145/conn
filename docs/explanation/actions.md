@@ -6,6 +6,9 @@ back unchanged as a `502` with the owner's status and message.
 
 | Action | Goes to | Body sent |
 |---|---|---|
+| `accept_case` | Dispatch `POST /cases/{id}/accept` | `{"person": viewer}`: triage says it is real, and the viewer takes it |
+| `decline_case` | Dispatch `POST /cases/{id}/decline` | `{"by": viewer, "reason": fields.reason}`: a false alarm, which Dispatch tells Sigint |
+| `merge_case` | Dispatch `POST /cases/{id}/merge` | `{"by": viewer, "into": fields.into}`: part of another case |
 | `claim_task` | Dispatch `POST /tasks/{id}/claim` | `{"person": viewer}` |
 | `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result}` |
 | `approve_command` | Helm `POST /commands/{id}/approve` | `{"by": viewer, "note": fields.note}` |

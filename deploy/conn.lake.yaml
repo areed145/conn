@@ -1,0 +1,13 @@
+# Conn on the lake NUC, beside the Relay hub and Dispatch. The pager's link (Relay's notify bridge) opens
+# http://lake-nuc:8110/m/#/case/<id> here, so the phone lands on the case with Accept and Decline.
+site: lake
+viewer: adam
+http:
+  port: 8110
+  # token: from CONN_TOKEN (see lake.env)
+neighbors:
+  lattice:  {url: "http://host.docker.internal:8095", token: "${LATTICE_TOKEN}"}
+  relay:    {url: "http://host.docker.internal:8096", token: "${RELAY_TOKEN}"}
+  dispatch: {url: "http://host.docker.internal:8100", token: "${DISPATCH_TOKEN}"}
+  # helm and seer join in later releases; until then their panels say they aren't configured
+panels: [triage, health, sources, state, work, cases, alerts]

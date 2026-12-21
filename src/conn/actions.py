@@ -9,6 +9,9 @@ from .neighbors import Neighbors
 
 # action -> (neighbor, path template); body() builds what the owner's API expects
 ACTIONS: dict[str, tuple[str, str]] = {
+    "accept_case": ("dispatch", "/cases/{id}/accept"),
+    "decline_case": ("dispatch", "/cases/{id}/decline"),
+    "merge_case": ("dispatch", "/cases/{id}/merge"),
     "claim_task": ("dispatch", "/tasks/{id}/claim"),
     "complete_task": ("dispatch", "/tasks/{id}/complete"),
     "approve_command": ("helm", "/commands/{id}/approve"),
@@ -18,6 +21,14 @@ ACTIONS: dict[str, tuple[str, str]] = {
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
+    if action == "accept_case":
+        return {"person": viewer}
+    if action == "decline_case":
+        return {"by": viewer, "reason": str(fields.get("reason", ""))}
+    if action == "merge_case":
+        if not fields.get("into"):
+            raise ValueError("merge_case needs fields.into: the case this one is part of")
+        return {"by": viewer, "into": str(fields["into"])}
     if action == "claim_task":
         return {"person": viewer}
     if action == "complete_task":

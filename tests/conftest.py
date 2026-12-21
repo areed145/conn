@@ -27,6 +27,23 @@ ANSWER = {"id": "ans_1", "question": "Why does pressure drop?", "model": "echo",
           "at": "2026-12-20T08:05:00Z"}
 
 
+FREEZER = {"id": "case_9", "process": "alarm", "title": "Chest Freezer is warm", "state": "open", "priority": "normal",
+           "site": "lake", "entities": ["lt-538b57c98d"], "correlation": "m_open", "triage": "pending",
+           "opened": "2026-12-20T08:00:00Z", "tasks": [],
+           "data": {"response": "Check the door", "consequence": "The food spoils", "respond_within_s": 7200}}
+CHAIN = [
+    {"id": "m_open", "kind": "sigint.alert.opened", "time": "2026-12-20T08:00:00Z", "correlation": None,
+     "source": {"service": "sigint", "site": "lake"}, "data": {"summary": "Chest Freezer is warm"}},
+    {"id": "m_case", "kind": "work.case.opened", "time": "2026-12-20T08:00:01Z", "correlation": "m_open",
+     "source": {"service": "dispatch", "site": "lake"}, "data": {"title": "Chest Freezer is warm"}},
+]
+STATE = [{"site": "lake", "entity": "lt-538b57c98d", "refs": ["sensor.chest_freezer_temperature"], "stale": {},
+          "components": {"temperature": {"value": "-4.5", "quality": "good", "age_s": 30.0,
+                                         "attributes": {"unit_of_measurement": "°C"}}}}]
+SOURCES = [{"site": "lake", "source": "homeassistant", "status": "online", "since": "2026-12-20T07:00:00Z",
+            "last_seen": "2026-12-20T08:00:00Z", "interval_s": 30, "reason": None}]
+
+
 class Tail(httpx.AsyncByteStream):
     """Relay's tail: the messages, then an open connection that stays quiet until Conn hangs up."""
 
@@ -59,7 +76,15 @@ class Fake:
         if req.url.path == "/healthz":
             return httpx.Response(200, json={"ok": True, "site": "home"})
         routes: dict[tuple[str, str, str], Any] = {
-            ("relay", "GET", "/api/messages"): [ALERT],
+            ("relay", "GET", "/api/messages"): CHAIN if req.url.params.get("correlation") else [ALERT],
+            ("relay", "GET", "/api/state"): STATE,
+            ("relay", "GET", "/api/state/lt-538b57c98d"): STATE,
+            ("relay", "GET", "/api/sources"): SOURCES,
+            ("dispatch", "GET", "/cases/case_9"): FREEZER,
+            ("dispatch", "POST", "/cases/case_9/accept"): FREEZER | {"triage": "accepted"},
+            ("dispatch", "POST", "/cases/case_9/decline"): FREEZER | {"triage": "declined", "state": "closed"},
+            ("dispatch", "POST", "/cases/case_9/merge"): FREEZER | {"triage": "merged", "state": "closed"},
+            ("helm", "GET", "/commands/cmd_1"): COMMAND | {"state": "pending", "correlation": "m_open"},
             ("dispatch", "GET", "/work"): [TASK],
             ("dispatch", "GET", "/cases"): [CASE],
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
