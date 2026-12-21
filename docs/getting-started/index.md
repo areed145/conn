@@ -1,0 +1,42 @@
+# Getting started
+
+Conn needs Python 3.11 or newer and at least one other piece to look at. It needs no database and no NATS.
+
+```bash
+pip install "conn-console[all] @ git+https://github.com/areed145/conn"
+```
+
+## Point it at the pieces
+
+`examples/conn.local.yaml` lists every piece at its default port on one machine. Keep the ones you run:
+
+```yaml
+site: local
+viewer: adam
+neighbors:
+  dispatch: {url: "http://localhost:8100", token: "${DISPATCH_TOKEN}"}
+  helm:     {url: "http://localhost:8102", token: "${HELM_TOKEN}"}
+  seer:     {url: "http://localhost:8104", token: "${SEER_TOKEN}"}
+  relay:    {url: "http://localhost:8096", token: "${RELAY_TOKEN}"}
+```
+
+```bash
+conn -c conn.yaml check       # the neighbors and panels it will use
+conn -c conn.yaml overview    # every panel, printed
+conn -c conn.yaml serve       # the console on http://localhost:8090
+```
+
+To try it with something on screen, start Dispatch, Helm and Seer from their own examples, open a case, request a
+command that needs approval and ask Seer a question. Each shows up in its panel, and the **Claim** and **Approve**
+buttons work against the real services.
+
+## Keys
+
+| Key | Does |
+|---|---|
+| `1`–`9` | Focus a panel |
+| `j` / `k` | Move through its rows; the selected row's JSON shows below |
+| `r` | Refresh every panel (it also refreshes every 30 seconds) |
+| `t` | Light or dark |
+
+Next: [Configuration](configuration.md).

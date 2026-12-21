@@ -1,6 +1,56 @@
-# Conn
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="Conn" width="96">
+</p>
 
-One screen over all of it.
+<h1 align="center">Conn</h1>
 
-Part of the areed145 operating system stack (Lattice, Relay, Sigint, Dispatch, Helm, Seer, Conn). The first
-skeleton, its docs and the handover arrive in the first pull request.
+<p align="center">One screen over all of it.</p>
+
+Conn is the unified console for a stack of small services (Lattice, Relay, Sigint, Dispatch, Helm, Seer, Conn), at
+two houses and in an oil and gas operations center alike:
+
+- **Panels:** which pieces are up, Sigint's latest alerts (through Relay), the work waiting on you and the open cases
+  (Dispatch), commands waiting for approval (Helm), and Seer's latest answers. Panel types are plug-ins.
+- **Actions** that go to the owner: claim or complete a task, approve or reject a command, ask Seer. The owner
+  decides; Conn shows its answer or its refusal.
+- **An overview for agents** over HTTP and MCP, so one call shows the whole picture.
+- **A command line** that prints the same overview in a terminal.
+
+Conn keeps no data. Every row on the screen belongs to the piece that shows it, and a piece that is down or not
+configured empties only its own panels.
+
+## The guiding principle
+
+> **Conn owns one screen over all of it.** **It owns no data of its own.**
+
+See [Principle and scope](docs/how-it-works/scope.md).
+
+## Quick start
+
+```bash
+pip install "conn-console[all] @ git+https://github.com/areed145/conn"
+conn -c examples/conn.local.yaml check       # neighbors and panels
+conn -c examples/conn.local.yaml overview    # every panel, in the terminal
+conn -c examples/conn.local.yaml serve       # the console on http://localhost:8090
+```
+
+Each neighbor's token is read from the environment (`DISPATCH_TOKEN`, `HELM_TOKEN` and so on).
+
+## Docs
+
+- [Overview](docs/index.md) · [Getting started](docs/getting-started/index.md) · [Configuration](docs/getting-started/configuration.md)
+- [Principle and scope](docs/how-it-works/scope.md) · [Panels](docs/how-it-works/panels.md) · [Actions](docs/how-it-works/actions.md)
+- [HTTP API](docs/reference/api.md) · [MCP server](docs/reference/mcp.md)
+- [Project status and next steps](docs/project/index.md)
+
+The styled site is at [areed145.github.io/conn](https://areed145.github.io/conn/). Run `mkdocs serve` to preview it.
+
+## Development
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev,docs]"
+pytest -q && ruff check . && mypy
+```
+
+Tests need no other piece running.
