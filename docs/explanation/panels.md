@@ -7,9 +7,12 @@ the data, so every row is the owner's own.
 |---|---|---|
 | `health` | every neighbor's `/healthz` | Which pieces are up, and their site |
 | `alerts` | Relay `GET /api/messages?subject=sigint.*.alert.>` | Sigint's latest alerts, newest first |
+| `triage` | Dispatch `GET /cases?state=open&triage=pending` | Alarm cases waiting for someone to accept, decline or merge them, with **Accept**, **Decline** and **Open** (the phone's case page) |
 | `work` | Dispatch `GET /work?for=<viewer>` | Tasks waiting on the viewer, with **Claim** and **Done** |
 | `cases` | Dispatch `GET /cases?state=open` | Open cases |
 | `commands` | Helm `GET /commands?state=pending` | Commands waiting for approval, with **Approve** and **Reject** |
+| `state` | Relay `GET /api/state` | Last values, one row per component, with the quality and age Relay judged |
+| `sources` | Relay `GET /api/sources` | Which sources are online, since when, and why one went offline |
 | `answers` | Seer `GET /answers` | Seer's latest answers and the lessons they cite |
 
 Choose which show, and in what order, with `panels:` in the config.

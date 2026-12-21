@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.params import Depends as DependsParam
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 _STATIC = {"logo.svg": "image/svg+xml", "favicon.svg": "image/svg+xml"}
 
@@ -33,6 +33,15 @@ def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def console() -> str:
         return files("conn").joinpath("static/console.html").read_text()
+
+    @app.get("/m/", response_class=HTMLResponse, include_in_schema=False)
+    async def phone() -> str:
+        """The phone's page: the triage queue, and one case or command from a page's link (``/m/#/case/<id>``)."""
+        return files("conn").joinpath("static/mobile.html").read_text()
+
+    @app.get("/m", include_in_schema=False)
+    async def phone_slash() -> RedirectResponse:
+        return RedirectResponse("/m/")
 
     @app.get("/static/{name}", include_in_schema=False)
     async def static(name: str) -> Response:

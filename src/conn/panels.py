@@ -69,6 +69,45 @@ class Cases:
         return list(await n.get("dispatch", "/cases", state="open", limit=50))
 
 
+class Triage:
+    name, title, needs = "triage", "To triage", "dispatch"
+    columns = ["title", "priority", "site", "opened", "due"]
+    watches = ["work.*.case.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        return list(await n.get("dispatch", "/cases", state="open", triage="pending", limit=50))
+
+
+class State:
+    name, title, needs = "state", "Last values", "relay"
+    columns = ["site", "name", "component", "value", "quality", "age_s"]
+    watches = ["relay.*.source.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        return components(await n.get("relay", "/api/state"))
+
+
+class Sources:
+    name, title, needs = "sources", "Sources", "relay"
+    columns = ["site", "source", "status", "since", "reason"]
+    watches = ["relay.*.source.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        return list(await n.get("relay", "/api/sources"))
+
+
+def components(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Relay's last values, one row per component, as Relay judged them (quality, why, age)."""
+    out = []
+    for e in entities:
+        for comp, v in (e.get("components") or {}).items():
+            unit = ((v.get("attributes") or {}).get("unit_of_measurement")) or ""
+            out.append({"site": e.get("site"), "entity": e.get("entity"), "name": (e.get("refs") or [e.get("entity")])[0],
+                        "component": comp, "value": f"{v.get('value')} {unit}".strip(), "quality": v.get("quality"),
+                        "why": v.get("why"), "age_s": v.get("age_s")})
+    return out
+
+
 class Commands:
     name, title, needs = "commands", "Waiting for approval", "helm"
     columns = ["action", "target", "requested_by", "reason", "approvals_needed"]
@@ -87,7 +126,8 @@ class Answers:
         return list(await n.get("seer", "/answers", limit=10))
 
 
-BUILTIN: dict[str, type[Any]] = {p.name: p for p in (Health, Alerts, Work, Cases, Commands, Answers)}
+BUILTIN: dict[str, type[Any]] = {
+    p.name: p for p in (Health, Alerts, Triage, Work, Cases, Commands, Answers, State, Sources)}
 
 
 def build_panels(names: list[str]) -> list[Panel]:

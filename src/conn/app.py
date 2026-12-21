@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__
+from . import __version__, views
 from .actions import ACTIONS, act
 from .live import Live
 from .neighbors import NeighborError, Neighbors
@@ -116,6 +116,23 @@ def create_app(cfg: Config, conn: Conn | None = None) -> FastAPI:
             return await c.panel(name, viewer)
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
+
+    async def one(load: Any) -> dict[str, Any]:
+        try:
+            out: dict[str, Any] = await load
+            return out
+        except NeighborError as e:
+            raise HTTPException(404 if " 404" in str(e) else 502, str(e)) from e
+
+    @app.get("/api/case/{case_id}", dependencies=g)
+    async def case(case_id: str) -> dict[str, Any]:
+        """One case from Dispatch, with its chain of messages on Relay and the live values of its entities."""
+        return await one(views.case(c.neighbors, case_id))
+
+    @app.get("/api/command/{command_id}", dependencies=g)
+    async def command(command_id: str) -> dict[str, Any]:
+        """One command from Helm, with its chain of messages on Relay and the live values of its target."""
+        return await one(views.command(c.neighbors, command_id))
 
     @app.post("/api/act", dependencies=g)
     async def do(body: ActIn) -> Any:
