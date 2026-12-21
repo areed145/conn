@@ -12,3 +12,5 @@ site/
 !deploy/*.env.example
 conn.db
 conn.db-*
+.nats/
+.claude/settings.local.json
