@@ -10,6 +10,19 @@ deciding anything (who gets a task, whether a command may run, what an alert mea
 equipment are not: Conn asks the owner, shows the owner's answer, and forwards the owner's refusal unchanged. Conn
 stays domain-free: which pieces and panels a deployment shows is configuration, never code.
 
+## Ops OS
+
+Conn is one of the seven pieces of Ops OS: Lattice (identity), Relay (messages), Sigint (behavior), Dispatch (work),
+Helm (control), Seer (reasoning and lessons) and Conn (one screen). The pieces talk over HTTP, MCP and Relay, never by
+importing each other's code. Lattice ids are the only keys they share.
+
+Conn reads each piece's HTTP API, Relay's included, and draws a panel per question. It forwards a person's claim and
+complete to Dispatch, approve and reject to Helm, and questions to Seer. It has no database and no Relay connection of
+its own.
+
+Keep the "Part of Ops OS" section in `README.md` and `docs/index.md` the same in all seven repos, apart from which row
+is this one.
+
 ## Conventions
 
 - Conn has no database and no Relay connection. It reads each piece's HTTP API (Relay's included) with the tokens
