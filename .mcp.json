@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "conn": {
+      "type": "stdio",
+      "command": "${CLAUDE_PROJECT_DIR:-.}/.venv/bin/conn",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}
