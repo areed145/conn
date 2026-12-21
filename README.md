@@ -23,7 +23,7 @@ configured empties only its own panels.
 
 > **Conn owns one screen over all of it.** **It owns no data of its own.**
 
-See [Principle and scope](docs/how-it-works/scope.md).
+See [Principle and scope](docs/explanation/scope.md).
 
 ## Part of Ops OS
 
@@ -62,10 +62,11 @@ Each neighbor's token is read from the environment (`DISPATCH_TOKEN`, `HELM_TOKE
 
 ## Docs
 
-- [Overview](docs/index.md) · [Getting started](docs/getting-started/index.md) · [Configuration](docs/getting-started/configuration.md)
-- [Principle and scope](docs/how-it-works/scope.md) · [Panels](docs/how-it-works/panels.md) · [Actions](docs/how-it-works/actions.md)
-- [HTTP API](docs/reference/api.md) · [MCP server](docs/reference/mcp.md)
-- [Project status and next steps](docs/project/index.md)
+- **Tutorials:** [Getting started](docs/tutorials/index.md)
+- **How-to guides:** [Add a panel](docs/how-to/add-a-panel.md) · [Connect an agent](docs/how-to/connect-an-agent.md)
+- **Reference:** [Configuration](docs/reference/configuration.md) · [HTTP API](docs/reference/api.md) · [MCP server](docs/reference/mcp.md)
+- **Explanation:** [Principle and scope](docs/explanation/scope.md) · [Panels](docs/explanation/panels.md) · [Actions](docs/explanation/actions.md) · [Live updates](docs/explanation/live.md)
+- **Project:** [Plan](docs/project/plan.md) · [Roadmap](docs/project/roadmap.md) · [Gaps](docs/project/gaps.md)
 
 The styled site is at [areed145.github.io/conn](https://areed145.github.io/conn/). Run `mkdocs serve` to preview it.
 

@@ -10,8 +10,8 @@ Served by `conn serve` on port 8090. Every route except `/healthz`, `/` and `/st
 | `GET /api/info` | Version, site, viewer, neighbors, panels, actions, and whether live updates are on |
 | `GET /api/overview?viewer=` | Every panel: `[{name, title, columns, rows, error}]` |
 | `GET /api/panels/{name}?viewer=` | One panel; `404` if it isn't configured |
-| `GET /api/live` | Server-sent events naming the panels to draw again: `{"type": "refresh", "panels": [...], "subject": ...}`, and `{"type": "status", "live": bool, "watch": {panel: [patterns]}}` when the feed connects or drops. No rows travel here. `404` when [live updates](../how-it-works/live.md) are off. |
-| `POST /api/act` | `{action, target, fields, viewer}`: forward an [action](../how-it-works/actions.md). `404` for an unknown action, `422` for a missing target or field, `502` with the owner's answer if the owner refuses or doesn't answer. |
+| `GET /api/live` | Server-sent events naming the panels to draw again: `{"type": "refresh", "panels": [...], "subject": ...}`, and `{"type": "status", "live": bool, "watch": {panel: [patterns]}}` when the feed connects or drops. No rows travel here. `404` when [live updates](../explanation/live.md) are off. |
+| `POST /api/act` | `{action, target, fields, viewer}`: forward an [action](../explanation/actions.md). `404` for an unknown action, `422` for a missing target or field, `502` with the owner's answer if the owner refuses or doesn't answer. |
 
 ```bash
 curl localhost:8090/api/overview -H "Authorization: Bearer $CONN_TOKEN"

@@ -4,7 +4,7 @@
 
 Conn owns one screen over all of it. It owns no data of its own.
 
-Before adding a capability, place it with the test in `docs/how-it-works/scope.md`. Panels, layout, the console,
+Before adding a capability, place it with the test in `docs/explanation/scope.md`. Panels, layout, the console,
 the overview for agents, and forwarding a person's action to the piece that owns it are in scope. Storing anything,
 deciding anything (who gets a task, whether a command may run, what an alert means, who an entity is) and talking to
 equipment are not: Conn asks the owner, shows the owner's answer, and forwards the owner's refusal unchanged. Conn

@@ -64,23 +64,42 @@ markdown_extensions:
           class: diagram
           format: !!python/name:pymdownx.superfences.fence_code_format
 
+plugins:
+  - search
+  - redirects:
+      redirect_maps:
+        getting-started/index.md: tutorials/index.md
+        getting-started/configuration.md: reference/configuration.md
+        how-it-works/index.md: explanation/index.md
+        how-it-works/scope.md: explanation/scope.md
+        how-it-works/panels.md: explanation/panels.md
+        how-it-works/actions.md: explanation/actions.md
+        how-it-works/live.md: explanation/live.md
+
 nav:
   - Home: index.md
-  - Getting started:
-      - getting-started/index.md
-      - Configuration: getting-started/configuration.md
-  - Concepts:
-      - how-it-works/index.md
-      - Principle and scope: how-it-works/scope.md
-      - Panels: how-it-works/panels.md
-      - Actions: how-it-works/actions.md
-      - Live updates: how-it-works/live.md
+  - Tutorials:
+      - tutorials/index.md
+  - How-to guides:
+      - how-to/index.md
+      - Add a panel: how-to/add-a-panel.md
+      - Connect an agent: how-to/connect-an-agent.md
   - Reference:
       - reference/index.md
+      - Configuration: reference/configuration.md
       - HTTP API: reference/api.md
       - MCP server: reference/mcp.md
+  - Explanation:
+      - explanation/index.md
+      - Principle and scope: explanation/scope.md
+      - Panels: explanation/panels.md
+      - Actions: explanation/actions.md
+      - Live updates: explanation/live.md
   - Project:
       - project/index.md
+      - Plan: project/plan.md
+      - Roadmap: project/roadmap.md
+      - Gaps: project/gaps.md
 
 validation:
   anchors: warn

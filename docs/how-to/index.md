@@ -1,0 +1,7 @@
+# How-to guides
+
+Steps for a job you already know you want to do. To learn Conn from the start, begin with
+[Getting started](../tutorials/index.md); for why it works the way it does, see [Explanation](../explanation/index.md).
+
+- [Add a panel](add-a-panel.md): show a new question from one piece's API, and redraw it live.
+- [Connect an agent](connect-an-agent.md): give an agent the same overview a person sees.
