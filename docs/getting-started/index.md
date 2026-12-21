@@ -36,7 +36,7 @@ buttons work against the real services.
 |---|---|
 | `1`–`9` | Focus a panel |
 | `j` / `k` | Move through its rows; the selected row's JSON shows below |
-| `r` | Refresh every panel (it also refreshes every 30 seconds) |
+| `r` | Refresh every panel. With [live updates](../how-it-works/live.md) the header says **live** and a panel redraws when its piece announces a change; without them every panel refreshes every 30 seconds. |
 | `t` | Light or dark |
 
 Next: [Configuration](configuration.md).

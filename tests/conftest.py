@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -25,12 +27,24 @@ ANSWER = {"id": "ans_1", "question": "Why does pressure drop?", "model": "echo",
           "at": "2026-12-20T08:05:00Z"}
 
 
+class Tail(httpx.AsyncByteStream):
+    """Relay's tail: the messages, then an open connection that stays quiet until Conn hangs up."""
+
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield self.body
+        await asyncio.Event().wait()
+
+
 class Fake:
     """Records every request; ``down`` names neighbors that refuse to answer."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, str, dict[str, Any]]] = []
         self.down: set[str] = set()
+        self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         host = req.url.host
@@ -38,6 +52,10 @@ class Fake:
         self.calls.append((host, req.method, req.url.path, body))
         if host in self.down:
             raise httpx.ConnectError("refused", request=req)
+        if (host, req.url.path) == ("relay", "/api/tail"):
+            subjects = self.tail.get(req.url.params["subject"], [])
+            sse = ": connected\n\n" + "".join(f"data: {json.dumps({'subject': x, 'id': 'm'})}\n\n" for x in subjects)
+            return httpx.Response(200, stream=Tail(sse.encode()), headers={"content-type": "text/event-stream"})
         if req.url.path == "/healthz":
             return httpx.Response(200, json={"ok": True, "site": "home"})
         routes: dict[tuple[str, str, str], Any] = {

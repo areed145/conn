@@ -52,6 +52,9 @@
   .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.ok { background: var(--ok); } .dot.no { background: var(--no); }
+  .dot.live { background: var(--accent); }
+  .card.fresh h2 { background: var(--accent-soft); transition: background 0s; }
+  .card h2 { transition: background 1.2s; }
   main { padding: 24px; max-width: 1400px; margin: 0 auto; }
   .intro { color: var(--muted); margin: 0 0 16px; }
   .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: auto; box-shadow: var(--shadow); }
@@ -92,13 +95,14 @@
 <header>
   <div class="brand"><img src="/static/logo.svg" alt="">Conn</div>
   <span class="spacer"></span>
+  <span class="status" id="live-status" title="Polling every 30 seconds"><span class="dot" id="live-dot"></span><span id="live">every 30s</span></span>
   <span class="status"><span class="dot" id="dot"></span><span id="site">…</span></span>
   <button class="pill" id="theme" title="Light or dark (t)">◐</button>
   <a class="pill" href="https://areed145.github.io/" title="All of areed145's projects"><img src="https://areed145.github.io/assets/avatar.png" alt=""><span>All projects</span></a>
 </header>
 <main>
   <p class="intro">One screen over all of it. Every row belongs to the piece that shows it; actions go to that piece, which decides.
-    Keys: <kbd>1</kbd>–<kbd>9</kbd> focus a panel, <kbd>j</kbd>/<kbd>k</kbd> move, <kbd>r</kbd> refresh, <kbd>t</kbd> theme.</p>
+    Keys: <kbd>1</kbd>–<kbd>9</kbd> focus a panel, <kbd>j</kbd>/<kbd>k</kbd> move, <kbd>r</kbd> refresh all, <kbd>t</kbd> theme.</p>
   <div class="grid" id="grid"></div>
   <pre id="detail" hidden></pre>
   <div id="toast" hidden></div>
@@ -110,6 +114,8 @@ const ROW_ACTIONS = {
   commands: [["approve_command", "Approve"], ["reject_command", "Reject"]],
 };
 let panels = [], focus = 0, sel = -1;
+let live = false, watched = new Set(), tick = 0, flushing = null;
+const pending = new Set();
 const token = () => localStorage.getItem("conn-token") || "";
 async function api(path, opts = {}) {
   const headers = Object.assign({"Content-Type": "application/json"}, token() ? {Authorization: "Bearer " + token()} : {});
@@ -135,12 +141,13 @@ function draw() {
     const body = p.rows.map((r, n) => `<tr data-p="${i}" data-n="${n}">` + p.columns.map(c => `<td>${cell(c, r[c])}</td>`).join("") +
       (acts.length ? '<td class="acts">' + acts.map(([a, l]) => `<button data-a="${a}" data-id="${esc(r.id || "")}">${l}</button>`).join("") + "</td>" : "") + "</tr>").join("");
     const note = p.error ? `<div class="note err">${esc(p.error)}</div>` : (p.rows.length ? "" : '<div class="note">Nothing here.</div>');
-    return `<section class="card ${i === focus ? "focus" : ""}"><h2>${esc(p.title)} <span class="n">${p.rows.length}</span><kbd>${i + 1}</kbd></h2>
+    return `<section class="card ${i === focus ? "focus" : ""}" data-name="${esc(p.name)}"><h2>${esc(p.title)} <span class="n">${p.rows.length}</span><kbd>${i + 1}</kbd></h2>
       <div class="body">${p.rows.length ? `<table><thead>${head}</thead><tbody>${body}</tbody></table>` : ""}${note}</div></section>`;
   }).join("");
   grid.querySelectorAll("tr[data-n]").forEach(tr => tr.addEventListener("click", e => {
     if (e.target.tagName === "BUTTON") return; focus = +tr.dataset.p; pick(+tr.dataset.n); }));
   grid.querySelectorAll("td button").forEach(b => b.addEventListener("click", () => act(b.dataset.a, b.dataset.id)));
+  if (sel >= 0 && panels[focus] && sel < panels[focus].rows.length) pick(sel); else sel = -1;
 }
 function pick(n) {
   sel = n;
@@ -155,6 +162,54 @@ async function act(action, target) {
   try { await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(action.replace("_", " ") + ": done"); }
   catch (e) { toast(e.message); }
   load();
+}
+/* Live updates: GET /api/live names the panels a Relay message touched; only those are read again, from their owner.
+   fetch() rather than EventSource, so the bearer token goes in a header. Without it, every panel redraws every 30s. */
+function refresh(names) {
+  names.forEach(n => pending.add(n));
+  clearTimeout(flushing); flushing = setTimeout(flush, 300);  // a burst of messages becomes one read per panel
+}
+async function flush() {
+  const names = [...pending]; pending.clear();
+  const got = await Promise.all(names.map(n => api("/api/panels/" + encodeURIComponent(n)).catch(() => null)));
+  got.forEach(p => { const i = p ? panels.findIndex(x => x.name === p.name) : -1; if (i >= 0) panels[i] = p; });
+  draw();
+  got.forEach(p => { const c = p && document.querySelector(`.card[data-name="${CSS.escape(p.name)}"]`);
+    if (c) { c.classList.add("fresh"); setTimeout(() => c.classList.remove("fresh"), 50); } });
+}
+function setLive(on) {
+  live = on;
+  document.getElementById("live").textContent = on ? "live" : "every 30s";
+  document.getElementById("live-dot").className = "dot" + (on ? " live" : "");
+  document.getElementById("live-status").title = on ? "Panels redraw when Relay says something changed" : "Polling every 30 seconds";
+}
+function onEvent(e) {
+  if (e.type === "status") {
+    const was = live; watched = new Set(Object.keys(e.watch || {})); setLive(e.live);
+    if (e.live && !was) load();  // whatever happened while the tail was down
+  } else if (e.type === "refresh") refresh(e.panels);
+}
+async function follow() {
+  let wait = 5000;
+  try {
+    const r = await fetch("/api/live", {headers: token() ? {Authorization: "Bearer " + token()} : {}});
+    if (r.status === 404) return;  // live updates are off for this Conn: the timer does it all
+    if (r.ok) {
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = "";
+      for (;;) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        buf += value;
+        let i;
+        while ((i = buf.indexOf("\n\n")) >= 0) {
+          const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+          for (const line of chunk.split("\n")) if (line.startsWith("data:")) onEvent(JSON.parse(line.slice(5)));
+        }
+      }
+    } else wait = 30000;
+  } catch { /* Conn went away; try again */ }
+  setLive(false); setTimeout(follow, wait);
 }
 async function load() {
   try { panels = await api("/api/overview"); } catch (e) { document.getElementById("grid").innerHTML = `<div class="note err">${esc(e.message)}</div>`; return; }
@@ -181,7 +236,12 @@ async function health() {
         document.getElementById("dot").className = "dot " + (h.ok ? "ok" : "no"); }
   catch { document.getElementById("dot").className = "dot no"; }
 }
-health(); setInterval(health, 15000); load(); setInterval(load, 30000);
+health(); setInterval(health, 15000); load(); follow();
+setInterval(() => {  // live: only panels nothing watches, plus everything every 5 minutes; otherwise everything
+  tick++;
+  if (!live || tick % 10 === 0) load();
+  else { const rest = panels.map(p => p.name).filter(n => !watched.has(n)); if (rest.length) refresh(rest); }
+}, 30000);
 </script>
 </body>
 </html>
