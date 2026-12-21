@@ -1,42 +1,12 @@
-# Project status and next steps
+# Project
 
-Conn is the last phase of the [operating system build plan](https://claude.ai/artifact/LqL3gajSVf3hPoSThjQ4cm): one
-screen over Lattice, Relay, Sigint, Dispatch, Helm and Seer, replacing the operator side of Fuzer's console. This
-page is the handover.
+Conn is phase 7 of the Ops OS build plan: one screen over Lattice, Relay, Sigint, Dispatch, Helm and Seer, replacing
+the operator side of Fuzer's console. These pages are the handover for whoever picks it up next.
 
-## Where things stand
+- [Plan](plan.md): what Conn is for, what done looks like, and the decisions already made.
+- [Roadmap](roadmap.md): where things stand and what comes next, tracked as issues in Relay's milestones.
+- [Gaps](gaps.md): what Conn doesn't cover yet, and the open questions.
 
-| Piece | State |
-|---|---|
-| Neighbors: one HTTP client per piece, tokens from the environment, timeouts | Built, tested |
-| Panels: health, alerts, work, cases, commands, answers; plug-in group `conn.panels` | Built; tested against fakes, and against real Dispatch, Helm and Seer |
-| Actions: claim, complete, approve, reject, ask | Built; same |
-| Console: panel grid, keys, row detail, action buttons, light and dark | Built, a first cut |
-| HTTP API, MCP server (`overview`, `panel`), CLI (`serve`, `mcp`, `overview`, `check`) | Built |
-| Sign-in shared across the pieces | Not started |
-| Live updates: Relay's tail redraws only the panels a message touches | Built; tested against a fake tail and in a browser |
-| Running at the houses | Not started |
-
-## Decisions already made
-
-- **Guiding sentence:** Conn owns one screen over all of it; it owns no data of its own.
-- **No store, no bus.** Conn reads HTTP APIs only, Relay's included, so it can run anywhere that can reach them.
-- **Every neighbor is optional,** and one that is down empties only its own panels.
-- **Actions are an allowlist of owner API calls.** The owner decides; its refusal is shown, not second-guessed.
-- **Agents get the same overview** over HTTP and MCP, read-only; they act through each piece's own MCP server.
-
-## Next steps
-
-1. **Sign-in:** one identity across the pieces (the viewer is a config value today). This decides whose work shows
-   and who approves, so Helm and Dispatch should take it from a verified token rather than the request body.
-2. **Entities:** a Lattice panel (search, recently changed) and entity chips that open everything about one entity
-   across the pieces: its alerts, cases, commands and lessons.
-3. **Forms:** complete a task with its Dispatch form, and request a Helm command with a preview of what policy will
-   say, from the screen.
-4. **Run at home:** Conn on the lake NUC beside the other pieces, then one at the hub that shows every site.
-
-## Open questions
-
-- One Conn per site, or one at the hub that reads every site's pieces?
-- Should Conn ever cache, for a site whose link is down, or always show "didn't answer"?
-- Which Fuzer console views are worth carrying over for the oil and gas operations center?
+For Ops OS as a whole, see the [plan](https://areed145.github.io/relay/ops-os/plan/),
+[roadmap](https://areed145.github.io/relay/ops-os/roadmap/) and [gaps](https://areed145.github.io/relay/ops-os/gaps/)
+in Relay's docs.

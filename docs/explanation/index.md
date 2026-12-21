@@ -15,6 +15,6 @@ each panel asks one neighbor. An action is one call on the owner's API, made wit
 the viewer's name in the body.
 
 - [Principle and scope](scope.md)
-- [Panels](panels.md): what is on the screen, and how to add a panel.
+- [Panels](panels.md): what is on the screen, and how a panel is drawn.
 - [Actions](actions.md): what a person can do from the screen.
 - [Live updates](live.md): how a panel knows to redraw.

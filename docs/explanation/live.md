@@ -50,4 +50,4 @@ live:
     entities: ["lattice.*.entity.>"]   # a plug-in panel without its own watches
 ```
 
-A plug-in panel can declare its own `watches`; see [Panels](panels.md#adding-a-panel).
+A plug-in panel can declare its own `watches`; see [Panels](../how-to/add-a-panel.md).

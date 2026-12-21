@@ -14,7 +14,7 @@
 
 **Conn owns one screen over all of it.** **It owns no data of its own.**
 
-[The guiding principle and what's in scope](how-it-works/scope.md)
+[The guiding principle and what's in scope](explanation/scope.md)
 
 </div>
 
@@ -34,7 +34,7 @@ owner.
 
     Pieces up or down, alerts, my work, open cases, commands waiting for approval, Seer's answers. Plug-ins add more.
 
-    [Panels](how-it-works/panels.md)
+    [Panels](explanation/panels.md)
 
 -   :material-gesture-tap-button: **Actions that go to the owner**
 
@@ -42,7 +42,7 @@ owner.
 
     Claim or complete a task, approve or reject a command, ask Seer. The owner decides; Conn shows the answer.
 
-    [Actions](how-it-works/actions.md)
+    [Actions](explanation/actions.md)
 
 -   :material-lan-disconnect: **Nothing depends on everything**
 
@@ -50,7 +50,7 @@ owner.
 
     A piece that is down or not configured empties its own panels. The rest of the screen keeps working.
 
-    [Panels](how-it-works/panels.md#when-a-piece-is-down)
+    [Panels](explanation/panels.md#when-a-piece-is-down)
 
 -   :material-robot-outline: **The same overview for agents**
 
