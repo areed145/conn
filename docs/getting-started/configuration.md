@@ -13,6 +13,7 @@ neighbors:
   helm:     {url: "http://helm.local:8102",     token: "${HELM_TOKEN}"}
   seer:     {url: "http://seer.local:8104",     token: "${SEER_TOKEN}"}
 panels: [health, alerts, work, cases, commands, answers]
+live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 ```
 
 | Key | Means |
@@ -21,6 +22,7 @@ panels: [health, alerts, work, cases, commands, answers]
 | `viewer` | Whose work to show and who is asking when an action is sent. Until there is a shared sign-in, one Conn serves one person; a request may name another with `viewer`. |
 | `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment. `timeout` is in seconds. |
 | `panels` | Which panels show, in order. See [Panels](../how-it-works/panels.md). |
+| `live` | `enabled` (default on when `relay` is a neighbor), `watch` to replace a panel's subject patterns, `retry` in seconds. See [Live updates](../how-it-works/live.md). |
 
 | Variable | Sets |
 |---|---|

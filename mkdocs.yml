@@ -74,6 +74,7 @@ nav:
       - Principle and scope: how-it-works/scope.md
       - Panels: how-it-works/panels.md
       - Actions: how-it-works/actions.md
+      - Live updates: how-it-works/live.md
   - Reference:
       - reference/index.md
       - HTTP API: reference/api.md

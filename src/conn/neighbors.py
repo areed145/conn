@@ -3,6 +3,8 @@ of the screen still works."""
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
@@ -47,6 +49,22 @@ class Neighbors:
 
     async def post(self, name: str, path: str, body: dict[str, Any]) -> Any:
         return await self.call(name, "POST", path, json=body)
+
+    @asynccontextmanager
+    async def stream(self, name: str, path: str, *, idle: float = 45.0, **params: Any) -> AsyncIterator[AsyncIterator[str]]:
+        """A long-lived GET read line by line, such as Relay's server-sent events. ``idle`` is how long a quiet
+        connection may go without a byte (Relay sends a keepalive every 15 seconds) before it counts as dropped."""
+        if name not in self._clients:
+            raise NeighborError(f"{name} is not configured")
+        timeout = httpx.Timeout(self.cfg.neighbors[name].timeout, read=idle)
+        try:
+            async with self._clients[name].stream("GET", path, params=params, timeout=timeout) as r:
+                if r.status_code >= 400:
+                    await r.aread()
+                    raise NeighborError(f"{name} answered {r.status_code}: {r.text[:200]}")
+                yield r.aiter_lines()
+        except httpx.HTTPError as e:
+            raise NeighborError(f"{name} stopped answering: {type(e).__name__}") from e
 
     async def close(self) -> None:
         for c in self._clients.values():

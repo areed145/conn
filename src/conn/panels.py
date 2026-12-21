@@ -18,6 +18,9 @@ class Panel(Protocol):
     title: str
     needs: str | None
     columns: list[str]
+    # Optional: Relay subject patterns whose messages change this panel's rows. A panel without it is redrawn on the
+    # console's timer only.
+    # watches: list[str]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]: ...
 
@@ -39,6 +42,7 @@ class Health:
 class Alerts:
     name, title, needs = "alerts", "Alerts", "relay"
     columns = ["time", "site", "kind", "summary", "entities"]
+    watches = ["sigint.*.alert.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         msgs = await n.get("relay", "/api/messages", subject="sigint.*.alert.>", limit=50)
@@ -50,6 +54,7 @@ class Alerts:
 class Work:
     name, title, needs = "work", "My work", "dispatch"
     columns = ["title", "queue", "priority", "due", "state"]
+    watches = ["work.*.task.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         return list(await n.get("dispatch", "/work", **{"for": viewer}))
@@ -58,6 +63,7 @@ class Work:
 class Cases:
     name, title, needs = "cases", "Open cases", "dispatch"
     columns = ["title", "process", "priority", "due", "occurrences"]
+    watches = ["work.*.case.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         return list(await n.get("dispatch", "/cases", state="open", limit=50))
@@ -66,6 +72,7 @@ class Cases:
 class Commands:
     name, title, needs = "commands", "Waiting for approval", "helm"
     columns = ["action", "target", "requested_by", "reason", "approvals_needed"]
+    watches = ["control.*.command.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         return list(await n.get("helm", "/commands", state="pending"))
@@ -74,6 +81,7 @@ class Commands:
 class Answers:
     name, title, needs = "answers", "Seer's latest answers", "seer"
     columns = ["question", "model", "lessons", "at"]
+    watches = ["agents.*.answer.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         return list(await n.get("seer", "/answers", limit=10))
@@ -88,6 +96,13 @@ def build_panels(names: list[str]) -> list[Panel]:
     if missing:
         raise LookupError(f"unknown panels {missing} (have: {', '.join(sorted(found))})")
     return [found[x]() for x in names]
+
+
+def watches(panel: Panel, override: dict[str, list[str]]) -> list[str]:
+    """The subject patterns that redraw ``panel``: the config's, else the panel's own."""
+    if panel.name in override:
+        return list(override[panel.name])
+    return list(getattr(panel, "watches", []))
 
 
 async def render(panel: Panel, n: Neighbors, viewer: str) -> dict[str, Any]:

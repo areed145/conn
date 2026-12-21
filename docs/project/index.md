@@ -14,7 +14,7 @@ page is the handover.
 | Console: panel grid, keys, row detail, action buttons, light and dark | Built, a first cut |
 | HTTP API, MCP server (`overview`, `panel`), CLI (`serve`, `mcp`, `overview`, `check`) | Built |
 | Sign-in shared across the pieces | Not started |
-| Live updates (Relay's tail) instead of a 30-second refresh | Not started |
+| Live updates: Relay's tail redraws only the panels a message touches | Built; tested against a fake tail and in a browser |
 | Running at the houses | Not started |
 
 ## Decisions already made
@@ -29,13 +29,11 @@ page is the handover.
 
 1. **Sign-in:** one identity across the pieces (the viewer is a config value today). This decides whose work shows
    and who approves, so Helm and Dispatch should take it from a verified token rather than the request body.
-2. **Live updates:** follow Relay's `/api/tail` (server-sent events) for `sigint.*.alert.>`, `work.*` and
-   `control.*`, and refresh only the panels a message touches.
-3. **Entities:** a Lattice panel (search, recently changed) and entity chips that open everything about one entity
+2. **Entities:** a Lattice panel (search, recently changed) and entity chips that open everything about one entity
    across the pieces: its alerts, cases, commands and lessons.
-4. **Forms:** complete a task with its Dispatch form, and request a Helm command with a preview of what policy will
+3. **Forms:** complete a task with its Dispatch form, and request a Helm command with a preview of what policy will
    say, from the screen.
-5. **Run at home:** Conn on the lake NUC beside the other pieces, then one at the hub that shows every site.
+4. **Run at home:** Conn on the lake NUC beside the other pieces, then one at the hub that shows every site.
 
 ## Open questions
 

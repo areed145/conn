@@ -23,7 +23,8 @@ neighbors to see this`); one whose neighbor doesn't answer shows the error. The 
 ## Adding a panel
 
 A panel type is a class with `name`, `title`, `needs` (the neighbor it reads, or `None`), `columns`, and an async
-`rows(neighbors, viewer)`. Register it in your package's `pyproject.toml`:
+`rows(neighbors, viewer)`. An optional `watches` lists the Relay subject patterns whose messages change its rows, so
+it redraws [live](live.md). Register it in your package's `pyproject.toml`:
 
 ```toml
 [project.entry-points."conn.panels"]
@@ -34,6 +35,7 @@ entities = "mypkg.panels:Entities"
 class Entities:
     name, title, needs = "entities", "Recently changed", "lattice"
     columns = ["name", "kind", "site", "updated"]
+    watches = ["lattice.*.entity.>"]
 
     async def rows(self, n, viewer):
         return await n.get("lattice", "/entities", sort="-updated", limit=20)

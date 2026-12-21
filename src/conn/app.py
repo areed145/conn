@@ -6,15 +6,19 @@ Every route except ``/healthz`` and ``/`` needs ``Authorization: Bearer <CONN_TO
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
 from .actions import ACTIONS, act
+from .live import Live
 from .neighbors import NeighborError, Neighbors
 from .node import guard, mount_basics
 from .panels import Panel, build_panels, render
@@ -29,12 +33,14 @@ class ActIn(BaseModel):
 
 
 class Conn:
-    """What a running console holds: its neighbors and panels. Nothing else."""
+    """What a running console holds: its neighbors, its panels and the live feed that says when to redraw them.
+    Nothing else."""
 
     def __init__(self, cfg: Config, neighbors: Neighbors | None = None) -> None:
         self.cfg = cfg
         self.neighbors = neighbors or Neighbors(cfg)
         self.panels: list[Panel] = build_panels(cfg.panels)
+        self.live = Live(cfg.live, self.neighbors, self.panels)
 
     async def overview(self, viewer: str | None = None) -> list[dict[str, Any]]:
         who = viewer or self.cfg.viewer
@@ -55,6 +61,7 @@ def create_app(cfg: Config, conn: Conn | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await c.live.stop()
             await c.neighbors.close()
 
     app = FastAPI(title="Conn", version=__version__, lifespan=lifespan,
@@ -66,7 +73,38 @@ def create_app(cfg: Config, conn: Conn | None = None) -> FastAPI:
     @app.get("/api/info", dependencies=g)
     async def info() -> dict[str, Any]:
         return {"version": __version__, "site": cfg.site, "viewer": cfg.viewer, "neighbors": c.neighbors.names(),
-                "panels": [p.name for p in c.panels], "actions": sorted(ACTIONS)}
+                "panels": [p.name for p in c.panels], "actions": sorted(ACTIONS), "live": c.live.enabled}
+
+    @app.get("/api/live", dependencies=g)
+    async def live(request: Request) -> StreamingResponse:
+        """Server-sent events telling the console which panels to draw again, from Relay's tail. Each event is
+        ``{"type": "refresh", "panels": [...], "subject": ...}`` or ``{"type": "status", "live": bool, "watch": {...}}``.
+        No rows travel here: the console reads them from ``/api/panels/{name}``."""
+        if not c.live.enabled:
+            raise HTTPException(404, "live updates are off: add relay under neighbors, or set live.enabled")
+
+        async def events() -> AsyncIterator[str]:
+            feed = c.live.follow()
+            nxt: asyncio.Task[dict[str, Any]] | None = None
+            try:
+                yield ": connected\n\n"
+                while not await request.is_disconnected():
+                    nxt = nxt or asyncio.ensure_future(anext(feed))
+                    done, _ = await asyncio.wait({nxt}, timeout=15)
+                    if not done:
+                        yield ": keepalive\n\n"
+                        continue
+                    event, nxt = nxt.result(), None
+                    yield f"data: {json.dumps(event)}\n\n"
+            finally:
+                if nxt:
+                    nxt.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                        await nxt
+                await feed.aclose()
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @app.get("/api/overview", dependencies=g)
     async def overview(viewer: str | None = None) -> list[dict[str, Any]]:
