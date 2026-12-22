@@ -15,6 +15,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A waiting command shows what it acts on, such as `lock.front_door`, wherever it can be approved: the commands panel, the
+  terminal console and its question, and the phone's page (#28). Helm finds it from the target (areed145/helm#23).
 - A step whose assignee is away can go back in a queue from its case (#25): **Put it in a queue** on the phone's page, and
   `o` on an open case in the terminal console, which also hands a step to an agent or a person.
 - A handover screen (areed145/relay#50). `/m/#/handover` drafts what you have open (cases, steps and commands waiting for

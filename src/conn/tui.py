@@ -192,7 +192,8 @@ def keyed(rows: list[Row]) -> dict[str, Row]:
 def title_of(row: Row) -> str:
     """What to call a row in a question about it."""
     if row.get("action"):
-        return f"{row['action']} on {row.get('target')}"
+        found = f" ({row['acts_on']})" if row.get("acts_on") else ""
+        return f"{row['action']} on {row.get('target')}{found}"
     return str(row.get("title") or row.get("question") or row.get("offered") or key_of(row))
 
 

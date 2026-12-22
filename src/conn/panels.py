@@ -177,7 +177,7 @@ def components(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 class Commands:
     name, title, needs = "commands", "Waiting for approval", "helm"
-    columns = ["action", "target", "requested_by", "reason", "approvals_needed"]
+    columns = ["action", "target", "acts_on", "requested_by", "reason", "approvals_needed"]
     watches = ["control.*.command.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
