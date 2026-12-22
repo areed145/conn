@@ -229,7 +229,8 @@ def test_nothing_is_on_until_the_right_people_hear() -> None:
     tried = [*checks, "save_recipient cold", "save_alarm cold"]
     assert turned_on(new, {"save_alarm cold": 422}) == (no, [*tried, "remove_recipient cold @7"])
     # it didn't answer, so the alarm may be on: then they have to stay
-    assert turned_on(new, {"save_alarm cold": 502}) == ({"unknown": True, "rule": None}, tried)
+    assert turned_on(new, {"save_alarm cold": 502}) == ({"unknown": True, "rule": 7}, tried)
+    assert turned_on(new, {"save_recipient cold": 502}) == ({"unknown": True, "rule": None}, tried[:3])
     old = new | {"id": "door", "version": 2, "ruleVersion": 1, "wasRule": RULE["rule"]}
     got, sent = turned_on(old, {"save_alarm door @2": 409})
     assert sent[2:] == ["save_recipient door @1", "save_alarm door @2", "save_recipient door @7"]
@@ -238,18 +239,20 @@ def test_nothing_is_on_until_the_right_people_hear() -> None:
 
 @needs_node
 def test_an_alarm_is_never_on_without_who_hears_when_it_is_taken_away() -> None:
-    def sent(refuse: str) -> Any:
+    def sent(refuse: str, status: int = 403) -> Any:
         return js(f"""(async () => {{
           const sent = [], call = async (a, id, f) => {{
-            sent.push((f.dry_run ? "check " : "") + a);
-            if (a === "{refuse}") throw new Error("no");
+            const what = (f.dry_run ? "check " : "") + a; sent.push(what);
+            if (what === "{refuse}") throw Object.assign(new Error("no"), {{status: {status}}});
           }};
           try {{ await takeAway("door", {{version: 2}}, {json.dumps(RULE)}, call); }} catch (e) {{}}
           return sent;
         }})()""")
 
     assert sent("") == ["check save_recipient", "remove_alarm", "remove_recipient"]
-    assert sent("save_recipient") == ["check save_recipient"] and sent("remove_alarm") == ["check save_recipient", "remove_alarm"]
+    assert sent("check save_recipient") == ["check save_recipient"]  # not this person's to change
+    assert sent("check save_recipient", 422) == sent("")  # a rule that reaches nobody any more can still go
+    assert sent("remove_alarm") == ["check save_recipient", "remove_alarm"]
 
 
 @needs_node

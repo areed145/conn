@@ -106,7 +106,8 @@ async function alarmView(id) {
 /* Dispatch is asked whether this person may, while nothing has changed. Then the alarm goes before who hears about it, so it is
    never on without them. */
 async function takeAway(id, alarm, rule, call = send) {
-  if (rule) await call("save_recipient", id, {rule: rule.rule, version: rule.version, dry_run: true});
+  if (rule) try { await call("save_recipient", id, {rule: rule.rule, version: rule.version, dry_run: true}); }
+    catch (e) { if (e.status !== 422) throw e; }  // a rule that reaches nobody any more can still go
   await call("remove_alarm", id, {version: alarm.version});
   if (rule) await call("remove_recipient", id, {version: rule.version});
 }
@@ -125,7 +126,7 @@ async function makeAlarm(step) {
   if (!d || !STEPS.includes(step)) { location.hash = "#/alarms"; return; }
   if (step !== "thing" && !d.was && !d.role) { location.hash = "#/make/thing"; return; }
   if (step === "thing" && d.was) { location.hash = "#/make/what"; return; }  // what it watches is what makes it this alarm
-  await {thing: pickThing, what: sayWhat, means: sayMeans, who: sayWho, try: tryIt}[step](d, newest);
+  try { await {thing: pickThing, what: sayWhat, means: sayMeans, who: sayWho, try: tryIt}[step](d, newest); } catch (e) { if (newest()) throw e; }
   if (!newest()) return;
   main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => {
     const v = b.dataset.to; d[b.dataset.set] = b.dataset.set === "quiet" ? v === "true" : v; keep(); makeAlarm(step); });
@@ -224,7 +225,7 @@ async function sayWho(d, newest) {
   main.innerHTML = `${head(d, 3, "Who hears")}
     ${field("How", act ? picks("quiet", {false: `Loud page<span class="label">opens a case</span>`, true: `Quiet page<span class="label">no sound, no case</span>`}, quiet(d))
       : `<div class="card"><p>One quiet page, without a sound or a case.</p><p class="label">To page out loud, <a href="#/make/means">say what to do about it</a>.</p></div>`)}
-    ${triggers.length > 1 && !quiet(d) ? field("Workflow", picks("trigger", Object.fromEntries(triggers.map(x => [x.name, esc(x.process) + `<span class="label">${esc(x.name)}</span>`])), d.trigger)) : ""}
+    ${triggers.length > 1 && (!quiet(d) || triggers !== v.triggers) ? field("Workflow", picks("trigger", Object.fromEntries(triggers.map(x => [x.name, esc(x.process) + `<span class="label">${esc(x.name)}</span>`])), d.trigger)) : ""}
     ${field("Who", held.length ? held.map(r => `<button class="pick" data-set="to" data-to="${esc(r.role)}" aria-pressed="${r.role === d.to}">${esc(r.role)}<span class="label">${r.people.length ? "now " + esc(r.people.join(", ")) : "nobody at this hour"}</span></button>`).join("")
       : `<p class="err">Nobody holds a role in Dispatch now.</p>`)}
     <div class="actions"><button class="primary wide" id="next">Try it on the past week</button></div>`;
@@ -251,7 +252,7 @@ async function tryIt(d, newest) {
       ${n ? `<div class="card alerts">${v.times.slice(-10).reverse().map(t => `<div><span>${when(t.start)}</span><span class="label">${t.end ? "until " + when(t.end) : "still going on"}</span></div>`).join("")}${n > 10 ? `<div><span class="label">and ${n - 10} before that</span></div>` : ""}</div>` : ""}
       <p class="note">Nothing was sent. ${r.count ? days < 7 ? `There were readings for only the last ${days === 1 ? "day" : days + " days"}.` : "" : "No reading came in the past week."}</p>`
       : `<p class="err">It couldn't be tried: ${esc(why)}</p>`}
-    ${mind.map(x => `<p class="err">${esc(x)}</p>`).join("")}
+    <p class="err" id="unsure" hidden></p>${mind.map(x => `<p class="err">${esc(x)}</p>`).join("")}
     <div class="actions"><button class="primary wide" id="on">${d.was ? "Save the change" : "Turn it on"}</button><button class="wide" id="back">Change it</button></div>`;
   hover(v, r);
   document.getElementById("back").onclick = () => { location.hash = "#/make/what"; };
@@ -264,7 +265,11 @@ async function tryIt(d, newest) {
       const {id, saved} = await turnOn(d);
       toast(saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet" : d.was ? "Saved" : "It's on");
       to = "#/alarm/" + encodeURIComponent(id);
-    } catch (e) { toast(e.message); if (e.unknown) to = "#/alarms"; else keep(); }
+    } catch (e) {
+      keep();
+      const said = document.getElementById("unsure");
+      if (e.unknown && said) { said.textContent = e.message; said.hidden = false; } else toast(e.message);
+    }
     saving = false;
     if (to) { draft = null; sessionStorage.removeItem("alarm-draft"); }
     if (to && location.hash !== to) location.hash = to; else if (to || !newest()) route();
@@ -281,10 +286,13 @@ async function turnOn(d, call = send) {
     try { await call("save_recipient", id, {rule, version: w, dry_run: true}); await call("save_alarm", id, {alarm, version: v, dry_run: true}); break; }
     catch (e) { if (d.id || e.status !== 409 || n >= 20) throw e; }  // another alarm has that id
   }
-  const told = await call("save_recipient", id, {rule, version: w});
+  const unknown = who => { d.id = id; return Object.assign(new Error(`${who} didn't answer, so this may be saved only in part. Save it again: that does no harm if it was.`), {unknown: true}); };
+  const refused = e => e.status >= 400 && e.status < 500;
+  let told;
+  try { told = await call("save_recipient", id, {rule, version: w}); } catch (e) { throw refused(e) ? e : unknown("Dispatch"); }
   try { return {id, saved: await call("save_alarm", id, {alarm, version: v}) || {}}; }
   catch (e) {
-    if (!(e.status >= 400 && e.status < 500)) throw Object.assign(new Error("Sigint didn't answer, so the alarm may or may not be saved. Look at it here in a minute."), {unknown: true});
+    if (!refused(e)) { d.ruleVersion = told.version; throw unknown("Sigint"); }
     if (told.changed) try {
       if (d.wasRule) d.ruleVersion = (await call("save_recipient", id, {rule: d.wasRule, version: told.version})).version;
       else await call("remove_recipient", id, {version: told.version});

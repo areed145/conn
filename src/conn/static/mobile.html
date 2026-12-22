@@ -322,6 +322,7 @@ async function commandView(id) {
 }
 
 async function route() {
+  turn++;  // an answer the alarm form still waits for draws nothing on another page
   const [, kind, id] = (location.hash || "#/").split("/");
   try {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
