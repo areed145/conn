@@ -38,6 +38,13 @@ async def test_a_neighbor_that_is_down_only_empties_its_panels(conn: Conn, fake:
     assert panels["work"]["error"] is None and panels["work"]["rows"]
 
 
+async def test_a_neighbor_that_answers_but_isnt_well_says_why(conn: Conn, fake: Fake) -> None:
+    fake.health["dispatch"] = {"ok": False, "detail": "1 event refused"}
+    rows = (await conn.panel("health"))["rows"]
+    row = next(r for r in rows if r["piece"] == "dispatch")
+    assert row["ok"] is False and row["detail"] == "1 event refused"
+
+
 async def test_a_neighbor_that_is_not_configured_says_so(fake: Fake) -> None:
     import httpx
 
