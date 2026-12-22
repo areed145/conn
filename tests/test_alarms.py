@@ -198,7 +198,7 @@ def test_an_id_and_the_words() -> None:
     assert js('saysWhen({limit: {low: 1, high: 3}}, "°F")') == "Below 1 °F or above 3 °F"
 
 
-def turned_on(draft: dict[str, Any], refuse: dict[str, int]) -> tuple[Any, list[str]]:
+def turned_on(draft: dict[str, Any], refuse: dict[str, int], stage: str = "on") -> tuple[Any, list[str]]:
     """What turning a draft on sends, when the calls named in ``refuse`` are refused."""
     got = js(f"""(async () => {{
       const sent = [], refuse = {json.dumps(refuse)};
@@ -209,7 +209,8 @@ def turned_on(draft: dict[str, Any], refuse: dict[str, int]) -> tuple[Any, list[
         return {{changed: true, version: 7}};
       }};
       let id = null; const d = {json.dumps(draft)};
-      try {{ id = (await turnOn(d, call)).id; }} catch (e) {{ id = {{unknown: !!e.unknown, rule: d.ruleVersion ?? null}}; }}
+      try {{ id = (await turnOn(d, call, "{stage}")).id; }}
+      catch (e) {{ id = {{unknown: !!e.unknown, rule: d.ruleVersion ?? null}}; }}
       return [id, sent];
     }})()""")
     return got[0], got[1]
@@ -261,3 +262,57 @@ def test_the_forms_own_words_follow_a_change() -> None:
     got = f"draftOf({{id: 'a', version: 1, name: 'Porch', unit: '°F', alarm: {json.dumps(made)}}}, null)"
     assert js(f"(d => d.auto === d.summary)({got})")
     assert js(f"(d => quiet(d))({got})")  # nothing to do about it, so it can't be loud
+
+
+@needs_node
+def test_a_draft_is_kept_however_far_it_came() -> None:
+    half = {
+        "thing": {"entity": "lt-1"},
+        "role": "temperature",
+        "name": "Freezer",
+        "kind": "below",
+        "limit": "",
+        "severity": "major",
+    }
+    assert js(f"alarmOf({json.dumps(half)})") == {"entity": "lt-1", "role": "temperature", "summary": "", "severity": "major"}
+    # nobody is named yet, so Dispatch isn't asked
+    assert turned_on(half, {}, "draft") == ("freezer", ["check save_alarm freezer", "save_alarm freezer"])
+    # whoever was named reaches nobody now: the draft is kept without them
+    whole = DRAFT | {"kind": "below"}
+    got = turned_on(whole, {"check save_recipient cold": 422}, "draft")
+    assert got == ("cold", ["check save_recipient cold", "check save_alarm cold", "save_alarm cold"])
+    kept = {"entity": "lt-1", "role": "temperature", "stage": "draft"}
+    # the form's own words follow the limit, though nobody went back to them
+    own = whole | {"name": "Freezer", "unit": "°F", "limit": "20", "summary": "Freezer: below 40", "auto": "Freezer: below 40"}
+    said = js(
+        f"(async () => {{ const d = {json.dumps(own)}; await turnOn(d, async () => ({{}}), 'draft'); return d.summary; }})()"
+    )
+    assert said == "Freezer: below 20 °F for 30 minutes"
+    # with nothing to do yet it isn't quiet by choice
+    told = f"""(async () => {{
+      let r;
+      await turnOn({json.dumps(whole | {"response": ""})}, async (a, i, f) => {{ r = f.rule || r; return {{}}; }}, "draft");
+      return r;
+    }})()"""
+    assert js(told)["quiet"] is False
+    back = f"draftOf({{id: 'a', version: 1, stage: 'draft', name: 'Freezer', alarm: {json.dumps(kept)}}}, null)"
+    assert js(f"(d => [d.kind ?? null, d.limit ?? null, d.stage, alarmOf(d).entity])({back})") == [None, None, "draft", "lt-1"]
+
+
+@needs_node
+def test_a_trial_keeps_who_would_hear_and_is_the_same_when_sent_again() -> None:
+    d = json.dumps(DRAFT | {"kind": "below"})
+    got = js(f"""(async () => {{
+      const sent = [], d = {d};
+      const call = async (a, id, f) => {{ if (!f.dry_run) sent.push(f.alarm || f.rule); return {{version: 1}}; }};
+      await turnOn(d, call, "trial"); await turnOn(d, call, "trial"); await turnOn(d, call, "on");
+      return [sent, (new Date(sent[1].trial_until) - Date.now()) / 864e5];
+    }})()""")
+    (rule, trial, _, again, _, on), days = got
+    assert rule["to"] == "owner" and trial["stage"] == "trial" and trial == again and 6.9 < days <= 7
+    ends = js(
+        "[WEEK(), WEEK(Date.now() + 3 * 864e5), WEEK(Date.now() + 30 * 864e5)].map(t => (new Date(t) - Date.now()) / 864e5)"
+    )
+    assert [round(x) for x in ends] == [7, 10, 31] and ends[2] < 31
+    assert js("saysStage({stage: 'trial', status: 'paused'})") == "trial paused"
+    assert "stage" not in on and "trial_until" not in on

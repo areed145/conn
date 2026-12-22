@@ -41,6 +41,9 @@ rule in Dispatch. Each has its own action, and the page sends them in this order
 3. **Then the alarm.** If Sigint refuses it after all, the page puts who hears back as it was. If Sigint doesn't answer, the
    alarm may be on, so who hears stays and the page says to save it again, which changes nothing that was saved.
 
+A draft and a trial are saved the same way, with `stage` in the alarm. Sigint sends nothing for either, so who would hear waits in
+Dispatch until the alarm is on. A draft that names nobody yet has no recipient rule.
+
 Taking one away asks Dispatch first whether the person may, then takes the alarm away, then who hears. Dispatch checks who may set things up (`may: [setup]`), so Conn's caller there needs that
 right, or the person does where Dispatch checks sign-ins. Sigint doesn't know yet who is asking (areed145/relay#222): anyone
 who can act in Conn, or reach Sigint, can change an alarm there.
