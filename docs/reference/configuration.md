@@ -10,7 +10,7 @@ http:
   token: "..."                     # or CONN_TOKEN
   console: true                    # serve the terminal console at /; when false, / is the web page
   console_sign_in: true            # a browser gives the token once to open it; CONN_CONSOLE_SIGN_IN
-  console_act: false               # whether a console without a sign-in may change things, as viewer
+  console_act: false               # whether a console opened without a sign-in or a token may change things, as viewer
   consoles: 8                      # how many can be open at once, about 80 MB each
 sign_in:                           # optional; see Sign people in
   issuer: https://id.example.net

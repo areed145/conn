@@ -23,12 +23,13 @@ neighbors:
 ```bash
 conn -c conn.yaml check       # the neighbors and panels it will use
 conn -c conn.yaml overview    # every panel, printed
-conn -c conn.yaml serve       # the console on http://localhost:8090
+conn -c conn.yaml serve       # the terminal console on http://localhost:8090, the web page on /web
 ```
 
 To try it with something on screen, start Dispatch, Helm and Seer from their own examples, open a case, request a
 command that needs approval and ask Seer a question. Each shows up in its panel, and the **Claim** and **Approve**
-buttons work against the real services.
+buttons on the web page work against the real services. The terminal console only shows things until Conn has a
+`CONN_TOKEN`; see [Console](../reference/console.md).
 
 ## Keys
 
