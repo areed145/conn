@@ -1,6 +1,7 @@
 """The console and its small API, served by ``conn serve`` (default port 8090).
 
-Every route except ``/healthz`` and ``/`` needs ``Authorization: Bearer <CONN_TOKEN>`` when a token is set.
+Once a token or sign-in is configured, every route that shows or does anything needs one of them; :mod:`conn.signin`
+says who is looking.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -20,9 +22,10 @@ from . import __version__, views
 from .actions import ACTIONS, act
 from .live import Live
 from .neighbors import NeighborError, Neighbors
-from .node import guard, mount_basics
+from .node import mount_basics
 from .panels import Panel, build_panels, render
 from .settings import Config
+from .signin import Door, Looking, mount_sign_in
 
 
 class ActIn(BaseModel):
@@ -42,18 +45,19 @@ class Conn:
         self.panels: list[Panel] = build_panels(cfg.panels)
         self.live = Live(cfg.live, self.neighbors, self.panels)
 
-    async def overview(self, viewer: str | None = None) -> list[dict[str, Any]]:
-        who = viewer or self.cfg.viewer
-        return list(await asyncio.gather(*(render(p, self.neighbors, who) for p in self.panels)))
+    async def overview(self, viewer: str | None = None, token: str | None = None) -> list[dict[str, Any]]:
+        """Every panel for ``viewer``; ``token`` is the sign-in of whoever is looking, if they signed in."""
+        who, n = viewer or self.cfg.viewer, self.neighbors.as_person(token)
+        return list(await asyncio.gather(*(render(p, n, who) for p in self.panels)))
 
-    async def panel(self, name: str, viewer: str | None = None) -> dict[str, Any]:
+    async def panel(self, name: str, viewer: str | None = None, token: str | None = None) -> dict[str, Any]:
         p = next((p for p in self.panels if p.name == name), None)
         if p is None:
             raise LookupError(f"no panel {name!r}")
-        return await render(p, self.neighbors, viewer or self.cfg.viewer)
+        return await render(p, self.neighbors.as_person(token), viewer or self.cfg.viewer)
 
 
-def create_app(cfg: Config, conn: Conn | None = None) -> FastAPI:
+def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     c = conn or Conn(cfg)
 
     @asynccontextmanager
@@ -67,16 +71,17 @@ def create_app(cfg: Config, conn: Conn | None = None) -> FastAPI:
     app = FastAPI(title="Conn", version=__version__, lifespan=lifespan,
                   description="One screen over Lattice, Relay, Sigint, Dispatch, Helm and Seer.")
     app.state.conn = c
-    g = guard(cfg.http.token)
+    door = app.state.door = Door(cfg, transport)
+    mount_sign_in(app, door)
     mount_basics(app, lambda: {"ok": True, "site": cfg.site})
 
-    @app.get("/api/info", dependencies=g)
-    async def info() -> dict[str, Any]:
-        return {"version": __version__, "site": cfg.site, "viewer": cfg.viewer, "neighbors": c.neighbors.names(),
+    @app.get("/api/info")
+    async def info(who: Looking) -> dict[str, Any]:
+        return {"version": __version__, "site": cfg.site, "viewer": who.name or cfg.viewer, "neighbors": c.neighbors.names(),
                 "panels": [p.name for p in c.panels], "actions": sorted(ACTIONS), "live": c.live.enabled}
 
-    @app.get("/api/live", dependencies=g)
-    async def live(request: Request) -> StreamingResponse:
+    @app.get("/api/live")
+    async def live(who: Looking, request: Request) -> StreamingResponse:
         """Server-sent events telling the console which panels to draw again, from Relay's tail. Each event is
         ``{"type": "refresh", "panels": [...], "subject": ...}`` or ``{"type": "status", "live": bool, "watch": {...}}``.
         No rows travel here: the console reads them from ``/api/panels/{name}``."""
@@ -106,14 +111,14 @@ def create_app(cfg: Config, conn: Conn | None = None) -> FastAPI:
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
-    @app.get("/api/overview", dependencies=g)
-    async def overview(viewer: str | None = None) -> list[dict[str, Any]]:
-        return await c.overview(viewer)
+    @app.get("/api/overview")
+    async def overview(who: Looking, viewer: str | None = None) -> list[dict[str, Any]]:
+        return await c.overview(viewer or who.name, who.token)
 
-    @app.get("/api/panels/{name}", dependencies=g)
-    async def panel(name: str, viewer: str | None = None) -> dict[str, Any]:
+    @app.get("/api/panels/{name}")
+    async def panel(who: Looking, name: str, viewer: str | None = None) -> dict[str, Any]:
         try:
-            return await c.panel(name, viewer)
+            return await c.panel(name, viewer or who.name, who.token)
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
 
@@ -124,21 +129,27 @@ def create_app(cfg: Config, conn: Conn | None = None) -> FastAPI:
         except NeighborError as e:
             raise HTTPException(404 if e.status == 404 else 502, str(e)) from e
 
-    @app.get("/api/case/{case_id}", dependencies=g)
-    async def case(case_id: str) -> dict[str, Any]:
+    @app.get("/api/case/{case_id}")
+    async def case(who: Looking, case_id: str) -> dict[str, Any]:
         """One case from Dispatch, with its chain of messages on Relay and the live values of its entities."""
-        return await one(views.case(c.neighbors, case_id))
+        return await one(views.case(c.neighbors.as_person(who.token), case_id))
 
-    @app.get("/api/command/{command_id}", dependencies=g)
-    async def command(command_id: str) -> dict[str, Any]:
+    @app.get("/api/command/{command_id}")
+    async def command(who: Looking, command_id: str) -> dict[str, Any]:
         """One command from Helm, with its chain of messages on Relay and the live values of its target."""
-        return await one(views.command(c.neighbors, command_id))
+        return await one(views.command(c.neighbors.as_person(who.token), command_id))
 
-    @app.post("/api/act", dependencies=g)
-    async def do(body: ActIn) -> Any:
-        """Forward one action to the piece that owns it. Its answer, or its refusal, comes back unchanged."""
+    @app.post("/api/act")
+    async def do(who: Looking, body: ActIn) -> Any:
+        """Forward one action to the piece that owns it. Its answer, or its refusal, comes back unchanged.
+        Once people sign in, an action needs a signed-in person, and is theirs whatever ``viewer`` says."""
+        if cfg.sign_in and who.name is None:
+            raise HTTPException(403, "the shared token may only read once sign-in is on: sign in to act")
+        if who.name and body.viewer not in (None, who.name):
+            raise HTTPException(403, f"you are signed in as {who.name}, so you can't act as {body.viewer}")
+        viewer = who.name or body.viewer or cfg.viewer
         try:
-            return await act(c.neighbors, body.action, body.viewer or cfg.viewer, body.target, body.fields)
+            return await act(c.neighbors.as_person(who.token), body.action, viewer, body.target, body.fields)
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
         except ValueError as e:

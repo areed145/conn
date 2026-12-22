@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- People can sign in with OpenID Connect, such as Pocket ID (`sign_in`, off by default). Every action is then the signed-in person's, and an owner marked `sign_in: true` is asked with that person's own sign-in. `GET /api/session` says who is signed in (areed145/relay#35).
 - A step says what its holder should know (areed145/relay#113): Dispatch's `mark`, such as a command that wasn't
   approved in time, shows on the phone's case page and in the `work` panel. The case's timeline says who each page
   went to.

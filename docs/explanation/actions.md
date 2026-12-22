@@ -4,6 +4,9 @@ An action is one call on the owner's own API. Conn forwards who is asking (the v
 answer. If the owner refuses (a requester approving their own command, a task already claimed), the refusal comes
 back unchanged, with the owner's own status and message.
 
+Where people [sign in](../how-to/sign-in.md), the viewer is whoever signed in. An owner marked `sign_in` gets the action with
+that person's own sign-in and checks it itself, so it doesn't have to take Conn's word for who is asking.
+
 | Action | Goes to | Body sent |
 |---|---|---|
 | `accept_case` | Dispatch `POST /cases/{id}/accept` | `{"person": viewer}`: triage says it is real, and the viewer takes it |
