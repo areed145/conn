@@ -43,6 +43,9 @@ STATE = [{"site": "lake", "entity": "lt-538b57c98d", "refs": ["sensor.chest_free
 SOURCES = [{"site": "lake", "source": "homeassistant", "status": "online", "since": "2026-12-20T07:00:00Z",
             "last_seen": "2026-12-20T08:00:00Z", "interval_s": 30, "reason": None}]
 
+SITES = [{"site": "hewie", "status": "online", "since": "2026-12-20T07:00:00Z", "last_seen": "2026-12-20T08:00:00Z",
+          "interval_s": 20, "grace": 2, "reason": None}]
+
 
 class Tail(httpx.AsyncByteStream):
     """Relay's tail: the messages, then an open connection that stays quiet until Conn hangs up."""
@@ -61,6 +64,8 @@ class Fake:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, str, dict[str, Any]]] = []
         self.down: set[str] = set()
+        self.sites: list[dict[str, Any]] = SITES
+        self.cases: list[dict[str, Any]] = [CASE]
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
@@ -80,13 +85,14 @@ class Fake:
             ("relay", "GET", "/api/state"): STATE,
             ("relay", "GET", "/api/state/lt-538b57c98d"): STATE,
             ("relay", "GET", "/api/sources"): SOURCES,
-            ("dispatch", "GET", "/cases/case_9"): FREEZER,
+            ("relay", "GET", "/api/sites"): self.sites,
+            ("dispatch", "GET", "/cases/case_9"): next((c for c in self.cases if c["id"] == "case_9"), FREEZER),
             ("dispatch", "POST", "/cases/case_9/accept"): FREEZER | {"triage": "accepted"},
             ("dispatch", "POST", "/cases/case_9/decline"): FREEZER | {"triage": "declined", "state": "closed"},
             ("dispatch", "POST", "/cases/case_9/merge"): FREEZER | {"triage": "merged", "state": "closed"},
             ("helm", "GET", "/commands/cmd_1"): COMMAND | {"state": "pending", "correlation": "m_open"},
             ("dispatch", "GET", "/work"): [TASK],
-            ("dispatch", "GET", "/cases"): [CASE],
+            ("dispatch", "GET", "/cases"): self.cases,
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
             ("helm", "GET", "/commands"): [COMMAND],
             ("helm", "POST", "/commands/cmd_1/approve"): COMMAND | {"state": "running"},
