@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An empty `CONN_TOKEN`, such as a blank line in an env file, no longer turns off the `http.token` in the config file and leaves the API open (areed145/relay#220). With no token in the file, Conn runs open as before. `${NAME}` in `http.token` reads the environment, and Conn won't start if it isn't set, where the text itself was the token.
 - The phone's pages say "normal priority" where a yellow "normal" under an alarm's title read as if all was well. Only a high or urgent priority has a color (#35).
 - **Cancel** on the web page's note prompt sends nothing. It approved or rejected the command anyway (#30).
 - Docker's health check asks the port Conn is configured to serve on, from `conn.yaml` or `CONN_PORT`. It always asked 8090, so Conn at the lake, on 8110, showed as unhealthy while it was well (#19).
