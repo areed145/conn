@@ -36,6 +36,14 @@ class HttpConfig(Model):
         """Left empty in an env file means not set, and not set asks for the token."""
         return True if v == "" else v
 
+    @field_validator("token")
+    @classmethod
+    def _env(cls, v: str | None) -> str | None:
+        """Unset is an error, not "no token": that would leave the API open to anyone."""
+        if v and not (got := env(v)):
+            raise ValueError(f"http.token is {v}, and that variable isn't set")
+        return got if v else None
+
 
 def env(value: str | None) -> str | None:
     """``${NAME}`` reads the environment, so secrets stay out of config files."""
@@ -114,6 +122,8 @@ def load_config(path: str | Path | None = None, **overrides: Any) -> Config:
         raw = yaml.safe_load(Path(path).read_text()) or {}
     for var, keys in ENV.items():
         if var in os.environ:
+            if keys == ("http", "token") and not os.environ[var]:
+                continue  # empty is the same as unset: it must not turn off the token the file asks for
             node = raw
             for k in keys[:-1]:
                 node = node.setdefault(k, {})
