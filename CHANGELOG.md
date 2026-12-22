@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- **Alarms on the phone** (areed145/relay#200). Under *Alarms you made* on `/m/`, a person picks a thing from Lattice and one of its readings, says when it's wrong, what it means and who hears, and sees how often it would have gone off in the past week before turning it on. They change and remove it there too. Sigint keeps the alarm and Dispatch keeps who hears; Conn keeps neither. New routes `/api/things`, `/api/readings`, `/api/hears`, `/api/alarms` and `/api/alarms/try`, and actions `save_alarm`, `remove_alarm`, `save_recipient` and `remove_recipient`.
+
 ### Fixed
 
 - An empty `CONN_TOKEN`, such as a blank line in an env file, no longer turns off the `http.token` in the config file and leaves the API open (areed145/relay#220). With no token in the file, Conn runs open as before. `${NAME}` in `http.token` reads the environment, and Conn won't start if it isn't set, where the text itself was the token.

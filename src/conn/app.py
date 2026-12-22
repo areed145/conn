@@ -21,7 +21,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, views
+from . import __version__, alarms, views
 from .actions import ACTIONS, act
 from .live import Live
 from .neighbors import NeighborError, Neighbors
@@ -38,6 +38,11 @@ class ActIn(BaseModel):
     target: str | None = Field(None, description="The task or command id the action is on")
     fields: dict[str, Any] = Field(default_factory=dict)
     viewer: str | None = None
+
+
+class TryIn(BaseModel):
+    alarm: dict[str, Any] = Field(description="The alarm, as Sigint's `PUT /ops/alarms/{id}` takes it")
+    since: str = Field("7D", description="How far back, up to 31D")
 
 
 class Conn:
@@ -159,6 +164,13 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         except NeighborError as e:
             raise HTTPException(404 if e.status == 404 else 502, str(e)) from e
 
+    async def asked(load: Any) -> Any:
+        """As :func:`one`, with an owner's refusal passed on as it is, for a person to put right."""
+        try:
+            return await load
+        except NeighborError as e:
+            raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
+
     @app.get("/api/case/{case_id}")
     async def case(who: Looking, case_id: str) -> dict[str, Any]:
         """One case from Dispatch, with its chain of messages on Relay and the live values of its entities."""
@@ -184,6 +196,36 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One handover from Dispatch, with who is looking at it."""
         h = await one(c.neighbors.as_person(who.token).get("dispatch", f"/handovers/{handover_id}"))
         return {"viewer": who.name or cfg.viewer, "handover": h}
+
+    @app.get("/api/things")
+    async def things(who: Looking, q: str) -> Any:
+        """The things in Lattice that fit ``q``, to pick what an alarm watches."""
+        return await asked(alarms.things(c.neighbors.as_person(who.token), q))
+
+    @app.get("/api/readings")
+    async def readings(who: Looking, entity: str, namespace: str | None = None) -> Any:
+        """What Sigint can watch about a thing: each reading, its unit and what it is now."""
+        return await asked(alarms.readings(c.neighbors.as_person(who.token), entity, namespace))
+
+    @app.get("/api/hears")
+    async def hears(who: Looking, site: str | None = None) -> Any:
+        """Who can be told about an alarm at a site: Dispatch's triggers that hear it, and the roles somebody holds."""
+        return await asked(alarms.hears(c.neighbors.as_person(who.token), site or cfg.site))
+
+    @app.get("/api/alarms")
+    async def made(who: Looking) -> Any:
+        """The alarms people made one at a time, from Sigint, each with who hears about it, from Dispatch."""
+        return await asked(alarms.listing(c.neighbors.as_person(who.token)))
+
+    @app.post("/api/alarms/try")
+    async def attempt(who: Looking, body: TryIn) -> Any:
+        """When an alarm that isn't saved would have gone off, from Sigint. Nothing is saved or sent."""
+        return await asked(alarms.attempt(c.neighbors.as_person(who.token), body.alarm, body.since))
+
+    @app.get("/api/alarms/{alarm_id}")
+    async def alarm(who: Looking, alarm_id: str) -> Any:
+        """One alarm from Sigint, with who hears about it, from Dispatch."""
+        return await asked(alarms.one(c.neighbors.as_person(who.token), alarm_id))
 
     @app.post("/api/act")
     async def do(who: Looking, body: ActIn) -> Any:

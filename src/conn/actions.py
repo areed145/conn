@@ -4,6 +4,7 @@ still decides about tasks and Helm still decides about commands. Conn only forwa
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 from .neighbors import Neighbors
 
@@ -22,7 +23,14 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "approve_command": ("helm", "/commands/{id}/approve"),
     "reject_command": ("helm", "/commands/{id}/reject"),
     "ask": ("seer", "/ask"),
+    "save_alarm": ("sigint", "/ops/alarms/{id}"),
+    "remove_alarm": ("sigint", "/ops/alarms/{id}"),
+    "save_recipient": ("dispatch", "/api/recipients/{id}"),
+    "remove_recipient": ("dispatch", "/api/recipients/{id}"),
 }
+# What an owner keeps under an id is put there or taken away; everything else is a POST. Both name the version they change.
+METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE"}
+KEPT = {"save_alarm": "alarm", "save_recipient": "rule"}  # the field that has what to keep
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -63,5 +71,15 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
     if "{id}" in path:
         if not target:
             raise ValueError(f"{action} needs a target id")
-        path = path.format(id=target)
+        path = path.format(id=quote(target, safe=""))
+    if action in METHODS:
+        query = {k: fields[k] for k in ("version", "dry_run") if fields.get(k) is not None}
+        if neighbor == "dispatch":
+            query["by"] = viewer
+        kept = KEPT.get(action)
+        if kept and not isinstance(fields.get(kept), dict):
+            raise ValueError(f"{action} needs fields.{kept}")
+        if not kept and "version" not in query:
+            raise ValueError(f"{action} needs fields.version: the one to take away")
+        return await n.call(neighbor, METHODS[action], path, params=query, **({"json": fields[kept]} if kept else {}))
     return await n.post(neighbor, path, body(action, viewer, fields))

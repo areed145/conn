@@ -1,0 +1,230 @@
+"""Making an alarm on a screen: what there is to pick from, and what goes to which owner (areed145/relay#200)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+import conn
+from conn.app import Conn, create_app
+from conn.neighbors import Neighbors
+from conn.settings import Config
+
+NODE = shutil.which("node")
+SCRIPT = (Path(conn.__file__).parent / "static" / "alarms.js").read_text()
+
+DOOR = {"entity": "lt-door", "namespace": "home", "role": "door", "limit": {"high": 0.5, "holds": True, "on_delay": "10min"},
+        "summary": "Front door open", "response": "Close it", "severity": "major"}  # fmt: skip
+KEPT = {"id": "door-open", "version": 2, "alarm": DOOR, "status": "active", "name": "Front Door"}
+RULE = {"alarm": "door-open", "version": 1, "rule": {"trigger": "sigint-alarms", "to": "owner", "quiet": False}}
+THINGS = {
+    "home": [{"id": "lt-1", "name": "lake/Porch Light", "kind": "device"},
+             {"id": "lt-door", "name": "lake/Front Door", "kind": "device"}],
+    "wells": [{"id": "lt-9", "name": "Pad 4 front door", "kind": "door"}],
+}  # fmt: skip
+
+
+class Owners:
+    """Lattice, Sigint and Dispatch, as far as an alarm goes."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, dict[str, str], Any]] = []
+        self.answers: dict[tuple[str, str], httpx.Response] = {}
+        self.timeouts: dict[str, Any] = {}
+
+    def __call__(self, r: httpx.Request) -> httpx.Response:
+        path = f"{r.url.host}{r.url.raw_path.decode().split('?')[0]}"
+        self.calls.append((r.method, path, dict(r.url.params), json.loads(r.content) if r.content else None))
+        self.timeouts[path] = r.extensions["timeout"]["read"]
+        got: dict[tuple[str, str], Any] = {
+            ("GET", "lattice/api"): {"namespaces": [{"name": n} for n in THINGS]},
+            **{("GET", f"lattice/api/ns/{n}/entities"): {"entities": rows} for n, rows in THINGS.items()},
+            ("GET", "sigint/ops/alarms"): [KEPT, KEPT | {"id": "other"}],
+            ("GET", "sigint/ops/alarms/door-open"): KEPT,
+            ("GET", "sigint/ops/readings"): {"entity": "lt-door", "readings": []},
+            ("POST", "sigint/ops/alarms/try"): {"times": []},
+            ("GET", "dispatch/api/recipients"): [RULE],
+            ("GET", "dispatch/api/recipients/door-open"): RULE,
+            ("GET", "dispatch/api/triggers"): [{"name": "sigint-alarms", "to": "on-call"}],
+            ("GET", "dispatch/api/on-call"): [{"role": "on-call", "people": ["adam"]}, {"role": "nobody", "people": []}],
+        }
+        if (r.method, path) in self.answers:
+            return self.answers[r.method, path]
+        if r.method in ("PUT", "DELETE"):
+            return httpx.Response(200, json={"changed": True, "version": 3})
+        return (
+            httpx.Response(200, json=got[r.method, path])
+            if (r.method, path) in got
+            else httpx.Response(404, json={"detail": "no"})
+        )
+
+
+@pytest.fixture
+def owners() -> Owners:
+    return Owners()
+
+
+@pytest.fixture
+def c(owners: Owners) -> TestClient:
+    cfg = Config.model_validate({
+        "site": "lake", "viewer": "adam", "neighbors": {n: {"url": f"http://{n}"} for n in ("lattice", "sigint", "dispatch")},
+    })  # fmt: skip
+    return TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(owners)))))
+
+
+def test_things_come_from_every_namespace_with_the_name_first(c: TestClient) -> None:
+    got = c.get("/api/things?q=front door").json()
+    assert [(r["id"], r["namespace"]) for r in got] == [("lt-door", "home"), ("lt-9", "wells"), ("lt-1", "home")]
+
+
+def test_what_a_thing_has_and_who_can_hear(c: TestClient, owners: Owners) -> None:
+    assert c.get("/api/readings?entity=lt-door&namespace=home").json()["entity"] == "lt-door"
+    assert owners.calls[-1][2] == {"entity": "lt-door", "namespace": "home"}
+    got = c.get("/api/hears").json()
+    assert [r["role"] for r in got["roles"]] == ["on-call"] and got["triggers"][0]["to"] == "on-call"
+    assert ("GET", "dispatch/api/triggers", {"subject": "sigint.lake.alert.opened"}, None) in owners.calls
+    c.get("/api/hears?site=hewie")
+    assert ("GET", "dispatch/api/triggers", {"subject": "sigint.hewie.alert.opened"}, None) in owners.calls
+
+
+def test_the_alarms_with_who_hears(c: TestClient, owners: Owners) -> None:
+    got = c.get("/api/alarms").json()
+    assert [(a["id"], a["rule"] and a["rule"]["rule"]["to"]) for a in got["alarms"]] == [("door-open", "owner"), ("other", None)]
+    assert c.get("/api/alarms/door-open").json() == {"alarm": KEPT, "rule": RULE, "errors": {}}
+    assert c.get("/api/alarms/gone").status_code == 404
+    owners.answers["GET", "dispatch/api/recipients/door-open"] = httpx.Response(404, json={"detail": "no rule"})
+    assert c.get("/api/alarms/door-open").json() == {"alarm": KEPT, "rule": None, "errors": {}}
+    for path in ("dispatch/api/recipients", "dispatch/api/recipients/door-open"):
+        owners.answers["GET", path] = httpx.Response(500)
+    assert len(c.get("/api/alarms").json()["alarms"]) == 2 and "dispatch" in c.get("/api/alarms").json()["errors"]
+    assert "dispatch" in c.get("/api/alarms/door-open").json()["errors"]  # not "nobody was named"
+
+
+def test_trying_waits_for_sigint_and_passes_a_refusal_on(c: TestClient, owners: Owners) -> None:
+    assert c.post("/api/alarms/try", json={"alarm": DOOR}).json() == {"times": []}
+    assert owners.calls[-1] == ("POST", "sigint/ops/alarms/try", {"since": "7D"}, DOOR)
+    assert owners.timeouts["sigint/ops/alarms/try"] == 60
+    owners.answers["POST", "sigint/ops/alarms/try"] = httpx.Response(422, json={"detail": "it has no door to watch"})
+    r = c.post("/api/alarms/try", json={"alarm": DOOR})
+    assert (r.status_code, r.json()["detail"]) == (422, "it has no door to watch")
+
+
+def test_each_save_goes_to_its_owner(c: TestClient, owners: Owners) -> None:
+    def act(action: str, target: str | None = "door-open", **fields: Any) -> int:
+        return c.post("/api/act", json={"action": action, "target": target, "fields": fields}).status_code
+
+    assert act("save_alarm", alarm=DOOR, version=2, dry_run=True) == 200
+    assert owners.calls[-1] == ("PUT", "sigint/ops/alarms/door-open", {"version": "2", "dry_run": "true"}, DOOR)
+    assert act("save_recipient", rule=RULE["rule"], version=None) == 200
+    assert owners.calls[-1] == ("PUT", "dispatch/api/recipients/door-open", {"by": "adam"}, RULE["rule"])
+    assert act("remove_recipient", version=1) == 200
+    assert owners.calls[-1] == ("DELETE", "dispatch/api/recipients/door-open", {"version": "1", "by": "adam"}, None)
+    assert act("remove_alarm", version=2) == 200 and owners.calls[-1][:3] == (
+        "DELETE",
+        "sigint/ops/alarms/door-open",
+        {"version": "2"},
+    )
+    sent = len(owners.calls)
+    assert act("save_alarm") == act("remove_alarm") == act("save_alarm", target=None, alarm=DOOR) == 422
+    assert len(owners.calls) == sent
+    act("save_alarm", "../setups/lake", alarm=DOOR)  # an id is one name, never a way to somewhere else
+    assert owners.calls[-1][1] == "sigint/ops/alarms/..%2Fsetups%2Flake"
+
+
+def js(expr: str) -> Any:
+    """What the page's own script makes of ``expr``."""
+    assert NODE
+    script = f"{SCRIPT}\n(async () => console.log(JSON.stringify(await ({expr}))))();"
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    return json.loads(out.stdout)
+
+
+needs_node = pytest.mark.skipif(NODE is None, reason="needs node")
+DRAFT = {"thing": {"entity": "lt-1", "namespace": "home"}, "role": "temperature", "limit": "45", "lasting": "30min",
+         "summary": " Cold ",
+         "consequence": "", "response": "Turn the heat up",
+         "severity": "severe", "within": "", "trigger": "t", "to": "owner", "quiet": False}  # fmt: skip
+
+
+@needs_node
+@pytest.mark.parametrize(
+    ("kind", "wrong"),
+    [
+        ("below", {"limit": {"low": 45, "on_delay": "30min"}}),
+        ("above", {"limit": {"high": 45, "on_delay": "30min"}}),
+        ("falling", {"forecast": {"low": 45, "horizon": "30min"}}),
+        ("rising", {"forecast": {"high": 45, "horizon": "30min"}}),
+        ("on", {"limit": {"high": 0.5, "on_delay": "30min", "holds": True}}),
+        ("off", {"limit": {"low": 0.5, "on_delay": "30min", "holds": True}}),
+        ("silent", {"silent_after": "30min"}),
+    ],
+)
+def test_each_kind_of_wrong_and_back(kind: str, wrong: dict[str, Any]) -> None:
+    sent = js(f"alarmOf({json.dumps(DRAFT | {'kind': kind})})")
+    rest = {"entity": "lt-1", "namespace": "home", "role": "temperature", "summary": "Cold", "response": "Turn the heat up"}
+    assert sent == rest | {"severity": "severe"} | wrong
+    back = f"alarmOf(draftOf({{id: 'a', version: 1, alarm: {json.dumps(sent)}}}, null))"
+    assert js(back) == sent
+
+
+@needs_node
+def test_an_alarm_that_says_more_than_the_form_is_left_alone() -> None:
+    for more in (
+        {"limit": {"low": 1, "high": 2}},
+        {"forecast": {"low": 1, "horizon": "6h", "window": "1h"}},
+        {"limit": {"high": 1, "silent_after": "1h"}},
+    ):
+        alarm = {k: v for k, v in DOOR.items() if k != "limit"} | more
+        assert js(f"draftOf({{id: 'a', version: 1, alarm: {json.dumps(alarm)}}}, null)") is None, more
+    kept = DOOR | {"cause": "A latch", "where": {"platform": "zha"}, "class": "alarm"}
+    assert js(f"alarmOf(draftOf({{id: 'a', version: 1, alarm: {json.dumps(kept)}}}, null))") == kept  # what it doesn't show stays
+
+
+@needs_node
+def test_an_id_and_the_words() -> None:
+    assert js('[idOf("Chalet: 10 °C, à l\'aube!"), idOf("°"), idOf("Cold", 2)]') == ["chalet-10-c-a-l-aube", "alarm", "cold-2"]
+    assert js('idOf("The front door has been open for 30 minutes")') == "the-front-door-has-been-open-for-30"
+    assert js(f"saysWhen({json.dumps(DOOR)})") == "On or open for 10 minutes"
+    assert js('saysWhen({limit: {low: 1, high: 3}}, "°F")') == "Below 1 °F or above 3 °F"
+
+
+def turned_on(draft: dict[str, Any], refuse: dict[str, int]) -> tuple[Any, list[str]]:
+    """What turning a draft on sends, when the calls named in ``refuse`` are refused."""
+    got = js(f"""(async () => {{
+      const sent = [], refuse = {json.dumps(refuse)};
+      const call = async (action, id, f) => {{
+        const what = `${{f.dry_run ? "check " : ""}}${{action}} ${{id}}${{f.version == null ? "" : " @" + f.version}}`;
+        sent.push(what);
+        if (refuse[what]) throw Object.assign(new Error("no"), {{status: refuse[what]}});
+        return {{changed: true, version: 7}};
+      }};
+      let id = null; try {{ id = await turnOn({json.dumps(draft)}, call); }} catch (e) {{}}
+      return [id, sent];
+    }})()""")
+    return got[0], got[1]
+
+
+@needs_node
+def test_nothing_is_on_until_the_right_people_hear() -> None:
+    new = DRAFT | {"kind": "below"}
+    checks = ["check save_recipient cold", "check save_alarm cold"]
+    assert turned_on(new, {}) == ("cold", [*checks, "save_recipient cold", "save_alarm cold"])
+    # another alarm has that id: this one gets the next
+    want = [*checks, "check save_recipient cold-2", "check save_alarm cold-2", "save_recipient cold-2", "save_alarm cold-2"]
+    assert turned_on(new, {"check save_alarm cold": 409}) == ("cold-2", want)
+    assert turned_on(new, {"check save_alarm cold": 422}) == (None, checks)
+    # Sigint refuses after all: nobody is named for an alarm that isn't there
+    assert turned_on(new, {"save_alarm cold": 502}) == (
+        None,
+        [*checks, "save_recipient cold", "save_alarm cold", "remove_recipient cold @7"],
+    )
+    old = new | {"id": "door", "version": 2, "ruleVersion": 1, "wasRule": RULE["rule"]}
+    sent = turned_on(old, {"save_alarm door @2": 409})[1]
+    assert sent[2:] == ["save_recipient door @1", "save_alarm door @2", "save_recipient door @7"]
