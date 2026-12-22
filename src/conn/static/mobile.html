@@ -341,7 +341,7 @@ window.addEventListener("hashchange", route);
 fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").textContent = h.site || "").catch(() => {});
 route();
 const typing = () => [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !document.getElementById("save-way") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !asking && !document.getElementById("save-way") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
 </script>
 </body>
 </html>

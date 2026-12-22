@@ -4,6 +4,7 @@
 const WHENS = {always: "Every page", failed: "If the ones above fail", unanswered: "If nobody answers"};
 const HOW = {confirmed: "works", untested: "not tested", failing: "not working"};
 const channelName = n => ({homeassistant: "Home Assistant phone", teams: "Teams"})[n] || n;  // as the site named it, or what it is
+let asking = false;  // a change or a test is on its way, so the page's timer waits
 let sent = {};  // test pages sent from here, by the way they went
 const wayKey = w => w.channel + " " + w.address;
 
@@ -13,7 +14,7 @@ function wayCard(w, i, mine) {
   const key = wayKey(w), waiting = sent[key] && !(w.confirmed && w.confirmed > sent[key].at);
   const how = w.state === "failing" ? `<p class="err">${esc(w.problem)}${w.failed ? `<span class="label">${when(w.failed)}</span>` : ""}</p>`
     : w.state === "confirmed" ? `<p class="label">A test arrived ${when(w.confirmed)}</p>`
-    : `<p class="err">Nobody has seen a page arrive here yet.</p>`;
+    : `<p class="err">${w.confirmed ? `The newest test hasn't arrived. One did ${when(w.confirmed)}` : "Nobody has seen a page arrive here yet"}.</p>`;
   return `<div class="card" data-way="${i}"><p class="top"><b>${esc(channelName(w.channel))}</b><span class="chip ${w.state === "failing" ? "high" : w.state === "untested" ? "normal" : ""}">${HOW[w.state]}</span></p>
     <p class="address">${esc(w.address)}</p>
     ${i && mine ? `<select data-when="${i}" aria-label="When ${esc(w.channel)} is used">${options(WHENS, w.when)}</select>` : `<p class="label">${WHENS[w.when]}</p>`}${how}
@@ -32,8 +33,8 @@ async function reachView() {
     ${v.ways.map((w, i) => wayCard(w, i, mine || site)).join("")}
     ${v.channels.length ? `<h2>Add a way</h2><div id="add">${field("Through", picks("channel", Object.fromEntries(v.channels.map(c => [c.name, esc(channelName(c.name))])), ""))}<div id="where"></div></div>` : ""}
     ${mine ? `<p class="note"><a href="#" id="back">Go back to how the site has it</a></p>` : ""}`;
-  const busy = on => main.querySelectorAll("button, select").forEach(b => b.disabled = on);
-  const redraw = () => { if (location.hash === "#/reach") return route(); };
+  const busy = on => { asking = on; main.querySelectorAll("button, select").forEach(b => b.disabled = on); };
+  const redraw = () => { asking = false; if (location.hash === "#/reach") return route(); };
   const attempt = async f => { busy(true); try { await f(); } catch (e) { toast(e.message); if (e.status !== 409) { busy(false); return; } } await redraw(); };
   const save = (ways, said) => attempt(async () => { await send("save_reach", null, {reach: {ways: tidy(ways)}, version: v.version}); toast(said); });
   const each = (name, on, f) => main.querySelectorAll(`[data-${name}]`).forEach(b => b[on] = () => f(+b.dataset[name], b));
@@ -69,7 +70,7 @@ async function reachView() {
 async function arrived(test) {
   const here = turn, got = await send("confirm_reach", null, {test});
   sent = {};
-  toast(`It arrived: pages reach you through ${channelName(got.channel)}`);
+  toast(got.state === "confirmed" ? `It arrived: pages reach you through ${channelName(got.channel)}` : `It arrived, but ${channelName(got.channel)} has had a problem since`);
   if (here !== turn) return;
   history.replaceState(null, "", "#/reach");
   await reachView();

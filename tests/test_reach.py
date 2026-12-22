@@ -94,6 +94,7 @@ def test_a_role_nobody_may_be_reached_for_has_a_warning() -> None:
     rows = c.get("/api/on-call").json()
     assert [r["warning"] for r in rows] == ["kate: no way to be reached", "kate: no way to be reached", None]
     assert p.calls[-1] == ("GET", "relay/api/reach", [("person", "adam"), ("person", "kate")], None)
+    assert p.timeout["relay/api/reach"] < 5  # who is on call doesn't wait long for it
     assert c.get("/api/panels/on_call").json()["rows"] == rows
 
 

@@ -11,6 +11,8 @@ from .neighbors import NeighborError, Neighbors
 
 PATIENCE = 30.0  # seconds: Relay waits up to 20 for a channel to take a test page
 
+ASIDE = 2.0  # seconds: who is on call shows without waiting longer than this for whether they can be reached
+
 
 async def mine(n: Neighbors, viewer: str) -> dict[str, Any]:
     """The viewer's own ways to be reached, how each is doing, and the channels to choose from, from Relay."""
@@ -24,7 +26,7 @@ async def doubts(n: Neighbors, people: set[str]) -> dict[str, str]:
     if not people or not n.has("relay"):
         return {}
     try:
-        got = await n.get("relay", "/api/reach", person=sorted(people))
+        got = await n.call("relay", "GET", "/api/reach", params={"person": sorted(people)}, timeout=ASIDE)
     except NeighborError as e:
         return {} if e.status == 404 else dict.fromkeys(people, "Relay can't say if pages arrive")
     return {r["person"]: r.get("problem") or "no test page has arrived yet" for r in got if r.get("reached") != "confirmed"}
