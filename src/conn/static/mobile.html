@@ -211,6 +211,7 @@ async function handoverView(id) {
 
 /* The way to the other pieces: each with its health, and a link to its own console. A bare port is on the host this page is open at. */
 function at(url) { return url[0] === ":" ? location.protocol + "//" + location.hostname + url : url; }
+let lastPieces = "";  // drawn again at once, so a refresh doesn't make the page jump
 function pieces(rows) {
   if (!rows.some(r => r.url)) return "";
   const line = r => `<span><i class="dot ${r.ok ? "ok" : r.ok === false ? "no" : ""}"></i>${esc(r.piece)}</span>
@@ -219,15 +220,17 @@ function pieces(rows) {
 }
 
 async function home() {
-  const [p, waiting, all] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => []),
-    api("/api/panels/health").then(h => h.rows).catch(() => [])]);  // a Conn without that panel has no list
+  const [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
   const rows = p.rows || [];
   main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta"><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span><span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
-      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a></p>` + pieces(all);
+      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a></p><div id="pieces">${lastPieces}</div>`;
+  // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
+  api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
+    .catch(() => {});  // a Conn without that panel has no list
 }
 
 async function caseView(id) {

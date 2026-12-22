@@ -9,7 +9,7 @@ http:
 neighbors:
   lattice:  {url: "http://localhost:8095", token: "${LATTICE_TOKEN}"}
   relay:    {url: "http://localhost:8096", token: "${RELAY_TOKEN}"}
-  sigint:   {url: "http://localhost:8098"}   # its health only: its alerts arrive through Relay
+  sigint:   {url: "http://localhost:8000"}   # its health only: its alerts arrive through Relay
   dispatch: {url: "http://localhost:8100", token: "${DISPATCH_TOKEN}"}
   helm:     {url: "http://localhost:8102", token: "${HELM_TOKEN}"}
   seer:     {url: "http://localhost:8104", token: "${SEER_TOKEN}"}
