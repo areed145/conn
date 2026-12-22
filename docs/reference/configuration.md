@@ -5,7 +5,13 @@ One YAML file (`-c` or `$CONN_CONFIG`), then `CONN_*` environment variables.
 ```yaml
 site: lake
 viewer: adam                       # whose work "My work" shows
-http: {port: 8090, token: "..."}   # or CONN_TOKEN
+http:
+  port: 8090
+  token: "..."                     # or CONN_TOKEN
+  console: true                    # serve the terminal console at /; when false, / is the web page
+  console_sign_in: true            # a browser gives the token once to open it; CONN_CONSOLE_SIGN_IN
+  console_act: false               # whether a console opened without a sign-in or a token may change things, as viewer
+  consoles: 8                      # how many can be open at once, about 80 MB each
 sign_in:                           # optional; see Sign people in
   issuer: https://id.example.net
   client_id: "..."
@@ -35,3 +41,5 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `CONN_CONFIG` | The config file |
 | `CONN_SITE`, `CONN_PORT`, `CONN_VIEWER` | `site`, `http.port`, `viewer` |
 | `CONN_TOKEN` | `http.token`, the bearer token for Conn's own API |
+| `CONN_CONSOLE_SIGN_IN` | `http.console_sign_in`: `false` lets anyone who can reach Conn open the [console](console.md#in-the-browser) |
+| `CONN_URL` | The Conn that `conn` with no command opens |

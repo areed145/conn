@@ -14,7 +14,7 @@ two houses and in an oil and gas operations center alike:
 - **Actions** that go to the owner: claim or complete a task, approve or reject a command, ask Seer. The owner
   decides; Conn shows its answer or its refusal.
 - **An overview for agents** over HTTP and MCP, so one call shows the whole picture.
-- **A command line** that prints the same overview in a terminal.
+- **A terminal console**, also in the browser and on a phone, with a tab per panel and the same actions.
 
 Conn keeps no data. Every row on the screen belongs to the piece that shows it, and a piece that is down or not
 configured empties only its own panels.
@@ -55,7 +55,8 @@ its own.
 pip install "conn-console[all] @ git+https://github.com/areed145/conn"
 conn -c examples/conn.local.yaml check       # neighbors and panels
 conn -c examples/conn.local.yaml overview    # every panel, in the terminal
-conn -c examples/conn.local.yaml serve       # the console on http://localhost:8090
+conn -c examples/conn.local.yaml serve       # terminal console on http://localhost:8090, web page at /web
+conn                                         # the same console in this shell
 ```
 
 Each neighbor's token is read from the environment (`DISPATCH_TOKEN`, `HELM_TOKEN` and so on).
@@ -64,7 +65,7 @@ Each neighbor's token is read from the environment (`DISPATCH_TOKEN`, `HELM_TOKE
 
 - **Tutorials:** [Getting started](docs/tutorials/index.md)
 - **How-to guides:** [Add a panel](docs/how-to/add-a-panel.md) · [Connect an agent](docs/how-to/connect-an-agent.md)
-- **Reference:** [Configuration](docs/reference/configuration.md) · [HTTP API](docs/reference/api.md) · [MCP server](docs/reference/mcp.md)
+- **Reference:** [Console](docs/reference/console.md) · [Command line](docs/reference/cli.md) · [Configuration](docs/reference/configuration.md) · [HTTP API](docs/reference/api.md) · [MCP server](docs/reference/mcp.md)
 - **Explanation:** [Principle and scope](docs/explanation/scope.md) · [Panels](docs/explanation/panels.md) · [Actions](docs/explanation/actions.md) · [Live updates](docs/explanation/live.md)
 - **Project:** [Plan](docs/project/plan.md) · [Roadmap](docs/project/roadmap.md) · [Gaps](docs/project/gaps.md)
 

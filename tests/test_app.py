@@ -3,10 +3,11 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from conn.app import Conn, create_app
-from conn.settings import Config
+from conn.settings import Config, SignInConfig
 
 from .conftest import ANSWER, Fake
 
@@ -19,10 +20,32 @@ def test_console_and_health_are_open(cfg: Config, conn: Conn) -> None:
     cfg.http.token = "t"
     c = client(cfg, conn)
     assert c.get("/healthz").json() == {"ok": True, "site": "home"}
-    assert "Conn" in c.get("/").text
+    assert "<title>conn</title>" in c.get("/").text  # the terminal console
+    assert "<title>Conn</title>" in c.get("/web").text and c.get("/m/").status_code == 200
     assert c.get("/static/logo.svg").status_code == 200
     assert c.get("/api/overview").status_code == 401
     assert c.get("/api/overview", headers={"Authorization": "Bearer t"}).status_code == 200
+
+
+def test_the_terminal_console_can_be_off_open_or_signed_in(cfg: Config, conn: Conn, monkeypatch: pytest.MonkeyPatch) -> None:
+    commands: list[list[str]] = []
+    monkeypatch.setattr("conn.terminal.mount", lambda app, **kw: commands.append(kw["command"]))
+    client(cfg, conn)
+    cfg.http.token = "t"
+    client(cfg, conn)
+    cfg.http.console_sign_in = False
+    client(cfg, conn)
+    cfg.http.console_act = True
+    client(cfg, conn)
+    # Nobody says who they are in an open console, so it changes nothing unless told to, and never approves commands.
+    assert [x[-1] for x in commands][2:] == ["--read-only", "--no-approvals"]
+    assert commands[0][-1] == "--read-only" and not commands[1][-1].startswith("--")  # with no token there's nobody to ask either
+    cfg.http.console = False
+    r = client(cfg, conn).get("/", follow_redirects=False)
+    assert r.is_redirect and r.headers["location"] == "web" and len(commands) == 4
+    cfg.http.console, cfg.http.token = True, None
+    cfg.sign_in = SignInConfig(issuer="https://id", client_id="conn", url="https://conn")  # nothing for it to read with
+    assert client(cfg, conn).get("/", follow_redirects=False).is_redirect and len(commands) == 4
 
 
 def test_info_and_panels(cfg: Config, conn: Conn) -> None:

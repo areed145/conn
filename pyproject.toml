@@ -22,6 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["fastmcp>=2.10"]
+tui = ["textual>=8.2,<9", "textual-serve>=1.1.3,<1.2", "pyfiglet>=1.0"]
 docs = ["mkdocs-material>=9.5,<10", "mkdocs-redirects>=1.2"]
 dev = [
   "pytest>=8",
@@ -30,8 +31,9 @@ dev = [
   "mypy>=1.10",
   "types-PyYAML",
   "fastmcp>=2.10",
+  "conn-console[tui]",
 ]
-all = ["conn-console[mcp]"]
+all = ["conn-console[mcp,tui]"]
 
 [project.scripts]
 conn = "conn.cli:main"
@@ -65,5 +67,5 @@ files = ["src/conn"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["fastmcp.*", "uvicorn.*"]
+module = ["fastmcp.*", "uvicorn.*", "pyfiglet.*"]
 ignore_missing_imports = true

@@ -1,4 +1,5 @@
-"""The console and its small API, served by ``conn serve`` (default port 8090).
+"""The consoles and their small API, served by ``conn serve`` (default port 8090): the terminal console at ``/``
+(:mod:`conn.terminal`), the web page at ``/web`` and the phone's page at ``/m/``.
 
 Once a token or sign-in is configured, every route that shows or does anything needs one of them; :mod:`conn.signin`
 says who is looking.
@@ -9,13 +10,15 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import __version__, views
@@ -26,6 +29,8 @@ from .node import mount_basics
 from .panels import Panel, build_panels, render
 from .settings import Config
 from .signin import Door, Looking, mount_sign_in
+
+log = logging.getLogger("conn")
 
 
 class ActIn(BaseModel):
@@ -57,6 +62,26 @@ class Conn:
         return await render(p, self.neighbors.as_person(token), viewer or self.cfg.viewer)
 
 
+def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
+    """Serve the terminal console at ``/``, reading this Conn over its own API. False when it can't be."""
+    if not cfg.http.console or (cfg.sign_in and not cfg.http.token):  # it reads with the token, and there is none
+        return False
+    try:
+        from .terminal import mount
+        from .tui import HOME
+    except ImportError as e:
+        log.warning("the terminal console needs the tui extra (%s); serving the web pages only", e)
+        return False
+    host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(cfg.http.host, cfg.http.host)
+    command = [sys.executable, "-m", "conn", "--url", f"http://{f'[{host}]' if ':' in host else host}:{cfg.http.port}"]
+    if not cfg.http.console_sign_in or not cfg.http.token:
+        # Nobody has said who they are, so it shows things only; and an approved command changes equipment, whatever is set.
+        command.append("--no-approvals" if cfg.http.console_act else "--read-only")
+    mount(app, piece="conn", command=command, env={"CONN_TOKEN": cfg.http.token} if cfg.http.token else {},
+          token=cfg.http.token, sign_in=cfg.http.console_sign_in, tabs=[HOME, *cfg.panels], limit=cfg.http.consoles)
+    return True
+
+
 def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     c = conn or Conn(cfg)
 
@@ -74,6 +99,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     door = app.state.door = Door(cfg, transport)
     mount_sign_in(app, door)
     mount_basics(app, lambda: {"ok": True, "site": cfg.site})
+    if not _serve_terminal(app, cfg):
+
+        @app.get("/", include_in_schema=False)
+        async def console() -> RedirectResponse:
+            return RedirectResponse("web")
 
     @app.get("/api/info")
     async def info(who: Looking) -> dict[str, Any]:

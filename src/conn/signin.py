@@ -236,7 +236,7 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
         r.set_cookie(name, value, max_age=age, path=path, secure=secure, httponly=True, samesite="lax")
 
     @app.get("/login", include_in_schema=False)
-    async def login(request: Request, next: str = "/") -> Response:
+    async def login(request: Request, next: str = "/web") -> Response:
         next = local_path(next)
         if request.url.netloc.lower() != urlsplit(home).netloc.lower() and "moved" not in request.query_params:
             # The provider comes back to ``url``, so the sign-in has to start there too. ``moved`` stops a loop behind a

@@ -25,6 +25,16 @@ class HttpConfig(Model):
     host: str = "0.0.0.0"
     port: int = 8090
     token: str | None = None
+    console: bool = Field(True, description="Serve the terminal console at /; when false, / is the web page")
+    console_sign_in: bool = Field(True, description="A browser gives the token once to open the terminal console")
+    console_act: bool = Field(False, description="Whether a console opened without a sign-in may change things")
+    consoles: int = Field(8, ge=1, description="How many terminal consoles can be open at once, about 80 MB each")
+
+    @field_validator("console_sign_in", mode="before")
+    @classmethod
+    def _blank(cls, v: Any) -> Any:
+        """Left empty in an env file means not set, and not set asks for the token."""
+        return True if v == "" else v
 
 
 def env(value: str | None) -> str | None:
@@ -92,7 +102,8 @@ class Config(Model):
         return v
 
 
-ENV = {"CONN_SITE": ("site",), "CONN_TOKEN": ("http", "token"), "CONN_PORT": ("http", "port"), "CONN_VIEWER": ("viewer",)}
+ENV = {"CONN_SITE": ("site",), "CONN_TOKEN": ("http", "token"), "CONN_PORT": ("http", "port"), "CONN_VIEWER": ("viewer",),
+       "CONN_CONSOLE_SIGN_IN": ("http", "console_sign_in")}
 
 
 def load_config(path: str | Path | None = None, **overrides: Any) -> Config:
