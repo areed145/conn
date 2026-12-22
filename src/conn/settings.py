@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ModelWrapValidatorHandler, PrivateAttr, field_validator, model_validator
 
 _TOKEN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -76,11 +76,26 @@ class Neighbor(Model):
     token: str | None = None
     timeout: float = 3.0
     sign_in: bool = Field(False, description="It checks sign-ins itself, so it is asked with a person's own token")
+    _unset: str | None = PrivateAttr(None)
 
     @field_validator("token")
     @classmethod
     def _env(cls, v: str | None) -> str | None:
         return env(v)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _remember(cls, data: Any, make: ModelWrapValidatorHandler[Neighbor]) -> Neighbor:
+        n = make(data)
+        given = data.get("token") if isinstance(data, dict) else None
+        if given and n.token is None:
+            n._unset = given[2:-1]
+        return n
+
+    @property
+    def unset(self) -> str | None:
+        """The variable that ``token`` names, when it is unset or empty."""
+        return self._unset
 
 
 class LiveConfig(Model):

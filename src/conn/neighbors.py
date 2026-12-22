@@ -4,6 +4,7 @@ of the screen still works."""
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -11,6 +12,8 @@ from typing import Any
 import httpx
 
 from .settings import Config, Neighbor
+
+log = logging.getLogger("conn.neighbors")
 
 # What an owner answers when it understood the request and won't do it. A 401 is not one: it means Conn's own token is
 # wrong, which the person asking can't put right by signing in to Conn again.
@@ -36,10 +39,24 @@ def _refusal(name: str, r: httpx.Response) -> NeighborError:
     return NeighborError(message, r.status_code, detail)
 
 
+def _locked_out(name: str, n: Neighbor, person: bool) -> str:
+    """What to do about a piece that answers 401, for whoever set Conn up."""
+    if person:
+        return f"{name} answered 401: it didn't accept this sign-in"
+    if n.token:
+        return f"{name} answered 401: it doesn't accept the token Conn has for it, neighbors.{name}.token"
+    if n.unset:
+        return f"{name} answered 401: it needs a token, and {n.unset} is not set where Conn runs"
+    return f"{name} answered 401: it needs a token, so set neighbors.{name}.token in Conn's config"
+
+
 class Neighbors:
     def __init__(self, cfg: Config, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.cfg = cfg
         self._person: str | None = None
+        for name, n in cfg.neighbors.items():
+            if n.unset:
+                log.warning("%s is not set, so Conn asks %s without a token", n.unset, name)
         self._clients: dict[str, httpx.AsyncClient] = {
             name: self._client(n, transport) for name, n in cfg.neighbors.items()}
 
@@ -66,12 +83,15 @@ class Neighbors:
     async def _send(self, name: str, method: str, path: str, **kw: Any) -> httpx.Response:
         if name not in self._clients:
             raise NeighborError(f"{name} is not configured")
-        if self._person and self.cfg.neighbors[name].sign_in:
+        person = bool(self._person and self.cfg.neighbors[name].sign_in)
+        if person:
             kw["headers"] = {"Authorization": f"Bearer {self._person}"}
         try:
             r = await self._clients[name].request(method, path, **kw)
         except httpx.HTTPError as e:
             raise NeighborError(f"{name} did not answer: {type(e).__name__}") from e
+        if r.status_code == 401:
+            raise NeighborError(_locked_out(name, self.cfg.neighbors[name], person))
         if r.status_code >= 400:
             raise _refusal(name, r)
         return r
