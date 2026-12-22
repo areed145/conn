@@ -1,0 +1,82 @@
+/* How to reach me (areed145/relay#223): the viewer's own ways, a test page through each, and saying it arrived. Loaded before the
+   page's own script, whose main, api, esc, when and toast it uses, and alarms.js, whose send, field, picks and options it uses.
+   Relay keeps the ways and sends the test. Each change is saved as it is made. */
+const WHENS = {always: "Every page", failed: "If the ones above fail", unanswered: "If nobody answers"};
+const HOW = {confirmed: "works", untested: "not tested", failing: "not working"};
+const channelName = n => ({homeassistant: "Home Assistant phone", teams: "Teams"})[n] || n;  // as the site named it, or what it is
+let sent = {};  // test pages sent from here, by the way they went
+const wayKey = w => w.channel + " " + w.address;
+
+/* The first way is for every page, so what moves up there becomes that. */
+function tidy(ways) { return ways.map((w, i) => ({channel: w.channel, address: w.address, when: i ? w.when : "always"})); }
+function wayCard(w, i, mine) {
+  const key = wayKey(w), waiting = sent[key] && !(w.confirmed && w.confirmed > sent[key].at);
+  const how = w.state === "failing" ? `<p class="err">${esc(w.problem)}${w.failed ? `<span class="label">${when(w.failed)}</span>` : ""}</p>`
+    : w.state === "confirmed" ? `<p class="label">A test arrived ${when(w.confirmed)}</p>`
+    : `<p class="err">Nobody has seen a page arrive here yet.</p>`;
+  return `<div class="card" data-way="${i}"><p class="top"><b>${esc(channelName(w.channel))}</b><span class="chip ${w.state === "failing" ? "high" : w.state === "untested" ? "normal" : ""}">${HOW[w.state]}</span></p>
+    <p class="address">${esc(w.address)}</p>
+    ${i && mine ? `<select data-when="${i}" aria-label="When ${esc(w.channel)} is used">${options(WHENS, w.when)}</select>` : `<p class="label">${WHENS[w.when]}</p>`}${how}
+    <div class="actions">${waiting ? `<button class="primary wide" data-arrived="${i}">It arrived</button>` : ""}
+      <button class="${waiting ? "" : "primary"}${mine ? "" : " wide"}" data-test="${i}">Send ${waiting ? "another" : "a test"}</button>${mine ? `<button data-remove="${i}">Remove</button>` : ""}</div></div>`;
+}
+async function reachView() {
+  const here = turn, v = await api("/api/reach");
+  if (here !== turn) return;
+  const mine = v.set_by === "self", site = v.set_by === "site", keep = mine || site ? v.ways : [];
+  const channels = Object.fromEntries(v.channels.map(c => [c.name, c]));
+  main.innerHTML = `<h1>How to reach me</h1>
+    <p class="meta">${esc(v.person)}${mine && v.changed ? `<span>changed ${when(v.changed.at)}</span>` : ""}</p>
+    ${v.problem ? `<div class="card"><p class="err"><b>Pages can't reach you now.</b><br>${esc(v.problem)}</p></div>` : ""}
+    ${site ? `<p class="note">This is how the site is set up. Change it and it is yours.</p>` : v.set_by === "everyone" ? `<p class="note">Pages for you go where everyone's go. Add your own to change that.</p>` : ""}
+    ${v.ways.map((w, i) => wayCard(w, i, mine || site)).join("")}
+    ${v.channels.length ? `<h2>Add a way</h2><div id="add">${field("Through", picks("channel", Object.fromEntries(v.channels.map(c => [c.name, esc(channelName(c.name))])), ""))}<div id="where"></div></div>` : ""}
+    ${mine ? `<p class="note"><a href="#" id="back">Go back to how the site has it</a></p>` : ""}`;
+  const busy = on => main.querySelectorAll("button, select").forEach(b => b.disabled = on);
+  const redraw = () => { if (location.hash === "#/reach") return route(); };
+  const attempt = async f => { busy(true); try { await f(); } catch (e) { toast(e.message); if (e.status !== 409) { busy(false); return; } } await redraw(); };
+  const save = (ways, said) => attempt(async () => { await send("save_reach", null, {reach: {ways: tidy(ways)}, version: v.version}); toast(said); });
+  const each = (name, on, f) => main.querySelectorAll(`[data-${name}]`).forEach(b => b[on] = () => f(+b.dataset[name], b));
+  each("test", "onclick", i => attempt(async () => {
+    const w = v.ways[i], at = new Date().toISOString(), got = await send("test_reach", null, {channel: w.channel, address: w.address});
+    if (got.sent === false) return toast("It wasn't sent: " + got.problem);
+    sent[wayKey(w)] = {test: got.test, at};
+    toast(got.sent ? "Sent. Tap it when it arrives" : got.problem);
+  }));
+  each("arrived", "onclick", i => attempt(async () => { await send("confirm_reach", null, {test: sent[wayKey(v.ways[i])].test}); delete sent[wayKey(v.ways[i])]; toast("Good: pages reach you there"); }));
+  each("remove", "onclick", i => {
+    if (keep.length === 1) return toast("That is the only way to reach you. Add another first");
+    save(keep.filter((_, n) => n !== i), "Removed");
+  });
+  each("when", "onchange", (i, b) => save(keep.map((w, n) => n === i ? {...w, when: b.value} : w), "Saved"));
+  const back = document.getElementById("back");
+  if (back) back.onclick = e => { e.preventDefault(); attempt(async () => { await send("clear_reach", null, {version: v.version}); toast("Back to how the site has it"); }); };
+  main.querySelectorAll('[data-set="channel"]').forEach(b => b.onclick = () => {
+    const c = channels[b.dataset.to], taken = keep.filter(w => w.channel === c.name).map(w => w.address), left = c.addresses.filter(a => !taken.includes(a));
+    main.querySelectorAll('[data-set="channel"]').forEach(x => x.setAttribute("aria-pressed", x === b));
+    document.getElementById("where").innerHTML = field(esc(c.address_is), left.length ? `<select id="address">${options(Object.fromEntries(left.map(a => [a, a])), left[0])}</select>`
+      : `<input id="address" type="${c.type === "email" ? "email" : "text"}" autocapitalize="off" autocorrect="off" autocomplete="${c.type === "email" ? "email" : "off"}" spellcheck="false">`) +
+      (keep.length ? field("When", `<select id="when">${options(WHENS, "always")}</select>`) : "") + `<div class="actions"><button class="primary wide" id="save-way">Add it</button></div>`;
+    document.getElementById("save-way").onclick = () => {
+      const address = document.getElementById("address").value.trim(), w = document.getElementById("when");
+      if (!address) return toast("Where should it go?");
+      save([...keep, {channel: c.name, address, when: w ? w.value : "always"}], "Added. Now send it a test");
+    };
+  });
+}
+/* Where a test page's link lands: opening it says it arrived. */
+async function arrived(test) {
+  const got = await send("confirm_reach", null, {test});
+  sent = {};
+  main.innerHTML = `<h1>It arrived</h1><p class="note">Pages reach you through ${esc(channelName(got.channel))}.</p><p><a href="#/reach">How to reach me</a></p>`;
+}
+
+/* On the first page: who is on call and can't be reached. Drawn again at once, as the pieces are. */
+let lastOnCall = "";
+function onCallWarning() {
+  api("/api/on-call").then(rows => {
+    const bad = rows.filter(r => r.warning);
+    lastOnCall = bad.length ? `<h2>Can't be reached</h2><div class="card">${bad.map(r => `<p class="err"><span class="label">${esc(r.role)} now</span>${esc(r.warning)}</p>`).join("")}</div>` : "";
+    const d = document.getElementById("on-call"); if (d) d.innerHTML = lastOnCall;
+  }).catch(() => {});
+}

@@ -111,9 +111,10 @@
 <main id="main"><p class="note">Loading…</p></main>
 <div id="toast" hidden></div>
 <script src="/static/alarms.js"></script>
+<script src="/static/reach.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/handover (offer your work to the next person), and #/case/<id>,
-   #/command/<id> and #/handover/<id> (where a page's link lands).
+/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), and #/case/<id>,
+   #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
 /* Where people sign in, the sign-in is in a cookie this script can't read, and a 401 goes through /login and back here. */
@@ -244,7 +245,8 @@ async function home() {
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
-      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a><br><a href="#/alarms">Alarms you made</a></p><div id="pieces">${lastPieces}</div>`;
+      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a><br><a href="#/alarms">Alarms you made</a><br><a href="#/reach">How to reach me</a></p><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
+  onCallWarning();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
     .catch(() => {});  // a Conn without that panel has no list
@@ -330,6 +332,7 @@ async function route() {
     else if (kind === "alarms") await alarmList();
     else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));
     else if (kind === "make") await makeAlarm(id);
+    else if (kind === "reach") await (id ? arrived(decodeURIComponent(id)) : reachView());
     else if (kind === "handover") await (id ? handoverView(decodeURIComponent(id)) : handoverDraft());
     else await home();
   } catch (e) { main.innerHTML = `<p class="err">${esc(e.message)}</p><p><a href="#/">Back to triage</a></p>`; }
@@ -338,7 +341,7 @@ window.addEventListener("hashchange", route);
 fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").textContent = h.site || "").catch(() => {});
 route();
 const typing = () => [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !location.hash.startsWith("#/make")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !document.getElementById("save-way") && !location.hash.startsWith("#/make")) route(); }, 30000);
 </script>
 </body>
 </html>

@@ -12,6 +12,7 @@ from typing import Any, Protocol
 from .links import links
 from .neighbors import NeighborError, Neighbors
 from .plugins import available
+from .reach import on_call
 
 
 class Panel(Protocol):
@@ -91,14 +92,15 @@ class Handovers:
 
 
 class OnCall:
-    """Who holds each role now, and who is next: Dispatch's rotas."""
+    """Who holds each role now, and who is next: Dispatch's rotas. A ``warning`` says when Relay has no working way to reach
+    whoever holds it."""
 
     name, title, needs = "on_call", "On call", "dispatch"
-    columns = ["role", "people", "until", "next"]
+    columns = ["role", "people", "warning", "until", "next"]
     watches = ["work.*.rota.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        return list(await n.get("dispatch", "/api/on-call"))
+        return await on_call(n)
 
 
 # A site going quiet or coming back, but not its heartbeats, which would redraw a panel every few seconds.

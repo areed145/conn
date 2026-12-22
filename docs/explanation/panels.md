@@ -10,7 +10,7 @@ the data, so every row is the owner's own.
 | `triage` | Dispatch `GET /cases?state=open&triage=pending` | Alarm cases waiting for someone to accept, decline or merge them, with **Accept**, **Decline** and **Open** (the phone's case page). `no news since` as in `cases` |
 | `work` | Dispatch `GET /work?for=<viewer>` | Tasks waiting on the viewer, with **Claim** and **Done**. `offered` says a step is on its way to someone who hasn't accepted it; claiming one offered to the viewer accepts it. `mark` is something Dispatch put on the step, such as a command that wasn't approved in time |
 | `handovers` | Dispatch `GET /handovers?state=offered&for=<viewer>` | [Handovers](https://areed145.github.io/dispatch/explanation/handover/) the viewer offered, or that are offered to them, with **Open** (the phone's handover page) |
-| `on_call` | Dispatch `GET /api/on-call` | Who holds each role now, until when, and who is next |
+| `on_call` | Dispatch `GET /api/on-call` | Who holds each role now, until when, and who is next. `warning` names whoever Relay (`GET /api/reach`) has no working way to reach |
 | `cases` | Dispatch `GET /cases?state=open` | Open cases. While the site a case came from is quiet (Relay `GET /api/sites`), `no news since` says when it was last heard |
 | `commands` | Helm `GET /commands?state=pending` | Commands waiting for approval, with **Approve** and **Reject** |
 | `state` | Relay `GET /api/state` | Last values, one row per component, with the quality and age Relay judged |

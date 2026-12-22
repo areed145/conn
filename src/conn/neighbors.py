@@ -17,7 +17,7 @@ log = logging.getLogger("conn.neighbors")
 
 # What an owner answers when it understood the request and won't do it. A 401 is not one: it means Conn's own token is
 # wrong, which the person asking can't put right by signing in to Conn again.
-REFUSALS = {400, 403, 404, 409, 422}
+REFUSALS = {400, 403, 404, 409, 422, 429}
 
 
 class NeighborError(RuntimeError):

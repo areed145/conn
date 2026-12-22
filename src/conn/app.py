@@ -21,7 +21,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, alarms, views
+from . import __version__, alarms, reach, views
 from .actions import ACTIONS, act
 from .live import Live
 from .neighbors import NeighborError, Neighbors
@@ -196,6 +196,19 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One handover from Dispatch, with who is looking at it."""
         h = await one(c.neighbors.as_person(who.token).get("dispatch", f"/handovers/{handover_id}"))
         return {"viewer": who.name or cfg.viewer, "handover": h}
+
+    @app.get("/api/reach")
+    async def ways(who: Looking, viewer: str | None = None) -> Any:
+        """How the viewer is reached, how each way is doing, and the channels they can choose from, from Relay."""
+        me = viewer or who.name or cfg.viewer
+        if who.name and me != who.name:  # an address is its person's to see
+            raise HTTPException(403, f"you are signed in as {who.name}, so you can't see how {me} is reached")
+        return await asked(reach.mine(c.neighbors.as_person(who.token), me))
+
+    @app.get("/api/on-call")
+    async def on_call(who: Looking) -> Any:
+        """Who holds each role now, from Dispatch, with a ``warning`` when Relay has no working way to reach them."""
+        return await asked(reach.on_call(c.neighbors.as_person(who.token)))
 
     @app.get("/api/things")
     async def things(who: Looking, q: str) -> Any:
