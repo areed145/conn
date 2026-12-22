@@ -64,6 +64,9 @@
   .val:first-child { border-top: 0; }
   .val b { font-family: "JetBrains Mono", monospace; font-size: 18px; }
   .q-good { color: var(--ok); } .q-uncertain { color: var(--warn); } .q-bad { color: var(--no); }
+  .alerts > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 6px 0; font-size: 15px;
+                  border-top: 1px solid var(--line); }
+  .alerts > div:first-child { border-top: 0; }
   ol.timeline { list-style: none; padding: 0; margin: 0; }
   ol.timeline li { padding: 8px 0 8px 18px; border-left: 2px solid var(--line); position: relative; font-size: 14px; }
   ol.timeline li::before { content: ""; position: absolute; left: -6px; top: 14px; width: 10px; height: 10px; border-radius: 50%;
@@ -114,6 +117,18 @@ function values(rows) {
   return `<h2>Now</h2><div class="card">` + rows.map(v => `<div class="val"><span>${esc(v.component)}<span class="label">${esc(v.name)} · ${ago(v.age_s)}</span></span>
     <b class="q-${esc(v.quality)}" title="${esc(v.why || v.quality)}">${esc(v.value)}</b></div>`).join("") + `</div>`;
 }
+function alerts(rows) {  // the alarms that joined this case: knock-ons Sigint marked, and cases a person merged in
+  const more = (rows || []).filter(a => a.joined !== "opened");
+  if (!more.length) return "";
+  const open = more.filter(a => a.state === "open").length;
+  return `<h2>Set off with it (${more.length}${open ? `, ${open} still open` : ", all cleared"})</h2><div class="card alerts">` +
+    more.map(a => `<div><span>${esc(a.title || a.id)}</span><span class="chip ${a.state === "open" ? "normal" : ""}">${esc(a.state)}</span></div>`).join("") + `</div>`;
+}
+function impact(rows) {
+  if (!(rows || []).length) return "";
+  const names = rows.map(x => esc(x.name || x.id)), more = names.length - 5;
+  return `<div class="card"><p><span class="label">Affects</span>${names.slice(0, 5).join(", ")}${more > 0 ? ` and ${more} more` : ""}</p></div>`;
+}
 function timeline(rows) {
   if (!rows.length) return "";
   return `<h2>What happened</h2><div class="card"><ol class="timeline">` + rows.map(m => `<li><span class="k">${esc(m.kind)}</span><br>
@@ -150,7 +165,7 @@ async function caseView(id) {
         <div id="into" hidden><input id="into-id" placeholder="The other case's id">
         <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div></div>` : ""}
     ${open && !pending && step ? `<div class="actions"><button class="primary wide" id="done">Done: ${esc(step.title)}</button></div>` : ""}
-    ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });

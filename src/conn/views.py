@@ -39,8 +39,40 @@ def _line(m: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def chain(n: Neighbors, correlation: str | None, errors: dict[str, str]) -> list[dict[str, Any]]:
-    """Every message on Relay in this chain (an alert, its case, its page, its triage, its commands), oldest first."""
+# One of these arrives per alert on a case, and the case's own list of alerts says what each was: a flood is one line.
+PER_ALERT = {"work.case.repeated": "alarms joined this case", "work.case.message": "messages reached this case"}
+
+
+def collapse(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The chain with each run of one per-alert kind as its first line, saying how many there were and until when."""
+    out: list[dict[str, Any]] = []
+    for x in lines:
+        last = out[-1] if out else None
+        if last and x["kind"] == last["kind"] and x["kind"] in PER_ALERT:
+            count = last.get("count", 1) + 1
+            out[-1] = last | {"count": count, "until": x["time"], "what": f"{count} {PER_ALERT[x['kind']]}"}
+        else:
+            out.append(x)
+    return out
+
+
+async def answers(n: Neighbors, case_id: str, errors: dict[str, str]) -> dict[str, str]:
+    """The first line of each answer Seer gave on a case, by the answer's id."""
+    if not n.has("seer"):
+        return {}
+    try:
+        got = await n.get("seer", "/answers", case_id=case_id, limit=50)
+    except NeighborError as e:
+        errors["seer"] = str(e)
+        return {}
+    return {a["id"]: next((line.strip() for line in str(a.get("text") or "").splitlines() if line.strip()), "") for a in got}
+
+
+async def chain(
+    n: Neighbors, correlation: str | None, errors: dict[str, str], said: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
+    """Every message on Relay in this chain (an alert, its case, its page, its triage, its commands), oldest first.
+    ``said`` is what each of Seer's answers says, because the message only carries the question."""
     if not correlation or not n.has("relay"):
         return []
     try:
@@ -48,7 +80,13 @@ async def chain(n: Neighbors, correlation: str | None, errors: dict[str, str]) -
     except NeighborError as e:
         errors["relay"] = str(e)
         return []
-    return [_line(m) for m in msgs]
+    lines = []
+    for m in msgs:
+        line, raw = _line(m), m.get("data")
+        if said and isinstance(raw, dict) and raw.get("answer_id") in said:
+            line["what"] = said[raw["answer_id"]]
+        lines.append(line)
+    return collapse(lines)
 
 
 async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> list[dict[str, Any]]:
@@ -69,10 +107,15 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
-    """A case from Dispatch, with its chain and the live values of what it is about."""
+    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, and the
+    live values of what it is about."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
-    timeline, state = await asyncio.gather(chain(n, c.get("correlation"), errors), live(n, c.get("entities") or [], errors))
+
+    async def told() -> list[dict[str, Any]]:
+        return await chain(n, c.get("correlation"), errors, await answers(n, case_id, errors))
+
+    timeline, state = await asyncio.gather(told(), live(n, c.get("entities") or [], errors))
     return {"case": c, "timeline": timeline, "state": state, "errors": errors}
 
 

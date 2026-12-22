@@ -11,6 +11,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The case page shows a cascade (areed145/relay#103): the alarms set off with the case's own in one block, each with
+  its state, what the case affects, one timeline line for a run of joined alarms instead of a blank one each, and the
+  first line of what Seer answered.
 - The shared developer kit's work tracking: bug and gap issue forms, a pull request template that links its issue, a Triage workflow that keeps the `needs triage` label honest, a Drills workflow that runs the five drills in `relay/drill/` against each change, and a shorter "Working here" section in `CLAUDE.md`.
 - Conn on the phone (Ops OS #61): `/m/` shows the triage queue, and `/m/#/case/<id>` (where a page's link lands)
   shows one case with what to do, its live values and its chain on Relay, with Accept, False alarm and Part of

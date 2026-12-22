@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi.testclient import TestClient
 
 from conn.app import Conn, create_app
 from conn.settings import Config
 
-from .conftest import Fake
+from .conftest import ANSWER, Fake
 
 
 def client(cfg: Config, conn: Conn) -> TestClient:
@@ -92,3 +94,29 @@ def test_command_view_and_phone_page(cfg: Config, conn: Conn) -> None:
     assert v["command"]["state"] == "pending" and len(v["timeline"]) == 2
     page = c.get("/m/")
     assert page.status_code == 200 and "#/case/" in page.text and "accept_case" in page.text
+
+
+def test_a_cascade_is_one_line_and_an_answer_says_something(cfg: Config, conn: Conn, fake: Fake, monkeypatch: Any) -> None:
+    """relay#103: a trip that sets off 24 alarms was 24 blank lines, and Seer's answer another."""
+
+    def msg(i: int, kind: str, **data: Any) -> dict[str, Any]:
+        return {"id": f"m{i}", "kind": kind, "time": f"2026-12-20T08:00:{i:02d}Z", "source": {"service": "x"}, "data": data}
+
+    flood = [
+        msg(0, "work.case.opened", title="Unit B tripped"),
+        *(msg(i, "work.case.repeated", title=f"GL-{i:02d} is low") for i in range(1, 25)),
+        msg(25, "agents.answer.given", question="What do we know?", answer_id="ans_1"),
+        msg(26, "work.case.repeated", title="GL-25 is low"),
+    ]
+    monkeypatch.setattr("tests.conftest.CHAIN", flood)
+    monkeypatch.setitem(ANSWER, "text", "\nCheck the cooler fans [les_1].\nThen restart.")
+    c = client(cfg, conn)
+    lines = c.get("/api/case/case_9").json()["timeline"]
+    assert [(m["kind"], m["what"], m.get("count")) for m in lines] == [
+        ("work.case.opened", "Unit B tripped", None), ("work.case.repeated", "24 alarms joined this case", 24),
+        ("agents.answer.given", "Check the cooler fans [les_1].", None), ("work.case.repeated", "GL-25 is low", None)]
+    assert lines[1]["until"] == "2026-12-20T08:00:24Z"
+    fake.down.add("seer")
+    v = c.get("/api/case/case_9").json()
+    assert "seer" in v["errors"] and len(v["timeline"]) == 4  # the rest of the page still works
+    assert "Set off with it" in c.get("/m/").text
