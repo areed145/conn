@@ -10,4 +10,4 @@ neighbors:
   relay:    {url: "http://host.docker.internal:8096", token: "${RELAY_TOKEN}"}
   dispatch: {url: "http://host.docker.internal:8100", token: "${DISPATCH_TOKEN}"}
   # helm and seer join in later releases; until then their panels say they aren't configured
-panels: [triage, health, sites, sources, state, work, cases, alerts]
+panels: [triage, on_call, health, sites, sources, state, work, cases, alerts]

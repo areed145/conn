@@ -11,6 +11,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A step says what its holder should know (areed145/relay#113): Dispatch's `mark`, such as a command that wasn't
+  approved in time, shows on the phone's case page and in the `work` panel. The case's timeline says who each page
+  went to.
+- An `on_call` panel: who holds each role now, until when, and who is next, from Dispatch's rotas (areed145/relay#49).
 - The case page shows a cascade (areed145/relay#103): the alarms set off with the case's own in one block, each with
   its state, what the case affects, one timeline line for a run of joined alarms instead of a blank one each, and the
   first line of what Seer answered.
