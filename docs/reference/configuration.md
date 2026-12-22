@@ -21,6 +21,7 @@ neighbors:
   lattice:  {url: "http://lattice.local:8095",  token: "${LATTICE_TOKEN}"}
   relay:    {url: "http://relay.local:8096",    token: "${RELAY_TOKEN}"}
   dispatch: {url: "http://dispatch.local:8100", token: "${DISPATCH_TOKEN}", timeout: 3}
+  sigint:   {url: "http://sigint.local:8000",   token: "${SIGINT_API_KEY}"}
   helm:     {url: "http://helm.local:8102",     token: "${HELM_TOKEN}"}
   seer:     {url: "http://seer.local:8104",     token: "${SEER_TOKEN}"}
 panels: [health, alerts, work, cases, commands, answers]
@@ -32,7 +33,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `site` | The name shown in the header |
 | `viewer` | Whose work to show and who is asking when an action is sent. Without `sign_in`, one Conn serves one person; a request may name another with `viewer`. |
 | `sign_in` | The OpenID Connect provider people [sign in](../how-to/sign-in.md) with: `issuer`, `client_id`, `client_secret` (leave out for a public client) and `url`, where people open Conn. Also `scopes` (`[openid, profile, groups]`), `name_claim` (`preferred_username`) and `timeout` in seconds (5). |
-| `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment. `timeout` is in seconds. `sign_in: true` marks an owner that checks sign-ins itself: what a signed-in person reads and does there goes with their own sign-in, not Conn's token. |
+| `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment; if it is unset, the log says so at start, and the screen says which variable is missing when the piece asks for it. `timeout` is in seconds. `sign_in: true` marks an owner that checks sign-ins itself: what a signed-in person reads and does there goes with their own sign-in, not Conn's token. |
 | `panels` | Which panels show, in order. See [Panels](../explanation/panels.md). |
 | `live` | `enabled` (default on when `relay` is a neighbor), `watch` to replace a panel's subject patterns, `retry` in seconds. See [Live updates](../explanation/live.md). |
 

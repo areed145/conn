@@ -11,7 +11,7 @@ http:
 neighbors:
   lattice:  {url: "http://host.docker.internal:8095", token: "${LATTICE_TOKEN}"}
   relay:    {url: "http://host.docker.internal:8096", token: "${RELAY_TOKEN}"}
-  sigint:   {url: "http://host.docker.internal:8098"}   # its health; its alerts come through Relay
+  sigint:   {url: "http://host.docker.internal:8098", token: "${SIGINT_API_KEY}"}  # alarms people make
   dispatch: {url: "http://host.docker.internal:8100", token: "${DISPATCH_TOKEN}"}
   # helm and seer join in later releases; until then their panels say they aren't configured
 panels: [triage, on_call, health, sites, sources, state, work, cases, alerts]

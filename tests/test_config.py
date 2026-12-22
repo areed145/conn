@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
-from conn.settings import load_config
+from conn.neighbors import NeighborError, Neighbors
+from conn.settings import Config, load_config
 
 
 def test_an_empty_token_variable_is_the_same_as_an_unset_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -30,3 +33,25 @@ def test_a_file_that_asks_for_no_token_still_runs_open(tmp_path: Path, monkeypat
     assert not load_config(f).http.token
     monkeypatch.delenv("CONN_TOKEN")
     assert not load_config(f).http.token
+
+
+async def test_a_piece_that_asks_for_a_token_says_what_to_set(monkeypatch: pytest.MonkeyPatch, caplog: Any) -> None:
+    monkeypatch.setenv("SIGINT_API_KEY", "")
+    monkeypatch.setenv("RELAY_TOKEN", "old")
+    given = {"sigint": "${SIGINT_API_KEY}", "relay": "${RELAY_TOKEN}", "lattice": None}
+    cfg = Config.model_validate({"neighbors": {k: {"url": f"http://{k}", "token": t} for k, t in given.items()}})
+    n = Neighbors(cfg, httpx.MockTransport(lambda r: httpx.Response(401, json={"detail": "invalid or missing X-API-Key"})))
+    assert caplog.messages == ["SIGINT_API_KEY is not set, so Conn asks sigint without a token"]
+    want = {"sigint": "SIGINT_API_KEY is not set", "relay": "doesn't accept the token", "lattice": "set neighbors.lattice.token"}
+    for name, said in want.items():
+        with pytest.raises(NeighborError, match=said):
+            await n.get(name, "/x")
+
+
+def test_the_lake_gives_every_piece_its_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    deploy = Path(__file__).parents[1] / "deploy"
+    names = [x.split("=")[0] for x in (deploy / "lake.env.example").read_text().splitlines() if "=" in x and x[0] != "#"]
+    for name in names:
+        monkeypatch.setenv(name, "t")
+    cfg = load_config(deploy / "conn.lake.yaml")
+    assert [k for k, n in cfg.neighbors.items() if not n.token] == []
