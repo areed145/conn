@@ -272,6 +272,7 @@ async function tryIt(d, newest) {
     }
     saving = false;
     if (to) { draft = null; sessionStorage.removeItem("alarm-draft"); }
+    if (!location.hash.startsWith("#/make")) return;  // the person has moved on, and may be writing there
     if (to && location.hash !== to) location.hash = to; else if (to || !newest()) route();
     else main.querySelectorAll(".actions button").forEach(b => b.disabled = false);
   };
