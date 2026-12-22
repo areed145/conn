@@ -137,3 +137,29 @@ def test_a_cascade_is_one_line_and_an_answer_says_something(cfg: Config, conn: C
     v = c.get("/api/case/case_9").json()
     assert "seer" in v["errors"] and len(v["timeline"]) == 4  # the rest of the page still works
     assert "Set off with it" in c.get("/m/").text
+
+
+def test_the_timeline_says_who_was_paged_and_what_was_marked(
+    cfg: Config, conn: Conn, fake: Fake, monkeypatch: Any
+) -> None:
+    """relay#113: a command that expired reached nobody; now its step is marked and its holder is paged."""
+
+    def msg(i: int, kind: str, **data: Any) -> dict[str, Any]:
+        at = f"2026-12-20T08:00:{i:02d}Z"
+        return {"id": f"m{i}", "kind": kind, "time": at, "source": {"service": "dispatch"}, "data": data}
+
+    told = [
+        msg(0, "work.task.marked", step="respond", mark="navaid.transfer was not approved in time"),
+        msg(1, "work.page.requested", title="Not approved in time: navaid.transfer", to=["ben"], reason="event"),
+    ]
+    monkeypatch.setattr("tests.conftest.CHAIN", told)
+    c = client(cfg, conn)
+    assert [(m["what"], m["by"]) for m in c.get("/api/case/case_9").json()["timeline"]] == [
+        ("navaid.transfer was not approved in time", "dispatch"), ("Not approved in time: navaid.transfer", "to ben")]
+    assert "step.mark" in c.get("/m/").text
+
+
+def test_who_is_on_call(cfg: Config, conn: Conn) -> None:
+    cfg.panels = ["on_call"]
+    [row] = client(cfg, Conn(cfg, conn.neighbors)).get("/api/panels/on_call").json()["rows"]
+    assert row["people"] == ["adam"] and row["next"] == ["kate"]

@@ -53,11 +53,22 @@ class Alerts:
 
 class Work:
     name, title, needs = "work", "My work", "dispatch"
-    columns = ["title", "queue", "priority", "due", "state"]
+    columns = ["title", "queue", "priority", "due", "state", "mark"]
     watches = ["work.*.task.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         return list(await n.get("dispatch", "/work", **{"for": viewer}))
+
+
+class OnCall:
+    """Who holds each role now, and who is next: Dispatch's rotas."""
+
+    name, title, needs = "on_call", "On call", "dispatch"
+    columns = ["role", "people", "until", "next"]
+    watches = ["work.*.rota.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        return list(await n.get("dispatch", "/api/on-call"))
 
 
 # A site going quiet or coming back, but not its heartbeats, which would redraw a panel every few seconds.
@@ -164,7 +175,7 @@ class Answers:
 
 
 BUILTIN: dict[str, type[Any]] = {
-    p.name: p for p in (Health, Alerts, Triage, Work, Cases, Commands, Answers, State, Sources, Sites)}
+    p.name: p for p in (Health, Alerts, Triage, Work, OnCall, Cases, Commands, Answers, State, Sources, Sites)}
 
 
 def build_panels(names: list[str]) -> list[Panel]:

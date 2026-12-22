@@ -25,6 +25,7 @@ consumer on the bus.
 |---|---|
 | `alerts` | `sigint.*.alert.>` |
 | `work` | `work.*.task.>` |
+| `on_call` | `work.*.rota.>` (a shift that changes by the clock shows at the next full redraw) |
 | `cases` | `work.*.case.>` |
 | `commands` | `control.*.command.>` |
 | `answers` | `agents.*.answer.>` |

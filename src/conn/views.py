@@ -19,7 +19,8 @@ def _line(m: dict[str, Any]) -> dict[str, Any]:
     data: dict[str, Any] = raw if isinstance(raw, dict) else {}
     src = m.get("source") or {}
     what = (
-        data.get("summary")
+        data.get("mark")
+        or data.get("summary")
         or data.get("title")
         or data.get("decision")
         or data.get("message")
@@ -28,6 +29,8 @@ def _line(m: dict[str, Any]) -> dict[str, Any]:
         or ""
     )
     by = data.get("by") or data.get("person") or data.get("actor") or src.get("service")
+    if str(m.get("kind")).startswith("work.page.") and data.get("to"):  # who was told matters more than who told them
+        by = "to " + ", ".join(map(str, data["to"]))
     return {
         "time": m.get("time"),
         "kind": m.get("kind"),

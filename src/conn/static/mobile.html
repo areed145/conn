@@ -167,6 +167,7 @@ async function caseView(id) {
     <p class="meta"><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span><span>${esc(c.state)}${c.triage ? " · " + esc(c.triage) : ""}</span>
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
     ${v.no_news ? `<div class="card"><p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}: the site is quiet, so this may have changed.</p></div>` : ""}
+    ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
     ${open && pending ? `<div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>
