@@ -5,7 +5,7 @@ the data, so every row is the owner's own.
 
 | Panel | Asks | Shows |
 |---|---|---|
-| `health` | every neighbor's `/healthz` | Which pieces are up and well, why not (`detail`), and their site |
+| `health` | every neighbor's `/healthz`, JSON or a plain `ok` | Which pieces are up and well, why not (`detail`), and their site |
 | `alerts` | Relay `GET /api/messages?subject=sigint.*.alert.>` | Sigint's latest alerts, newest first |
 | `triage` | Dispatch `GET /cases?state=open&triage=pending` | Alarm cases waiting for someone to accept, decline or merge them, with **Accept**, **Decline** and **Open** (the phone's case page). `no news since` as in `cases` |
 | `work` | Dispatch `GET /work?for=<viewer>` | Tasks waiting on the viewer, with **Claim** and **Done**. `offered` says a step is on its way to someone who hasn't accepted it; claiming one offered to the viewer accepts it. `mark` is something Dispatch put on the step, such as a command that wasn't approved in time |
@@ -23,7 +23,7 @@ Choose which show, and in what order, with `panels:` in the config.
 ## When a piece is down
 
 Every panel is drawn at once and on its own. A panel whose neighbor isn't configured says so (`add helm under
-neighbors to see this`); one whose neighbor doesn't answer shows the error. The other panels are unaffected, and the
+neighbors to see this`); one whose neighbor doesn't answer, or answers something that isn't JSON, shows the error. The other panels are unaffected, and the
 `health` panel shows the piece as down.
 
 ## Adding a panel
