@@ -38,9 +38,10 @@ rule in Dispatch. Each has its own action, and the page sends them in this order
 1. **Both are checked** (`dry_run`), so a refusal comes before anything has changed. If another alarm has the id, the page
    tries the next one (`front-door-open-2`).
 2. **Who hears is saved first**, so the alarm is never on with the wrong people told.
-3. **Then the alarm.** If Sigint refuses it after all, the page puts who hears back as it was.
+3. **Then the alarm.** If Sigint refuses it after all, the page puts who hears back as it was. If Sigint doesn't answer, the
+   alarm may be on, so who hears stays and the page says to look again.
 
-Taking one away goes in the same order. Dispatch checks who may set things up (`may: [setup]`), so Conn's caller there needs that
+Taking one away asks Dispatch first whether the person may, then takes the alarm away, then who hears. Dispatch checks who may set things up (`may: [setup]`), so Conn's caller there needs that
 right, or the person does where Dispatch checks sign-ins. Sigint doesn't know yet who is asking (areed145/relay#222): anyone
 who can act in Conn, or reach Sigint, can change an alarm there.
 

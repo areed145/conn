@@ -88,7 +88,9 @@ def test_what_a_thing_has_and_who_can_hear(c: TestClient, owners: Owners) -> Non
     assert c.get("/api/readings?entity=lt-door&namespace=home").json()["entity"] == "lt-door"
     assert owners.calls[-1][2] == {"entity": "lt-door", "namespace": "home"}
     got = c.get("/api/hears").json()
-    assert [r["role"] for r in got["roles"]] == ["on-call"] and got["triggers"][0]["to"] == "on-call"
+    assert [(r["role"], len(r["people"])) for r in got["roles"]] == [("on-call", 1), ("nobody", 0)] and got["triggers"][0][
+        "to"
+    ] == "on-call"
     assert ("GET", "dispatch/api/triggers", {"subject": "sigint.lake.alert.opened"}, None) in owners.calls
     c.get("/api/hears?site=hewie")
     assert ("GET", "dispatch/api/triggers", {"subject": "sigint.hewie.alert.opened"}, None) in owners.calls
@@ -122,6 +124,7 @@ def test_each_save_goes_to_its_owner(c: TestClient, owners: Owners) -> None:
 
     assert act("save_alarm", alarm=DOOR, version=2, dry_run=True) == 200
     assert owners.calls[-1] == ("PUT", "sigint/ops/alarms/door-open", {"version": "2", "dry_run": "true"}, DOOR)
+    assert owners.timeouts["sigint/ops/alarms/door-open"] == 60  # a save waits for a run that is going on
     assert act("save_recipient", rule=RULE["rule"], version=None) == 200
     assert owners.calls[-1] == ("PUT", "dispatch/api/recipients/door-open", {"by": "adam"}, RULE["rule"])
     assert act("remove_recipient", version=1) == 200
@@ -205,7 +208,8 @@ def turned_on(draft: dict[str, Any], refuse: dict[str, int]) -> tuple[Any, list[
         if (refuse[what]) throw Object.assign(new Error("no"), {{status: refuse[what]}});
         return {{changed: true, version: 7}};
       }};
-      let id = null; try {{ id = await turnOn({json.dumps(draft)}, call); }} catch (e) {{}}
+      let id = null; const d = {json.dumps(draft)};
+      try {{ id = (await turnOn(d, call)).id; }} catch (e) {{ id = {{unknown: !!e.unknown, rule: d.ruleVersion ?? null}}; }}
       return [id, sent];
     }})()""")
     return got[0], got[1]
@@ -219,12 +223,38 @@ def test_nothing_is_on_until_the_right_people_hear() -> None:
     # another alarm has that id: this one gets the next
     want = [*checks, "check save_recipient cold-2", "check save_alarm cold-2", "save_recipient cold-2", "save_alarm cold-2"]
     assert turned_on(new, {"check save_alarm cold": 409}) == ("cold-2", want)
-    assert turned_on(new, {"check save_alarm cold": 422}) == (None, checks)
+    no = {"unknown": False, "rule": None}
+    assert turned_on(new, {"check save_alarm cold": 422}) == (no, checks)
     # Sigint refuses after all: nobody is named for an alarm that isn't there
-    assert turned_on(new, {"save_alarm cold": 502}) == (
-        None,
-        [*checks, "save_recipient cold", "save_alarm cold", "remove_recipient cold @7"],
-    )
+    tried = [*checks, "save_recipient cold", "save_alarm cold"]
+    assert turned_on(new, {"save_alarm cold": 422}) == (no, [*tried, "remove_recipient cold @7"])
+    # it didn't answer, so the alarm may be on: then they have to stay
+    assert turned_on(new, {"save_alarm cold": 502}) == ({"unknown": True, "rule": None}, tried)
     old = new | {"id": "door", "version": 2, "ruleVersion": 1, "wasRule": RULE["rule"]}
-    sent = turned_on(old, {"save_alarm door @2": 409})[1]
+    got, sent = turned_on(old, {"save_alarm door @2": 409})
     assert sent[2:] == ["save_recipient door @1", "save_alarm door @2", "save_recipient door @7"]
+    assert got["rule"] == 7  # the version who hears is at now, for the next try
+
+
+@needs_node
+def test_an_alarm_is_never_on_without_who_hears_when_it_is_taken_away() -> None:
+    def sent(refuse: str) -> Any:
+        return js(f"""(async () => {{
+          const sent = [], call = async (a, id, f) => {{
+            sent.push((f.dry_run ? "check " : "") + a);
+            if (a === "{refuse}") throw new Error("no");
+          }};
+          try {{ await takeAway("door", {{version: 2}}, {json.dumps(RULE)}, call); }} catch (e) {{}}
+          return sent;
+        }})()""")
+
+    assert sent("") == ["check save_recipient", "remove_alarm", "remove_recipient"]
+    assert sent("save_recipient") == ["check save_recipient"] and sent("remove_alarm") == ["check save_recipient", "remove_alarm"]
+
+
+@needs_node
+def test_the_forms_own_words_follow_a_change() -> None:
+    made = {"limit": {"low": 40}, "summary": "Porch: below 40 °F", "role": "temperature"}
+    got = f"draftOf({{id: 'a', version: 1, name: 'Porch', unit: '°F', alarm: {json.dumps(made)}}}, null)"
+    assert js(f"(d => d.auto === d.summary)({got})")
+    assert js(f"(d => quiet(d))({got})")  # nothing to do about it, so it can't be loud

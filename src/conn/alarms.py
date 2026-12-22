@@ -14,7 +14,7 @@ from urllib.parse import quote
 from .neighbors import NeighborError, Neighbors
 
 FOUND = 40  # things listed for a search: more than that needs a better word
-TRYING = 60.0  # seconds: noisy readings take Sigint a while, and it tries one alarm at a time
+PATIENCE = 60.0  # seconds: noisy readings take Sigint a while to try, and a save waits for a run that is going on
 
 
 async def things(n: Neighbors, q: str) -> list[dict[str, Any]]:
@@ -39,11 +39,12 @@ async def readings(n: Neighbors, entity: str, namespace: str | None) -> Any:
 
 
 async def hears(n: Neighbors, site: str) -> dict[str, Any]:
-    """Who can be told about an alarm at ``site``: Dispatch's triggers that hear it, and the roles somebody holds now."""
+    """Who can be told about an alarm at ``site``: Dispatch's triggers that hear it, and every role with who holds it
+    now. One that nobody holds at this hour can still be the right one."""
     triggers, roles = await asyncio.gather(
         n.get("dispatch", "/api/triggers", subject=f"sigint.{site}.alert.opened"), n.get("dispatch", "/api/on-call")
     )
-    return {"site": site, "triggers": triggers, "roles": [r for r in roles if r.get("people")]}
+    return {"site": site, "triggers": triggers, "roles": roles}
 
 
 async def listing(n: Neighbors) -> dict[str, Any]:
@@ -77,4 +78,4 @@ async def one(n: Neighbors, alarm_id: str) -> dict[str, Any]:
 
 async def attempt(n: Neighbors, alarm: dict[str, Any], since: str) -> Any:
     """When an alarm that isn't saved would have gone off, as Sigint works it out. Nothing is saved or sent."""
-    return await n.call("sigint", "POST", "/ops/alarms/try", params={"since": since}, json=alarm, timeout=TRYING)
+    return await n.call("sigint", "POST", "/ops/alarms/try", params={"since": since}, json=alarm, timeout=PATIENCE)

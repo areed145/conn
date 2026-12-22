@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import quote
 
+from .alarms import PATIENCE
 from .neighbors import Neighbors
 
 # action -> (neighbor, path template); body() builds what the owner's API expects
@@ -60,8 +61,12 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {"by": viewer, "note": fields.get("note", "")}
     if not fields.get("question"):
         raise ValueError("ask needs fields.question")
-    return {"question": fields["question"], "entities": fields.get("entities", []), "asked_by": viewer,
-            "case_id": fields.get("case_id")}
+    return {
+        "question": fields["question"],
+        "entities": fields.get("entities", []),
+        "asked_by": viewer,
+        "case_id": fields.get("case_id"),
+    }
 
 
 async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields: dict[str, Any]) -> Any:
@@ -81,5 +86,8 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
             raise ValueError(f"{action} needs fields.{kept}")
         if not kept and "version" not in query:
             raise ValueError(f"{action} needs fields.version: the one to take away")
-        return await n.call(neighbor, METHODS[action], path, params=query, **({"json": fields[kept]} if kept else {}))
+        more: dict[str, Any] = {"json": fields[kept]} if kept else {}
+        if neighbor == "sigint":  # giving up before it answers would leave a person not knowing whether the alarm is on
+            more["timeout"] = PATIENCE
+        return await n.call(neighbor, METHODS[action], path, params=query, **more)
     return await n.post(neighbor, path, body(action, viewer, fields))
