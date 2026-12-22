@@ -128,6 +128,13 @@ def test_case_view_brings_the_chain_and_live_values(cfg: Config, conn: Conn, fak
     assert c.get("/api/case/case_9").status_code == 502
 
 
+def test_a_case_names_the_queues_its_step_can_go_to(cfg: Config, conn: Conn) -> None:
+    c = client(cfg, conn)  # without an on_call panel, as by default
+    assert "on_call" not in cfg.panels and c.get("/api/case/case_9").json()["queues"] == ["on-call"]
+    page = c.get("/m/").text
+    assert "v.queues" in page and 'act("handoff_task", step.id, {queue, note})' in page
+
+
 def test_command_view_and_phone_page(cfg: Config, conn: Conn) -> None:
     c = client(cfg, conn)
     v = c.get("/api/command/cmd_1").json()

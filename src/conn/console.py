@@ -159,6 +159,11 @@ class Server:
 
 
 # -- small parts --
+def holder(step: Row) -> str:
+    """Who has a step, or whose queue it waits in."""
+    return str(step.get("assignee") or (f"queue {step['queue']}" if step.get("queue") else "nobody"))
+
+
 def dim(s: object) -> Text:
     return Text(str(s), style=DIM)
 
@@ -336,8 +341,7 @@ def case_view(v: Row) -> RenderableType:
     if c.get("outcome"):
         about.insert(1, ("outcome", str(c["outcome"])))
     if now:
-        who = now.get("assignee") or (f"queue {now['queue']}" if now.get("queue") else "nobody")
-        about.insert(1, ("step", Text.assemble((str(now.get("title")), INK), (f"  {who}  ", DIM), due(now.get("due")))))
+        about.insert(1, ("step", Text.assemble((str(now.get("title")), INK), (f"  {holder(now)}  ", DIM), due(now.get("due")))))
     if c.get("impact"):
         about.append(("affects", ", ".join(str(x.get("name") or x.get("id")) for x in c["impact"])))
     out += [Text(""), grid(*about)]

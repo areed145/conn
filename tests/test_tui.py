@@ -115,6 +115,42 @@ async def test_an_action_asks_first_and_goes_to_the_owner(console: Any, fake: Fa
         assert posts()[-1][3] == {"by": "adam", "into": "case_2"}
 
 
+def step(**kw: Any) -> dict[str, Any]:
+    return {"id": "tsk_1", "title": "Check the door", "state": "claimed", "assignee": "kate", "queue": "ops"} | kw
+
+
+async def test_a_step_someone_else_has_is_freed_from_its_case(console: Any, fake: Fake) -> None:
+    fake.cases = [conftest.FREEZER | {"tasks": [step(id="tsk_0", state="done"), step()]}]
+    app = console(tab="cases")
+    async with app.run_test(size=(120, 40), notifications=True) as p:
+        await settle(app, p)
+        posts = lambda: [c for c in fake.calls if c[1] == "POST"]  # noqa: E731
+        await p.press("o")
+        await settle(app, p)
+        assert isinstance(app.screen, Ask) and "Check the door (kate)" in str(app.screen.query_one("#what", Static).render())
+        assert "queue:on-call" in app.screen.query_one("#field-0", Input).placeholder
+        await p.press(*"queue:ops", "tab", *"ill", "enter")
+        await settle(app, p)
+        assert posts() == [("dispatch", "POST", "/tasks/tsk_1/handoff", {"by": "adam", "queue": "ops", "note": "ill"})]
+        await p.press("o")
+        await settle(app, p)
+        fake.cases = [conftest.FREEZER | {"tasks": [step(assignee="bob")]}]  # bob takes it while the question is open
+        await p.press(*"queue:ops", "enter")
+        await settle(app, p)
+        assert len(posts()) == 1 and "now bob" in list(app._notifications)[-1].message
+        fake.cases = [conftest.FREEZER | {"tasks": [step(), step(id="tsk_2", assignee=None)]}]
+        for typed in ("3", "1"):  # two are open: which one?
+            await p.press("o")
+            await settle(app, p)
+            await p.press(typed, "tab", *"kim", "enter")
+            await settle(app, p)
+        assert len(posts()) == 2 and posts()[-1][3] == {"by": "adam", "person": "kim", "note": ""}
+        fake.cases = [conftest.FREEZER | {"tasks": [step(state="done")]}]
+        await p.press("o")
+        await settle(app, p)
+        assert not isinstance(app.screen, Ask) and "no open step" in list(app._notifications)[-1].message
+
+
 async def test_the_owners_refusal_is_shown_in_its_own_words(console: Any, fake: Fake) -> None:
     said = "a requester can't approve [/their] own command"
     fake.answer = httpx.Response(409, json={"detail": said})
@@ -170,6 +206,11 @@ async def test_a_read_only_console_offers_no_actions(console: Any, fake: Fake) -
         for key in "axm":
             await p.press(key)
         await p.press("3", "c", "d")
+        fake.cases = [conftest.FREEZER | {"tasks": [step()]}]
+        app.action_tab("cases")
+        await settle(app, p)
+        await p.press("o")
+        await settle(app, p)  # a case's steps are read before its question
         assert not isinstance(app.screen, Ask) and not [c for c in fake.calls if c[1] == "POST"]
         assert "read only" in shown(app, "#status")
 
