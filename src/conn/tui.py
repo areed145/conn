@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
@@ -29,7 +30,23 @@ from textual.widget import Widget
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static, TabbedContent, TabPane
 
 from . import console as C
-from .console import ACCENT, ACCENT_SOFT, BAD, CANVAS, DIM, GOOD, INK, LINE, NARROW, PANEL, WARN, Row, Server, Unreachable
+from .console import (
+    ACCENT,
+    ACCENT_SOFT,
+    BAD,
+    CANVAS,
+    DIM,
+    GOOD,
+    INK,
+    LINE,
+    NARROW,
+    PANEL,
+    WARN,
+    Refused,
+    Row,
+    Server,
+    Unreachable,
+)
 
 THEME = Theme(
     name="areed145-dark",
@@ -112,7 +129,7 @@ APPROVALS = {"approve_command", "reject_command"}
 HELP = f"""[b {ACCENT}]Keys[/]
 
 [b]1-9[/]    a tab, by its number
-[b]← →[/]    the tabs beside it, from the tab bar
+[b]\\[ ][/]    the tab before, the tab after
 [b]↑ ↓[/]    move; the row is in full below
 [b]tab[/]    to the detail below, and back
 [b]/[/]      filter this tab
@@ -198,12 +215,16 @@ class Help(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         yield VerticalScroll(Static(HELP))
 
+    def close(self) -> None:
+        if self.is_current:  # a second key can be waiting behind the one that closed it
+            self.dismiss()
+
     def on_key(self, event: Any) -> None:
         event.stop()
-        self.dismiss()
+        self.close()
 
     def on_click(self) -> None:
-        self.dismiss()
+        self.close()
 
 
 class Ask(ModalScreen["dict[str, str] | None"]):
@@ -247,6 +268,8 @@ class Ask(ModalScreen["dict[str, str] | None"]):
     @on(Input.Submitted)
     @on(Button.Pressed, "#send")
     def _send(self) -> None:
+        if not self.is_current:  # a second Enter, waiting behind the one that sent it
+            return
         got = {name: self.query_one(f"#field-{i}", Input).value.strip() for i, (name, _, _) in enumerate(self.fields)}
         missing = [name for name, _, needed in self.fields if needed and not got[name]]
         if missing:
@@ -256,19 +279,28 @@ class Ask(ModalScreen["dict[str, str] | None"]):
 
     @on(Button.Pressed, "#cancel")
     def action_cancel(self) -> None:
-        self.dismiss(None)
+        if self.is_current:
+            self.dismiss(None)
 
 
 class Rows(DataTable[Any]):
     """A panel's table."""
 
+    @property
+    def key(self) -> str | None:
+        """The highlighted row's key. The message that says it moved can still be on its way."""
+        rows = self.ordered_rows
+        return rows[self.cursor_row].key.value if 0 <= self.cursor_row < len(rows) else None
 
-def rows_for(panel: str, allowed: set[str]) -> Rows:
-    """The panel's table, with its actions as keys, first in the footer: a phone's footer shows only a few."""
+
+def pane_for(title: str, panel: str, tid: str, allowed: set[str]) -> TabPane:
+    """The panel's tab: its table over the highlighted row in full. Its actions are keys in both, and come first in the
+    footer, because a phone's footer shows only a few."""
     keys = [Binding(a.key, f"app.act('{a.name}')", a.says) for a in ACTIONS.get(panel, ()) if a.name in allowed]
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
-    kind: type[Rows] = type("PanelRows", (Rows,), {"BINDINGS": keys})
-    return kind(id=f"{panel}-rows", cursor_type="row", cursor_foreground_priority="renderable")
+    kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
+    table = Rows(id=f"{tid}-rows", cursor_type="row", cursor_foreground_priority="renderable")
+    return kind(Content(title), Vertical(table, VerticalScroll(Static(id=f"{tid}-detail"), classes="page")), id=tid)
 
 
 class ConnConsole(App[None]):
@@ -297,6 +329,8 @@ class ConnConsole(App[None]):
         Binding("q", "quit", "quit"),
         Binding("question_mark", "help", "keys"),
         *(Binding(str(i), f"tab_at({i})", f"tab {i}", show=False) for i in range(1, 10)),
+        Binding("left_square_bracket", "step(-1)", "tab before", show=False),
+        Binding("right_square_bracket", "step(1)", "tab after", show=False),
         Binding("r", "refresh", "refresh"),
     ]
 
@@ -314,6 +348,7 @@ class ConnConsole(App[None]):
         self.where = server.url
         self.info: Row = {}
         self.panels: dict[str, Row] = {}  # as Conn last gave them, in the order it is configured with
+        self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its panel: a panel's name can be anything
         self.filters: dict[str, str] = {}
         self.shown: dict[str, str] = {}  # the row each detail shows, by its key
         self.stale: set[str] = set()  # panels Conn says have changed since they were read
@@ -341,11 +376,15 @@ class ConnConsole(App[None]):
 
     @property
     def tab(self) -> str:
-        return self._base("#tabs", TabbedContent).active or HOME
+        active = self._base("#tabs", TabbedContent).active
+        return next((name for name, tid in self.ids.items() if tid == active), HOME)
 
     @property
     def tabs(self) -> list[str]:
-        return [HOME, *self.info.get("panels", [])]
+        return list(self.ids)
+
+    def _table(self, name: str) -> Rows:
+        return self._base(f"#{self.ids[name]}-rows", Rows)
 
     def _base(self, selector: str, kind: type[W]) -> W:
         """A widget of the main screen, also while the splash, the keys or a question cover it."""
@@ -378,19 +417,24 @@ class ConnConsole(App[None]):
                 self.say(str(e), BAD)
                 await asyncio.sleep(3)
                 continue
-            allowed = {a for a in info["actions"] if self.approvals or a not in APPROVALS}
-            self.panels = {p["name"]: p for p in overview}
+            try:
+                allowed = {a for a in info["actions"] if self.approvals or a not in APPROVALS}
+                self.panels = {p["name"]: p for p in overview if p["name"] != HOME}  # the first tab has that name
+                viewer, site = self.server.viewer or info["viewer"], info["site"]
+            except (KeyError, TypeError):
+                self.say(f"{self.server.url} answers, but not as Conn does", BAD)
+                await asyncio.sleep(3)
+                continue
             tabs = self._base("#tabs", TabbedContent)
-            for i, p in enumerate(overview, 2):
+            for i, p in enumerate(self.panels.values(), 2):
                 name = p["name"]
-                detail = VerticalScroll(Static(id=f"{name}-detail"), classes="page")
-                title = Content(f"{i} {p['title']}" if i < 10 else p["title"])
-                await tabs.add_pane(TabPane(title, Vertical(rows_for(name, allowed), detail), id=name))
+                tid = "p-" + tid if (tid := re.sub(r"[^\w-]", "-", name)) in self.ids.values() or tid[:1].isdigit() else tid
+                self.ids[name] = tid if tid not in self.ids.values() else f"{tid}-{i}"
+                await tabs.add_pane(pane_for(f"{i} {p['title']}" if i < 10 else p["title"], name, self.ids[name], allowed))
             self.info = info
-            viewer = self.server.viewer or info["viewer"]
             if self.is_web:  # a page starts without the focus, and the footer would hide the row's keys until a tap
                 self.app_focus = True
-            self.where, self.sub_title = f"{info['site']} · {viewer}", f"{info['site']} · {viewer}"
+            self.where = self.sub_title = f"{site} · {viewer}"
         self._draw_home()
         self._summary()
         if self.first_tab in self.panels:
@@ -418,7 +462,9 @@ class ConnConsole(App[None]):
         try:
             if name == HOME:
                 self.stale.clear()
-                self.panels = {p["name"]: p for p in await self.server.get("/api/overview")}
+                got = {p["name"]: p for p in await self.server.get("/api/overview")}
+                gone = {"rows": [], "error": "this Conn no longer has this panel"}
+                self.panels = {name: got.get(name, p | gone) for name, p in self.panels.items()}
                 self._draw_home()
             else:
                 self.stale.discard(name)
@@ -452,10 +498,10 @@ class ConnConsole(App[None]):
     def _draw(self, name: str) -> None:
         """Fill the panel's table, staying on the selected row, and show that row in full."""
         panel, rows = self.panels[name], self._visible(name)
-        t = self._base(f"#{name}-rows", Rows)
+        t = self._table(name)
         columns = FEW.get(name, tuple(panel["columns"][:3])) if self.size.width < NARROW else panel["columns"]
         keys = list(rows)
-        held = self.shown.get(name)
+        held = t.key or self.shown.get(name)
         at = keys.index(held) if held in rows else min(t.cursor_row, len(keys) - 1) if held else 0
         top = t.scroll_y
         with self.batch_update(), t.prevent(DataTable.RowHighlighted):
@@ -470,10 +516,11 @@ class ConnConsole(App[None]):
 
     def _detail(self, name: str, key: str | None) -> None:
         """Show a row in full: the row itself at once, then the case or command it is, from its owner."""
-        view = self._base(f"#{name}-detail", Static)
+        view = self._base(f"#{self.ids[name]}-detail", Static)
         panel = self.panels[name]
         if key is None:
-            self.shown.pop(name, None)
+            if not panel["error"]:  # back on the same row when its owner answers again
+                self.shown.pop(name, None)
             self.workers.cancel_group(self, "detail")
             empty = "nothing matches the filter" if self.filters.get(name) else "nothing here"
             view.update(Text(str(panel["error"]), style=BAD) if panel["error"] else C.dim(empty))
@@ -508,13 +555,14 @@ class ConnConsole(App[None]):
             self.say(str(e), BAD)
             return
         if self.shown.get(name) == key:
-            self._base(f"#{name}-detail", Static).update(draw(got))
+            self._base(f"#{self.ids[name]}-detail", Static).update(draw(got))
 
     @on(DataTable.RowHighlighted)
     def _moved(self, ev: DataTable.RowHighlighted) -> None:
-        name = (ev.data_table.id or "").removesuffix("-rows")
-        if ev.row_key.value and ev.row_key.value != self.shown.get(name) and ev.row_key.value in self._visible(name):
-            self._detail(name, ev.row_key.value)
+        name = next((n for n, tid in self.ids.items() if ev.data_table.id == f"{tid}-rows"), HOME)
+        key = self._table(name).key if name != HOME else None  # where it is now, not where it was when this was sent
+        if key and key != self.shown.get(name) and key in self._visible(name):
+            self._detail(name, key)
 
     def _summary(self) -> None:
         name = self.tab
@@ -535,7 +583,7 @@ class ConnConsole(App[None]):
         action = next((a for a in ACTIONS.get(panel, ()) if a.name == name), None)
         if action is None:
             return
-        row = self._visible(panel).get(self.shown.get(panel, ""))
+        row = self._visible(panel).get(self._table(panel).key or "")
         if name == "ask":
             row = {"title": "Seer answers from what the other pieces know."}
         if row is None:
@@ -556,29 +604,36 @@ class ConnConsole(App[None]):
             self.notify("asked; the answer shows here when Seer has it")
         try:
             await self.server.act(action.name, target, fields)
-        except Unreachable as e:  # the owner's refusal, in its own words
+        except Refused as e:  # the owner's refusal, in its own words
             self.notify(str(e), title=f"not done: {action.says}", severity="error", timeout=12, markup=False)
+        except Unreachable as e:  # an owner can be slow and still do it
+            text = f"{e}. It may have been done all the same: look before you try again."
+            self.notify(text, title=f"no answer: {action.says}", severity="warning", timeout=20, markup=False)
         else:
             self.notify("answered" if action.name == "ask" else f"sent: {action.says}", timeout=5)
         self.poll(now=True)
 
     # -- keys --
     def _focus(self) -> None:
-        self._base("#home-page" if self.tab == HOME else f"#{self.tab}-rows", Widget).focus()
+        self._base("#home-page" if self.tab == HOME else f"#{self.ids[self.tab]}-rows", Widget).focus()
 
     def action_tab(self, name: str) -> None:
-        self._base("#tabs", TabbedContent).active = name
+        self._base("#tabs", TabbedContent).active = self.ids[name]
         self._focus()
 
     def action_tab_at(self, i: int) -> None:
         if i <= len(self.tabs):
             self.action_tab(self.tabs[i - 1])
 
+    def action_step(self, by: int) -> None:
+        self.action_tab(self.tabs[(self.tabs.index(self.tab) + by) % len(self.tabs)])
+
     @on(TabbedContent.TabActivated)
     def _tab_changed(self) -> None:
         self._close_filter()
         if not self.info:
             return
+        self._focus()  # also after a tap on the tab, so that the row's keys work and show
         if self.is_web:
             self.open_url(f"#{self.tab}", new_tab=False)  # the page puts it in its address (static/terminal.html)
         self._redraw()
@@ -589,7 +644,7 @@ class ConnConsole(App[None]):
         self.say("refreshing")
         if self.info:
             self.poll(now=True)
-        else:
+        elif self.tabs == [HOME]:  # not while the tabs are being added
             self.start()
 
     def action_help(self) -> None:
@@ -644,7 +699,11 @@ def _typed(task: Row, got: dict[str, str]) -> Row:
     out: Row = {}
     for k, v in got.items():
         out[k] = v
-        if properties.get(k, {}).get("type") not in (None, "string"):
+        if properties.get(k, {}).get("type") in ("number", "integer", "boolean", "array", "object"):
             with contextlib.suppress(ValueError):
-                out[k] = json.loads(v.lower() if v.lower() in ("true", "false") else v)
+                out[k] = json.loads(v.lower() if v.lower() in ("true", "false") else v, parse_constant=_no_constant)
     return out
+
+
+def _no_constant(word: str) -> None:
+    raise ValueError(f"{word} is not JSON")

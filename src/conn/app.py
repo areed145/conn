@@ -64,7 +64,7 @@ class Conn:
 
 def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
     """Serve the terminal console at ``/``, reading this Conn over its own API. False when it can't be."""
-    if not cfg.http.console:
+    if not cfg.http.console or (cfg.sign_in and not cfg.http.token):  # it reads with the token, and there is none
         return False
     try:
         from .terminal import mount
@@ -74,7 +74,7 @@ def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
         return False
     host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(cfg.http.host, cfg.http.host)
     command = [sys.executable, "-m", "conn", "--url", f"http://{f'[{host}]' if ':' in host else host}:{cfg.http.port}"]
-    if cfg.http.token and not cfg.http.console_sign_in:
+    if not cfg.http.console_sign_in:
         command.append("--no-approvals")  # nobody has said who they are, and an approved command changes equipment
     mount(app, piece="conn", command=command, env={"CONN_TOKEN": cfg.http.token} if cfg.http.token else {},
           token=cfg.http.token, sign_in=cfg.http.console_sign_in, tabs=[HOME, *cfg.panels], limit=cfg.http.consoles)

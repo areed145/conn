@@ -16,7 +16,7 @@ command it is the same from Helm.
 
 | Key | Does |
 |---|---|
-| `1` to `9` | A tab |
+| `1` to `9`, `[` `]` | A tab; the one before, the one after |
 | `↑` `↓`, `tab` | Move; to the detail, to scroll it, and back |
 | `/`, `esc` | Show only rows with these words; clear that |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
@@ -25,7 +25,8 @@ command it is the same from Helm.
 | `a`, `x` | On a command: approve or reject it |
 | `a` | On Seer's answers: ask a question |
 
-Each action asks before it is sent. The owner's refusal is shown in its own words.
+Each action asks before it is sent. The owner's refusal is shown in its own words, and an owner that doesn't
+answer in time is not taken for one that refused.
 
 The console redraws a panel when Relay says it changed ([Live updates](../explanation/live.md)), and every 15 seconds.
 
@@ -40,7 +41,8 @@ The console redraws a panel when Relay says it changed ([Live updates](../explan
   console then reads and acts as Conn's `viewer`, except that it doesn't offer to approve or reject commands. Those still need
   the token: use the web page, the phone's page, or `conn` in a shell.
 - **Where people [sign in](../how-to/sign-in.md) with a provider,** the terminal console only reads, because the token it uses may
-  only read there. People act from the web page and the phone's page.
+  only read there. People act from the web page and the phone's page. With no `CONN_TOKEN` it can't read either, so it isn't
+  served and `/` goes to the web page.
 - **Behind a proxy,** pass WebSockets and the `Host` header on.
 
 ![The console on a phone](../assets/screens/terminal-phone.png){ width="320" }

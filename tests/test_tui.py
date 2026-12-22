@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
+from textual import events
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input, Static
 
@@ -14,7 +15,7 @@ from conn import cli
 from conn.app import Conn, create_app
 from conn.console import Server
 from conn.settings import Config
-from conn.tui import FEW, HOME, Ask, ConnConsole, Help
+from conn.tui import FEW, HOME, Ask, ConnConsole, Help, _typed
 
 from . import conftest
 from .conftest import Fake
@@ -167,6 +168,102 @@ async def test_the_selection_stays_while_rows_change_and_the_screen_turns(consol
         assert table.row_count == 7
 
 
+async def test_a_second_key_waiting_behind_the_first_does_no_harm(console: Any, fake: Fake) -> None:
+    app = console(tab="triage")
+    async with app.run_test(size=(120, 40)) as p:
+        await ready(app, p)
+        for opened, twice in (("x", "enter"), ("a", "escape"), ("question_mark", "j")):
+            await p.press(opened)
+            for _ in range(2):
+                app.post_message(events.Key(twice, None))
+            await p.pause(0.3)
+            assert len(app.screen_stack) == 1, opened
+        assert len([c for c in fake.calls if c[1] == "POST"]) == 1
+
+
+async def test_an_action_is_about_the_highlighted_row_even_mid_move(console: Any, fake: Fake) -> None:
+    fake.cases = [conftest.FREEZER | {"id": f"case_{i}", "title": f"Case {i}"} for i in range(4)]
+    app = console(tab="triage")
+    async with app.run_test(size=(120, 40)) as p:
+        await ready(app, p)
+        table = app.query_one("#triage-rows", DataTable)
+        table.move_cursor(row=2)
+        app.action_act("accept_case")  # before the message that the row moved
+        await p.pause(0.1)
+        assert "Case 2" in str(app.screen.query_one("#what", Static).render())
+        await p.press("escape")
+        table.move_cursor(row=3)
+        app._draw("triage")
+        await p.pause(0.1)
+        assert table.cursor_row == 3 and app.shown["triage"] == "case_3"
+        fake.down = {"dispatch"}  # and it is still there after its owner was away
+        await p.press("r")
+        await p.pause(0.3)
+        assert table.row_count == 0
+        fake.down = set()
+        await p.press("r")
+        await p.pause(0.3)
+        assert table.cursor_row == 3
+
+
+async def test_no_answer_is_not_a_refusal(console: Any, fake: Fake) -> None:
+    app = console(tab="commands")
+    async with app.run_test(size=(120, 40), notifications=True) as p:
+        await ready(app, p)
+        fake.down = {"helm"}
+        await p.press("a", "enter")
+        await p.pause(0.3)
+        said = list(app._notifications)[-1]
+        assert said.title == "no answer: approve" and "may have been done" in said.message
+
+
+async def test_panels_may_have_any_name_and_can_go_away(console: Any, conn: Conn, monkeypatch: Any) -> None:
+    from conn import panels
+
+    class Odd(panels.Sites):
+        name = "my.panel"
+
+    class Home(panels.Sites):
+        name = "home"
+
+    monkeypatch.setattr(panels, "BUILTIN", panels.BUILTIN | {"my.panel": Odd, "home": Home})
+    app = console(["home", "my.panel", "sites", "sites"], tab="my.panel")
+    async with app.run_test(size=(120, 40)) as p:
+        await ready(app, p)
+        assert app.tabs == [HOME, "my.panel", "sites"] and app.tab == "my.panel"
+        assert app.query_one("#my-panel-rows", DataTable).row_count == 1
+        await p.press("right_square_bracket")
+        assert app.tab == "sites" and app.focused is app.query_one("#sites-rows")
+        await p.press("1")
+        real = app.server.get
+
+        async def fewer(path: str) -> Any:
+            got = await real(path)
+            return [x for x in got if x["name"] != "sites"] if path == "/api/overview" else got
+
+        monkeypatch.setattr(app.server, "get", fewer)
+        await p.press("r")
+        await p.pause(0.2)
+        await p.press("3")
+        assert app.tab == "sites"
+
+
+@pytest.mark.parametrize("answer", [
+    httpx.Response(302, headers={"location": "https://conn"}), httpx.Response(200, text="<html>"), httpx.Response(200, json={}),
+])
+async def test_something_else_at_the_address_is_said_not_a_crash(answer: httpx.Response) -> None:
+    app = ConnConsole(Server("http://conn", transport=httpx.MockTransport(lambda r: answer)), splash=False)
+    async with app.run_test(size=(120, 40)) as p:
+        await p.pause(0.2)
+        assert "http://conn" in shown(app, "#status") and not app.info
+
+
+def test_form_values_take_the_type_the_form_names() -> None:
+    types = {"n": "number", "b": "boolean", "s": ["string", "null"], "x": "number"}
+    task = {"form": {"properties": {k: {"type": t} for k, t in types.items()}}}
+    assert _typed(task, {"n": "1.5", "b": "True", "s": "123", "x": "NaN"}) == {"n": 1.5, "b": True, "s": "123", "x": "NaN"}
+
+
 async def test_brackets_in_other_peoples_text_are_only_text(console: Any, fake: Fake) -> None:
     odd = "[/x] pump [red]"
     fake.cases = [conftest.FREEZER | {"title": odd, "data": {"response": odd}}]
@@ -195,7 +292,7 @@ async def test_a_conn_that_is_away_says_so_and_comes_back() -> None:
         await p.pause(0.3)
         assert "set CONN_TOKEN" in shown(app, "#status")
         await p.press("question_mark")
-        assert isinstance(app.screen, Help)
+        assert isinstance(app.screen, Help) and "[ ]    the tab before" in str(app.screen.query_one(Static).render())
         await p.press("x")
         assert not isinstance(app.screen, Help) and app.query_one("#filter", Input)
 
