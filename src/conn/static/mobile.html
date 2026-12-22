@@ -172,14 +172,14 @@ async function handoverDraft() {
   const shift = mine.find(h => !h.task_id);
   main.innerHTML = (yours.length ? `<h1>Offered to you</h1>${offers(yours)}` : "") + `<h1>Hand over your work</h1>
     <p class="meta">It stays yours until the next person accepts it.</p>${offers(mine)}
-    ${shift ? "" : `<label class="label" for="to">To</label>
+    ${shift ? "" : !d ? `<p class="err">${esc(v.errors.dispatch)}</p><p class="note">Your work couldn't be listed. Try again in a minute.</p>` : `<label class="label" for="to">To</label>
       <input id="to" list="people" autocapitalize="off" autocomplete="off" value="${esc((d.next || [])[0] || "")}" placeholder="Who is next?">
       <datalist id="people">${v.people.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
       <label class="label" for="summary">What they need to know</label><textarea id="summary" rows="5">${esc(d.note.summary)}</textarea>
       <label class="label" for="watch">Keep an eye on</label><textarea id="watch" rows="2"></textarea>
       <label class="label" for="unusual">Anything unusual</label><textarea id="unusual" rows="2"></textarea>
       <div class="actions"><button class="primary wide" id="offer">Offer it</button></div>${scope(d)}`}
-    ${(d.queued || []).length ? `<p class="note">${d.queued.length} more waiting in a queue. Whoever is on call has those.</p>` : ""}`;
+    ${d && (d.queued || []).length ? `<p class="note">${d.queued.length} more waiting in a queue. Whoever is on call has those.</p>` : ""}`;
   const b = document.getElementById("offer"), val = id => document.getElementById(id).value.trim();
   if (b) b.onclick = () => act("offer_handover", null,
     {person: val("to"), note: {summary: val("summary"), watch: val("watch"), unusual: val("unusual")}});
@@ -204,7 +204,7 @@ async function handoverView(id) {
 }
 
 async function home() {
-  const [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handover").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
+  const [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
   const rows = p.rows || [];
   main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +

@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conn.app import Conn, create_app
+from conn.neighbors import NeighborError, Neighbors
 from conn.settings import Config
 
 from .conftest import HANDOVER, TASK, Fake
@@ -20,8 +21,23 @@ def test_the_screen_is_dispatchs_draft_and_offers(cfg: Config, conn: Conn, fake:
     assert v["offers"] == [HANDOVER] and v["people"] == ["kate"] and v["roles"] == ["on-call"]
     assert c.get("/api/handover/handover_1").json() == {"viewer": "adam", "handover": HANDOVER}
     assert c.get("/api/handover/nope").status_code == 404
+    assert c.get("/api/handovers").json() == {"viewer": "adam", "offers": [HANDOVER]}
     fake.down.add("dispatch")
     assert c.get("/api/handover").status_code == 502
+
+
+def test_offers_show_when_the_draft_cannot_be_had(cfg: Config, conn: Conn, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The draft waits on Helm; accepting what is offered doesn't (relay#50)."""
+    get = Neighbors.get
+
+    async def slow(self: Neighbors, name: str, path: str, **params: Any) -> Any:
+        if path == "/handovers/draft":
+            raise NeighborError("dispatch did not answer")
+        return await get(self, name, path, **params)
+
+    monkeypatch.setattr(Neighbors, "get", slow)
+    v = TestClient(create_app(cfg, conn)).get("/api/handover").json()
+    assert v["offers"] == [HANDOVER] and v["draft"] is None and v["errors"] == {"dispatch": "dispatch did not answer"}
 
 
 @pytest.mark.parametrize(

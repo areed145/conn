@@ -125,16 +125,32 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "errors": errors}
 
 
+async def offers(n: Neighbors, viewer: str) -> dict[str, Any]:
+    """The open handovers to or from ``viewer``."""
+    return {"viewer": viewer, "offers": await n.get("dispatch", "/handovers", state="offered", **{"for": viewer})}
+
+
 async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
     """What ``viewer`` would hand over now, as Dispatch drafts it, what is already on offer to or from them, and who
-    holds each role, to choose the next person from."""
-    draft, offers, on_call = await asyncio.gather(
-        n.get("dispatch", "/handovers/draft", **{"for": viewer}),
-        n.get("dispatch", "/handovers", state="offered", **{"for": viewer}),
+    holds each role, to choose the next person from. The draft waits on Helm too, so it can fail on its own, and then the
+    offers still show."""
+    errors: dict[str, str] = {}
+
+    async def drafted() -> Any:
+        try:
+            return await n.get("dispatch", "/handovers/draft", **{"for": viewer})
+        except NeighborError as e:
+            errors["dispatch"] = str(e)
+            return None
+
+    draft, open_now, on_call = await asyncio.gather(
+        drafted(),
+        offers(n, viewer),
         n.get("dispatch", "/api/on-call"),
     )
     people = dict.fromkeys(p for r in on_call for p in [*(r.get("people") or []), *(r.get("next") or [])] if p != viewer)
-    return {"viewer": viewer, "draft": draft, "offers": offers, "people": list(people), "roles": [r["role"] for r in on_call]}
+    roles = [r["role"] for r in on_call]
+    return {**open_now, "draft": draft, "people": list(people), "roles": roles, "errors": errors}
 
 
 async def command(n: Neighbors, command_id: str) -> dict[str, Any]:

@@ -144,6 +144,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """What the viewer would hand over now, and the handovers on offer to or from them, from Dispatch."""
         return await one(views.handover(c.neighbors.as_person(who.token), viewer or who.name or cfg.viewer))
 
+    @app.get("/api/handovers")
+    async def offers(who: Looking, viewer: str | None = None) -> dict[str, Any]:
+        """The open handovers to or from the viewer, from Dispatch."""
+        return await one(views.offers(c.neighbors.as_person(who.token), viewer or who.name or cfg.viewer))
+
     @app.get("/api/handover/{handover_id}")
     async def handover(who: Looking, handover_id: str) -> dict[str, Any]:
         """One handover from Dispatch, with who is looking at it."""
