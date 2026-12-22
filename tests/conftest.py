@@ -64,6 +64,7 @@ class Fake:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, str, dict[str, Any]]] = []
         self.down: set[str] = set()
+        self.answer: httpx.Response | None = None  # what every POST gets instead of the route's own answer
         self.sites: list[dict[str, Any]] = SITES
         self.cases: list[dict[str, Any]] = [CASE]
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
@@ -74,6 +75,8 @@ class Fake:
         self.calls.append((host, req.method, req.url.path, body))
         if host in self.down:
             raise httpx.ConnectError("refused", request=req)
+        if self.answer is not None and req.method == "POST":
+            return self.answer
         if (host, req.url.path) == ("relay", "/api/tail"):
             subjects = self.tail.get(req.url.params["subject"], [])
             sse = ": connected\n\n" + "".join(f"data: {json.dumps({'subject': x, 'id': 'm'})}\n\n" for x in subjects)

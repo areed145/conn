@@ -11,9 +11,28 @@ import httpx
 
 from .settings import Config, Neighbor
 
+# What an owner answers when it understood the request and won't do it. A 401 is not one: it means Conn's own token is
+# wrong, which the person asking can't put right by signing in to Conn again.
+REFUSALS = {400, 403, 404, 409, 422}
+
 
 class NeighborError(RuntimeError):
-    pass
+    """A neighbor didn't do what was asked. ``status`` and ``detail`` are set when it refused, in its own words."""
+
+    def __init__(self, message: str, status: int | None = None, detail: Any = None) -> None:
+        super().__init__(message)
+        self.status, self.detail = status, detail
+
+
+def _refusal(name: str, r: httpx.Response) -> NeighborError:
+    message = f"{name} answered {r.status_code}: {r.text[:200]}"
+    if r.status_code not in REFUSALS:
+        return NeighborError(message)
+    try:
+        detail = r.json()["detail"]
+    except (ValueError, KeyError, TypeError):
+        detail = r.text[:200] or message
+    return NeighborError(message, r.status_code, detail)
 
 
 class Neighbors:
@@ -41,7 +60,7 @@ class Neighbors:
         except httpx.HTTPError as e:
             raise NeighborError(f"{name} did not answer: {type(e).__name__}") from e
         if r.status_code >= 400:
-            raise NeighborError(f"{name} answered {r.status_code}: {r.text[:200]}")
+            raise _refusal(name, r)
         return r.json() if r.content else None
 
     async def get(self, name: str, path: str, **params: Any) -> Any:

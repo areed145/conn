@@ -2,7 +2,7 @@
 
 An action is one call on the owner's own API. Conn forwards who is asking (the viewer) and returns the owner's
 answer. If the owner refuses (a requester approving their own command, a task already claimed), the refusal comes
-back unchanged as a `502` with the owner's status and message.
+back unchanged, with the owner's own status and message.
 
 | Action | Goes to | Body sent |
 |---|---|---|
