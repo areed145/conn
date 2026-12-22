@@ -95,6 +95,9 @@ class Fake:
             ("dispatch", "POST", "/cases/case_9/merge"): FREEZER | {"triage": "merged", "state": "closed"},
             ("helm", "GET", "/commands/cmd_1"): COMMAND | {"state": "pending", "correlation": "m_open"},
             ("dispatch", "GET", "/work"): [TASK],
+            ("dispatch", "GET", "/api/on-call"): [
+                {"role": "on-call", "people": ["adam"], "source": "rota", "until": "2026-12-28T15:00:00Z", "next": ["kate"]}
+            ],
             ("dispatch", "GET", "/cases"): self.cases,
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
             ("helm", "GET", "/commands"): [COMMAND],
