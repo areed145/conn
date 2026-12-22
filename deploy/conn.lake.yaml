@@ -4,7 +4,9 @@ site: lake
 viewer: adam
 http:
   port: 8110
-  # token: from CONN_TOKEN (see lake.env)
+  # token: from CONN_TOKEN (see lake.env), for the web pages and the API
+  console_sign_in: false   # the terminal console at / is on the LAN and tailnet only; without a sign-in it approves nothing
+  consoles: 5              # open at once, about 80 MB each
 neighbors:
   lattice:  {url: "http://host.docker.internal:8095", token: "${LATTICE_TOKEN}"}
   relay:    {url: "http://host.docker.internal:8096", token: "${RELAY_TOKEN}"}

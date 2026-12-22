@@ -30,3 +30,4 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Triage actions `accept_case`, `decline_case` and `merge_case`, forwarded to Dispatch (#84).
 - Panels `triage` (cases waiting for triage), `state` (Relay's last values) and `sources` (source liveness) (#44, #45).
 - A home deploy for the lake NUC on port 8110 (`deploy/`) (#34).
+- A terminal console: `conn` with no command, and in the browser at `/` with textual-serve, on a computer or a phone. It has a Home that says what needs a person, a tab per panel, one case or command in full, and the same actions as the web page. The web page moves to `/web`; `/m/` stays. `http.console`, `http.console_sign_in` and `http.consoles` set how it is served, and the lake opens it without a sign-in, where it doesn't offer to approve commands (#22).

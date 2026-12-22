@@ -1,4 +1,4 @@
-"""Health and the console page."""
+"""Health, the web page and the phone's page."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
     async def healthz() -> dict[str, Any]:
         return health()
 
-    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-    async def console() -> str:
+    @app.get("/web", response_class=HTMLResponse, include_in_schema=False)
+    async def web() -> str:
         return files("conn").joinpath("static/console.html").read_text()
 
     @app.get("/m/", response_class=HTMLResponse, include_in_schema=False)

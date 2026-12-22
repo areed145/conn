@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from conn.app import Conn, create_app
@@ -19,10 +20,26 @@ def test_console_and_health_are_open(cfg: Config, conn: Conn) -> None:
     cfg.http.token = "t"
     c = client(cfg, conn)
     assert c.get("/healthz").json() == {"ok": True, "site": "home"}
-    assert "Conn" in c.get("/").text
+    assert "<title>conn</title>" in c.get("/").text  # the terminal console
+    assert "<title>Conn</title>" in c.get("/web").text and c.get("/m/").status_code == 200
     assert c.get("/static/logo.svg").status_code == 200
     assert c.get("/api/overview").status_code == 401
     assert c.get("/api/overview", headers={"Authorization": "Bearer t"}).status_code == 200
+
+
+def test_the_terminal_console_can_be_off_open_or_signed_in(cfg: Config, conn: Conn, monkeypatch: pytest.MonkeyPatch) -> None:
+    commands: list[list[str]] = []
+    monkeypatch.setattr("conn.terminal.mount", lambda app, **kw: commands.append(kw["command"]))
+    client(cfg, conn)
+    cfg.http.token = "t"
+    client(cfg, conn)
+    cfg.http.console_sign_in = False
+    client(cfg, conn)
+    # Nobody says who they are in an open console, so it doesn't offer to approve commands.
+    assert ["--no-approvals" in x for x in commands] == [False, False, True]
+    cfg.http.console = False
+    r = client(cfg, conn).get("/", follow_redirects=False)
+    assert r.is_redirect and r.headers["location"] == "web" and len(commands) == 3
 
 
 def test_info_and_panels(cfg: Config, conn: Conn) -> None:

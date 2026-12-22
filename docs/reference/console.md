@@ -1,0 +1,54 @@
+# Console
+
+`conn serve` serves Conn's terminal console in the browser at `/`: open `http://<host>:8090/` on a computer or a phone. The
+same console opens in a shell with `conn` (see [Command line](cli.md)). It reads Conn's own HTTP API, and sends each
+[action](../explanation/actions.md) to the piece that owns it.
+
+![Cases to triage, with the highlighted one in full](../assets/screens/terminal-triage.png)
+
+**Home** says what needs a person (quiet sites, pieces that are down, sources that are offline, cases to triage, commands
+to approve, tasks for you), then shows the first rows of each panel. After it comes a tab for each [panel](../explanation/panels.md)
+in the config, in that order.
+
+The highlighted row is shown in full below its table. For a case or a task that is the whole case: what to do and why
+it matters, the step it is on, what set off with it, the live values of what it is about, and what happened, from Relay. For a
+command it is the same from Helm.
+
+| Key | Does |
+|---|---|
+| `1` to `9` | A tab |
+| `↑` `↓`, `tab` | Move; to the detail, to scroll it, and back |
+| `/`, `esc` | Show only rows with these words; clear that |
+| `r`, `?`, `q` | Refresh, show the keys, quit |
+| `a`, `x`, `m` | On a case: accept it, decline it as a false alarm, or merge it into another |
+| `c`, `d` | On a task: claim it, or complete it with what its form asks for |
+| `a`, `x` | On a command: approve or reject it |
+| `a` | On Seer's answers: ask a question |
+
+Each action asks before it is sent. The owner's refusal is shown in its own words.
+
+The console redraws a panel when Relay says it changed ([Live updates](../explanation/live.md)), and every 15 seconds.
+
+## In the browser
+
+- **Addresses.** Each tab has its own (`/#triage`, `/#work`), for bookmarks and links. A reload comes back to it.
+- **Times** are in the browser's time zone.
+- **On a phone,** tap a tab, a row or a key in the footer, and swipe to scroll. The bar at the bottom has the keys a phone
+  lacks. `?fontsize=11` in the address fits more on the screen.
+- **Sign-in.** When Conn has a `CONN_TOKEN`, the page asks for it once and stays signed in for 30 days.
+- **Open to anyone.** `http.console_sign_in: false` skips that, for a network where everyone may use it. Whoever opens the
+  console then reads and acts as Conn's `viewer`, except that it doesn't offer to approve or reject commands. Those still need
+  the token: use the web page, the phone's page, or `conn` in a shell.
+- **Where people [sign in](../how-to/sign-in.md) with a provider,** the terminal console only reads, because the token it uses may
+  only read there. People act from the web page and the phone's page.
+- **Behind a proxy,** pass WebSockets and the `Host` header on.
+
+![The console on a phone](../assets/screens/terminal-phone.png){ width="320" }
+
+`http.consoles` limits how many can be open at once, and `http.console: false` turns the served console off (see
+[Configuration](configuration.md)).
+
+## The web pages
+
+The web page is at `/web`, with every panel on one page. The phone's page is at `/m/`: the triage queue, and one case or command
+from a page's link.

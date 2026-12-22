@@ -87,6 +87,8 @@ nav:
       - Connect an agent: how-to/connect-an-agent.md
   - Reference:
       - reference/index.md
+      - Console: reference/console.md
+      - Command line: reference/cli.md
       - Configuration: reference/configuration.md
       - HTTP API: reference/api.md
       - MCP server: reference/mcp.md

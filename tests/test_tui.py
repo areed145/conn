@@ -1,0 +1,213 @@
+"""The terminal console, on a whole Conn whose neighbors are fakes."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import httpx
+import pytest
+from textual.pilot import Pilot
+from textual.widgets import DataTable, Input, Static
+
+from conn import cli
+from conn.app import Conn, create_app
+from conn.console import Server
+from conn.settings import Config
+from conn.tui import FEW, HOME, Ask, ConnConsole, Help
+
+from . import conftest
+from .conftest import Fake
+
+ALL = ["triage", "work", "commands", "answers", "cases", "alerts", "state", "sources", "sites", "on_call", "health"]
+
+
+@pytest.fixture
+def console(cfg: Config, conn: Conn, fake: Fake) -> Iterator[Any]:
+    fake.cases = [conftest.FREEZER]
+
+    def make(panels: list[str] = ALL, token: str | None = None, **kw: Any) -> ConnConsole:
+        cfg.panels, cfg.live.enabled = panels, False
+        app = create_app(cfg, Conn(cfg, conn.neighbors))
+        server = Server("http://conn", token, kw.pop("viewer", None), httpx.ASGITransport(app=app))
+        return ConnConsole(server, splash=False, **kw)
+
+    yield make
+
+
+def shown(app: ConnConsole, selector: str) -> str:
+    """The text a Static holds, as drawn 100 columns wide."""
+    from rich.console import Console
+
+    con = Console(width=100)
+    with con.capture() as got:
+        con.print(app.screen_stack[0].query_one(selector, Static).content)
+    return got.get()
+
+
+async def ready(app: ConnConsole, p: Pilot[Any]) -> None:
+    for _ in range(100):
+        await p.pause(0.05)
+        if app.info and len(app.query("TabPane")) == len(app.tabs):
+            break
+    await p.pause(0.3)
+
+
+async def test_home_says_what_needs_a_person(console: Any, fake: Fake) -> None:
+    fake.sites = [conftest.SITES[0] | {"status": "quiet", "reason": "no heartbeat for 90s"}]
+    fake.down = {"seer"}
+    app = console()
+    async with app.run_test(size=(120, 50)) as p:
+        await ready(app, p)
+        home = shown(app, "#home-view")
+        for words in ("site hewie is quiet: no heartbeat for 90s", "seer is down", "1 case waits for triage",
+                      "1 command waits for approval", "1 task for you", "Chest Freezer is warm"):
+            assert words in home, words
+
+
+@pytest.mark.parametrize("size", [(140, 45), (48, 34)])
+async def test_every_panel_has_a_tab_with_its_rows_and_the_first_in_full(console: Any, size: tuple[int, int]) -> None:
+    app = console()
+    async with app.run_test(size=size) as p:
+        await ready(app, p)
+        assert app.tabs == [HOME, *ALL]
+        for i, name in enumerate(ALL, 2):
+            await (p.press(str(i)) if i < 10 else p.pause(app.action_tab(name)))
+            await p.pause(0.3)
+            table = app.query_one(f"#{name}-rows", DataTable)
+            assert app.tab == name and table.row_count == len(app.panels[name]["rows"]) > 0, name
+            assert len(table.columns) == (len(FEW[name]) if size[0] < 70 else len(app.panels[name]["columns"])), name
+            assert table.max_scroll_x == 0 or size[0] < 70 or name in ("answers", "health"), name
+            assert len(shown(app, f"#{name}-detail")) > 40, name
+
+
+async def test_a_case_shows_what_every_piece_knows_about_it(console: Any) -> None:
+    app = console(tab="triage")
+    async with app.run_test(size=(120, 50)) as p:
+        await ready(app, p)
+        detail = shown(app, "#triage-detail")
+        for words in ("Check the door", "The food spoils", "2 h", "-4.5 °C", "sigint.alert.opened", "What happened"):
+            assert words in detail, words
+
+
+async def test_an_action_asks_first_and_goes_to_the_owner(console: Any, fake: Fake) -> None:
+    app = console(tab="triage")
+    async with app.run_test(size=(48, 34)) as p:
+        await ready(app, p)
+        posts = lambda: [c for c in fake.calls if c[1] == "POST"]  # noqa: E731
+        await p.press("a")
+        assert isinstance(app.screen, Ask) and not posts()
+        await p.press("escape")
+        assert not isinstance(app.screen, Ask) and not posts()
+        await p.press("x")
+        await p.press(*"door", "enter")
+        await p.pause(0.3)
+        assert posts() == [("dispatch", "POST", "/cases/case_9/decline", {"by": "adam", "reason": "door"})]
+        await p.press("m")
+        await p.press("enter")
+        assert isinstance(app.screen, Ask)  # the other case is needed
+        await p.press(*"case_2", "enter")
+        await p.pause(0.3)
+        assert posts()[-1][3] == {"by": "adam", "into": "case_2"}
+
+
+async def test_the_owners_refusal_is_shown_in_its_own_words(console: Any, fake: Fake) -> None:
+    said = "a requester can't approve [/their] own command"
+    fake.answer = httpx.Response(409, json={"detail": said})
+    app = console(tab="commands", viewer="sam")
+    async with app.run_test(size=(120, 40), notifications=True) as p:
+        await ready(app, p)
+        await p.press("a", "enter")
+        await p.pause(0.3)
+        assert ("helm", "POST", "/commands/cmd_1/approve", {"by": "sam", "note": ""}) in fake.calls
+        assert said in [n.message for n in app._notifications]
+
+
+async def test_a_task_is_completed_with_what_its_form_asks_for(console: Any, fake: Fake, monkeypatch: Any) -> None:
+    form = {"type": "object", "required": ["note"], "properties": {"note": {"type": "string"}, "hours": {"type": "number"}}}
+    monkeypatch.setitem(conftest.TASK, "form", form)
+    app = console(tab="work")
+    async with app.run_test(size=(120, 40)) as p:
+        await ready(app, p)
+        await p.press("d")
+        await p.press("enter")
+        assert isinstance(app.screen, Ask)
+        await p.press(*"fixed", "tab", *"1.5", "enter")
+        await p.pause(0.3)
+        assert ("dispatch", "POST", "/tasks/tsk_1/complete",
+                {"by": "adam", "result": {"note": "fixed", "hours": 1.5}}) in fake.calls
+
+
+async def test_a_console_nobody_signed_in_to_offers_no_approvals(console: Any, fake: Fake) -> None:
+    app = console(tab="commands", approvals=False)
+    async with app.run_test(size=(120, 40)) as p:
+        await ready(app, p)
+        await p.press("a", "x")
+        assert not isinstance(app.screen, Ask) and not [c for c in fake.calls if c[1] == "POST"]
+
+
+async def test_the_selection_stays_while_rows_change_and_the_screen_turns(console: Any, fake: Fake) -> None:
+    fake.cases = [conftest.FREEZER | {"id": f"case_{i}", "title": f"Case {i}"} for i in range(6)]
+    app = console(tab="triage")
+    async with app.run_test(size=(120, 40)) as p:
+        await ready(app, p)
+        await p.press("down", "down")
+        assert app.shown["triage"] == "case_2"
+        fake.cases = [conftest.FREEZER | {"id": "new", "title": "New"}, *fake.cases]
+        await p.press("r")
+        await p.pause(0.3)
+        table = app.query_one("#triage-rows", DataTable)
+        assert app.shown["triage"] == "case_2" and table.cursor_row == 3
+        await p.resize_terminal(48, 34)
+        await p.pause(0.2)
+        assert len(table.columns) == 2 and app.shown["triage"] == "case_2" and table.cursor_row == 3
+        await p.press("slash", *"case 4", "enter")
+        assert table.row_count == 1 and app.shown["triage"] == "case_4"
+        await p.press("escape")
+        assert table.row_count == 7
+
+
+async def test_brackets_in_other_peoples_text_are_only_text(console: Any, fake: Fake) -> None:
+    odd = "[/x] pump [red]"
+    fake.cases = [conftest.FREEZER | {"title": odd, "data": {"response": odd}}]
+    app = console(tab="triage")
+    async with app.run_test(size=(120, 40)) as p:
+        await ready(app, p)
+        assert odd in shown(app, "#triage-detail")
+        await p.press("a")
+        assert odd in str(app.screen.query_one("#what", Static).render())
+
+
+async def test_a_conn_that_is_away_says_so_and_comes_back() -> None:
+    away = True
+
+    def answer(r: httpx.Request) -> httpx.Response:
+        if away:
+            raise httpx.ConnectError("refused", request=r)
+        return httpx.Response(401, json={"detail": "a valid bearer token is required"})
+
+    app = ConnConsole(Server("http://conn", transport=httpx.MockTransport(answer)), splash=False)
+    async with app.run_test(size=(120, 40)) as p:
+        await p.pause(0.2)
+        assert "no answer from http://conn" in shown(app, "#status")
+        away = False
+        await p.press("r")
+        await p.pause(0.3)
+        assert "set CONN_TOKEN" in shown(app, "#status")
+        await p.press("question_mark")
+        assert isinstance(app.screen, Help)
+        await p.press("x")
+        assert not isinstance(app.screen, Help) and app.query_one("#filter", Input)
+
+
+def test_conn_with_no_command_opens_the_console(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[ConnConsole] = []
+    monkeypatch.setattr(ConnConsole, "run", lambda self: seen.append(self))
+    monkeypatch.setenv("CONN_URL", "http://lake:8110")
+    monkeypatch.setenv("CONN_TOKEN", "t")
+    with pytest.raises(SystemExit) as ended:
+        cli.main(["--tab", "triage", "--viewer", "sam", "--no-approvals", "--no-splash"])
+    assert ended.value.code == 0
+    app = seen[0]
+    assert (app.server.url, app.server.viewer, app.first_tab, app.approvals) == ("http://lake:8110", "sam", "triage", False)
+    assert app.server.http.headers["authorization"] == "Bearer t"

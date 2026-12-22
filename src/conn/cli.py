@@ -1,14 +1,28 @@
-"""``conn``: run the console or its MCP server, or print the overview in a terminal."""
+"""``conn``: open the terminal console, serve the consoles or the MCP server, or print the overview."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
+import os
 import sys
 
 from . import __version__
 from .settings import Config, load_config
+
+
+def _console(cfg: Config, a: argparse.Namespace) -> None:
+    try:
+        from .console import Server
+        from .tui import ConnConsole
+    except ImportError as e:
+        sys.exit(f"conn: the console needs the tui extra: pip install 'conn-console[tui]' ({e})")
+    url = a.url or os.environ.get("CONN_URL") or f"http://127.0.0.1:{cfg.http.port}"
+    app = ConnConsole(Server(url, cfg.http.token, a.viewer), tab=a.tab, approvals=not a.no_approvals,
+                      splash=not a.no_splash and "NO_COLOR" not in os.environ)
+    app.run()
+    sys.exit(app.return_code or 0)
 
 
 def _serve(cfg: Config, a: argparse.Namespace) -> None:
@@ -16,7 +30,8 @@ def _serve(cfg: Config, a: argparse.Namespace) -> None:
 
     from .app import create_app
 
-    uvicorn.run(create_app(cfg), host=a.host or cfg.http.host, port=a.port or cfg.http.port, log_level="info")
+    cfg.http.host, cfg.http.port = a.host or cfg.http.host, a.port or cfg.http.port  # the served console reads them
+    uvicorn.run(create_app(cfg), host=cfg.http.host, port=cfg.http.port, log_level="info")
 
 
 def _mcp(cfg: Config, a: argparse.Namespace) -> None:
@@ -50,20 +65,27 @@ def _check(cfg: Config, a: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(prog="conn", description="Conn: one screen over all of it.")
+    p = argparse.ArgumentParser(prog="conn", description="Conn: one screen over all of it. "
+                                "With no command, opens the terminal console on a running Conn.")
     p.add_argument("--version", action="version", version=f"conn {__version__}")
     p.add_argument("-c", "--config", help="YAML config (default $CONN_CONFIG)")
-    sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("serve", help="run the console")
+    c = p.add_argument_group("console (the default)")
+    c.add_argument("--url", help="the Conn to open (default $CONN_URL, else this machine's)")
+    c.add_argument("--viewer", help="whose work to show and who is acting (default: that Conn's own viewer)")
+    c.add_argument("--tab", default="home", help="the panel to open on, such as triage or work")
+    c.add_argument("--no-approvals", action="store_true", help="don't offer to approve or reject commands")
+    c.add_argument("--no-splash", action="store_true", help="skip the banner")
+    sub = p.add_subparsers(dest="cmd")
+    s = sub.add_parser("serve", help="serve the terminal console, the web pages and the API")
     s.add_argument("--host")
     s.add_argument("--port", type=int)
     sub.add_parser("mcp", help="run the MCP server (stdio)")
     o = sub.add_parser("overview", help="print every panel in the terminal")
-    o.add_argument("--viewer")
+    o.add_argument("--viewer", default=argparse.SUPPRESS)
     sub.add_parser("check", help="load the config and list neighbors and panels")
     a = p.parse_args(argv)
     try:
         cfg = load_config(a.config)
     except Exception as e:
         sys.exit(f"conn: {e}")
-    {"serve": _serve, "mcp": _mcp, "overview": _overview, "check": _check}[a.cmd](cfg, a)
+    {None: _console, "serve": _serve, "mcp": _mcp, "overview": _overview, "check": _check}[a.cmd](cfg, a)
