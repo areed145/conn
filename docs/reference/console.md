@@ -22,6 +22,7 @@ command it is the same from Helm.
 | `r`, `?`, `q` | Refresh, show the keys, quit |
 | `a`, `x`, `m` | On a case: accept it, decline it as a false alarm, or merge it into another |
 | `c`, `d` | On a task: claim it, or complete it with what its form asks for |
+| `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
 | `a`, `x` | On a command: approve or reject it |
 | `a` | On Seer's answers: ask a question |
 

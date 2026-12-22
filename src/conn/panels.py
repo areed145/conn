@@ -33,7 +33,8 @@ class Health:
         async def one(name: str) -> dict[str, Any]:
             try:
                 h = await n.get(name, "/healthz")
-                return {"piece": name, "ok": bool(h.get("ok", True)), "site": h.get("site"), "detail": ""}
+                return {"piece": name, "ok": bool(h.get("ok", True)), "site": h.get("site"),
+                        "detail": h.get("detail") or ""}
             except NeighborError as e:
                 return {"piece": name, "ok": False, "site": None, "detail": str(e)}
         return list(await asyncio.gather(*(one(x) for x in n.names())))
@@ -53,11 +54,29 @@ class Alerts:
 
 class Work:
     name, title, needs = "work", "My work", "dispatch"
-    columns = ["title", "queue", "priority", "due", "state", "mark"]
-    watches = ["work.*.task.>"]
+    columns = ["title", "queue", "priority", "due", "state", "offered", "mark"]
+    watches = ["work.*.task.>", "work.*.handover.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        return list(await n.get("dispatch", "/work", **{"for": viewer}))
+        return [t | {"offered": offered(t["offer"])} if t.get("offer") else t
+                for t in await n.get("dispatch", "/work", **{"for": viewer})]
+
+
+def offered(o: dict[str, Any]) -> str:
+    """Who hands work to whom, in words."""
+    return f"by {o.get('by')} to {o.get('person') or 'whoever is ' + str(o.get('role'))}"
+
+
+class Handovers:
+    """Work on its way from one person to another: what the viewer offered, and what is offered to them."""
+
+    name, title, needs = "handovers", "Handovers", "dispatch"
+    columns = ["offered", "summary", "due", "escalated"]
+    watches = ["work.*.handover.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        return [h | {"offered": offered(h), "summary": (h.get("note") or {}).get("summary")}
+                for h in await n.get("dispatch", "/handovers", state="offered", **{"for": viewer})]
 
 
 class OnCall:
@@ -175,7 +194,7 @@ class Answers:
 
 
 BUILTIN: dict[str, type[Any]] = {
-    p.name: p for p in (Health, Alerts, Triage, Work, OnCall, Cases, Commands, Answers, State, Sources, Sites)}
+    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Commands, Answers, State, Sources, Sites)}
 
 
 def build_panels(names: list[str]) -> list[Panel]:

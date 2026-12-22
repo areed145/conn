@@ -20,7 +20,7 @@ from conn.tui import FEW, HOME, Ask, ConnConsole, Help, _typed
 from . import conftest
 from .conftest import Fake
 
-ALL = ["triage", "work", "commands", "answers", "cases", "alerts", "state", "sources", "sites", "on_call", "health"]
+ALL = ["triage", "work", "handovers", "commands", "answers", "cases", "alerts", "state", "sources", "sites", "on_call", "health"]
 
 
 @pytest.fixture

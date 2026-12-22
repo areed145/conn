@@ -79,6 +79,7 @@ FEW: dict[str, tuple[str, ...]] = {
     "alerts": ("time", "summary"),
     "triage": ("title", "priority"),
     "work": ("title", "due", "state"),
+    "handovers": ("offered", "due"),
     "on_call": ("role", "people", "until"),
     "cases": ("title", "priority", "due"),
     "commands": ("action", "target"),
@@ -117,6 +118,11 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
         Action("c", "claim_task", "claim", "Claim this task?"),
         Action("d", "complete_task", "done", "Complete this task?"),
     ),
+    "handovers": (
+        Action("a", "accept_handover", "accept", "Accept this handover: its work becomes yours?"),
+        Action("x", "decline_handover", "decline", "Decline this handover?", "reason", "why"),
+        Action("w", "withdraw_handover", "withdraw", "Take your own offer back?"),
+    ),
     "commands": (
         Action("a", "approve_command", "approve", "Approve this command? Helm checks it again, then runs it.", "note",
                "a note, if any"),
@@ -143,6 +149,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
        [b]m[/] part of another case
 [b]My work[/]
        [b]c[/] claim, [b]d[/] done
+[b]Handovers[/]
+       [b]a[/] accept, [b]x[/] decline, [b]w[/] withdraw
 [b]Waiting for approval[/]
        [b]a[/] approve, [b]x[/] reject
 [b]Seer's latest answers[/]
@@ -178,7 +186,7 @@ def title_of(row: Row) -> str:
     """What to call a row in a question about it."""
     if row.get("action"):
         return f"{row['action']} on {row.get('target')}"
-    return str(row.get("title") or row.get("question") or key_of(row))
+    return str(row.get("title") or row.get("question") or row.get("offered") or key_of(row))
 
 
 class Splash(ModalScreen[None]):
