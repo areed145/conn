@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The phone's pages say "normal priority" where a yellow "normal" under an alarm's title read as if all was well. Only a high or urgent priority has a color (#35).
 - **Cancel** on the web page's note prompt sends nothing. It approved or rejected the command anyway (#30).
 - Docker's health check asks the port Conn is configured to serve on, from `conn.yaml` or `CONN_PORT`. It always asked 8090, so Conn at the lake, on 8110, showed as unhealthy while it was well (#19).
 - A piece whose answer isn't JSON empties only its own panel, where `GET /api/overview` was a 500 and the console showed nothing. The `health` panel reads Lattice's plain-text `ok` as healthy (#13).

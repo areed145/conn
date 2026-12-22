@@ -14,7 +14,9 @@ import pytest
 import conn
 
 NODE = shutil.which("node")
-PAGE = (Path(conn.__file__).parent / "static" / "console.html").read_text()
+STATIC = Path(conn.__file__).parent / "static"
+PAGE = (STATIC / "console.html").read_text()
+PHONE = (STATIC / "mobile.html").read_text()
 
 
 def pressed(action: str, answer: str | None) -> list[dict[str, Any]]:
@@ -42,3 +44,18 @@ def test_cancel_sends_nothing(action: str) -> None:
 @pytest.mark.parametrize("note", ["", "checked with Kate"])
 def test_ok_sends_the_note_even_an_empty_one(note: str) -> None:
     assert pressed("approve_command", note) == [{"action": "approve_command", "target": "cmd_1", "fields": {"note": note}}]
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+@pytest.mark.parametrize(("given", "color"), [("low", ""), ("normal", ""), ("high", "high"), ("urgent", "urgent"), ("<b>", "")])
+def test_a_priority_says_that_it_is_one(given: str, color: str) -> None:
+    script = "\n".join(line for line in PHONE.splitlines() if line.startswith(("function esc(", "function priority(")))
+    assert NODE
+    said = subprocess.run([NODE, "-e", f"{script}\nconsole.log(priority({json.dumps({'priority': given})}))"],
+                          capture_output=True, text=True, check=True, timeout=30)  # fmt: skip
+    name = given.replace("<", "&lt;").replace(">", "&gt;")
+    assert said.stdout.strip() == f'<span class="chip {color}">{name} priority</span>'
+
+
+def test_no_page_on_the_phone_shows_a_bare_priority() -> None:
+    assert PHONE.count("${priority(c)}") == 3 and "esc(c.priority)" not in PHONE

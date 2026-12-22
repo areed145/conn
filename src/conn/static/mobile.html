@@ -117,6 +117,8 @@ async function api(path, opts = {}) {
   return r.json();
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])); }
+/* Named in full: "normal" alone, under the title of an alarm, reads as if nothing is wrong. */
+function priority(c) { const p = String(c.priority || ""); return p && `<span class="chip ${p === "high" || p === "urgent" ? p : ""}">${esc(p)} priority</span>`; }
 function when(t) { if (!t) return ""; const d = new Date(t); return isNaN(d) ? esc(t) : d.toLocaleString([], {dateStyle: "short", timeStyle: "short"}); }
 function ago(s) { if (s == null) return ""; s = +s; return s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`; }
 function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`; }
@@ -163,7 +165,7 @@ function to(h) { return h.person || "whoever is " + h.role; }
 function due(t) { return t.due ? `<span class="label">due ${when(t.due)}</span>` : ""; }
 function scope(h) {
   const list = (name, rows) => rows.length ? `<h2>${name} (${rows.length})</h2><div class="card alerts">${rows.join("")}</div>` : "";
-  return list("Cases", (h.cases || []).map(c => `<div><a href="#/case/${encodeURIComponent(c.id)}">${esc(c.title)}</a><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span></div>`)) +
+  return list("Cases", (h.cases || []).map(c => `<div><a href="#/case/${encodeURIComponent(c.id)}">${esc(c.title)}</a>${priority(c)}</div>`)) +
     list("Steps", (h.tasks || []).map(t => `<div><span>${esc(t.title)}<span class="label">${esc(t.case_title)}</span></span>${due(t)}</div>`)) +
     list("Commands waiting for approval", (h.commands || []).map(c => `<div><span><a href="#/command/${encodeURIComponent(c.id)}">${esc(c.action)}</a><span class="label">${esc(c.detail || c.reason)}</span></span>
       ${h.state === "accepted" ? `<span class="chip ${c.state === "moved" ? "" : "normal"}">${esc(c.state)}</span>` : ""}</div>`)) +
@@ -225,7 +227,7 @@ async function home() {
   main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
-      <p class="meta"><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span><span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
+      <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a></p><div id="pieces">${lastPieces}</div>`;
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
@@ -241,7 +243,7 @@ async function caseView(id) {
                  ["Respond within", mins(d.respond_within_s)]].filter(([, x]) => x);
   const step = (c.tasks || []).find(t => !["done", "cancelled"].includes(t.state));
   main.innerHTML = `<h1>${esc(c.title)}</h1>
-    <p class="meta"><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span><span>${esc(c.state)}${c.triage ? " · " + esc(c.triage) : ""}</span>
+    <p class="meta">${priority(c)}<span>${esc(c.state)}${c.triage ? " · " + esc(c.triage) : ""}</span>
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
     ${v.no_news ? `<div class="card"><p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}: the site is quiet, so this may have changed.</p></div>` : ""}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
