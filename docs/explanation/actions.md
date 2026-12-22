@@ -21,10 +21,31 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `withdraw_handover` | Dispatch `POST /handovers/{id}/withdraw` | `{"person": viewer}` |
 | `approve_command` | Helm `POST /commands/{id}/approve` | `{"by": viewer, "note": fields.note}` |
 | `reject_command` | Helm `POST /commands/{id}/reject` | `{"by": viewer, "note": fields.note}` |
+| `save_alarm` | Sigint `PUT /ops/alarms/{id}` | `fields.alarm`, with `fields.version` (the one it changes) and `fields.dry_run` in the query |
+| `remove_alarm` | Sigint `DELETE /ops/alarms/{id}` | `fields.version` in the query |
+| `save_recipient` | Dispatch `PUT /api/recipients/{id}` | `fields.rule`, with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
+| `remove_recipient` | Dispatch `DELETE /api/recipients/{id}` | `fields.version` and `by=viewer` in the query |
 | `ask` | Seer `POST /ask` | `{"question": fields.question, "entities": fields.entities, "case_id": fields.case_id, "asked_by": viewer}`: with a `case_id`, the answer is on that case |
 
 The list is an allowlist in `src/conn/actions.py`. There is deliberately no action that writes to equipment or edits
 another piece's data directly: a change to equipment is a Helm command, and Helm decides.
+
+## An alarm has two owners
+
+An alarm a person makes on the phone is two things under one id: the alarm, in Sigint, and who hears about it, a recipient
+rule in Dispatch. Each has its own action, and the page sends them in this order:
+
+1. **Both are checked** (`dry_run`), so a refusal comes before anything has changed. If another alarm has the id, the page
+   tries the next one (`front-door-open-2`).
+2. **Who hears is saved first**, so the alarm is never on with the wrong people told.
+3. **Then the alarm.** If Sigint refuses it after all, the page puts who hears back as it was. If Sigint doesn't answer, the
+   alarm may be on, so who hears stays and the page says to save it again, which changes nothing that was saved.
+
+Taking one away asks Dispatch first whether the person may, then takes the alarm away, then who hears. Dispatch checks who may set things up (`may: [setup]`), so Conn's caller there needs that
+right, or the person does where Dispatch checks sign-ins. Sigint doesn't know yet who is asking (areed145/relay#222): anyone
+who can act in Conn, or reach Sigint, can change an alarm there.
+
+A change names the version it changes. When someone else changed it first, the owner refuses with a `409`.
 
 ```bash
 curl -X POST localhost:8090/api/act -H "Authorization: Bearer $CONN_TOKEN" -H "Content-Type: application/json" \

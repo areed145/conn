@@ -10,7 +10,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /` | The [terminal console](console.md), or a redirect to `/web` when it is off or not installed |
 | `GET /web` | The [web page](console.md#the-web-pages) |
 | `GET`, `POST /terminal/session`, `/terminal/ws` | How the console's page signs in and runs; not for other callers |
-| `GET /m/` | The phone's page: the triage queue at `#/`, one case at `#/case/<id>`, one command at `#/command/<id>`, one handover at `#/handover/<id>` (where a page's link lands), and `#/handover` to offer your work to the next person |
+| `GET /m/` | The phone's page: the triage queue at `#/`, one case at `#/case/<id>`, one command at `#/command/<id>`, one handover at `#/handover/<id>` (where a page's link lands), `#/handover` to offer your work to the next person, `#/alarms` for the alarms people made, `#/alarm/<id>` for one, and `#/make/<step>` to make or change one |
 | `GET /api/session` | `{sign_in, name}`: whether people sign in to this Conn, and who is signed in here |
 | `GET /login?next=` | Sign in with the provider and come back to `next`, a path on this Conn (default `/web`). `404` without `sign_in` |
 | `POST /logout` | Forget the sign-in in this browser |
@@ -23,6 +23,11 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /api/handover?viewer=` | What the viewer would hand over now: `{viewer, draft, offers, people, roles, errors}`. `draft` and `offers` are Dispatch's; `people` and `roles` are who to choose from, from its rotas. If the draft can't be had, `draft` is null and `errors` says why |
 | `GET /api/handovers?viewer=` | The open handovers to or from the viewer: `{viewer, offers}` |
 | `GET /api/handover/{id}` | One handover from Dispatch, with who is looking: `{viewer, handover}` |
+| `GET /api/things?q=` | The things in Lattice that fit `q`, in every namespace Conn may read, those with it in their name first: `[{id, name, kind, namespace}]`, 40 at most |
+| `GET /api/readings?entity=&namespace=` | What Sigint can watch about a thing: its answer to `GET /ops/readings` |
+| `GET /api/hears?site=` | Who can be told about an alarm at a site (default Conn's own): `{site, triggers, roles}`, Dispatch's triggers that hear it, and every role with who holds it now |
+| `GET /api/alarms`, `GET /api/alarms/{id}` | The alarms made one at a time, from Sigint, each with its recipient `rule` from Dispatch (null when its site's process says who hears). Without Dispatch they still show, and `errors` says so |
+| `POST /api/alarms/try` | `{alarm, since}`: when an alarm that isn't saved would have gone off (default the past `7D`), from Sigint. Nothing is saved or sent. It can take most of a minute on noisy readings |
 | `POST /api/act` | `{action, target, fields, viewer}`: forward an [action](../explanation/actions.md). A signed-in person's action is theirs; `403` for a `viewer` who isn't them, or for the shared token where people sign in. `404` for an unknown action, `422` for a missing target or field. An owner's refusal comes back unchanged, with its own status and message, such as Helm's `409` "the requester can't approve their own command". `502` only if the owner doesn't answer, fails, or won't take Conn's token. |
 
 ```bash

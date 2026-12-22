@@ -82,6 +82,20 @@
   .pieces .label { text-transform: none; font-weight: 400; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 10px; border: 1px solid var(--muted); }
   .dot.ok { background: var(--ok); border-color: var(--ok); } .dot.no { background: var(--no); border-color: var(--no); }
+  .field { margin: 14px 0; } .field > .label { margin-bottom: 4px; }
+  .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .picks.three { grid-template-columns: 1fr 1fr 1fr; }
+  .picks button, .pick { min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
+                         color: var(--fg); font: 500 16px "DM Sans", sans-serif; text-align: left; cursor: pointer; }
+  .pick { display: block; width: 100%; margin: 8px 0; }
+  .picks button[aria-pressed="true"], .pick[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  select { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+           padding: 8px 12px; font: 16px "DM Sans", sans-serif; margin: 6px 0; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .plot { position: relative; margin: 12px 0; } .plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+  .plot text { fill: var(--muted); font: 12px "DM Sans", sans-serif; }
+  .plot .tip { position: absolute; top: 0; padding: 4px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line);
+               font-size: 13px; pointer-events: none; white-space: nowrap; }
   .note { color: var(--muted); padding: 16px 0; }
   .err { color: var(--warn); font-size: 14px; }
   #toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
@@ -96,8 +110,9 @@
 </header>
 <main id="main"><p class="note">Loading…</p></main>
 <div id="toast" hidden></div>
+<script src="/static/alarms.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage), #/handover (offer your work to the next person), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/handover (offer your work to the next person), and #/case/<id>,
    #/command/<id> and #/handover/<id> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -113,7 +128,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, Object.assign({headers}, opts));
   if (r.status === 401 && signIn) return login();
   if (r.status === 401) { const t = prompt("Conn token"); if (t) { localStorage.setItem("conn-token", t); return api(path, opts); } }
-  if (!r.ok) { let d = await r.text(); try { d = JSON.parse(d).detail || d; } catch (e) {} throw new Error(d); }
+  if (!r.ok) { let d = await r.text(); try { d = JSON.parse(d).detail || d; } catch (e) {} throw Object.assign(new Error(typeof d === "string" ? d : d.map ? d.map(x => x.msg).join("; ") : JSON.stringify(d)), {status: r.status}); }
   return r.json();
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])); }
@@ -229,7 +244,7 @@ async function home() {
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
-      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a></p><div id="pieces">${lastPieces}</div>`;
+      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a><br><a href="#/alarms">Alarms you made</a></p><div id="pieces">${lastPieces}</div>`;
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
     .catch(() => {});  // a Conn without that panel has no list
@@ -307,10 +322,14 @@ async function commandView(id) {
 }
 
 async function route() {
+  turn++;  // an answer the alarm form still waits for draws nothing on another page
   const [, kind, id] = (location.hash || "#/").split("/");
   try {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
+    else if (kind === "alarms") await alarmList();
+    else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));
+    else if (kind === "make") await makeAlarm(id);
     else if (kind === "handover") await (id ? handoverView(decodeURIComponent(id)) : handoverDraft());
     else await home();
   } catch (e) { main.innerHTML = `<p class="err">${esc(e.message)}</p><p><a href="#/">Back to triage</a></p>`; }
@@ -319,7 +338,7 @@ window.addEventListener("hashchange", route);
 fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").textContent = h.site || "").catch(() => {});
 route();
 const typing = () => [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing()) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !location.hash.startsWith("#/make")) route(); }, 30000);
 </script>
 </body>
 </html>

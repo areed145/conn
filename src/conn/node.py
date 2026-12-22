@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-_STATIC = {"logo.svg": "image/svg+xml", "favicon.svg": "image/svg+xml"}
+_STATIC = {"alarms.js": "text/javascript", "logo.svg": "image/svg+xml", "favicon.svg": "image/svg+xml"}
 
 
 def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:

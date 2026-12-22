@@ -1,0 +1,335 @@
+/* Making an alarm on the phone (areed145/relay#200): what to watch and when it's wrong, what it means, who hears, then what it
+   would have done last week. Loaded before the page's own script, whose main, api, esc, when and toast it uses.
+   The alarm being made is a draft in this browser tab. Once it is turned on, Sigint has the alarm and Dispatch has who hears. */
+const STEPS = ["thing", "what", "means", "who", "try"];
+const WRONG = {below: "Below", above: "Above", falling: "Falling toward", rising: "Rising toward", on: "On or open too long",
+  off: "Off or shut too long", silent: "Silent"};
+const TIMES = {"0min": "At once", "5min": "5 minutes", "10min": "10 minutes", "15min": "15 minutes", "30min": "30 minutes", "1h": "1 hour",
+  "2h": "2 hours", "4h": "4 hours", "6h": "6 hours", "8h": "8 hours", "12h": "12 hours", "1D": "1 day", "2D": "2 days", "3D": "3 days"};
+const PLACE = ["entity", "place", "where", "site", "namespace", "tag_scheme", "role_attribute", "role", "cause", "class"];
+
+let draft = null, turn = 0, saving = false;  // turn: which drawing of the form is the newest, so a late answer draws nothing
+const keep = () => { try { sessionStorage.setItem("alarm-draft", JSON.stringify(draft)); } catch (e) {} };
+function load() { if (!draft) try { draft = JSON.parse(sessionStorage.getItem("alarm-draft")); } catch (e) {} return draft; }
+const bare = s => String(s || "").split("/").slice(-1)[0];
+const lasts = s => TIMES[s] || s || "";
+
+/* The draft as Sigint takes it. What an alarm already says that this form doesn't show goes back as it was. */
+function alarmOf(d) {
+  const n = +d.limit, a = {};
+  for (const k of PLACE) if (d.was && d.was[k] != null) a[k] = d.was[k];
+  if (!d.was) Object.assign(a, d.thing, {role: d.role});
+  if (d.kind === "silent") a.silent_after = d.lasting;
+  else if (d.kind === "falling" || d.kind === "rising") a.forecast = {[d.kind === "falling" ? "low" : "high"]: n, horizon: d.lasting};
+  else {
+    const holds = d.kind === "on" || d.kind === "off" || !!d.holds;
+    a.limit = {[d.kind === "below" || d.kind === "off" ? "low" : "high"]: d.kind === "on" || d.kind === "off" ? 0.5 : n};
+    if (d.lasting && d.lasting !== "0min") a.limit.on_delay = d.lasting;
+    if (holds) a.limit.holds = true;
+  }
+  a.summary = d.summary.trim();
+  for (const k of ["consequence", "response"]) if ((d[k] || "").trim()) a[k] = d[k].trim();
+  a.severity = d.severity;
+  if (d.within) a.respond_within = d.within;
+  return a;
+}
+/* An alarm as a draft to change, or null when it says more than this form can show (a band, or a trend's own window). */
+function draftOf(got, rule) {
+  const a = got.alarm, l = a.limit, f = a.forecast;
+  const d = {name: bare(got.name), site: got.site, unit: got.unit || "", id: got.id, version: got.version, was: a, role: a.role, ruleVersion: rule ? rule.version : null,
+    summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: a.severity || "major", within: a.respond_within || "",
+    to: rule ? rule.rule.to : null, trigger: rule ? rule.rule.trigger : null, quiet: rule ? rule.rule.quiet : false};
+  if (a.silent_after) Object.assign(d, {kind: "silent", lasting: a.silent_after});
+  else if (f) Object.assign(d, f.low != null ? {kind: "falling", limit: f.low} : {kind: "rising", limit: f.high}, {lasting: f.horizon});
+  else if (l) {
+    const low = l.low != null, flips = l.holds && (low ? l.low : l.high) === 0.5;
+    Object.assign(d, {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !!l.holds, lasting: l.on_delay || "0min"});
+  }
+  d.auto = autoSays(d);  // a text the form wrote follows a change to the limit; a person's own stays
+  Object.assign(d, {first: {kind: d.kind, lasting: d.lasting}, wasRule: rule ? rule.rule : null});
+  const same = (x, y) => JSON.stringify(x, Object.keys(x || {}).sort()) === JSON.stringify(y, Object.keys(y || {}).sort());
+  const back = alarmOf(d), full = x => Object.fromEntries(Object.entries(x || {}).filter(([, v]) => v != null && v !== false));
+  return back.silent_after === a.silent_after && same(full(back.limit), full(l)) && same(full(back.forecast), full(f)) ? d : null;
+}
+const autoSays = d => `${d.name}: ${saysWhen(alarmOf(d), d.unit).replace(/^./, c => c.toLowerCase())}`;
+const quiet = d => !(d.response || "").trim() || !!d.quiet;  // with nothing to do about it, it can't be loud
+const ruleOf = d => ({trigger: d.trigger, to: d.to, quiet: quiet(d)});
+/* An id a person can read, from what the alarm says. */
+function idOf(text, n = 1) {
+  const s = text.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/^(.{0,40})(-.*)?$/, "$1").slice(0, 40) || "alarm";
+  return n > 1 ? `${s}-${n}` : s;
+}
+/* When it goes off, in words. */
+function saysWhen(a, unit = "") {
+  const u = unit ? " " + unit : "", l = a.limit, f = a.forecast;
+  if (a.silent_after) return `No reading for ${lasts(a.silent_after)}`;
+  if (f) return `On course to pass ${[f.low, f.high].filter(x => x != null).join(" or ")}${u} within ${lasts(f.horizon)}`;
+  if (!l) return "";
+  const long = l.on_delay && l.on_delay !== "0min" ? ` for ${lasts(l.on_delay)}` : "";
+  if (l.holds && (l.high === 0.5 || l.low === 0.5)) return (l.high === 0.5 ? "On or open" : "Off or shut") + long;
+  return [l.low != null ? `below ${l.low}${u}` : "", l.high != null ? `above ${l.high}${u}` : ""].filter(Boolean).join(" or ").replace(/^./, c => c.toUpperCase()) + long;
+}
+function saysWho(rule) {
+  return rule ? `${rule.rule.quiet ? "One quiet page to" : "Pages"} ${rule.rule.to}` : "Whoever the site's alarms go to";
+}
+
+async function alarmList() {
+  const v = await api("/api/alarms");
+  main.innerHTML = `<h1>Alarms you made</h1><div class="actions"><button class="primary wide" id="new">New alarm</button></div>` +
+    (v.alarms.length ? v.alarms.map(a => `<a class="case card" href="#/alarm/${encodeURIComponent(a.id)}"><p><b>${esc(a.alarm.summary)}</b></p>
+      <p class="meta"><span>${esc(saysWhen(a.alarm, a.unit))}</span><span>${esc(v.errors.dispatch ? "" : saysWho(a.rule))}</span>
+      ${a.status === "active" ? "" : `<span class="chip normal">${a.status === "paused" ? "paused" : "not watching"}</span>`}</p></a>`).join("")
+      : `<p class="note">None yet. The alarms a site was set up with aren't listed here.</p>`) + errors(v.errors);
+  document.getElementById("new").onclick = () => { draft = {kind: null, severity: "major", summary: "", consequence: "", response: "", within: "2h", quiet: false}; keep(); location.hash = "#/make/thing"; };
+}
+
+async function alarmView(id) {
+  const v = await api("/api/alarms/" + encodeURIComponent(id)), g = v.alarm, a = g.alarm, change = draftOf(g, v.rule);
+  const facts = [["Goes off when", saysWhen(a, g.unit)], ["Watches", `${g.name || a.entity || a.place} · ${a.role}`], ["Why it matters", a.consequence], ["What to do", a.response],
+    ["Time to act", lasts(a.respond_within)], ["Who hears", v.errors.dispatch ? "" : saysWho(v.rule)]].filter(([, x]) => x);
+  main.innerHTML = `<h1>${esc(a.summary)}</h1><p class="meta">${priority(g)}<span>changed ${when(g.at)}</span></p>
+    ${g.status === "active" ? "" : `<div class="card"><p class="err">${g.status === "paused" ? "Paused" : "Not watching"}${g.note ? ": " + esc(g.note) : ""}</p></div>`}
+    <div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>${errors(v.errors)}
+    ${change ? "" : `<p class="note">It says more than this form can show, so change it through Sigint's API.</p>`}
+    ${v.errors.dispatch ? "" : `<div class="actions">${change ? `<button class="primary wide" id="change">Change it</button>` : ""}<button class="wide" id="remove">Remove it</button></div>`}
+    <p class="note"><a href="#/alarms">All alarms</a></p>`;
+  const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
+  on("change", () => { draft = change; keep(); location.hash = "#/make/what"; });
+  let sure = false;
+  on("remove", async e => {
+    if (!sure) { sure = true; e.target.textContent = "Remove it: nobody is told any more"; return; }
+    e.target.disabled = true;
+    try { await takeAway(id, g, v.rule); toast("Removed"); location.hash = "#/alarms"; } catch (err) { toast(err.message); route(); }
+  });
+}
+
+/* Dispatch is asked whether this person may, while nothing has changed. Then the alarm goes before who hears about it, so it is
+   never on without them. */
+async function takeAway(id, alarm, rule, call = send) {
+  if (rule) try { await call("save_recipient", id, {rule: rule.rule, version: rule.version, dry_run: true}); }
+    catch (e) { if (e.status !== 422) throw e; }  // a rule that reaches nobody any more can still go
+  await call("remove_alarm", id, {version: alarm.version});
+  if (rule) await call("remove_recipient", id, {version: rule.version});
+}
+
+const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
+const options = (map, now, first) => (first ? `<option value="">${first}</option>` : "") + [...new Set([...Object.keys(map), ...(now ? [now] : [])])]
+  .map(k => `<option value="${esc(k)}" ${k === now ? "selected" : ""}>${esc(map[k] || k)}</option>`).join("");
+const only = (...keys) => Object.fromEntries(keys.map(k => [k, TIMES[k]]));
+const picks = (name, map, now, more = "") => `<div class="picks ${more}" role="group">` + Object.entries(map).map(([k, x]) =>
+  `<button type="button" data-set="${name}" data-to="${esc(k)}" aria-pressed="${k === String(now)}">${x}</button>`).join("") + `</div>`;
+const field = (label, html) => `<div class="field"><span class="label">${label}</span>${html}</div>`;
+
+async function makeAlarm(step) {
+  const d = load(), mine = ++turn, newest = () => mine === turn;
+  if (saving) { main.innerHTML = `<p class="note">Saving the alarm…</p>`; return; }
+  if (!d || !STEPS.includes(step)) { location.hash = "#/alarms"; return; }
+  if (step !== "thing" && !d.was && !d.role) { location.hash = "#/make/thing"; return; }
+  if (step === "thing" && d.was) { location.hash = "#/make/what"; return; }  // what it watches is what makes it this alarm
+  try { await {thing: pickThing, what: sayWhat, means: sayMeans, who: sayWho, try: tryIt}[step](d, newest); } catch (e) { if (newest()) throw e; }
+  if (!newest()) return;
+  main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => {
+    const v = b.dataset.to; d[b.dataset.set] = b.dataset.set === "quiet" ? v === "true" : v; keep(); makeAlarm(step); });
+  main.querySelectorAll("[data-keep]").forEach(x => x.oninput = () => { d[x.dataset.keep] = x.value; keep(); });
+}
+const head = (d, n, name) => `<div class="top"><h1>${d.was ? "Change alarm" : "New alarm"}</h1><span class="meta">${n} of 3 · ${name}</span></div>`;
+function next(to, missing) {
+  document.getElementById("next").onclick = () => { const m = missing && missing(); if (m) return toast(m); location.hash = "#/make/" + to; };
+}
+
+/* 1. The thing, from Lattice, then which of its readings, from Sigint. */
+async function pickThing(d) {
+  main.innerHTML = `${head(d, 1, "What")}${field("What to watch", `<input id="q" type="search" autocomplete="off" placeholder="Front door, freezer, utility room" value="${esc(d.q || "")}">`)}<div id="found"></div>`;
+  const q = document.getElementById("q"), found = document.getElementById("found");
+  let search = 0, wait;
+  const show = async () => {
+    const mine = ++search, text = q.value.trim();
+    d.q = text; keep();
+    if (text.length < 2) { found.innerHTML = ""; return; }
+    let rows;
+    try { rows = await api("/api/things?q=" + encodeURIComponent(text)); } catch (e) { if (mine === search) found.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    if (mine !== search) return;  // an older search that came back late
+    found.innerHTML = rows.length ? rows.map((r, i) => `<button class="pick" data-i="${i}">${esc(bare(r.name))}<span class="label">${esc(r.kind)} · ${esc(r.name)}</span></button>`).join("") : `<p class="note">Nothing in Lattice is called that.</p>`;
+    found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => readingsOf(d, rows[+b.dataset.i], found, () => mine === search));
+  };
+  q.oninput = () => { clearTimeout(wait); wait = setTimeout(show, 250); };
+  if (q.value) await show(); else q.focus();
+}
+async function readingsOf(d, thing, found, current) {
+  found.innerHTML = `<p class="note">Reading ${esc(bare(thing.name))}…</p>`;
+  let v;
+  try { v = await api(`/api/readings?entity=${encodeURIComponent(thing.id)}&namespace=${encodeURIComponent(thing.namespace)}`); }
+  catch (e) { if (current()) found.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  if (!current()) return;
+  const now = r => r.now == null ? "nothing read lately" : `${r.steps ? r.now ? "on or open" : "off or shut" : (+r.now.toFixed(2)) + (r.unit ? " " + r.unit : "")} now`;
+  found.innerHTML = `<h2>${esc(bare(v.name))}</h2>` + (v.note ? `<p class="err">${esc(v.note)}</p>` : "") + (v.readings.length ? v.readings.map((r, i) =>
+    `<button class="pick" data-i="${i}">${esc(r.role)}<span class="label">${esc(now(r))} · ${esc(r.tag)}</span></button>`).join("")
+    : `<p class="note">It has no readings of its own. Pick a sensor or device instead.</p>`);
+  found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
+    const r = v.readings[+b.dataset.i];
+    Object.assign(d, {thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
+      role: r.role, unit: r.unit || "", steps: r.steps, now: now(r), kind: r.steps ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null});
+    keep(); location.hash = "#/make/what";
+  });
+}
+
+/* The rest of 1: when it's wrong. */
+async function sayWhat(d) {
+  const flips = (d.was ? ["on", "off"].includes(d.first.kind) : !!d.steps) !== !!d.flip;
+  const kinds = flips ? ["on", "off", "silent"] : ["below", "above", "falling", "rising", "silent"];
+  if (!kinds.includes(d.kind)) d.kind = kinds[0];
+  const trend = d.kind === "falling" || d.kind === "rising", number = trend || d.kind === "below" || d.kind === "above";
+  const how = d.kind === "silent" ? only("30min", "1h", "2h", "6h", "12h", "1D", "2D") : trend ? only("1h", "2h", "4h", "6h", "12h", "1D", "2D", "3D")
+    : only("0min", "5min", "10min", "15min", "30min", "1h", "2h", "6h", "12h", "1D");
+  const asItWas = d.was && d.kind === d.first.kind && d.lasting === d.first.lasting;  // a time of its own, made elsewhere
+  if (!how[d.lasting] && !asItWas) d.lasting = d.kind === "silent" || trend ? "6h" : "10min";
+  keep();
+  main.innerHTML = `${head(d, 1, "What")}
+    ${field("What to watch", `<div class="card"><p><b>${esc(d.name || d.was.entity || d.was.place)}</b> · ${esc(d.role)}</p>${d.now ? `<p class="meta">${esc(d.now)}</p>` : ""}</div>`)}
+    ${field("It's wrong when it is", picks("kind", Object.fromEntries(kinds.map(k => [k, WRONG[k]])), d.kind))}
+    <div class="two">${number ? field(`Limit${d.unit ? ` (${esc(d.unit)})` : ""}`, `<input data-keep="limit" id="limit" type="number" step="any" inputmode="decimal" value="${esc(d.limit ?? "")}">`) : ""}
+    ${field(trend ? "Within" : "For at least", `<select data-keep="lasting">${options(how, d.lasting)}</select>`)}</div>
+    <p class="note"><a href="#" id="flip">${flips ? "It's a number, not on or off" : "It's on or off, not a number"}</a></p>
+    <div class="actions"><button class="primary wide" id="next">Next</button></div>`;
+  document.getElementById("flip").onclick = e => { e.preventDefault(); d.flip = !d.flip; keep(); makeAlarm("what"); };
+  next("means", () => number && (String(d.limit ?? "").trim() === "" || !isFinite(+d.limit)) ? "What is the limit?" : "");
+}
+
+/* 2. What it means: with nothing to do about it, it can only be a quiet page. */
+async function sayMeans(d) {
+  if (d.auto ? d.summary === d.auto : !d.summary) { d.summary = d.auto = autoSays(d); keep(); }  // until a person words it
+  const area = (k, hint) => `<textarea data-keep="${k}" rows="2" placeholder="${hint}">${esc(d[k])}</textarea>`;
+  main.innerHTML = `${head(d, 2, "What it means")}
+    ${field("What the page says", `<input data-keep="summary" value="${esc(d.summary)}">`)}
+    ${field("Why it matters", area("consequence", "The food spoils"))}
+    ${field("What to do", area("response", "Check the door is shut and it has power"))}
+    ${field("How bad if nobody acts", picks("severity", {minor: "Minor", major: "Major", severe: "Severe"}, d.severity, "three"))}
+    ${field("Time to act", `<select data-keep="within">${options(only("15min", "30min", "1h", "2h", "4h", "8h", "1D", "2D"), d.within, "No hurry")}</select>`)}
+    <p class="note">How urgent it is comes from how bad it is and how long there is. With nothing to do, it can only be a quiet page.</p>
+    <div class="actions"><button class="primary wide" id="next">Next</button></div>`;
+  next("who", () => d.summary.trim() ? "" : "What should the page say?");
+}
+
+/* 3. Who hears, from the roles in Dispatch. What an alarm already says stays unless a person picks something else. */
+async function sayWho(d, newest) {
+  const act = !!d.response.trim(), v = await api("/api/hears" + (d.site ? "?site=" + encodeURIComponent(d.site) : ""));
+  if (!newest()) return;
+  const triggers = d.trigger && !v.triggers.some(t => t.name === d.trigger) ? [...v.triggers, {name: d.trigger, process: "As it is now", when: {}}] : v.triggers;
+  const t = triggers.find(x => x.name === d.trigger) || triggers.find(x => JSON.stringify(x.when).includes('"alarm"')) || triggers[0];
+  if (!t) { main.innerHTML = `${head(d, 3, "Who hears")}<p class="err">Nothing in Dispatch listens to alarms at ${esc(v.site)}, so nobody would hear. Set the site up first.</p>`; return; }
+  d.trigger = t.name;
+  const held = v.roles.filter(r => r.people.length || r.role === d.to || r.role === t.to);
+  if (!d.to && held.some(r => r.role === t.to)) d.to = t.to;
+  if (d.to && !held.some(r => r.role === d.to)) held.push({role: d.to, people: []});
+  keep();
+  main.innerHTML = `${head(d, 3, "Who hears")}
+    ${field("How", act ? picks("quiet", {false: `Loud page<span class="label">opens a case</span>`, true: `Quiet page<span class="label">no sound, no case</span>`}, quiet(d))
+      : `<div class="card"><p>One quiet page, without a sound or a case.</p><p class="label">To page out loud, <a href="#/make/means">say what to do about it</a>.</p></div>`)}
+    ${triggers.length > 1 && (!quiet(d) || triggers !== v.triggers) ? field("Workflow", picks("trigger", Object.fromEntries(triggers.map(x => [x.name, esc(x.process) + `<span class="label">${esc(x.name)}</span>`])), d.trigger)) : ""}
+    ${field("Who", held.length ? held.map(r => `<button class="pick" data-set="to" data-to="${esc(r.role)}" aria-pressed="${r.role === d.to}">${esc(r.role)}<span class="label">${r.people.length ? "now " + esc(r.people.join(", ")) : "nobody at this hour"}</span></button>`).join("")
+      : `<p class="err">Nobody holds a role in Dispatch now.</p>`)}
+    <div class="actions"><button class="primary wide" id="next">Try it on the past week</button></div>`;
+  next("try", () => d.to ? "" : "Who should hear?");
+}
+
+/* Then what it would have done. Nothing is saved until it is turned on. */
+async function tryIt(d, newest) {
+  if (!d.to || !d.trigger) { location.hash = "#/make/who"; return; }
+  const a = alarmOf(d), rule = ruleOf(d);
+  main.innerHTML = `<h1>${esc(a.summary)}</h1><p class="note">Trying it on the past week…</p>`;
+  let v = null, why = "";
+  try { v = await api("/api/alarms/try", {method: "POST", body: JSON.stringify({alarm: a, since: "7D"})}); } catch (e) { why = e.message; }
+  if (!newest()) return;
+  let mind = [];  // what Dispatch would say about who hears, while it can still be changed
+  try { mind = (await send("save_recipient", d.id || idOf(a.summary), {rule, version: d.ruleVersion, dry_run: true})).warnings || []; }
+  catch (e) { if (e.status !== 409) mind = [e.message]; }
+  if (!newest()) return;
+  const n = v ? v.times.length : 0, r = v && v.readings;
+  const days = r && r.first ? Math.min(7, Math.ceil((new Date(v.until) - new Date(r.first)) / 864e5)) : 0;
+  main.innerHTML = `<h1>${esc(a.summary)}</h1><p class="meta">${v ? priority(v) : ""}<span>${esc(saysWhen(a, d.unit || (r && r.unit) || ""))}</span><span>${esc(saysWho({rule}))}</span></p>
+    ${v ? `<h1>${!r.count ? "There is nothing to try it on" : n ? `It would have gone off ${["", "once", "twice"][n] || n + " times"} this week` : "It wouldn't have gone off this week"}</h1>
+      ${n > 7 ? `<p class="err">That is more than once a day. People stop looking at an alarm like that.</p>` : ""}${plot(v, a)}
+      ${n ? `<div class="card alerts">${v.times.slice(-10).reverse().map(t => `<div><span>${when(t.start)}</span><span class="label">${t.end ? "until " + when(t.end) : "still going on"}</span></div>`).join("")}${n > 10 ? `<div><span class="label">and ${n - 10} before that</span></div>` : ""}</div>` : ""}
+      <p class="note">Nothing was sent. ${r.count ? days < 7 ? `There were readings for only the last ${days === 1 ? "day" : days + " days"}.` : "" : "No reading came in the past week."}</p>`
+      : `<p class="err">It couldn't be tried: ${esc(why)}</p>`}
+    <p class="err" id="unsure" hidden></p>${mind.map(x => `<p class="err">${esc(x)}</p>`).join("")}
+    <div class="actions"><button class="primary wide" id="on">${d.was ? "Save the change" : "Turn it on"}</button><button class="wide" id="back">Change it</button></div>`;
+  hover(v, r);
+  document.getElementById("back").onclick = () => { location.hash = "#/make/what"; };
+  document.getElementById("on").onclick = async () => {
+    if (saving) return;
+    saving = true;
+    main.querySelectorAll(".actions button").forEach(b => b.disabled = true);
+    let to = null;
+    try {
+      const {id, saved} = await turnOn(d);
+      toast(saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet" : d.was ? "Saved" : "It's on");
+      to = "#/alarm/" + encodeURIComponent(id);
+    } catch (e) {
+      keep();
+      const said = document.getElementById("unsure");
+      if (e.unknown && said) { said.textContent = e.message; said.hidden = false; } else toast(e.message);
+    }
+    saving = false;
+    if (to) { draft = null; sessionStorage.removeItem("alarm-draft"); }
+    if (!location.hash.startsWith("#/make")) return;  // the person has moved on, and may be writing there
+    if (to && location.hash !== to) location.hash = to; else if (to || !newest()) route();
+    else main.querySelectorAll(".actions button").forEach(b => b.disabled = false);
+  };
+}
+/* Both owners check it first, then Dispatch is told who hears, then Sigint starts watching: it is never on with the wrong people
+   told. A refusal puts who hears back. No answer isn't a refusal: the alarm may be on, so who hears stays as it should be then. */
+async function turnOn(d, call = send) {
+  const alarm = alarmOf(d), rule = ruleOf(d), v = d.version ?? null, w = d.ruleVersion ?? null;
+  let id = d.id;
+  for (let n = 1; ; n++) {
+    if (!d.id) id = idOf(alarm.summary, n);
+    try { await call("save_recipient", id, {rule, version: w, dry_run: true}); await call("save_alarm", id, {alarm, version: v, dry_run: true}); break; }
+    catch (e) { if (d.id || e.status !== 409 || n >= 20) throw e; }  // another alarm has that id
+  }
+  const unknown = who => { d.id = id; return Object.assign(new Error(`${who} didn't answer, so this may be saved only in part. Save it again: that does no harm if it was.`), {unknown: true}); };
+  const refused = e => e.status >= 400 && e.status < 500;
+  let told;
+  try { told = await call("save_recipient", id, {rule, version: w}); } catch (e) { throw refused(e) ? e : unknown("Dispatch"); }
+  try { return {id, saved: await call("save_alarm", id, {alarm, version: v}) || {}}; }
+  catch (e) {
+    if (!refused(e)) { d.ruleVersion = told.version; throw unknown("Sigint"); }
+    if (told.changed) try {
+      if (d.wasRule) d.ruleVersion = (await call("save_recipient", id, {rule: d.wasRule, version: told.version})).version;
+      else await call("remove_recipient", id, {version: told.version});
+    } catch (_) { e.message += ". Who hears about it couldn't be put back: check it before you leave"; }
+    throw e;
+  }
+}
+
+/* The week's readings as one line, with the stretches it would have been going off behind it. */
+const W = 360, H = 180, FOOT = 22;
+function scale(v, limits) {
+  const pts = v.readings.drawn, t0 = +new Date(v.since), t1 = +new Date(v.until), ys = [...pts.flatMap(p => [p[1], p[2]]), ...limits];
+  let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad;
+  return {x: t => Math.max(0, Math.min(W, (+new Date(t) - t0) / (t1 - t0) * W)), y: n => (hi - n) / (hi - lo) * (H - FOOT), t0, t1};
+}
+function plot(v, a) {
+  const pts = v.readings.drawn; if (!pts.length) return "";
+  const l = a.limit || a.forecast || {}, limits = [l.low, l.high].filter(x => x != null && !(l.holds && x === 0.5)), s = scale(v, limits), f = n => n.toFixed(1);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${f(s.x(p[0]))},${f(s.y(p[1]))}${p[2] !== p[1] ? `L${f(s.x(p[0]))},${f(s.y(p[2]))}` : ""}`).join("");
+  const bands = v.times.map(t => { const x = s.x(t.start), w = Math.max(3, s.x(t.end || v.until) - x); return `<rect x="${f(Math.min(x, W - w))}" width="${f(w)}" y="0" height="${H - FOOT}" fill="var(--no)" opacity=".28"/>`; }).join("");
+  const days = []; for (const d = new Date(s.t0); +d < s.t1; d.setDate(d.getDate() + 1)) { d.setHours(12, 0, 0, 0); if (s.x(d) > 14 && s.x(d) < W - 14) days.push(`<text x="${f(s.x(d))}" y="${H - 6}" text-anchor="middle">${d.toLocaleDateString([], {weekday: "short"})}</text>`); }
+  return `<div class="plot" id="plot"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The past week's readings, and when it would have gone off">${bands}
+    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    ${limits.map(n => `<line x1="0" x2="${W}" y1="${f(s.y(n))}" y2="${f(s.y(n))}" stroke="var(--warn)" stroke-dasharray="6 5"/><text x="4" y="${f(s.y(n) > 24 ? s.y(n) - 6 : s.y(n) + 16)}">${esc(n)}${v.readings.unit ? " " + esc(v.readings.unit) : ""}</text>`).join("")}
+    ${days.join("")}<line id="cross" y1="0" y2="${H - FOOT}" stroke="var(--muted)" visibility="hidden"/></svg><span class="tip" hidden></span></div>`;
+}
+function hover(v, r) {
+  const box = document.getElementById("plot"); if (!box) return;
+  const tip = box.querySelector(".tip"), cross = box.querySelector("#cross"), s = scale(v, []), pts = r.drawn;
+  const at = e => {
+    const b = box.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * W, p = pts.reduce((m, q) => Math.abs(s.x(q[0]) - x) < Math.abs(s.x(m[0]) - x) ? q : m);
+    const n = k => +k.toFixed(2), px = s.x(p[0]);
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible"); tip.hidden = false;
+    tip.textContent = `${when(p[0])} · ${p[1] === p[2] ? n(p[1]) : `${n(p[1])} to ${n(p[2])}`}${r.unit ? " " + r.unit : ""}`;
+    tip.style.left = Math.max(0, Math.min(b.width - tip.offsetWidth, px / W * b.width - tip.offsetWidth / 2)) + "px";
+  };
+  box.onpointermove = at; box.onpointerdown = at;
+  box.onpointerleave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+}

@@ -65,3 +65,22 @@ The console redraws a panel when Relay says it changed ([Live updates](../explan
 
 The web page is at `/web`, with every panel on one page. The phone's page is at `/m/`: the triage queue, and one case or command
 from a page's link. Both list the pieces with their health and a link to each.
+
+### Alarms on the phone
+
+**Alarms you made**, at the end of the phone's first page, lists the alarms people made one at a time. **New alarm** asks for:
+
+1. **What.** A thing, by name, then one of its readings, then when it's wrong: below or above a limit, falling or rising toward one,
+   on or open (or off or shut) too long, or silent.
+2. **What it means.** What the page says, why it matters, what to do, how bad it is and how long there is. With nothing to do,
+   it can only be a quiet page.
+3. **Who hears.** A loud page, which opens a case, or a quiet one, to a role that somebody holds.
+
+Then it says how often the alarm would have gone off in the past week, and when. Nothing is saved until **Turn it on**. A
+half-made alarm stays in the browser tab and nowhere else.
+
+![Trying an alarm on the past week](../assets/screens/phone-alarm-try.png){ width="320" }
+
+An alarm made over Sigint's API that says more than the form can show, such as a band with two limits, is listed and can be removed
+but not changed here. An alarm from a site's setup isn't listed. It needs `lattice`, `sigint` and `dispatch` under `neighbors:`
+(see [An alarm has two owners](../explanation/actions.md#an-alarm-has-two-owners)).
