@@ -47,6 +47,11 @@ SITES = [{"site": "hewie", "status": "online", "since": "2026-12-20T07:00:00Z", 
           "interval_s": 20, "grace": 2, "reason": None}]
 
 
+HANDOVER = {"id": "handover_1", "state": "offered", "by": "kate", "person": "adam", "role": None, "task_id": None,
+            "note": {"summary": "The freezer is filling with frost", "watch": "", "unusual": ""}, "cases": [], "tasks": [],
+            "commands": [], "offered": "2026-12-20T08:00:00Z", "due": "2026-12-20T08:15:00Z", "escalated": False}
+
+
 class Tail(httpx.AsyncByteStream):
     """Relay's tail: the messages, then an open connection that stays quiet until Conn hangs up."""
 
@@ -97,6 +102,15 @@ class Fake:
             ("dispatch", "POST", "/cases/case_9/merge"): FREEZER | {"triage": "merged", "state": "closed"},
             ("helm", "GET", "/commands/cmd_1"): COMMAND | {"state": "pending", "correlation": "m_open"},
             ("dispatch", "GET", "/work"): [TASK],
+            ("dispatch", "GET", "/handovers"): [HANDOVER],
+            ("dispatch", "GET", "/handovers/draft"): {"by": req.url.params.get("for"), "tasks": [TASK], "next": ["kate"]},
+            ("dispatch", "GET", "/handovers/handover_1"): HANDOVER,
+            ("dispatch", "POST", "/handovers"): HANDOVER,
+            ("dispatch", "POST", "/handovers/handover_1/accept"): HANDOVER | {"state": "accepted"},
+            ("dispatch", "POST", "/handovers/handover_1/decline"): HANDOVER | {"state": "declined"},
+            ("dispatch", "POST", "/handovers/handover_1/withdraw"): HANDOVER | {"state": "withdrawn"},
+            ("dispatch", "POST", "/tasks/tsk_1/handoff"): TASK,
+            ("seer", "POST", "/ask"): ANSWER,
             ("dispatch", "GET", "/api/on-call"): [
                 {"role": "on-call", "people": ["adam"], "source": "rota", "until": "2026-12-28T15:00:00Z", "next": ["kate"]}
             ],

@@ -139,6 +139,17 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One command from Helm, with its chain of messages on Relay and the live values of its target."""
         return await one(views.command(c.neighbors.as_person(who.token), command_id))
 
+    @app.get("/api/handover")
+    async def draft(who: Looking, viewer: str | None = None) -> dict[str, Any]:
+        """What the viewer would hand over now, and the handovers on offer to or from them, from Dispatch."""
+        return await one(views.handover(c.neighbors.as_person(who.token), viewer or who.name or cfg.viewer))
+
+    @app.get("/api/handover/{handover_id}")
+    async def handover(who: Looking, handover_id: str) -> dict[str, Any]:
+        """One handover from Dispatch, with who is looking at it."""
+        h = await one(c.neighbors.as_person(who.token).get("dispatch", f"/handovers/{handover_id}"))
+        return {"viewer": who.name or cfg.viewer, "handover": h}
+
     @app.post("/api/act")
     async def do(who: Looking, body: ActIn) -> Any:
         """Forward one action to the piece that owns it. Its answer, or its refusal, comes back unchanged.

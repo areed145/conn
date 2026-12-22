@@ -125,6 +125,18 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "errors": errors}
 
 
+async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
+    """What ``viewer`` would hand over now, as Dispatch drafts it, what is already on offer to or from them, and who
+    holds each role, to choose the next person from."""
+    draft, offers, on_call = await asyncio.gather(
+        n.get("dispatch", "/handovers/draft", **{"for": viewer}),
+        n.get("dispatch", "/handovers", state="offered", **{"for": viewer}),
+        n.get("dispatch", "/api/on-call"),
+    )
+    people = dict.fromkeys(p for r in on_call for p in [*(r.get("people") or []), *(r.get("next") or [])] if p != viewer)
+    return {"viewer": viewer, "draft": draft, "offers": offers, "people": list(people), "roles": [r["role"] for r in on_call]}
+
+
 async def command(n: Neighbors, command_id: str) -> dict[str, Any]:
     """A command from Helm, with its chain and the live values of its target."""
     c = await n.get("helm", f"/commands/{command_id}")

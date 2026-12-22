@@ -75,6 +75,7 @@
   ol.timeline .k { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--muted); }
   textarea, input { width: 100%; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
                     padding: 10px 12px; font: 15px "DM Sans", sans-serif; margin: 6px 0; }
+  .said { white-space: pre-line; } main a:not(.case) { color: var(--accent); }
   .note { color: var(--muted); padding: 16px 0; }
   .err { color: var(--warn); font-size: 14px; }
   #toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
@@ -90,7 +91,8 @@
 <main id="main"><p class="note">Loading…</p></main>
 <div id="toast" hidden></div>
 <script>
-/* Conn on the phone. Routes: #/ (to triage), #/case/<id> and #/command/<id> (where a page's link lands).
+/* Conn on the phone. Routes: #/ (to triage), #/handover (offer your work to the next person), and #/case/<id>,
+   #/command/<id> and #/handover/<id> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
 /* Where people sign in, the sign-in is in a cookie this script can't read, and a 401 goes through /login and back here. */
@@ -114,11 +116,16 @@ function ago(s) { if (s == null) return ""; s = +s; return s < 90 ? `${Math.roun
 function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`; }
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 4000); }
 
+const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", claim_task: "It's yours",
+  approve_command: "Approved", reject_command: "Rejected", handoff_task: "Offered", offer_handover: "Offered",
+  accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back"};
 async function act(action, target, fields = {}) {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
-  try { await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(action.split("_")[0] + "ed"); }
-  catch (e) { toast(e.message); }
-  route();
+  let got = null;
+  try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(DONE[action] || "Done"); }
+  catch (e) { toast(e.message); if (location.hash === "#/handover") { document.querySelectorAll(".actions button").forEach(b => b.disabled = false); return; } }  // keep what was typed
+  if (got && action === "offer_handover") location.hash = "#/handover/" + encodeURIComponent(got.id);  // draws it
+  else route();
 }
 
 function values(rows) {
@@ -145,15 +152,66 @@ function timeline(rows) {
 }
 function errors(e) { const k = Object.keys(e || {}); return k.length ? `<p class="err">${k.map(x => esc(x + ": " + e[x])).join("<br>")}</p>` : ""; }
 
+/* Handing work over: the note is written here, Dispatch keeps it, and nothing moves until the next person accepts. */
+function to(h) { return h.person || "whoever is " + h.role; }
+function due(t) { return t.due ? `<span class="label">due ${when(t.due)}</span>` : ""; }
+function scope(h) {
+  const list = (name, rows) => rows.length ? `<h2>${name} (${rows.length})</h2><div class="card alerts">${rows.join("")}</div>` : "";
+  return list("Cases", (h.cases || []).map(c => `<div><a href="#/case/${encodeURIComponent(c.id)}">${esc(c.title)}</a><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span></div>`)) +
+    list("Steps", (h.tasks || []).map(t => `<div><span>${esc(t.title)}<span class="label">${esc(t.case_title)}</span></span>${due(t)}</div>`)) +
+    list("Commands waiting for approval", (h.commands || []).map(c => `<div><span><a href="#/command/${encodeURIComponent(c.id)}">${esc(c.action)}</a><span class="label">${esc(c.detail || c.reason)}</span></span>
+      ${h.state === "accepted" ? `<span class="chip ${c.state === "moved" ? "" : "normal"}">${esc(c.state)}</span>` : ""}</div>`)) +
+    ((h.problems || []).length ? `<p class="err">${h.problems.map(esc).join("<br>")}</p>` : "");
+}
+function offers(rows) {
+  return rows.map(h => `<a class="case card" href="#/handover/${encodeURIComponent(h.id)}"><p><b>${esc(h.by)} hands over to ${esc(to(h))}</b></p>
+    <p class="meta"><span>${when(h.offered)}</span>${h.escalated ? `<span class="chip normal">not accepted in time</span>` : ""}</p></a>`).join("");
+}
+async function handoverDraft() {
+  const v = await api("/api/handover"), d = v.draft, mine = v.offers.filter(h => h.by === v.viewer), yours = v.offers.filter(h => h.by !== v.viewer);
+  const shift = mine.find(h => !h.task_id);
+  main.innerHTML = (yours.length ? `<h1>Offered to you</h1>${offers(yours)}` : "") + `<h1>Hand over your work</h1>
+    <p class="meta">It stays yours until the next person accepts it.</p>${offers(mine)}
+    ${shift ? "" : `<label class="label" for="to">To</label>
+      <input id="to" list="people" autocapitalize="off" autocomplete="off" value="${esc((d.next || [])[0] || "")}" placeholder="Who is next?">
+      <datalist id="people">${v.people.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
+      <label class="label" for="summary">What they need to know</label><textarea id="summary" rows="5">${esc(d.note.summary)}</textarea>
+      <label class="label" for="watch">Keep an eye on</label><textarea id="watch" rows="2"></textarea>
+      <label class="label" for="unusual">Anything unusual</label><textarea id="unusual" rows="2"></textarea>
+      <div class="actions"><button class="primary wide" id="offer">Offer it</button></div>${scope(d)}`}
+    ${(d.queued || []).length ? `<p class="note">${d.queued.length} more waiting in a queue. Whoever is on call has those.</p>` : ""}`;
+  const b = document.getElementById("offer"), val = id => document.getElementById(id).value.trim();
+  if (b) b.onclick = () => act("offer_handover", null,
+    {person: val("to"), note: {summary: val("summary"), watch: val("watch"), unusual: val("unusual")}});
+}
+async function handoverView(id) {
+  const v = await api("/api/handover/" + encodeURIComponent(id)), h = v.handover, n = h.note || {};
+  const open = h.state === "offered", mine = h.by === v.viewer;
+  const facts = [["What to know", n.summary], ["Keep an eye on", n.watch], ["Unusual", n.unusual], ["Why it was declined", h.reason]].filter(([, x]) => x);
+  main.innerHTML = `<h1>${esc(h.by)} hands over to ${esc(h.state === "accepted" ? h.settled_by : to(h))}</h1>
+    <p class="meta"><span class="chip">${esc(h.state)}</span><span>${when(h.settled || h.offered)}</span>${open && h.escalated ? `<span class="chip normal">not accepted in time</span>` : ""}</p>
+    ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
+    ${scope(h)}
+    ${open && !mine ? `<div class="actions"><button class="primary wide" id="take">Accept: it's mine now</button><button class="wide" id="no">Decline</button></div>
+      <div id="why" hidden><textarea id="reason" rows="2" placeholder="Why not? (${esc(h.by)} is told)"></textarea>
+      <div class="actions"><button class="primary wide" id="send-no">Decline</button></div></div>` : ""}
+    ${open && mine ? `<div class="actions"><button class="wide" id="back">Take it back</button></div>` : ""}`;
+  const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
+  on("take", () => act("accept_handover", h.id));
+  on("no", () => { document.getElementById("why").hidden = false; });
+  on("send-no", () => act("decline_handover", h.id, {reason: document.getElementById("reason").value}));
+  on("back", () => act("withdraw_handover", h.id));
+}
+
 async function home() {
-  const p = await api("/api/panels/triage");
+  const [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handover").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
   const rows = p.rows || [];
-  main.innerHTML = `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
+  main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta"><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span><span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
-      : `<p class="note">Nothing to triage.</p>`);
+      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a></p>`;
 }
 
 async function caseView(id) {
@@ -176,7 +234,13 @@ async function caseView(id) {
         <div class="actions"><button class="primary wide" id="send-decline">Decline</button></div></div>
         <div id="into" hidden><input id="into-id" placeholder="The other case's id">
         <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div></div>` : ""}
-    ${open && !pending && step ? `<div class="actions"><button class="primary wide" id="done">Done: ${esc(step.title)}</button></div>` : ""}
+    ${open && !pending && step ? `${step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
+        <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
+      <div class="actions"><button class="primary wide" id="done">Done: ${esc(step.title)}</button>
+        ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}</div>
+      <div id="whom" hidden><input id="person" autocapitalize="off" placeholder="Who takes it?">
+        <textarea id="brief" rows="2" placeholder="What should they know?"></textarea>
+        <div class="actions"><button class="primary wide" id="send-give">Offer it</button></div></div>` : ""}
     ${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("accept", () => act("accept_case", c.id));
@@ -185,13 +249,15 @@ async function caseView(id) {
   on("send-decline", () => act("decline_case", c.id, {reason: document.getElementById("reason").value}));
   on("send-merge", () => act("merge_case", c.id, {into: document.getElementById("into-id").value.trim()}));
   on("done", () => act("complete_task", step.id));
+  on("give", () => { document.getElementById("whom").hidden = false; });
+  on("send-give", () => act("handoff_task", step.id, {person: document.getElementById("person").value.trim(), note: document.getElementById("brief").value}));
 }
 
 async function commandView(id) {
   const v = await api("/api/command/" + encodeURIComponent(id));
   const c = v.command;
   main.innerHTML = `<h1>${esc(c.action)}</h1>
-    <p class="meta"><span class="chip">${esc(c.state)}</span><span>${esc(c.target)}</span><span>asked by ${esc(c.requested_by)}</span></p>
+    <p class="meta"><span class="chip">${esc(c.state)}</span><span>${esc(c.target)}</span><span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
     ${c.state === "pending" ? `<div class="actions"><button class="primary" id="approve">Approve</button><button id="reject">Reject</button></div>` : ""}
     ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
@@ -205,13 +271,15 @@ async function route() {
   try {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
+    else if (kind === "handover") await (id ? handoverView(decodeURIComponent(id)) : handoverDraft());
     else await home();
   } catch (e) { main.innerHTML = `<p class="err">${esc(e.message)}</p><p><a href="#/">Back to triage</a></p>`; }
 }
 window.addEventListener("hashchange", route);
 fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").textContent = h.site || "").catch(() => {});
 route();
-setInterval(() => { if (!document.hidden && !document.activeElement.matches("textarea, input")) route(); }, 30000);
+const typing = () => [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || x.value !== x.defaultValue);
+setInterval(() => { if (!document.hidden && !typing()) route(); }, 30000);
 </script>
 </body>
 </html>

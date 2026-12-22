@@ -114,6 +114,7 @@ const ROW_ACTIONS = {
   triage: [["accept_case", "Accept"], ["decline_case", "Decline"], ["open_case", "Open"]],
   cases: [["open_case", "Open"]],
   work: [["claim_task", "Claim"], ["complete_task", "Done"]],
+  handovers: [["open_handover", "Open"]],
   commands: [["approve_command", "Approve"], ["reject_command", "Reject"]],
 };
 let panels = [], focus = 0, sel = -1;
@@ -168,6 +169,7 @@ function pick(n) {
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 4000); }
 async function act(action, target) {
   if (action === "open_case") { location.href = "/m/#/case/" + encodeURIComponent(target); return; }
+  if (action === "open_handover") { location.href = "/m/#/handover/" + encodeURIComponent(target); return; }
   const fields = {};
   if (action === "decline_case") { const why = prompt("Why is it a false alarm?"); if (why === null) return; fields.reason = why; }
   if (action === "approve_command" || action === "reject_command") fields.note = prompt("Note (optional)") || "";

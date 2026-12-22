@@ -12,6 +12,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A handover screen (areed145/relay#50). `/m/#/handover` drafts what you have open (cases, steps and commands waiting for
+  approval) with a note to edit, and offers it to the next person; `/m/#/handover/<id>` shows it to them with the note in
+  view, to accept or decline. A `handovers` panel, a hand-off button on the phone's case page, and the actions
+  `handoff_task`, `offer_handover`, `accept_handover`, `decline_handover` and `withdraw_handover`.
+- `ask` takes a `case_id`, so Seer's answer is on the case (areed145/relay#50).
 - People can sign in with OpenID Connect, such as Pocket ID (`sign_in`, off by default). Every action is then the signed-in person's, and an owner marked `sign_in: true` is asked with that person's own sign-in. `GET /api/session` says who is signed in (areed145/relay#35).
 - A step says what its holder should know (areed145/relay#113): Dispatch's `mark`, such as a command that wasn't
   approved in time, shows on the phone's case page and in the `work` panel. The case's timeline says who each page
