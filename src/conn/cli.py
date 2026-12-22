@@ -19,7 +19,7 @@ def _console(cfg: Config, a: argparse.Namespace) -> None:
     except ImportError as e:
         sys.exit(f"conn: the console needs the tui extra: pip install 'conn-console[tui]' ({e})")
     url = a.url or os.environ.get("CONN_URL") or f"http://127.0.0.1:{cfg.http.port}"
-    app = ConnConsole(Server(url, cfg.http.token, a.viewer), tab=a.tab, approvals=not a.no_approvals,
+    app = ConnConsole(Server(url, cfg.http.token, a.viewer), tab=a.tab, approvals=not a.no_approvals, read_only=a.read_only,
                       splash=not a.no_splash and "NO_COLOR" not in os.environ)
     app.run()
     sys.exit(app.return_code or 0)
@@ -73,6 +73,7 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--url", help="the Conn to open (default $CONN_URL, else this machine's)")
     c.add_argument("--viewer", help="whose work to show and who is acting (default: that Conn's own viewer)")
     c.add_argument("--tab", default="home", help="the panel to open on, such as triage or work")
+    c.add_argument("--read-only", action="store_true", help="only show things: offer no actions")
     c.add_argument("--no-approvals", action="store_true", help="don't offer to approve or reject commands")
     c.add_argument("--no-splash", action="store_true", help="skip the banner")
     sub = p.add_subparsers(dest="cmd")

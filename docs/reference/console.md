@@ -38,9 +38,10 @@ The console redraws a panel when Relay says it changed ([Live updates](../explan
 - **On a phone,** tap a tab, a row or a key in the footer, and swipe to scroll. The bar at the bottom has the keys a phone
   lacks. `?fontsize=11` in the address fits more on the screen.
 - **Sign-in.** When Conn has a `CONN_TOKEN`, the page asks for it once and stays signed in for 30 days.
-- **Open to anyone.** `http.console_sign_in: false` skips that, for a network where everyone may use it. Whoever opens the
-  console then reads and acts as Conn's `viewer`, except that it doesn't offer to approve or reject commands. Those still need
-  the token: use the web page, the phone's page, or `conn` in a shell.
+- **Open to anyone.** `http.console_sign_in: false` skips that, for a network where everyone may look. Such a console only
+  shows things. With `http.console_act: true` whoever opens it can also accept, decline, merge, claim, complete, answer
+  handovers and ask, all as Conn's `viewer`. It never offers to approve or reject commands: those need the token, so use the
+  web page, the phone's page, or `conn` in a shell.
 - **Where people [sign in](../how-to/sign-in.md) with a provider,** the terminal console only reads, because the token it uses may
   only read there. People act from the web page and the phone's page. With no `CONN_TOKEN` it can't read either, so it isn't
   served and `/` goes to the web page.

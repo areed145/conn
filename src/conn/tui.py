@@ -343,7 +343,8 @@ class ConnConsole(App[None]):
     ]
 
     def __init__(
-        self, server: Server, *, tab: str = HOME, splash: bool = True, approvals: bool = True, refresh: float = 15.0
+        self, server: Server, *, tab: str = HOME, splash: bool = True, approvals: bool = True, read_only: bool = False,
+        refresh: float = 15.0
     ) -> None:
         super().__init__()
         self.register_theme(THEME)
@@ -352,6 +353,7 @@ class ConnConsole(App[None]):
         self.first_tab = tab
         self.splash = splash
         self.approvals = approvals
+        self.read_only = read_only
         self.every = refresh
         self.where = server.url
         self.info: Row = {}
@@ -426,9 +428,10 @@ class ConnConsole(App[None]):
                 await asyncio.sleep(3)
                 continue
             try:
-                allowed = {a for a in info["actions"] if self.approvals or a not in APPROVALS}
+                allowed = {a for a in info["actions"] if not self.read_only and (self.approvals or a not in APPROVALS)}
                 self.panels = {p["name"]: p for p in overview if p["name"] != HOME}  # the first tab has that name
                 viewer, site = self.server.viewer or info["viewer"], info["site"]
+                viewer += " (read only)" if self.read_only else ""
             except (KeyError, TypeError):
                 self.say(f"{self.server.url} answers, but not as Conn does", BAD)
                 await asyncio.sleep(3)
@@ -589,7 +592,7 @@ class ConnConsole(App[None]):
         """Ask before sending: which row, and what its owner needs to know."""
         panel = self.tab
         action = next((a for a in ACTIONS.get(panel, ()) if a.name == name), None)
-        if action is None:
+        if action is None or self.read_only:
             return
         row = self._visible(panel).get(self._table(panel).key or "")
         if name == "ask":
@@ -697,17 +700,28 @@ def _form(task: Row) -> list[tuple[str, str, bool]]:
     return [
         (name, str(p.get("description") or p.get("title") or " or ".join(map(str, p.get("enum") or [])) or p.get("type") or ""),
          name in needed)
-        for name, p in (form.get("properties") or {}).items()
+        for name, p in _properties(task).items()
     ]  # fmt: skip
+
+
+def _properties(task: Row) -> dict[str, Row]:
+    """A form's fields by name, each with its schema. A schema can be just ``true``: anything goes."""
+    properties = (task.get("form") or {}).get("properties") or {}
+    return {name: p if isinstance(p, dict) else {} for name, p in properties.items()}
 
 
 def _typed(task: Row, got: dict[str, str]) -> Row:
     """What was typed, as the types the form's schema names. What doesn't fit goes as it is: Dispatch says what's wrong."""
-    properties = (task.get("form") or {}).get("properties") or {}
+    properties = _properties(task)
     out: Row = {}
     for k, v in got.items():
         out[k] = v
-        if properties.get(k, {}).get("type") in ("number", "integer", "boolean", "array", "object"):
+        schema = properties.get(k, {})
+        choices = {str(c): c for c in schema.get("enum") or []}
+        types = schema.get("type") or "string"
+        if v in choices:
+            out[k] = choices[v]
+        elif "string" not in types:  # one type's name, or a list of them
             with contextlib.suppress(ValueError):
                 out[k] = json.loads(v.lower() if v.lower() in ("true", "false") else v, parse_constant=_no_constant)
     return out

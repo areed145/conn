@@ -12,6 +12,7 @@ machine's port in the config), with `CONN_TOKEN` as its token. It needs the `tui
 |---|---|
 | `--viewer sam` | Whose work to show and who is acting. The default is that Conn's own `viewer`. |
 | `--tab triage` | Open on that panel |
+| `--read-only` | Only show things: offer no actions |
 | `--no-approvals` | Don't offer to approve or reject commands |
 | `--no-splash` | Skip the banner |
 

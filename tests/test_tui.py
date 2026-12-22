@@ -13,9 +13,9 @@ from textual.widgets import DataTable, Input, Static
 
 from conn import cli
 from conn.app import Conn, create_app
-from conn.console import Server
+from conn.console import Server, clean
 from conn.settings import Config
-from conn.tui import FEW, HOME, Ask, ConnConsole, Help, _typed
+from conn.tui import FEW, HOME, Ask, ConnConsole, Help, _form, _typed
 
 from . import conftest
 from .conftest import Fake
@@ -46,12 +46,15 @@ def shown(app: ConnConsole, selector: str) -> str:
     return got.get()
 
 
-async def ready(app: ConnConsole, p: Pilot[Any]) -> None:
-    for _ in range(100):
-        await p.pause(0.05)
-        if app.info and len(app.query("TabPane")) == len(app.tabs):
+async def settle(app: ConnConsole, p: Pilot[Any]) -> None:
+    """Let what a key or the start set off finish, on a slow machine too."""
+    await p.pause(0.2)
+    for _ in range(200):
+        busy = any(w.group in ("detail", "act") and not w.is_finished for w in app.workers)
+        if app.info and len(app.query("TabPane")) == len(app.tabs) and not busy:
             break
-    await p.pause(0.3)
+        await p.pause(0.05)
+    await p.pause(0.2)
 
 
 async def test_home_says_what_needs_a_person(console: Any, fake: Fake) -> None:
@@ -59,7 +62,7 @@ async def test_home_says_what_needs_a_person(console: Any, fake: Fake) -> None:
     fake.down = {"seer"}
     app = console()
     async with app.run_test(size=(120, 50)) as p:
-        await ready(app, p)
+        await settle(app, p)
         home = shown(app, "#home-view")
         for words in ("site hewie is quiet: no heartbeat for 90s", "seer is down", "1 case waits for triage",
                       "1 command waits for approval", "1 task for you", "Chest Freezer is warm"):
@@ -70,11 +73,11 @@ async def test_home_says_what_needs_a_person(console: Any, fake: Fake) -> None:
 async def test_every_panel_has_a_tab_with_its_rows_and_the_first_in_full(console: Any, size: tuple[int, int]) -> None:
     app = console()
     async with app.run_test(size=size) as p:
-        await ready(app, p)
+        await settle(app, p)
         assert app.tabs == [HOME, *ALL]
         for i, name in enumerate(ALL, 2):
             await (p.press(str(i)) if i < 10 else p.pause(app.action_tab(name)))
-            await p.pause(0.3)
+            await settle(app, p)
             table = app.query_one(f"#{name}-rows", DataTable)
             assert app.tab == name and table.row_count == len(app.panels[name]["rows"]) > 0, name
             assert len(table.columns) == (len(FEW[name]) if size[0] < 70 else len(app.panels[name]["columns"])), name
@@ -85,7 +88,7 @@ async def test_every_panel_has_a_tab_with_its_rows_and_the_first_in_full(console
 async def test_a_case_shows_what_every_piece_knows_about_it(console: Any) -> None:
     app = console(tab="triage")
     async with app.run_test(size=(120, 50)) as p:
-        await ready(app, p)
+        await settle(app, p)
         detail = shown(app, "#triage-detail")
         for words in ("Check the door", "The food spoils", "2 h", "-4.5 °C", "sigint.alert.opened", "What happened"):
             assert words in detail, words
@@ -94,7 +97,7 @@ async def test_a_case_shows_what_every_piece_knows_about_it(console: Any) -> Non
 async def test_an_action_asks_first_and_goes_to_the_owner(console: Any, fake: Fake) -> None:
     app = console(tab="triage")
     async with app.run_test(size=(48, 34)) as p:
-        await ready(app, p)
+        await settle(app, p)
         posts = lambda: [c for c in fake.calls if c[1] == "POST"]  # noqa: E731
         await p.press("a")
         assert isinstance(app.screen, Ask) and not posts()
@@ -102,13 +105,13 @@ async def test_an_action_asks_first_and_goes_to_the_owner(console: Any, fake: Fa
         assert not isinstance(app.screen, Ask) and not posts()
         await p.press("x")
         await p.press(*"door", "enter")
-        await p.pause(0.3)
+        await settle(app, p)
         assert posts() == [("dispatch", "POST", "/cases/case_9/decline", {"by": "adam", "reason": "door"})]
         await p.press("m")
         await p.press("enter")
         assert isinstance(app.screen, Ask)  # the other case is needed
         await p.press(*"case_2", "enter")
-        await p.pause(0.3)
+        await settle(app, p)
         assert posts()[-1][3] == {"by": "adam", "into": "case_2"}
 
 
@@ -117,9 +120,9 @@ async def test_the_owners_refusal_is_shown_in_its_own_words(console: Any, fake: 
     fake.answer = httpx.Response(409, json={"detail": said})
     app = console(tab="commands", viewer="sam")
     async with app.run_test(size=(120, 40), notifications=True) as p:
-        await ready(app, p)
+        await settle(app, p)
         await p.press("a", "enter")
-        await p.pause(0.3)
+        await settle(app, p)
         assert ("helm", "POST", "/commands/cmd_1/approve", {"by": "sam", "note": ""}) in fake.calls
         assert said in [n.message for n in app._notifications]
 
@@ -129,12 +132,12 @@ async def test_a_task_is_completed_with_what_its_form_asks_for(console: Any, fak
     monkeypatch.setitem(conftest.TASK, "form", form)
     app = console(tab="work")
     async with app.run_test(size=(120, 40)) as p:
-        await ready(app, p)
+        await settle(app, p)
         await p.press("d")
         await p.press("enter")
         assert isinstance(app.screen, Ask)
         await p.press(*"fixed", "tab", *"1.5", "enter")
-        await p.pause(0.3)
+        await settle(app, p)
         assert ("dispatch", "POST", "/tasks/tsk_1/complete",
                 {"by": "adam", "result": {"note": "fixed", "hours": 1.5}}) in fake.calls
 
@@ -142,25 +145,49 @@ async def test_a_task_is_completed_with_what_its_form_asks_for(console: Any, fak
 async def test_a_console_nobody_signed_in_to_offers_no_approvals(console: Any, fake: Fake) -> None:
     app = console(tab="commands", approvals=False)
     async with app.run_test(size=(120, 40)) as p:
-        await ready(app, p)
+        await settle(app, p)
         await p.press("a", "x")
         assert not isinstance(app.screen, Ask) and not [c for c in fake.calls if c[1] == "POST"]
+
+
+def test_a_forms_fields_can_be_loose() -> None:
+    form = {"any": True, "s": {"type": ["string", "null"]}, "i": {"type": ["integer", "null"]}, "pick": {"enum": [1, 2]}}
+    task = {"form": {"properties": form}}
+    assert [f.name for f in _form(task)] == list(form)
+    got = _typed(task, {"any": "a", "s": "12", "i": "3", "pick": "2"})
+    assert got == {"any": "a", "s": "12", "i": 3, "pick": 2}
+
+
+def test_terminal_commands_in_other_peoples_text_do_nothing() -> None:
+    got = clean({"k\x1b": ["P\x1b[2J\x1b]52;c;aGk=\x07ump\x9b\n\tok", 1, None]})
+    assert got == {"k": ["P[2J]52;c;aGk=ump\n\tok", 1, None]}
+
+
+async def test_a_read_only_console_offers_no_actions(console: Any, fake: Fake) -> None:
+    app = console(tab="triage", read_only=True)
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        for key in "axm":
+            await p.press(key)
+        await p.press("3", "c", "d")
+        assert not isinstance(app.screen, Ask) and not [c for c in fake.calls if c[1] == "POST"]
+        assert "read only" in shown(app, "#status")
 
 
 async def test_the_selection_stays_while_rows_change_and_the_screen_turns(console: Any, fake: Fake) -> None:
     fake.cases = [conftest.FREEZER | {"id": f"case_{i}", "title": f"Case {i}"} for i in range(6)]
     app = console(tab="triage")
     async with app.run_test(size=(120, 40)) as p:
-        await ready(app, p)
+        await settle(app, p)
         await p.press("down", "down")
         assert app.shown["triage"] == "case_2"
         fake.cases = [conftest.FREEZER | {"id": "new", "title": "New"}, *fake.cases]
         await p.press("r")
-        await p.pause(0.3)
+        await settle(app, p)
         table = app.query_one("#triage-rows", DataTable)
         assert app.shown["triage"] == "case_2" and table.cursor_row == 3
         await p.resize_terminal(48, 34)
-        await p.pause(0.2)
+        await settle(app, p)
         assert len(table.columns) == 2 and app.shown["triage"] == "case_2" and table.cursor_row == 3
         await p.press("slash", *"case 4", "enter")
         assert table.row_count == 1 and app.shown["triage"] == "case_4"
@@ -171,12 +198,12 @@ async def test_the_selection_stays_while_rows_change_and_the_screen_turns(consol
 async def test_a_second_key_waiting_behind_the_first_does_no_harm(console: Any, fake: Fake) -> None:
     app = console(tab="triage")
     async with app.run_test(size=(120, 40)) as p:
-        await ready(app, p)
+        await settle(app, p)
         for opened, twice in (("x", "enter"), ("a", "escape"), ("question_mark", "j")):
             await p.press(opened)
             for _ in range(2):
                 app.post_message(events.Key(twice, None))
-            await p.pause(0.3)
+            await settle(app, p)
             assert len(app.screen_stack) == 1, opened
         assert len([c for c in fake.calls if c[1] == "POST"]) == 1
 
@@ -185,7 +212,7 @@ async def test_an_action_is_about_the_highlighted_row_even_mid_move(console: Any
     fake.cases = [conftest.FREEZER | {"id": f"case_{i}", "title": f"Case {i}"} for i in range(4)]
     app = console(tab="triage")
     async with app.run_test(size=(120, 40)) as p:
-        await ready(app, p)
+        await settle(app, p)
         table = app.query_one("#triage-rows", DataTable)
         table.move_cursor(row=2)
         app.action_act("accept_case")  # before the message that the row moved
@@ -198,21 +225,21 @@ async def test_an_action_is_about_the_highlighted_row_even_mid_move(console: Any
         assert table.cursor_row == 3 and app.shown["triage"] == "case_3"
         fake.down = {"dispatch"}  # and it is still there after its owner was away
         await p.press("r")
-        await p.pause(0.3)
+        await settle(app, p)
         assert table.row_count == 0
         fake.down = set()
         await p.press("r")
-        await p.pause(0.3)
+        await settle(app, p)
         assert table.cursor_row == 3
 
 
 async def test_no_answer_is_not_a_refusal(console: Any, fake: Fake) -> None:
     app = console(tab="commands")
     async with app.run_test(size=(120, 40), notifications=True) as p:
-        await ready(app, p)
+        await settle(app, p)
         fake.down = {"helm"}
         await p.press("a", "enter")
-        await p.pause(0.3)
+        await settle(app, p)
         said = list(app._notifications)[-1]
         assert said.title == "no answer: approve" and "may have been done" in said.message
 
@@ -229,7 +256,7 @@ async def test_panels_may_have_any_name_and_can_go_away(console: Any, conn: Conn
     monkeypatch.setattr(panels, "BUILTIN", panels.BUILTIN | {"my.panel": Odd, "home": Home})
     app = console(["home", "my.panel", "sites", "sites"], tab="my.panel")
     async with app.run_test(size=(120, 40)) as p:
-        await ready(app, p)
+        await settle(app, p)
         assert app.tabs == [HOME, "my.panel", "sites"] and app.tab == "my.panel"
         assert app.query_one("#my-panel-rows", DataTable).row_count == 1
         await p.press("right_square_bracket")
@@ -243,7 +270,7 @@ async def test_panels_may_have_any_name_and_can_go_away(console: Any, conn: Conn
 
         monkeypatch.setattr(app.server, "get", fewer)
         await p.press("r")
-        await p.pause(0.2)
+        await settle(app, p)
         await p.press("3")
         assert app.tab == "sites"
 
@@ -254,7 +281,7 @@ async def test_panels_may_have_any_name_and_can_go_away(console: Any, conn: Conn
 async def test_something_else_at_the_address_is_said_not_a_crash(answer: httpx.Response) -> None:
     app = ConnConsole(Server("http://conn", transport=httpx.MockTransport(lambda r: answer)), splash=False)
     async with app.run_test(size=(120, 40)) as p:
-        await p.pause(0.2)
+        await p.pause(0.3)
         assert "http://conn" in shown(app, "#status") and not app.info
 
 
@@ -269,7 +296,7 @@ async def test_brackets_in_other_peoples_text_are_only_text(console: Any, fake: 
     fake.cases = [conftest.FREEZER | {"title": odd, "data": {"response": odd}}]
     app = console(tab="triage")
     async with app.run_test(size=(120, 40)) as p:
-        await ready(app, p)
+        await settle(app, p)
         assert odd in shown(app, "#triage-detail")
         await p.press("a")
         assert odd in str(app.screen.query_one("#what", Static).render())
@@ -285,7 +312,7 @@ async def test_a_conn_that_is_away_says_so_and_comes_back() -> None:
 
     app = ConnConsole(Server("http://conn", transport=httpx.MockTransport(answer)), splash=False)
     async with app.run_test(size=(120, 40)) as p:
-        await p.pause(0.2)
+        await p.pause(0.3)
         assert "no answer from http://conn" in shown(app, "#status")
         away = False
         await p.press("r")

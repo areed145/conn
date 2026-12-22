@@ -35,14 +35,17 @@ def test_the_terminal_console_can_be_off_open_or_signed_in(cfg: Config, conn: Co
     client(cfg, conn)
     cfg.http.console_sign_in = False
     client(cfg, conn)
-    # Nobody says who they are in an open console, so it doesn't offer to approve commands.
-    assert ["--no-approvals" in x for x in commands] == [False, False, True]
+    cfg.http.console_act = True
+    client(cfg, conn)
+    # Nobody says who they are in an open console, so it changes nothing unless told to, and never approves commands.
+    assert [x[-1] for x in commands][2:] == ["--read-only", "--no-approvals"]
+    assert not any(x[-1].startswith("--") for x in commands[:2])
     cfg.http.console = False
     r = client(cfg, conn).get("/", follow_redirects=False)
-    assert r.is_redirect and r.headers["location"] == "web" and len(commands) == 3
+    assert r.is_redirect and r.headers["location"] == "web" and len(commands) == 4
     cfg.http.console, cfg.http.token = True, None
     cfg.sign_in = SignInConfig(issuer="https://id", client_id="conn", url="https://conn")  # nothing for it to read with
-    assert client(cfg, conn).get("/", follow_redirects=False).is_redirect and len(commands) == 3
+    assert client(cfg, conn).get("/", follow_redirects=False).is_redirect and len(commands) == 4
 
 
 def test_info_and_panels(cfg: Config, conn: Conn) -> None:
