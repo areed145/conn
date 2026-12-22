@@ -4,4 +4,5 @@ Steps for a job you already know you want to do. To learn Conn from the start, b
 [Getting started](../tutorials/index.md); for why it works the way it does, see [Explanation](../explanation/index.md).
 
 - [Add a panel](add-a-panel.md): show a new question from one piece's API, and redraw it live.
+- [Sign people in](sign-in.md): Pocket ID or another provider, so every action is somebody's.
 - [Connect an agent](connect-an-agent.md): give an agent the same overview a person sees.

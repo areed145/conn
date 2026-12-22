@@ -1,28 +1,15 @@
-"""Bearer-token auth, health and the console page."""
+"""Health and the console page."""
 
 from __future__ import annotations
 
-import hmac
 from collections.abc import Callable
 from importlib.resources import files
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.params import Depends as DependsParam
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 _STATIC = {"logo.svg": "image/svg+xml", "favicon.svg": "image/svg+xml"}
-
-
-def guard(token: str | None) -> list[DependsParam]:
-    def auth(request: Request) -> None:
-        if not token:
-            return
-        got = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
-        if not hmac.compare_digest(got, token):
-            raise HTTPException(401, "a valid bearer token is required")
-
-    return [Depends(auth)]
 
 
 def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:

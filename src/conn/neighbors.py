@@ -3,6 +3,7 @@ of the screen still works."""
 
 from __future__ import annotations
 
+import copy
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -38,6 +39,7 @@ def _refusal(name: str, r: httpx.Response) -> NeighborError:
 class Neighbors:
     def __init__(self, cfg: Config, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.cfg = cfg
+        self._person: str | None = None
         self._clients: dict[str, httpx.AsyncClient] = {
             name: self._client(n, transport) for name, n in cfg.neighbors.items()}
 
@@ -45,6 +47,15 @@ class Neighbors:
     def _client(n: Neighbor, transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
         headers = {"Authorization": f"Bearer {n.token}"} if n.token else {}
         return httpx.AsyncClient(base_url=n.url.rstrip("/"), headers=headers, timeout=n.timeout, transport=transport)
+
+    def as_person(self, token: str | None) -> Neighbors:
+        """The same neighbors, asked by a signed-in person: an owner that checks sign-ins gets ``token``, the person's
+        own, in place of Conn's, so it knows who is asking and which roles they have."""
+        if not token:
+            return self
+        mine = copy.copy(self)
+        mine._person = token
+        return mine
 
     def has(self, name: str) -> bool:
         return name in self._clients
@@ -55,6 +66,8 @@ class Neighbors:
     async def call(self, name: str, method: str, path: str, **kw: Any) -> Any:
         if name not in self._clients:
             raise NeighborError(f"{name} is not configured")
+        if self._person and self.cfg.neighbors[name].sign_in:
+            kw["headers"] = {"Authorization": f"Bearer {self._person}"}
         try:
             r = await self._clients[name].request(method, path, **kw)
         except httpx.HTTPError as e:

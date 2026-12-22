@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- People can sign in with OpenID Connect, such as Pocket ID (`sign_in`, off by default). Every action is then the signed-in person's, and an owner marked `sign_in: true` is asked with that person's own sign-in. `GET /api/session` says who is signed in (areed145/relay#35).
 - The case page shows a cascade (areed145/relay#103): the alarms set off with the case's own in one block, each with
   its state, what the case affects, one timeline line for a run of joined alarms instead of a blank one each, and the
   first line of what Seer answered.

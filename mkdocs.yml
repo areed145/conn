@@ -83,6 +83,7 @@ nav:
   - How-to guides:
       - how-to/index.md
       - Add a panel: how-to/add-a-panel.md
+      - Sign people in: how-to/sign-in.md
       - Connect an agent: how-to/connect-an-agent.md
   - Reference:
       - reference/index.md

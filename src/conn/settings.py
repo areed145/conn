@@ -27,20 +27,42 @@ class HttpConfig(Model):
     token: str | None = None
 
 
+def env(value: str | None) -> str | None:
+    """``${NAME}`` reads the environment, so secrets stay out of config files."""
+    if value and value.startswith("${") and value.endswith("}"):
+        return os.environ.get(value[2:-1]) or None
+    return value
+
+
+class SignInConfig(Model):
+    """The OpenID Connect provider people sign in to Conn with."""
+
+    issuer: str = Field(examples=["https://id.example.net"])
+    client_id: str
+    client_secret: str | None = Field(None, description="Normally ${ENV_VAR}; leave out for a public client")
+    url: str = Field(description="Where people open Conn; the provider sends them back to <url>/login/callback")
+    scopes: list[str] = Field(default_factory=lambda: ["openid", "profile", "groups"])
+    name_claim: str = "preferred_username"
+    timeout: float = 5.0
+
+    @field_validator("client_secret")
+    @classmethod
+    def _env(cls, v: str | None) -> str | None:
+        return env(v)
+
+
 class Neighbor(Model):
     """One piece Conn shows: where its API is, and the token to use."""
 
     url: str
     token: str | None = None
     timeout: float = 3.0
+    sign_in: bool = Field(False, description="It checks sign-ins itself, so it is asked with a person's own token")
 
     @field_validator("token")
     @classmethod
     def _env(cls, v: str | None) -> str | None:
-        """``${NAME}`` reads the environment, so tokens stay out of config files."""
-        if v and v.startswith("${") and v.endswith("}"):
-            return os.environ.get(v[2:-1]) or None
-        return v
+        return env(v)
 
 
 class LiveConfig(Model):
@@ -55,8 +77,9 @@ class LiveConfig(Model):
 
 class Config(Model):
     site: str = "local"
-    viewer: str = Field("me", description="Whose work the console shows, until the shared sign-in says who is looking")
+    viewer: str = Field("me", description="Whose work the console shows, for whoever hasn't signed in")
     http: HttpConfig = Field(default_factory=HttpConfig)
+    sign_in: SignInConfig | None = Field(None, description="Without it, Conn takes the viewer a request names")
     neighbors: dict[str, Neighbor] = Field(default_factory=dict)
     panels: list[str] = Field(default_factory=lambda: ["health", "alerts", "work", "cases", "commands", "answers"])
     live: LiveConfig = Field(default_factory=LiveConfig)

@@ -5,6 +5,7 @@ viewer: adam                 # whose work "My work" shows, until the shared sign
 http:
   port: 8090
   # token: set CONN_TOKEN instead of writing it here
+# sign_in: {issuer: "https://id.example.net", client_id: "...", client_secret: "${CONN_CLIENT_SECRET}", url: "http://localhost:8090"}
 neighbors:
   lattice:  {url: "http://localhost:8095", token: "${LATTICE_TOKEN}"}
   relay:    {url: "http://localhost:8096", token: "${RELAY_TOKEN}"}

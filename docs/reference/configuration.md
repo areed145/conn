@@ -6,6 +6,11 @@ One YAML file (`-c` or `$CONN_CONFIG`), then `CONN_*` environment variables.
 site: lake
 viewer: adam                       # whose work "My work" shows
 http: {port: 8090, token: "..."}   # or CONN_TOKEN
+sign_in:                           # optional; see Sign people in
+  issuer: https://id.example.net
+  client_id: "..."
+  client_secret: "${CONN_CLIENT_SECRET}"
+  url: https://conn.example.net
 neighbors:
   lattice:  {url: "http://lattice.local:8095",  token: "${LATTICE_TOKEN}"}
   relay:    {url: "http://relay.local:8096",    token: "${RELAY_TOKEN}"}
@@ -19,8 +24,9 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | Key | Means |
 |---|---|
 | `site` | The name shown in the header |
-| `viewer` | Whose work to show and who is asking when an action is sent. Until there is a shared sign-in, one Conn serves one person; a request may name another with `viewer`. |
-| `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment. `timeout` is in seconds. |
+| `viewer` | Whose work to show and who is asking when an action is sent. Without `sign_in`, one Conn serves one person; a request may name another with `viewer`. |
+| `sign_in` | The OpenID Connect provider people [sign in](../how-to/sign-in.md) with: `issuer`, `client_id`, `client_secret` (leave out for a public client) and `url`, where people open Conn. Also `scopes` (`[openid, profile, groups]`), `name_claim` (`preferred_username`) and `timeout` in seconds (5). |
+| `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment. `timeout` is in seconds. `sign_in: true` marks an owner that checks sign-ins itself: what a signed-in person reads and does there goes with their own sign-in, not Conn's token. |
 | `panels` | Which panels show, in order. See [Panels](../explanation/panels.md). |
 | `live` | `enabled` (default on when `relay` is a neighbor), `watch` to replace a panel's subject patterns, `retry` in seconds. See [Live updates](../explanation/live.md). |
 

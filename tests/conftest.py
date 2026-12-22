@@ -63,6 +63,7 @@ class Fake:
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, str, dict[str, Any]]] = []
+        self.auth: list[str | None] = []  # the Authorization header of each call
         self.down: set[str] = set()
         self.answer: httpx.Response | None = None  # what every POST gets instead of the route's own answer
         self.sites: list[dict[str, Any]] = SITES
@@ -73,6 +74,7 @@ class Fake:
         host = req.url.host
         body = json.loads(req.content) if req.content else {}
         self.calls.append((host, req.method, req.url.path, body))
+        self.auth.append(req.headers.get("authorization"))
         if host in self.down:
             raise httpx.ConnectError("refused", request=req)
         if self.answer is not None and req.method == "POST":
