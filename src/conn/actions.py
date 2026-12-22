@@ -79,8 +79,7 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         path = path.format(id=quote(target, safe=""))
     if action in METHODS:
         query = {k: fields[k] for k in ("version", "dry_run") if fields.get(k) is not None}
-        if neighbor == "dispatch":
-            query["by"] = viewer
+        query["by"] = viewer
         kept = KEPT.get(action)
         if kept and not isinstance(fields.get(kept), dict):
             raise ValueError(f"{action} needs fields.{kept}")

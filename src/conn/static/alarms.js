@@ -109,7 +109,7 @@ async function alarmView(id) {
   const change = v.errors.sigint ? null : draftOf(g, v.rule);  // without its site, the wrong people could be offered
   const facts = [["Goes off when", saysWhen(a, g.unit)], ["Watches", [bare(g.name) || a.entity || a.place, a.role].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
     ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => x);
-  main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}</span></p>
+  main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
     ${unfinished ? `<div class="card"><p><b>A draft.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
     ${g.status === "active" || unfinished ? "" : `<div class="card"><p class="err">${g.status === "paused" ? "Paused" : "Not watching"}${g.note ? ": " + esc(g.note) : ""}</p></div>`}
     <div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>${errors(v.errors)}
@@ -353,7 +353,7 @@ async function turnOn(d, call = send, stage = "on") {
   for (let n = 1; ; n++) {
     if (!d.id) id = idOf(alarm.summary || d.name || "", n);
     try {
-      if (rule) try { await call("save_recipient", id, {rule, version: w, dry_run: true}); } catch (e) { if (draft && e.status === 422) { rule = null; lost = e.message; } else throw e; }
+      if (rule) try { await call("save_recipient", id, {rule, version: w, dry_run: true}); } catch (e) { if (draft && [403, 422].includes(e.status)) { rule = null; lost = e.message; } else throw e; }
       await call("save_alarm", id, {alarm, version: v, dry_run: true}); break;
     } catch (e) { if (d.id || e.status !== 409 || n >= 20) throw e; }  // another alarm has that id
   }

@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An alarm's page says who changed it last. Conn tells Sigint who is asking, as it does Dispatch (areed145/relay#222).
 - The alarm form can save a draft at any step, or run a quiet trial for a week: the alarm runs and nobody is told, and its page
   lists when it would have gone off. From there a person turns it on, runs it longer or removes it (areed145/relay#221).
 - **Alarms on the phone** (areed145/relay#200). Under *Alarms you made* on `/m/`, a person picks a thing from Lattice and one of its readings, says when it's wrong, what it means and who hears, and sees how often it would have gone off in the past week before turning it on. They change and remove it there too. Sigint keeps the alarm and Dispatch keeps who hears; Conn keeps neither. New routes `/api/things`, `/api/readings`, `/api/hears`, `/api/alarms` and `/api/alarms/try`, and actions `save_alarm`, `remove_alarm`, `save_recipient` and `remove_recipient`.
