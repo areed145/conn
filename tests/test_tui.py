@@ -289,6 +289,7 @@ def test_form_values_take_the_type_the_form_names() -> None:
     types = {"n": "number", "b": "boolean", "s": ["string", "null"], "x": "number"}
     task = {"form": {"properties": {k: {"type": t} for k, t in types.items()}}}
     assert _typed(task, {"n": "1.5", "b": "True", "s": "123", "x": "NaN"}) == {"n": 1.5, "b": True, "s": "123", "x": "NaN"}
+    assert _typed(task, {"x": "1e999"}) == {"x": "1e999"}  # can't be sent as a number
 
 
 async def test_brackets_in_other_peoples_text_are_only_text(console: Any, fake: Fake) -> None:

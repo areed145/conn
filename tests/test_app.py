@@ -39,7 +39,7 @@ def test_the_terminal_console_can_be_off_open_or_signed_in(cfg: Config, conn: Co
     client(cfg, conn)
     # Nobody says who they are in an open console, so it changes nothing unless told to, and never approves commands.
     assert [x[-1] for x in commands][2:] == ["--read-only", "--no-approvals"]
-    assert not any(x[-1].startswith("--") for x in commands[:2])
+    assert commands[0][-1] == "--read-only" and not commands[1][-1].startswith("--")  # with no token there's nobody to ask either
     cfg.http.console = False
     r = client(cfg, conn).get("/", follow_redirects=False)
     assert r.is_redirect and r.headers["location"] == "web" and len(commands) == 4
