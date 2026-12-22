@@ -276,7 +276,7 @@ async function commandView(id) {
   const v = await api("/api/command/" + encodeURIComponent(id));
   const c = v.command;
   main.innerHTML = `<h1>${esc(c.action)}</h1>
-    <p class="meta"><span class="chip">${esc(c.state)}</span><span>${esc(c.target)}</span><span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
+    <p class="meta"><span class="chip">${esc(c.state)}</span><span>${esc(c.target)}</span>${c.acts_on ? `<span>acts on ${esc(c.acts_on)}</span>` : ""}<span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
     ${c.state === "pending" ? `<div class="actions"><button class="primary" id="approve">Approve</button><button id="reject">Reject</button></div>` : ""}
     ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;

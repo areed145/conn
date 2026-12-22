@@ -362,6 +362,8 @@ def command_view(v: Row) -> RenderableType:
         ("approvals needed", str(c.get("approvals_needed", ""))),
         ("id", str(c.get("id"))),
     ]
+    if c.get("acts_on"):  # what Helm found the target to be, such as a Home Assistant entity
+        rows.insert(1, ("acts on", str(c["acts_on"])))
     out: list[RenderableType] = [Text(str(c.get("action")), style=f"bold {INK}"), Text(""), grid(*rows)]
     if c.get("params"):
         out += [Text(""), heading("With"), as_json(c["params"])]

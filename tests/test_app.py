@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import io
 from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from rich.console import Console
 
 from conn.app import Conn, create_app
+from conn.console import command_view
 from conn.settings import Config, SignInConfig
 
 from .conftest import ANSWER, Fake
@@ -133,6 +136,16 @@ def test_a_case_names_the_queues_its_step_can_go_to(cfg: Config, conn: Conn) -> 
     assert "on_call" not in cfg.panels and c.get("/api/case/case_9").json()["queues"] == ["on-call"]
     page = c.get("/m/").text
     assert "v.queues" in page and 'act("handoff_task", step.id, {queue, note})' in page
+
+
+def test_a_waiting_command_shows_what_it_acts_on(cfg: Config, conn: Conn) -> None:
+    c = client(cfg, conn)
+    [panel] = [p for p in c.get("/api/overview").json() if p["name"] == "commands"]
+    assert "acts_on" in panel["columns"] and "esc(c.acts_on)" in c.get("/m/").text
+    seen = Console(width=100, record=True, file=io.StringIO())
+    for acts_on in ("lock.front_door", None):  # None: a command with no such thing, or an older Helm
+        seen.print(command_view({"command": {"action": "lock.unlock", "target": "lt-door", "acts_on": acts_on}}))
+        assert ("acts on" in seen.export_text()) == bool(acts_on)
 
 
 def test_command_view_and_phone_page(cfg: Config, conn: Conn) -> None:
