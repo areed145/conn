@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 from fastapi.testclient import TestClient
 
 from conn.app import Conn, create_app
@@ -45,10 +46,26 @@ def test_actions_go_to_the_owner_with_who_is_asking(cfg: Config, conn: Conn, fak
 def test_the_owners_refusal_comes_back(cfg: Config, conn: Conn) -> None:
     c = client(cfg, conn)
     r = c.post("/api/act", json={"action": "approve_command", "target": "cmd_2"})
-    assert r.status_code == 502 and "409" in r.json()["detail"]
+    assert r.status_code == 409 and r.json() == {"detail": "a requester can't approve their own command"}
+    r = c.post("/api/act", json={"action": "claim_task", "target": "gone"})
+    assert r.status_code == 404 and r.json() == {"detail": "not found"}
     assert c.post("/api/act", json={"action": "open_valve", "target": "x"}).status_code == 404
     assert c.post("/api/act", json={"action": "claim_task"}).status_code == 422
     assert c.post("/api/act", json={"action": "ask"}).status_code == 422
+
+
+def test_only_an_owner_that_could_not_answer_is_a_502(cfg: Config, conn: Conn, fake: Fake) -> None:
+    c = client(cfg, conn)
+    approve = {"action": "approve_command", "target": "cmd_1"}
+    for status in (401, 500, 503):  # Conn's own token is wrong, or Helm is broken: not a refusal of this person
+        fake.answer = httpx.Response(status, json={"detail": "x"})
+        r = c.post("/api/act", json=approve)
+        assert r.status_code == 502 and f"helm answered {status}" in r.json()["detail"]
+    fake.answer = httpx.Response(403, text="not JSON")
+    assert c.post("/api/act", json=approve).json() == {"detail": "not JSON"}
+    fake.answer = None
+    fake.down.add("helm")
+    assert c.post("/api/act", json=approve).status_code == 502
 
 
 def test_triage_actions_go_to_dispatch(cfg: Config, conn: Conn, fake: Fake) -> None:

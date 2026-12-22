@@ -122,7 +122,7 @@ def create_app(cfg: Config, conn: Conn | None = None) -> FastAPI:
             out: dict[str, Any] = await load
             return out
         except NeighborError as e:
-            raise HTTPException(404 if " 404" in str(e) else 502, str(e)) from e
+            raise HTTPException(404 if e.status == 404 else 502, str(e)) from e
 
     @app.get("/api/case/{case_id}", dependencies=g)
     async def case(case_id: str) -> dict[str, Any]:
@@ -144,6 +144,6 @@ def create_app(cfg: Config, conn: Conn | None = None) -> FastAPI:
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
         except NeighborError as e:
-            raise HTTPException(502, str(e)) from e
+            raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
 
     return app
