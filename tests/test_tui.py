@@ -153,7 +153,7 @@ async def test_a_console_nobody_signed_in_to_offers_no_approvals(console: Any, f
 def test_a_forms_fields_can_be_loose() -> None:
     form = {"any": True, "s": {"type": ["string", "null"]}, "i": {"type": ["integer", "null"]}, "pick": {"enum": [1, 2]}}
     task = {"form": {"properties": form}}
-    assert [f.name for f in _form(task)] == list(form)
+    assert [name for name, _, _ in _form(task)] == list(form)
     got = _typed(task, {"any": "a", "s": "12", "i": "3", "pick": "2"})
     assert got == {"any": "a", "s": "12", "i": 3, "pick": 2}
 
