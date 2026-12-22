@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Docker's health check asks the port Conn is configured to serve on, from `conn.yaml` or `CONN_PORT`. It always asked 8090, so Conn at the lake, on 8110, showed as unhealthy while it was well (#19).
 - A piece whose answer isn't JSON empties only its own panel, where `GET /api/overview` was a 500 and the console showed nothing. The `health` panel reads Lattice's plain-text `ok` as healthy (#13).
 - The `health` panel says why a piece that answers isn't well, from the `detail` of its `/healthz`, such as Dispatch's events its check refused (areed145/dispatch#24).
 - An owner's refusal comes back unchanged: Helm's `409` "the requester can't approve their own command" is Conn's `409` with the same words, not a `502` that reads as Conn being broken (areed145/relay#103).
