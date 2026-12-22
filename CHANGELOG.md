@@ -13,6 +13,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A draft alarm saved with its text cleared is listed by the name of its thing, not as "Unfinished: temperature" (#40).
 - An empty `CONN_TOKEN`, such as a blank line in an env file, no longer turns off the `http.token` in the config file and leaves the API open (areed145/relay#220). With no token in the file, Conn runs open as before. `${NAME}` in `http.token` reads the environment, and Conn won't start if it isn't set, where the text itself was the token.
 - The phone's pages say "normal priority" where a yellow "normal" under an alarm's title read as if all was well. Only a high or urgent priority has a color (#35).
 - **Cancel** on the web page's note prompt sends nothing. It approved or rejected the command anyway (#30).

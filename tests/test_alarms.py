@@ -288,6 +288,12 @@ def test_a_draft_is_kept_however_far_it_came() -> None:
         f"(async () => {{ const d = {json.dumps(own)}; await turnOn(d, async () => ({{}}), 'draft'); return d.summary; }})()"
     )
     assert said == "Freezer: below 20 °F for 30 minutes"
+    # with its text cleared, a list calls it by its thing
+    bare = own | {"summary": ""}
+    sent = f"""(async () => {{
+      let a; await turnOn({json.dumps(bare)}, async (_, i, f) => {{ a = f.alarm || a; return {{}}; }}, "draft"); return a.summary;
+    }})()"""
+    assert js(sent) == "Freezer"
     # with nothing to do yet it isn't quiet by choice
     told = f"""(async () => {{
       let r;

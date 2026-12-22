@@ -345,6 +345,7 @@ async function turnOn(d, call = send, stage = "on") {
   const alarm = alarmOf(d), v = d.version ?? null, w = d.ruleVersion ?? null, draft = stage === "draft";
   let rule = draft && !(d.to && d.trigger) ? null : ruleOf(d);
   if (stage !== "on") alarm.stage = stage;
+  if (draft && !alarm.summary) alarm.summary = d.name || "";  // its text was cleared: a list still has to call it something
   if (draft && rule) rule.quiet = !!d.quiet;  // it has nothing to do yet, which doesn't mean it is to be quiet
   let lost = "";
   if (stage === "trial") alarm.trial_until = d.until = new Date(d.until || 0) > Date.now() + (TRIAL - 1) * 864e5 ? d.until : WEEK();  // the same for a retry
