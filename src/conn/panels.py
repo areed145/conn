@@ -92,8 +92,8 @@ class Handovers:
 
 
 class OnCall:
-    """Who holds each role now, and who is next: Dispatch's rotas. A ``warning`` says when Relay has no working way to reach
-    whoever holds it."""
+    """Who holds each role now, and who is next: Dispatch's rotas. A ``warning`` says when a page might not reach whoever
+    holds it."""
 
     name, title, needs = "on_call", "On call", "dispatch"
     columns = ["role", "people", "warning", "until", "next"]

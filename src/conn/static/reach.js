@@ -26,7 +26,7 @@ async function reachView() {
   const mine = v.set_by === "self", site = v.set_by === "site", keep = mine || site ? v.ways : [];
   const channels = Object.fromEntries(v.channels.map(c => [c.name, c]));
   main.innerHTML = `<h1>How to reach me</h1>
-    <p class="meta">${esc(v.person)}${mine && v.changed ? `<span>changed ${when(v.changed.at)}</span>` : ""}</p>
+    <p class="meta"><span>Pages for <b>${esc(v.person)}</b></span>${mine && v.changed ? `<span>changed ${when(v.changed.at)}</span>` : ""}</p>
     ${v.problem ? `<div class="card"><p class="err"><b>Pages can't reach you now.</b><br>${esc(v.problem)}</p></div>` : ""}
     ${site ? `<p class="note">This is how the site is set up. Change it and it is yours.</p>` : v.set_by === "everyone" ? `<p class="note">Pages for you go where everyone's go. Add your own to change that.</p>` : ""}
     ${v.ways.map((w, i) => wayCard(w, i, mine || site)).join("")}
@@ -52,6 +52,7 @@ async function reachView() {
   const back = document.getElementById("back");
   if (back) back.onclick = e => { e.preventDefault(); attempt(async () => { await send("clear_reach", null, {version: v.version}); toast("Back to how the site has it"); }); };
   main.querySelectorAll('[data-set="channel"]').forEach(b => b.onclick = () => {
+    turn++;  // a redraw still on its way must not wipe the form
     const c = channels[b.dataset.to], taken = keep.filter(w => w.channel === c.name).map(w => w.address), left = c.addresses.filter(a => !taken.includes(a));
     main.querySelectorAll('[data-set="channel"]').forEach(x => x.setAttribute("aria-pressed", x === b));
     document.getElementById("where").innerHTML = field(esc(c.address_is), left.length ? `<select id="address">${options(Object.fromEntries(left.map(a => [a, a])), left[0])}</select>`
@@ -64,19 +65,22 @@ async function reachView() {
     };
   });
 }
-/* Where a test page's link lands: opening it says it arrived. */
+/* Where a test page's link lands: opening it says it arrived, once. */
 async function arrived(test) {
-  const got = await send("confirm_reach", null, {test});
+  const here = turn, got = await send("confirm_reach", null, {test});
   sent = {};
-  main.innerHTML = `<h1>It arrived</h1><p class="note">Pages reach you through ${esc(channelName(got.channel))}.</p><p><a href="#/reach">How to reach me</a></p>`;
+  toast(`It arrived: pages reach you through ${channelName(got.channel)}`);
+  if (here !== turn) return;
+  history.replaceState(null, "", "#/reach");
+  await reachView();
 }
 
-/* On the first page: who is on call and can't be reached. Drawn again at once, as the pieces are. */
+/* On the first page: who is on call and might not be reached. Drawn again at once, as the pieces are. */
 let lastOnCall = "";
 function onCallWarning() {
   api("/api/on-call").then(rows => {
     const bad = rows.filter(r => r.warning);
-    lastOnCall = bad.length ? `<h2>Can't be reached</h2><div class="card">${bad.map(r => `<p class="err"><span class="label">${esc(r.role)} now</span>${esc(r.warning)}</p>`).join("")}</div>` : "";
+    lastOnCall = bad.length ? `<h2>A page might not arrive</h2><div class="card">${bad.map(r => `<p class="err"><span class="label">${esc(r.role)} now</span>${esc(r.warning)}</p>`).join("")}</div>` : "";
     const d = document.getElementById("on-call"); if (d) d.innerHTML = lastOnCall;
   }).catch(() => {});
 }

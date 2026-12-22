@@ -88,7 +88,7 @@ def test_the_viewers_own_ways() -> None:
     assert c.get("/api/reach", params={"viewer": "kate"}).status_code == 200 and p.calls[-1][1] == "relay/api/reach/kate"
 
 
-def test_a_role_nobody_can_be_reached_for_has_a_warning() -> None:
+def test_a_role_nobody_may_be_reached_for_has_a_warning() -> None:
     p = Pieces()
     c = start(p)
     rows = c.get("/api/on-call").json()
@@ -97,7 +97,22 @@ def test_a_role_nobody_can_be_reached_for_has_a_warning() -> None:
     assert c.get("/api/panels/on_call").json()["rows"] == rows
 
 
-def test_a_relay_that_cant_say_leaves_who_is_on_call() -> None:
+def test_a_way_nobody_tested_is_a_warning_too() -> None:
+    p = Pieces()
+    p.relay = httpx.Response(200, json=[ADAM | {"reached": "untested"}, KATE | {"reached": "confirmed", "problem": None}])
+    rows = start(p).get("/api/on-call").json()
+    assert [r["warning"] for r in rows] == ["adam: no test page has arrived yet", None, None]
+
+
+@pytest.mark.parametrize("status", [500, 503, 401])
+def test_a_relay_that_cant_say_is_a_warning_not_a_silence(status: int) -> None:
+    p = Pieces()
+    p.relay = httpx.Response(status, json={"detail": "the store is gone"})
+    rows = start(p).get("/api/on-call").json()
+    assert rows[1]["warning"] == "kate: Relay can't say if pages arrive" and rows[2]["warning"] is None
+
+
+def test_a_relay_that_delivers_no_pages_leaves_who_is_on_call() -> None:
     p = Pieces()
     p.relay = httpx.Response(404, json={"detail": "this Relay delivers no pages"})
     rows = start(p).get("/api/on-call").json()

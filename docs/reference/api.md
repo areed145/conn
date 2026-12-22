@@ -26,7 +26,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /api/things?q=` | The things in Lattice that fit `q`, in every namespace Conn may read, those with it in their name first: `[{id, name, kind, namespace}]`, 40 at most |
 | `GET /api/readings?entity=&namespace=` | What Sigint can watch about a thing: its answer to `GET /ops/readings` |
 | `GET /api/reach?viewer=` | How the viewer is [reached](https://areed145.github.io/relay/how-to/page-people/#let-people-choose), from Relay: their ways, how each is doing, and the channels to choose from. A signed-in person sees only their own |
-| `GET /api/on-call` | Who holds each role now, from Dispatch, each with a `warning` when Relay has no working way to reach them |
+| `GET /api/on-call` | Who holds each role now, from Dispatch, each with a `warning` when a page might not reach them: nothing works, no test page arrived yet, or Relay can't say |
 | `GET /api/hears?site=` | Who can be told about an alarm at a site (default Conn's own): `{site, triggers, roles}`, Dispatch's triggers that hear it, and every role with who holds it now |
 | `GET /api/alarms`, `GET /api/alarms/{id}` | The alarms made one at a time, from Sigint, each with its recipient `rule` from Dispatch (null when its site's process says who hears). Without Dispatch they still show, and `errors` says so |
 | `POST /api/alarms/try` | `{alarm, since}`: when an alarm that isn't saved would have gone off (default the past `7D`), from Sigint. Nothing is saved or sent. It can take most of a minute on noisy readings |

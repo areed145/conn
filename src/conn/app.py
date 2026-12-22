@@ -207,7 +207,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
 
     @app.get("/api/on-call")
     async def on_call(who: Looking) -> Any:
-        """Who holds each role now, from Dispatch, with a ``warning`` when Relay has no working way to reach them."""
+        """Who holds each role now, from Dispatch, with a ``warning`` when a page might not reach them."""
         return await asked(reach.on_call(c.neighbors.as_person(who.token)))
 
     @app.get("/api/things")

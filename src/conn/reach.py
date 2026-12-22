@@ -18,21 +18,20 @@ async def mine(n: Neighbors, viewer: str) -> dict[str, Any]:
     return got
 
 
-async def unreachable(n: Neighbors, roles: list[dict[str, Any]]) -> dict[str, str]:
-    """Why a page wouldn't reach each person on call now, for those it wouldn't. Empty when Relay can't say: a Relay that is down
-    shows in the ``health`` panel, and one that delivers no pages isn't asked to reach anyone."""
-    people = sorted({p for r in roles for p in r.get("people") or []})
+async def doubts(n: Neighbors, people: set[str]) -> dict[str, str]:
+    """Why a page might not reach each of these people, for those nobody knows it would. A Relay that delivers no pages isn't
+    asked to reach anyone, so it leaves no doubt; one that doesn't answer leaves it about everyone."""
     if not people or not n.has("relay"):
         return {}
     try:
-        got = await n.get("relay", "/api/reach", person=people)
-    except NeighborError:
-        return {}
-    return {r["person"]: r["problem"] for r in got if r.get("problem")}
+        got = await n.get("relay", "/api/reach", person=sorted(people))
+    except NeighborError as e:
+        return {} if e.status == 404 else dict.fromkeys(people, "Relay can't say if pages arrive")
+    return {r["person"]: r.get("problem") or "no test page has arrived yet" for r in got if r.get("reached") != "confirmed"}
 
 
 async def on_call(n: Neighbors) -> list[dict[str, Any]]:
-    """Who holds each role now, from Dispatch, with a ``warning`` when a page to them wouldn't arrive."""
+    """Who holds each role now, from Dispatch, with a ``warning`` when a page to them might not arrive."""
     roles = list(await n.get("dispatch", "/api/on-call"))
-    why = await unreachable(n, roles)
+    why = await doubts(n, {p for r in roles for p in r.get("people") or []})
     return [r | {"warning": "; ".join(f"{p}: {why[p]}" for p in r.get("people") or [] if p in why) or None} for r in roles]
