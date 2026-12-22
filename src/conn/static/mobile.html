@@ -127,7 +127,8 @@ async function home() {
   main.innerHTML = `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
-      <p class="meta"><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span><span>${esc(c.site)}</span><span>${when(c.opened)}</span></p></a>`).join("")
+      <p class="meta"><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span><span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
+      ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`);
 }
 
@@ -141,6 +142,7 @@ async function caseView(id) {
   main.innerHTML = `<h1>${esc(c.title)}</h1>
     <p class="meta"><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span><span>${esc(c.state)}${c.triage ? " · " + esc(c.triage) : ""}</span>
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
+    ${v.no_news ? `<div class="card"><p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}: the site is quiet, so this may have changed.</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
     ${open && pending ? `<div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>

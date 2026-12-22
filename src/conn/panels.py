@@ -60,28 +60,56 @@ class Work:
         return list(await n.get("dispatch", "/work", **{"for": viewer}))
 
 
+# A site going quiet or coming back, but not its heartbeats, which would redraw a panel every few seconds.
+SITE_CHANGES = ["relay.*.site.quiet", "relay.*.site.back"]
+
+
+async def quiet_sites(n: Neighbors) -> dict[str, str | None]:
+    """The sites Relay's hub has stopped hearing, and when each was last heard. Empty when Relay can't say: the
+    ``health`` panel shows a Relay that is down, and the cases themselves are still worth showing."""
+    if not n.has("relay"):
+        return {}
+    try:
+        sites = await n.get("relay", "/api/sites")
+    except NeighborError:
+        return {}
+    return {s["site"]: s.get("last_seen") for s in sites if s.get("status") == "quiet"}
+
+
+def case_site(case: dict[str, Any]) -> str | None:
+    """The site a case is about: where the event that opened it came from, which isn't always where Dispatch runs."""
+    source = (case.get("data") or {}).get("_source") or {}
+    return source.get("site") or case.get("site")
+
+
+async def open_cases(n: Neighbors, **query: Any) -> list[dict[str, Any]]:
+    """Dispatch's open cases. One about a site that has gone quiet also says there has been no news since."""
+    cases, quiet = await asyncio.gather(n.get("dispatch", "/cases", state="open", limit=50, **query), quiet_sites(n))
+    return [c | {"no_news_since": quiet[site]} if (site := case_site(c)) in quiet else c for c in cases]
+
+
 class Cases:
     name, title, needs = "cases", "Open cases", "dispatch"
-    columns = ["title", "process", "priority", "due", "occurrences"]
-    watches = ["work.*.case.>"]
+    columns = ["title", "process", "priority", "due", "occurrences", "no_news_since"]
+    watches = ["work.*.case.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        return list(await n.get("dispatch", "/cases", state="open", limit=50))
+        return await open_cases(n)
 
 
 class Triage:
     name, title, needs = "triage", "To triage", "dispatch"
-    columns = ["title", "priority", "site", "opened", "due"]
-    watches = ["work.*.case.>"]
+    columns = ["title", "priority", "site", "opened", "due", "no_news_since"]
+    watches = ["work.*.case.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        return list(await n.get("dispatch", "/cases", state="open", triage="pending", limit=50))
+        return await open_cases(n, triage="pending")
 
 
 class State:
     name, title, needs = "state", "Last values", "relay"
     columns = ["site", "name", "component", "value", "quality", "age_s"]
-    watches = ["relay.*.source.>"]
+    watches = ["relay.*.source.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         return components(await n.get("relay", "/api/state"))
@@ -94,6 +122,15 @@ class Sources:
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         return list(await n.get("relay", "/api/sources"))
+
+
+class Sites:
+    name, title, needs = "sites", "Sites", "relay"
+    columns = ["site", "status", "since", "last_seen", "reason"]
+    watches = SITE_CHANGES
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        return list(await n.get("relay", "/api/sites"))
 
 
 def components(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -127,7 +164,7 @@ class Answers:
 
 
 BUILTIN: dict[str, type[Any]] = {
-    p.name: p for p in (Health, Alerts, Triage, Work, Cases, Commands, Answers, State, Sources)}
+    p.name: p for p in (Health, Alerts, Triage, Work, Cases, Commands, Answers, State, Sources, Sites)}
 
 
 def build_panels(names: list[str]) -> list[Panel]:

@@ -11,6 +11,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A site that goes quiet shows: a `sites` panel, and `no news since` on the open cases that came from that site, in the console and on the phone (areed145/relay#110).
 - The shared developer kit's work tracking: bug and gap issue forms, a pull request template that links its issue, a Triage workflow that keeps the `needs triage` label honest, a Drills workflow that runs the five drills in `relay/drill/` against each change, and a shorter "Working here" section in `CLAUDE.md`.
 - Conn on the phone (Ops OS #61): `/m/` shows the triage queue, and `/m/#/case/<id>` (where a page's link lands)
   shows one case with what to do, its live values and its chain on Relay, with Accept, False alarm and Part of
