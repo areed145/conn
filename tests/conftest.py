@@ -65,6 +65,7 @@ class Fake:
         self.calls: list[tuple[str, str, str, dict[str, Any]]] = []
         self.auth: list[str | None] = []  # the Authorization header of each call
         self.down: set[str] = set()
+        self.health: dict[str, dict[str, Any]] = {}  # what a neighbor's /healthz says besides being up
         self.answer: httpx.Response | None = None  # what every POST gets instead of the route's own answer
         self.sites: list[dict[str, Any]] = SITES
         self.cases: list[dict[str, Any]] = [CASE]
@@ -84,7 +85,7 @@ class Fake:
             sse = ": connected\n\n" + "".join(f"data: {json.dumps({'subject': x, 'id': 'm'})}\n\n" for x in subjects)
             return httpx.Response(200, stream=Tail(sse.encode()), headers={"content-type": "text/event-stream"})
         if req.url.path == "/healthz":
-            return httpx.Response(200, json={"ok": True, "site": "home"})
+            return httpx.Response(200, json={"ok": True, "site": "home"} | self.health.get(host, {}))
         routes: dict[tuple[str, str, str], Any] = {
             ("relay", "GET", "/api/messages"): CHAIN if req.url.params.get("correlation") else [ALERT],
             ("relay", "GET", "/api/state"): STATE,

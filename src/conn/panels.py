@@ -33,7 +33,8 @@ class Health:
         async def one(name: str) -> dict[str, Any]:
             try:
                 h = await n.get(name, "/healthz")
-                return {"piece": name, "ok": bool(h.get("ok", True)), "site": h.get("site"), "detail": ""}
+                return {"piece": name, "ok": bool(h.get("ok", True)), "site": h.get("site"),
+                        "detail": h.get("detail") or ""}
             except NeighborError as e:
                 return {"piece": name, "ok": False, "site": None, "detail": str(e)}
         return list(await asyncio.gather(*(one(x) for x in n.names())))
