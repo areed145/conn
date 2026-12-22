@@ -14,7 +14,8 @@ const keep = () => { try { sessionStorage.setItem("alarm-draft", JSON.stringify(
 function load() { if (!draft) try { draft = JSON.parse(sessionStorage.getItem("alarm-draft")); } catch (e) {} return draft; }
 const bare = s => String(s || "").split("/").slice(-1)[0];
 const TRIAL = 7;  // days
-const WEEK = () => new Date(Date.now() + TRIAL * 864e5).toISOString();
+const LONGEST = 31;  // days, Sigint's
+const WEEK = from => new Date(Math.min(Math.max(Date.now(), +new Date(from || 0)) + TRIAL * 864e5, Date.now() + LONGEST * 864e5 - 6e4)).toISOString();
 const lasts = s => TIMES[s] || s || "";
 
 /* The draft as Sigint takes it. What an alarm already says that this form doesn't show goes back as it was. */
@@ -53,10 +54,13 @@ function draftOf(got, rule) {
   if (d.stage === "draft" && [d.name, ""].includes(d.summary)) d.auto = d.summary;  // it had come no further than the name
   Object.assign(d, {first: {kind: d.kind, lasting: d.lasting}, wasRule: rule ? rule.rule : null});
   const same = (x, y) => JSON.stringify(x, Object.keys(x || {}).sort()) === JSON.stringify(y, Object.keys(y || {}).sort());
+  if (d.stage === "draft" && (!(a.entity || a.place) || !a.role)) return null;  // a draft that says too little to go on with
   const back = alarmOf(d), full = x => Object.fromEntries(Object.entries(x || {}).filter(([, v]) => v != null && v !== false));
   return back.silent_after === a.silent_after && same(full(back.limit), full(l)) && same(full(back.forecast), full(f)) ? d : null;
 }
 const autoSays = d => `${d.name}: ${saysWhen(alarmOf(d), d.unit).replace(/^./, c => c.toLowerCase())}`;
+/* The form's own text follows the limit, until a person words it. */
+function reword(d) { if (d.name && (d.auto ? d.summary === d.auto : !d.summary)) d.summary = d.auto = saysWhen(alarmOf(d)) ? autoSays(d) : d.name; }
 const quiet = d => !(d.response || "").trim() || !!d.quiet;  // with nothing to do about it, it can't be loud
 const ruleOf = d => ({trigger: d.trigger, to: d.to, quiet: quiet(d)});
 /* An id a person can read, from what the alarm says. */
@@ -81,7 +85,7 @@ function saysWho(rule) {
 /* How far along it is, when it isn't simply on. */
 function saysStage(g) {
   if (g.stage === "draft") return "draft";
-  if (g.stage === "trial") return g.over ? "trial over" : "on trial";
+  if (g.stage === "trial") return g.status !== "active" ? `trial ${g.status === "paused" ? "paused" : "not watching"}` : g.over ? "trial over" : "on trial";
   return g.status === "active" ? "" : g.status === "paused" ? "paused" : "not watching";
 }
 const titled = g => g.alarm.summary || `Unfinished: ${bare(g.name || g.alarm.role || g.id)}`;
@@ -99,17 +103,17 @@ async function alarmList() {
 async function alarmView(id) {
   const mine = turn, v = await api("/api/alarms/" + encodeURIComponent(id)), g = v.alarm, a = g.alarm, trial = g.stage === "trial", unfinished = g.stage === "draft";
   let read = null;  // Sigint doesn't look a draft's thing up until it is on, so ask what it is
-  if (unfinished && a.entity) try { read = await readings(a.entity, a.namespace); } catch (e) {}
+  if (unfinished && a.entity) try { read = await readings(a.entity, a.namespace); } catch (e) { v.errors.sigint = e.message; }
   if (read) Object.assign(g, {name: read.name, site: read.site, unit: (read.readings.find(r => r.role === a.role) || {}).unit});
   if (mine !== turn) return;  // the person has moved on
-  const change = draftOf(g, v.rule);
+  const change = v.errors.sigint ? null : draftOf(g, v.rule);  // without its site, the wrong people could be offered
   const facts = [["Goes off when", saysWhen(a, g.unit)], ["Watches", [bare(g.name) || a.entity || a.place, a.role].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
     ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => x);
   main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}</span></p>
     ${unfinished ? `<div class="card"><p><b>A draft.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
     ${g.status === "active" || unfinished ? "" : `<div class="card"><p class="err">${g.status === "paused" ? "Paused" : "Not watching"}${g.note ? ": " + esc(g.note) : ""}</p></div>`}
     <div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>${errors(v.errors)}
-    ${change ? "" : `<p class="note">It says more than this form can show, so change it through Sigint's API.</p>`}
+    ${change || v.errors.sigint ? "" : `<p class="note">${unfinished ? "This form can't finish it" : "It says more than this form can show"}, so change it through Sigint's API.</p>`}
     ${v.errors.dispatch ? "" : `<div class="actions">${trial ? `<button class="primary wide" id="live">Turn it on</button><button class="wide" id="longer">Run the trial another week</button>` : ""}
       ${change ? `<button class="${trial ? "" : "primary "}wide" id="change">${unfinished ? "Finish it" : "Change it"}</button>` : ""}<button class="wide" id="remove">Remove it</button></div>`}
     <p class="note"><a href="#/alarms">All alarms</a></p>`;
@@ -126,7 +130,7 @@ async function alarmView(id) {
   };
   const {stage, trial_until, ...asOn} = a;
   on("live", decide(asOn, "It's on"));
-  on("longer", decide({...a, trial_until: WEEK()}, "The trial goes on"));
+  on("longer", decide({...a, trial_until: WEEK(trial_until)}, "The trial goes on"));
   let sure = false;
   on("remove", async e => {
     if (!sure) { sure = true; e.target.textContent = unfinished ? "Remove the draft" : trial ? "Remove it, and what it listed" : "Remove it: nobody is told any more"; return; }
@@ -139,7 +143,7 @@ async function alarmView(id) {
 function trialCard(g) {
   const t = g.times || [], n = t.length;
   return `<div class="card"><p><b>${g.over ? "The trial is over." : `On trial until ${when(g.alarm.trial_until)}.`}</b> Nobody is told${g.over ? ", and it stays quiet until you decide" : ""}.</p>
-    <p>${n ? `It would have gone off ${["", "once", "twice"][n] || n + " times"} so far.` : "It wouldn't have gone off so far."}</p></div>${timesCard(t)}`;
+    <p>${n ? `It would have gone off ${["", "once", "twice"][n] || n + " times"} so far.` : g.status === "active" ? "It wouldn't have gone off so far." : "It isn't watching, so it finds nothing."}</p></div>${timesCard(t)}`;
 }
 /* The latest times it went off or would have, newest first. */
 function timesCard(times) {
@@ -247,7 +251,7 @@ async function sayWhat(d) {
 
 /* 2. What it means: with nothing to do about it, it can only be a quiet page. */
 async function sayMeans(d) {
-  if (d.auto ? d.summary === d.auto : !d.summary) { d.summary = d.auto = autoSays(d); keep(); }  // until a person words it
+  reword(d); keep();
   const area = (k, hint) => `<textarea data-keep="${k}" rows="2" placeholder="${hint}">${esc(d[k])}</textarea>`;
   main.innerHTML = `${head(d, 2, "What it means")}
     ${field("What the page says", `<input data-keep="summary" value="${esc(d.summary)}">`)}
@@ -318,8 +322,8 @@ async function save(d, stage, newest) {
   main.querySelectorAll(".actions button").forEach(b => b.disabled = true);
   let to = null;
   try {
-    const {id, saved} = await turnOn(d, send, stage);
-    toast(stage === "draft" ? "Draft saved" : saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet"
+    const {id, saved, lost} = await turnOn(d, send, stage);
+    toast(stage === "draft" ? lost ? `Draft saved, but not who hears: ${lost}` : "Draft saved" : saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet"
       : stage === "trial" ? "On trial: nobody is told" : d.was && d.stage === "on" ? "Saved" : "It's on");
     to = "#/alarm/" + encodeURIComponent(id);
   } catch (e) {
@@ -337,16 +341,18 @@ async function save(d, stage, newest) {
    told. A refusal puts who hears back. No answer isn't a refusal: the alarm may be on, so who hears stays as it should be then.
    A draft and a trial keep who would hear too: nothing is sent for either, so the rule waits until the alarm is on. */
 async function turnOn(d, call = send, stage = "on") {
+  reword(d);
   const alarm = alarmOf(d), v = d.version ?? null, w = d.ruleVersion ?? null, draft = stage === "draft";
   let rule = draft && !(d.to && d.trigger) ? null : ruleOf(d);
   if (stage !== "on") alarm.stage = stage;
-  if (draft && !alarm.summary) alarm.summary = bare(d.name);  // so a list can say what it is
+  if (draft && rule) rule.quiet = !!d.quiet;  // it has nothing to do yet, which doesn't mean it is to be quiet
+  let lost = "";
   if (stage === "trial") alarm.trial_until = d.until = new Date(d.until || 0) > Date.now() + (TRIAL - 1) * 864e5 ? d.until : WEEK();  // the same for a retry
   let id = d.id;
   for (let n = 1; ; n++) {
     if (!d.id) id = idOf(alarm.summary || d.name || "", n);
     try {
-      if (rule) try { await call("save_recipient", id, {rule, version: w, dry_run: true}); } catch (e) { if (draft && e.status === 422) rule = null; else throw e; }
+      if (rule) try { await call("save_recipient", id, {rule, version: w, dry_run: true}); } catch (e) { if (draft && e.status === 422) { rule = null; lost = e.message; } else throw e; }
       await call("save_alarm", id, {alarm, version: v, dry_run: true}); break;
     } catch (e) { if (d.id || e.status !== 409 || n >= 20) throw e; }  // another alarm has that id
   }
@@ -354,7 +360,7 @@ async function turnOn(d, call = send, stage = "on") {
   const refused = e => e.status >= 400 && e.status < 500;
   let told = {};
   if (rule) try { told = await call("save_recipient", id, {rule, version: w}); } catch (e) { throw refused(e) ? e : unknown("Dispatch"); }
-  try { return {id, saved: await call("save_alarm", id, {alarm, version: v}) || {}}; }
+  try { return {id, lost, saved: await call("save_alarm", id, {alarm, version: v}) || {}}; }
   catch (e) {
     if (!refused(e)) { d.ruleVersion = told.version ?? w; throw unknown("Sigint"); }
     if (told.changed) try {

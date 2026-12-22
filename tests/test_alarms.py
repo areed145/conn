@@ -282,6 +282,19 @@ def test_a_draft_is_kept_however_far_it_came() -> None:
     got = turned_on(whole, {"check save_recipient cold": 422}, "draft")
     assert got == ("cold", ["check save_recipient cold", "check save_alarm cold", "save_alarm cold"])
     kept = {"entity": "lt-1", "role": "temperature", "stage": "draft"}
+    # the form's own words follow the limit, though nobody went back to them
+    own = whole | {"name": "Freezer", "unit": "°F", "limit": "20", "summary": "Freezer: below 40", "auto": "Freezer: below 40"}
+    said = js(
+        f"(async () => {{ const d = {json.dumps(own)}; await turnOn(d, async () => ({{}}), 'draft'); return d.summary; }})()"
+    )
+    assert said == "Freezer: below 20 °F for 30 minutes"
+    # with nothing to do yet it isn't quiet by choice
+    told = f"""(async () => {{
+      let r;
+      await turnOn({json.dumps(whole | {"response": ""})}, async (a, i, f) => {{ r = f.rule || r; return {{}}; }}, "draft");
+      return r;
+    }})()"""
+    assert js(told)["quiet"] is False
     back = f"draftOf({{id: 'a', version: 1, stage: 'draft', name: 'Freezer', alarm: {json.dumps(kept)}}}, null)"
     assert js(f"(d => [d.kind ?? null, d.limit ?? null, d.stage, alarmOf(d).entity])({back})") == [None, None, "draft", "lt-1"]
 
@@ -297,4 +310,9 @@ def test_a_trial_keeps_who_would_hear_and_is_the_same_when_sent_again() -> None:
     }})()""")
     (rule, trial, _, again, _, on), days = got
     assert rule["to"] == "owner" and trial["stage"] == "trial" and trial == again and 6.9 < days <= 7
+    ends = js(
+        "[WEEK(), WEEK(Date.now() + 3 * 864e5), WEEK(Date.now() + 30 * 864e5)].map(t => (new Date(t) - Date.now()) / 864e5)"
+    )
+    assert [round(x) for x in ends] == [7, 10, 31] and ends[2] < 31
+    assert js("saysStage({stage: 'trial', status: 'paused'})") == "trial paused"
     assert "stage" not in on and "trial_until" not in on
