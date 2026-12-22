@@ -123,7 +123,7 @@ def test_each_save_goes_to_its_owner(c: TestClient, owners: Owners) -> None:
         return c.post("/api/act", json={"action": action, "target": target, "fields": fields}).status_code
 
     assert act("save_alarm", alarm=DOOR, version=2, dry_run=True) == 200
-    assert owners.calls[-1] == ("PUT", "sigint/ops/alarms/door-open", {"version": "2", "dry_run": "true"}, DOOR)
+    assert owners.calls[-1] == ("PUT", "sigint/ops/alarms/door-open", {"version": "2", "dry_run": "true", "by": "adam"}, DOOR)
     assert owners.timeouts["sigint/ops/alarms/door-open"] == 60  # a save waits for a run that is going on
     assert act("save_recipient", rule=RULE["rule"], version=None) == 200
     assert owners.calls[-1] == ("PUT", "dispatch/api/recipients/door-open", {"by": "adam"}, RULE["rule"])
@@ -132,7 +132,7 @@ def test_each_save_goes_to_its_owner(c: TestClient, owners: Owners) -> None:
     assert act("remove_alarm", version=2) == 200 and owners.calls[-1][:3] == (
         "DELETE",
         "sigint/ops/alarms/door-open",
-        {"version": "2"},
+        {"version": "2", "by": "adam"},
     )
     sent = len(owners.calls)
     assert act("save_alarm") == act("remove_alarm") == act("save_alarm", target=None, alarm=DOOR) == 422
@@ -279,8 +279,9 @@ def test_a_draft_is_kept_however_far_it_came() -> None:
     assert turned_on(half, {}, "draft") == ("freezer", ["check save_alarm freezer", "save_alarm freezer"])
     # whoever was named reaches nobody now: the draft is kept without them
     whole = DRAFT | {"kind": "below"}
-    got = turned_on(whole, {"check save_recipient cold": 422}, "draft")
-    assert got == ("cold", ["check save_recipient cold", "check save_alarm cold", "save_alarm cold"])
+    for status in (403, 422):  # or this person may not say who hears
+        got = turned_on(whole, {"check save_recipient cold": status}, "draft")
+        assert got == ("cold", ["check save_recipient cold", "check save_alarm cold", "save_alarm cold"])
     kept = {"entity": "lt-1", "role": "temperature", "stage": "draft"}
     # the form's own words follow the limit, though nobody went back to them
     own = whole | {"name": "Freezer", "unit": "°F", "limit": "20", "summary": "Freezer: below 40", "auto": "Freezer: below 40"}

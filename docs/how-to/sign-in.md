@@ -29,6 +29,10 @@ It works with any OpenID Connect provider. The steps are for [Pocket ID](https:/
       helm: {url: "http://helm.local:8102", token: "${CONN_HELM_TOKEN}", sign_in: true}
     ```
 
+    To make alarms, a person needs a role that `sign_in.setup` names in both
+    [Sigint](https://areed145.github.io/sigint/how-to/sign-in/) and
+    [Dispatch](https://areed145.github.io/dispatch/how-to/sign-in/). Without it they can only save drafts.
+
 Open a case link on the phone: it goes through Pocket ID and comes back to the case, with your name in the header.
 
 ## What to know
