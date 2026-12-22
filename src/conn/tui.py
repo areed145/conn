@@ -619,15 +619,16 @@ class ConnConsole(App[None]):
 
         self.push_screen(Ask(action.question, title_of(row), action.says, form or fields), answered)
 
-    async def _open_steps(self, case_id: str) -> list[Row]:
-        case = (await self.server.get(f"/api/case/{case_id}"))["case"]
-        return [t for t in case.get("tasks") or [] if t.get("state") in ("ready", "claimed")]
+    async def _open_steps(self, case_id: str) -> tuple[list[Row], list[str]]:
+        """A case's open steps, and the queues somebody holds."""
+        got = await self.server.get(f"/api/case/{case_id}")
+        return [t for t in got["case"].get("tasks") or [] if t.get("state") in ("ready", "claimed")], got.get("queues") or []
 
     @work(group="act")
     async def _ask_step(self, action: Action, panel: str, case_id: str) -> None:
         """Ask about an open step of a case, whoever has it. The panel has only the case, so its steps are read first."""
         try:
-            steps = await self._open_steps(case_id)
+            steps, queues = await self._open_steps(case_id)
         except Unreachable as e:
             return self.notify(str(e), severity="warning", markup=False)
         if len(self.screen_stack) > 1 or self.tab != panel:  # they went on to something else meanwhile
@@ -635,9 +636,7 @@ class ConnConsole(App[None]):
         if not steps:
             return self.notify("this case has no open step", severity="warning")
         many = len(steps) > 1
-        on_call = self.panels.get("on_call", {}).get("rows") or []
-        queues = [f"queue:{r['role']}" for r in on_call if r.get("people")][:4]  # those somebody looks at
-        hint = ", ".join([*queues, "agent:NAME or a person"]) if queues else action.hint
+        hint = ", ".join([*(f"queue:{q}" for q in queues[:4]), "agent:NAME or a person"]) if queues else action.hint
         fields = [("step", f"its number, 1 to {len(steps)}", True)] if many else []
         fields += [("to", hint, True), ("note", "what they should know", False)]
         about = ", ".join((f"{i} " if many else "") + f"{t.get('title')} ({C.holder(t)})" for i, t in enumerate(steps, 1))
@@ -660,7 +659,7 @@ class ConnConsole(App[None]):
         """Send it, unless the ``step`` it is about changed hands while the question was open."""
         if step:
             try:
-                now = next((t for t in await self._open_steps(case_id) if t["id"] == step["id"]), None)
+                now = next((t for t in (await self._open_steps(case_id))[0] if t["id"] == step["id"]), None)
             except Unreachable as e:
                 return self.notify(str(e), title=f"not done: {action.says}", severity="warning", markup=False)
             if now is None or any(now.get(k) != step.get(k) for k in ("state", "assignee", "queue")):

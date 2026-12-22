@@ -111,18 +111,26 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live
-    values of what it is about, and, while its site is quiet, which site that is and when it was last heard
-    (``no_news``)."""
+    values of what it is about, the ``queues`` somebody holds, for handing a step on, and, while its site is quiet, which
+    site that is and when it was last heard (``no_news``)."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
     async def told() -> list[dict[str, Any]]:
         return await chain(n, c.get("correlation"), errors, await answers(n, case_id, errors))
 
-    timeline, state, quiet = await asyncio.gather(told(), live(n, c.get("entities") or [], errors), quiet_sites(n))
+    async def queues() -> list[str]:
+        try:
+            return [r["role"] for r in await n.get("dispatch", "/api/on-call") if r.get("people")]
+        except NeighborError:  # they are only suggestions
+            return []
+
+    timeline, state, quiet, roles = await asyncio.gather(
+        told(), live(n, c.get("entities") or [], errors), quiet_sites(n), queues()
+    )
     site = case_site(c)
     no_news = {"site": site, "since": quiet[site]} if site in quiet and c.get("state") == "open" else None
-    return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "errors": errors}
+    return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "queues": roles, "errors": errors}
 
 
 async def offers(n: Neighbors, viewer: str) -> dict[str, Any]:
