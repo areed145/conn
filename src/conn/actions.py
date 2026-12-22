@@ -14,6 +14,11 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "merge_case": ("dispatch", "/cases/{id}/merge"),
     "claim_task": ("dispatch", "/tasks/{id}/claim"),
     "complete_task": ("dispatch", "/tasks/{id}/complete"),
+    "handoff_task": ("dispatch", "/tasks/{id}/handoff"),
+    "offer_handover": ("dispatch", "/handovers"),
+    "accept_handover": ("dispatch", "/handovers/{id}/accept"),
+    "decline_handover": ("dispatch", "/handovers/{id}/decline"),
+    "withdraw_handover": ("dispatch", "/handovers/{id}/withdraw"),
     "approve_command": ("helm", "/commands/{id}/approve"),
     "reject_command": ("helm", "/commands/{id}/reject"),
     "ask": ("seer", "/ask"),
@@ -21,9 +26,9 @@ ACTIONS: dict[str, tuple[str, str]] = {
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
-    if action == "accept_case":
+    if action in ("accept_case", "accept_handover", "withdraw_handover"):
         return {"person": viewer}
-    if action == "decline_case":
+    if action in ("decline_case", "decline_handover"):
         return {"by": viewer, "reason": str(fields.get("reason", ""))}
     if action == "merge_case":
         if not fields.get("into"):
@@ -33,11 +38,22 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {"person": viewer}
     if action == "complete_task":
         return {"by": viewer, "result": fields.get("result", {})}
+    if action == "handoff_task":
+        to = {k: str(fields[k]) for k in ("person", "queue", "agent") if fields.get(k)}
+        if len(to) != 1:
+            raise ValueError("handoff_task needs one of fields.person, fields.queue or fields.agent")
+        return {"by": viewer, "note": str(fields.get("note", ""))} | to
+    if action == "offer_handover":
+        to = {k: str(fields[k]) for k in ("person", "role") if fields.get(k)}
+        if len(to) != 1:
+            raise ValueError("offer_handover needs one of fields.person or fields.role")
+        return {"by": viewer, "note": fields.get("note") or {}} | to | ({"scope": fields["scope"]} if fields.get("scope") else {})
     if action in ("approve_command", "reject_command"):
         return {"by": viewer, "note": fields.get("note", "")}
     if not fields.get("question"):
         raise ValueError("ask needs fields.question")
-    return {"question": fields["question"], "entities": fields.get("entities", []), "asked_by": viewer}
+    return {"question": fields["question"], "entities": fields.get("entities", []), "asked_by": viewer,
+            "case_id": fields.get("case_id")}
 
 
 async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields: dict[str, Any]) -> Any:

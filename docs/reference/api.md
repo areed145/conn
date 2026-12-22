@@ -8,7 +8,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 |---|---|
 | `GET /healthz` | `{"ok": true, "site": ...}` |
 | `GET /` | The console |
-| `GET /m/` | The phone's page: the triage queue at `#/`, one case at `#/case/<id>`, one command at `#/command/<id>` (where a page's link lands) |
+| `GET /m/` | The phone's page: the triage queue at `#/`, one case at `#/case/<id>`, one command at `#/command/<id>`, one handover at `#/handover/<id>` (where a page's link lands), and `#/handover` to offer your work to the next person |
 | `GET /api/session` | `{sign_in, name}`: whether people sign in to this Conn, and who is signed in here |
 | `GET /login?next=` | Sign in with the provider and come back to `next`, a path on this Conn. `404` without `sign_in` |
 | `POST /logout` | Forget the sign-in in this browser |
@@ -18,6 +18,9 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /api/live` | Server-sent events naming the panels to draw again: `{"type": "refresh", "panels": [...], "subject": ...}`, and `{"type": "status", "live": bool, "watch": {panel: [patterns]}}` when the feed connects or drops. No rows travel here. `404` when [live updates](../explanation/live.md) are off. |
 | `GET /api/case/{id}` | One case from Dispatch with what the others know about it: `{case, timeline, state, no_news, errors}`. `timeline` is Relay's chain of messages sharing the case's correlation, oldest first, with a run of per-alert messages as one line (`count`, `until`) and the first line of what Seer answered; `case.alerts` and `case.impact` are Dispatch's list of the alarms in the case and what Lattice says it affects; `state` is Relay's last values for its entities; `no_news` is `{site, since}` while the site an open case came from is quiet, else null. A neighbor that is down empties only its part and is named in `errors`. `404` if Dispatch has no such case, `502` if Dispatch doesn't answer. |
 | `GET /api/command/{id}` | One command from Helm, the same way: `{command, timeline, state, errors}` |
+| `GET /api/handover?viewer=` | What the viewer would hand over now: `{viewer, draft, offers, people, roles, errors}`. `draft` and `offers` are Dispatch's; `people` and `roles` are who to choose from, from its rotas. If the draft can't be had, `draft` is null and `errors` says why |
+| `GET /api/handovers?viewer=` | The open handovers to or from the viewer: `{viewer, offers}` |
+| `GET /api/handover/{id}` | One handover from Dispatch, with who is looking: `{viewer, handover}` |
 | `POST /api/act` | `{action, target, fields, viewer}`: forward an [action](../explanation/actions.md). A signed-in person's action is theirs; `403` for a `viewer` who isn't them, or for the shared token where people sign in. `404` for an unknown action, `422` for a missing target or field. An owner's refusal comes back unchanged, with its own status and message, such as Helm's `409` "the requester can't approve their own command". `502` only if the owner doesn't answer, fails, or won't take Conn's token. |
 
 ```bash

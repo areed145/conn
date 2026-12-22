@@ -125,6 +125,34 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "errors": errors}
 
 
+async def offers(n: Neighbors, viewer: str) -> dict[str, Any]:
+    """The open handovers to or from ``viewer``."""
+    return {"viewer": viewer, "offers": await n.get("dispatch", "/handovers", state="offered", **{"for": viewer})}
+
+
+async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
+    """What ``viewer`` would hand over now, as Dispatch drafts it, what is already on offer to or from them, and who
+    holds each role, to choose the next person from. The draft waits on Helm too, so it can fail on its own, and then the
+    offers still show."""
+    errors: dict[str, str] = {}
+
+    async def drafted() -> Any:
+        try:
+            return await n.get("dispatch", "/handovers/draft", **{"for": viewer})
+        except NeighborError as e:
+            errors["dispatch"] = str(e)
+            return None
+
+    draft, open_now, on_call = await asyncio.gather(
+        drafted(),
+        offers(n, viewer),
+        n.get("dispatch", "/api/on-call"),
+    )
+    people = dict.fromkeys(p for r in on_call for p in [*(r.get("people") or []), *(r.get("next") or [])] if p != viewer)
+    roles = [r["role"] for r in on_call]
+    return {**open_now, "draft": draft, "people": list(people), "roles": roles, "errors": errors}
+
+
 async def command(n: Neighbors, command_id: str) -> dict[str, Any]:
     """A command from Helm, with its chain and the live values of its target."""
     c = await n.get("helm", f"/commands/{command_id}")
