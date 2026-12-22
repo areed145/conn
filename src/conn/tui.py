@@ -103,6 +103,7 @@ class Action:
     ask: str | None = None
     hint: str = ""
     needed: bool = False
+    step: bool = False  # on a case: it is for one of the case's open steps, not the case
 
 
 TRIAGE = (
@@ -113,7 +114,11 @@ TRIAGE = (
 )
 ACTIONS: dict[str, tuple[Action, ...]] = {
     "triage": TRIAGE,
-    "cases": TRIAGE,
+    "cases": (
+        *TRIAGE,
+        Action("o", "handoff_task", "hand off", "Hand this case's step to whom?", "to",
+               "a person, queue:NAME or agent:NAME", True, step=True),
+    ),
     "work": (
         Action("c", "claim_task", "claim", "Claim this task?"),
         Action("d", "complete_task", "done", "Complete this task?"),
@@ -147,6 +152,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]To triage, Open cases[/]
        [b]a[/] accept, [b]x[/] false alarm,
        [b]m[/] part of another case
+[b]Open cases[/]
+       [b]o[/] hand off its step, whoever has it
 [b]My work[/]
        [b]c[/] claim, [b]d[/] done
 [b]Handovers[/]
@@ -599,6 +606,9 @@ class ConnConsole(App[None]):
             row = {"title": "Seer answers from what the other pieces know."}
         if row is None:
             return self.notify("no row to act on", severity="warning")
+        if action.step:
+            self._ask_step(action, panel, str(row["id"]))
+            return
         fields = [(action.ask, action.hint, action.needed)] if action.ask else []
         form = _form(row) if name == "complete_task" else []
         target = None if name == "ask" else str(row["id"])
@@ -609,8 +619,53 @@ class ConnConsole(App[None]):
 
         self.push_screen(Ask(action.question, title_of(row), action.says, form or fields), answered)
 
+    async def _open_steps(self, case_id: str) -> list[Row]:
+        case = (await self.server.get(f"/api/case/{case_id}"))["case"]
+        return [t for t in case.get("tasks") or [] if t.get("state") in ("ready", "claimed")]
+
     @work(group="act")
-    async def _send(self, action: Action, target: str | None, fields: Row) -> None:
+    async def _ask_step(self, action: Action, panel: str, case_id: str) -> None:
+        """Ask about an open step of a case, whoever has it. The panel has only the case, so its steps are read first."""
+        try:
+            steps = await self._open_steps(case_id)
+        except Unreachable as e:
+            return self.notify(str(e), severity="warning", markup=False)
+        if len(self.screen_stack) > 1 or self.tab != panel:  # they went on to something else meanwhile
+            return
+        if not steps:
+            return self.notify("this case has no open step", severity="warning")
+        many = len(steps) > 1
+        on_call = self.panels.get("on_call", {}).get("rows") or []
+        queues = [f"queue:{r['role']}" for r in on_call if r.get("people")][:4]  # those somebody looks at
+        hint = ", ".join([*queues, "agent:NAME or a person"]) if queues else action.hint
+        fields = [("step", f"its number, 1 to {len(steps)}", True)] if many else []
+        fields += [("to", hint, True), ("note", "what they should know", False)]
+        about = ", ".join((f"{i} " if many else "") + f"{t.get('title')} ({C.holder(t)})" for i, t in enumerate(steps, 1))
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is None:
+                return
+            which = {str(i): t for i, t in enumerate(steps, 1)}
+            if step := which.get(got.pop("step", "1")):
+                self._send(action, str(step["id"]), _to(got), case_id, step)
+            else:
+                self.notify(f"there is no such step: say 1 to {len(steps)}", severity="warning")
+
+        self.push_screen(Ask(action.question, about, action.says, fields), answered)
+
+    @work(group="act")
+    async def _send(
+        self, action: Action, target: str | None, fields: Row, case_id: str = "", step: Row | None = None
+    ) -> None:
+        """Send it, unless the ``step`` it is about changed hands while the question was open."""
+        if step:
+            try:
+                now = next((t for t in await self._open_steps(case_id) if t["id"] == step["id"]), None)
+            except Unreachable as e:
+                return self.notify(str(e), title=f"not done: {action.says}", severity="warning", markup=False)
+            if now is None or any(now.get(k) != step.get(k) for k in ("state", "assignee", "queue")):
+                text = f"it changed while you were asked: {f'now {C.holder(now)}' if now else 'no longer open'}"
+                return self.notify(text, title=f"not done: {action.says}", severity="warning", timeout=12, markup=False)
         if action.name == "ask":
             self.notify("asked; the answer shows here when Seer has it")
         try:
@@ -691,6 +746,13 @@ class ConnConsole(App[None]):
         if event.key == "escape" and self._base("#filter", Input).has_class("open"):
             event.stop()
             self._close_filter()
+
+
+def _to(got: dict[str, str]) -> Row:
+    """``kate``, ``queue:ops`` or ``agent:seer``, as the field the action wants it in."""
+    kind, _, name = got["to"].partition(":")
+    to = {kind: name.strip()} if kind in ("queue", "agent") and name.strip() else {"person": got["to"]}
+    return to | {"note": got.get("note", "")}
 
 
 def _form(task: Row) -> list[tuple[str, str, bool]]:

@@ -14,6 +14,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A step whose assignee is away can go back in a queue from its case (#25): **Put it in a queue** on the phone's page, and
+  `o` on an open case in the terminal console, which also hands a step to an agent or a person.
 - A handover screen (areed145/relay#50). `/m/#/handover` drafts what you have open (cases, steps and commands waiting for
   approval) with a note to edit, and offers it to the next person; `/m/#/handover/<id>` shows it to them with the note in
   view, to accept or decline. A `handovers` panel, a hand-off button on the phone's case page, and the actions

@@ -122,7 +122,7 @@ const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Me
 async function act(action, target, fields = {}) {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
   let got = null;
-  try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(DONE[action] || "Done"); }
+  try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
   catch (e) { toast(e.message); if (location.hash === "#/handover") { document.querySelectorAll(".actions button").forEach(b => b.disabled = false); return; } }  // keep what was typed
   if (got && action === "offer_handover") location.hash = "#/handover/" + encodeURIComponent(got.id);  // draws it
   else route();
@@ -237,10 +237,15 @@ async function caseView(id) {
     ${open && !pending && step ? `${step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
       <div class="actions"><button class="primary wide" id="done">Done: ${esc(step.title)}</button>
-        ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}</div>
+        ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
+        <button class="wide" id="free">Put it in a queue</button></div>
       <div id="whom" hidden><input id="person" autocapitalize="off" placeholder="Who takes it?">
         <textarea id="brief" rows="2" placeholder="What should they know?"></textarea>
-        <div class="actions"><button class="primary wide" id="send-give">Offer it</button></div></div>` : ""}
+        <div class="actions"><button class="primary wide" id="send-give">Offer it</button></div></div>
+      <div id="where" hidden><p class="meta">${step.assignee ? `${esc(step.assignee)} has it now. ` : ""}Whoever is in the queue can take it at once.</p>
+        <input id="queue" list="queues" autocapitalize="off" autocomplete="off" placeholder="Which queue?"><datalist id="queues"></datalist>
+        <textarea id="told" rows="2" placeholder="What should they know?"></textarea>
+        <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
     ${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("accept", () => act("accept_case", c.id));
@@ -249,7 +254,21 @@ async function caseView(id) {
   on("send-decline", () => act("decline_case", c.id, {reason: document.getElementById("reason").value}));
   on("send-merge", () => act("merge_case", c.id, {into: document.getElementById("into-id").value.trim()}));
   on("done", () => act("complete_task", step.id));
-  on("give", () => { document.getElementById("whom").hidden = false; });
+  on("give", () => { document.getElementById("whom").hidden = false; document.getElementById("where").hidden = true; });
+  on("free", async () => {
+    document.getElementById("where").hidden = false; document.getElementById("whom").hidden = true;
+    const roles = await api("/api/panels/on_call").then(p => p.rows.filter(r => r.people.length)).catch(() => []);  // only suggestions
+    const list = document.getElementById("queues"); if (list) list.innerHTML = roles.map(r => `<option value="${esc(r.role)}">`).join("");
+  });
+  on("send-free", async () => {
+    const queue = document.getElementById("queue").value.trim(), note = document.getElementById("told").value;
+    if (!queue) return toast("Which queue?");
+    try {  // someone may have claimed it since this page was drawn, and it is theirs then
+      const now = ((await api("/api/case/" + encodeURIComponent(c.id))).case.tasks || []).find(t => t.id === step.id) || {};
+      if (["state", "assignee", "queue"].some(k => now[k] !== step[k])) { toast("It changed since this page was drawn. Look again."); return route(); }
+    } catch (e) { return toast(e.message); }
+    act("handoff_task", step.id, {queue, note});
+  });
   on("send-give", () => act("handoff_task", step.id, {person: document.getElementById("person").value.trim(), note: document.getElementById("brief").value}));
 }
 

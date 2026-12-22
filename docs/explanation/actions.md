@@ -14,7 +14,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `merge_case` | Dispatch `POST /cases/{id}/merge` | `{"by": viewer, "into": fields.into}`: part of another case |
 | `claim_task` | Dispatch `POST /tasks/{id}/claim` | `{"person": viewer}` |
 | `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result}` |
-| `handoff_task` | Dispatch `POST /tasks/{id}/handoff` | `{"by": viewer, "person" \| "queue" \| "agent": ..., "note": fields.note}`: a person has to accept it |
+| `handoff_task` | Dispatch `POST /tasks/{id}/handoff` | `{"by": viewer, "person" \| "queue" \| "agent": ..., "note": fields.note}`: a queue or an agent has it at once, whoever had it; a person has to accept it |
 | `offer_handover` | Dispatch `POST /handovers` | `{"by": viewer, "person" \| "role": ..., "note": fields.note, "scope": fields.scope}`: the viewer's open work, to the next person |
 | `accept_handover` | Dispatch `POST /handovers/{id}/accept` | `{"person": viewer}` |
 | `decline_handover` | Dispatch `POST /handovers/{id}/decline` | `{"by": viewer, "reason": fields.reason}` |
