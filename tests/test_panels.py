@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import pytest
 
+from conn import views
 from conn.app import Conn
-from conn.panels import build_panels
+from conn.panels import build_panels, watches
 from conn.settings import Config
 
-from .conftest import Fake
+from .conftest import CASE, FREEZER, SITES, Fake
 
 
 async def test_overview_draws_every_panel(conn: Conn, fake: Fake) -> None:
@@ -58,3 +59,32 @@ def test_tokens_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("HELM_TOKEN", "s3cret")
     cfg = Config.model_validate({"neighbors": {"helm": {"url": "http://helm", "token": "${HELM_TOKEN}"}}})
     assert cfg.neighbors["helm"].token == "s3cret"
+
+
+async def test_cases_about_a_quiet_site_say_there_is_no_news(conn: Conn, fake: Fake) -> None:
+    """relay#110: a case about a house nobody hears from must not read as if all is well."""
+    # Dispatch runs at the lake; the alarm came from hewie.
+    freezer = FREEZER | {"data": FREEZER["data"] | {"_source": {"site": "hewie", "service": "sigint"}}}
+    fake.cases = [CASE, freezer]
+    cases = build_panels(["cases", "triage", "sites"])
+    for p in cases[:2]:
+        assert "no_news_since" in p.columns
+        assert await p.rows(conn.neighbors, "adam") == [CASE, freezer]  # hewie is heard: nothing added
+    assert (await views.case(conn.neighbors, "case_9"))["no_news"] is None
+
+    fake.sites = [SITES[0] | {"status": "quiet"}]
+    for p in cases[:2]:
+        assert await p.rows(conn.neighbors, "adam") == [CASE, freezer | {"no_news_since": "2026-12-20T08:00:00Z"}]
+    assert (await views.case(conn.neighbors, "case_9"))["no_news"] == {"site": "hewie", "since": "2026-12-20T08:00:00Z"}
+    assert (await cases[2].rows(conn.neighbors, "adam"))[0]["status"] == "quiet"
+
+    fake.down.add("relay")  # Relay can't say: the cases still show
+    assert await cases[0].rows(conn.neighbors, "adam") == [CASE, freezer]
+
+
+def test_heartbeats_do_not_redraw_anything() -> None:
+    from conn.live import matches
+
+    for p in build_panels(["cases", "triage", "state", "sites"]):
+        assert any(matches(w, "relay.lake.site.quiet") for w in watches(p, {}))
+        assert not any(matches(w, "relay.hewie.site.heartbeat") for w in watches(p, {}))

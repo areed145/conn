@@ -11,7 +11,7 @@ import asyncio
 from typing import Any
 
 from .neighbors import NeighborError, Neighbors
-from .panels import components
+from .panels import case_site, components, quiet_sites
 
 
 def _line(m: dict[str, Any]) -> dict[str, Any]:
@@ -107,16 +107,19 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
-    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, and the
-    live values of what it is about."""
+    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live
+    values of what it is about, and, while its site is quiet, which site that is and when it was last heard
+    (``no_news``)."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
     async def told() -> list[dict[str, Any]]:
         return await chain(n, c.get("correlation"), errors, await answers(n, case_id, errors))
 
-    timeline, state = await asyncio.gather(told(), live(n, c.get("entities") or [], errors))
-    return {"case": c, "timeline": timeline, "state": state, "errors": errors}
+    timeline, state, quiet = await asyncio.gather(told(), live(n, c.get("entities") or [], errors), quiet_sites(n))
+    site = case_site(c)
+    no_news = {"site": site, "since": quiet[site]} if site in quiet and c.get("state") == "open" else None
+    return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "errors": errors}
 
 
 async def command(n: Neighbors, command_id: str) -> dict[str, Any]:
