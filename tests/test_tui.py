@@ -386,3 +386,27 @@ def test_conn_with_no_command_opens_the_console(monkeypatch: pytest.MonkeyPatch)
     app = seen[0]
     assert (app.server.url, app.server.viewer, app.first_tab, app.approvals) == ("http://lake:8110", "sam", "triage", False)
     assert app.server.http.headers["authorization"] == "Bearer t"
+
+
+async def test_home_opens_every_piece(console: Any, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPS_OS_LINKS", "conn=:8110,relay=:8096,sigint=:8098,seer=:8104")
+    fake.down = {"seer"}
+    opened: list[str] = []
+    monkeypatch.setattr(ConnConsole, "open_url", lambda self, url, new_tab=True: opened.append(url))
+    app = console()
+    async with app.run_test(size=(48, 50)) as p:
+        await settle(app, p)
+        lines = ["".join(s.text for s in strip) for strip in app.screen._compositor.render_strips()]
+        assert not any("sigint is down" in line for line in lines)  # Conn doesn't read it, which isn't the same
+        row = next(i for i, line in enumerate(lines) if "● Relay" in line)
+        await p.click(offset=(lines[row].index("Relay") + 1, row))
+        assert opened == ["http://conn:8096"]
+        await p.press("0", "4")
+        await p.pause()
+        assert opened[1:] == ["http://conn:8104"]
+        app.action_tab("health")
+        await settle(app, p)
+        await p.press("o")  # Conn itself
+        await p.press("down", "o", "enter")
+        await p.pause()
+        assert opened[2:] == ["http://conn:8096"] * 2

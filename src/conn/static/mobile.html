@@ -76,6 +76,12 @@
   textarea, input { width: 100%; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
                     padding: 10px 12px; font: 15px "DM Sans", sans-serif; margin: 6px 0; }
   .said { white-space: pre-line; } main a:not(.case) { color: var(--accent); }
+  .pieces > * { display: flex; justify-content: space-between; align-items: center; min-height: 48px; border-top: 1px solid var(--line);
+                text-transform: capitalize; }
+  .pieces > :first-child { border-top: 0; } main .pieces a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .pieces .label { text-transform: none; font-weight: 400; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 10px; border: 1px solid var(--muted); }
+  .dot.ok { background: var(--ok); border-color: var(--ok); } .dot.no { background: var(--no); border-color: var(--no); }
   .note { color: var(--muted); padding: 16px 0; }
   .err { color: var(--warn); font-size: 14px; }
   #toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
@@ -203,6 +209,16 @@ async function handoverView(id) {
   on("back", () => act("withdraw_handover", h.id));
 }
 
+/* The way to the other pieces: each with its health, and a link to its own console. A bare port is on the host this page is open at. */
+function at(url) { return url[0] === ":" ? location.protocol + "//" + location.hostname + url : url; }
+let lastPieces = "";  // drawn again at once, so a refresh doesn't make the page jump
+function pieces(rows) {
+  if (!rows.some(r => r.url)) return "";
+  const line = r => `<span><i class="dot ${r.ok ? "ok" : r.ok === false ? "no" : ""}"></i>${esc(r.piece)}</span>
+    <span class="label">${r.piece === "conn" ? "you are here" : r.ok === false ? "down" : r.ok ? "" : "not checked"}</span>`;
+  return `<h2>Pieces</h2><nav class="card pieces">` + rows.map(r => r.url && r.piece !== "conn" ? `<a href="${esc(at(r.url))}">${line(r)}</a>` : `<div>${line(r)}</div>`).join("") + `</nav>`;
+}
+
 async function home() {
   const [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
   const rows = p.rows || [];
@@ -211,7 +227,10 @@ async function home() {
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta"><span class="chip ${esc(c.priority)}">${esc(c.priority)}</span><span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
-      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a></p>`;
+      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/handover">Hand over your work</a></p><div id="pieces">${lastPieces}</div>`;
+  // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
+  api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
+    .catch(() => {});  // a Conn without that panel has no list
 }
 
 async function caseView(id) {

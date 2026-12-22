@@ -20,7 +20,7 @@ from typing import Any, TypeVar
 from rich.console import RenderableType
 from rich.text import Text
 from textual import on, work
-from textual.app import App, ComposeResult
+from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
@@ -47,6 +47,7 @@ from .console import (
     Server,
     Unreachable,
 )
+from .switcher import Switching
 
 THEME = Theme(
     name="areed145-dark",
@@ -146,6 +147,7 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]/[/]      filter this tab
 [b]esc[/]    clear the filter
 [b]r[/]      refresh now
+[b]0[/]      go to another piece, when it is set up
 [b]q[/]      quit
 
 [b {ACCENT}]On the highlighted row[/]
@@ -162,6 +164,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
        [b]a[/] approve, [b]x[/] reject
 [b]Seer's latest answers[/]
        [b]a[/] ask
+[b]Pieces[/]
+       [b]o[/] open its own console
 
 Conn sends each to the piece that owns it,
 and shows what that piece answers.
@@ -313,13 +317,15 @@ def pane_for(title: str, panel: str, tid: str, allowed: set[str]) -> TabPane:
     """The panel's tab: its table over the highlighted row in full. Its actions are keys in both, and come first in the
     footer, because a phone's footer shows only a few."""
     keys = [Binding(a.key, f"app.act('{a.name}')", a.says) for a in ACTIONS.get(panel, ()) if a.name in allowed]
+    if panel == "health":
+        keys.append(Binding("o", "app.open_piece", "open"))
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
     kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
     table = Rows(id=f"{tid}-rows", cursor_type="row", cursor_foreground_priority="renderable")
     return kind(Content(title), Vertical(table, VerticalScroll(Static(id=f"{tid}-detail"), classes="page")), id=tid)
 
 
-class ConnConsole(App[None]):
+class ConnConsole(Switching[None]):
     TITLE = "conn"
     ENABLE_COMMAND_PALETTE = False
     CSS = f"""
@@ -363,7 +369,7 @@ class ConnConsole(App[None]):
         self.approvals = approvals
         self.read_only = read_only
         self.every = refresh
-        self.where = server.url
+        self.where = self.switch_base = server.url
         self.info: Row = {}
         self.panels: dict[str, Row] = {}  # as Conn last gave them, in the order it is configured with
         self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its panel: a panel's name can be anything
@@ -678,6 +684,25 @@ class ConnConsole(App[None]):
         else:
             self.notify("answered" if action.name == "ask" else f"sent: {action.says}", timeout=5)
         self.poll(now=True)
+
+    # -- the front door --
+    def action_open_piece(self, name: str = "") -> None:
+        """Go to a piece's own console: the one named, or the highlighted one. ``0`` does it from any tab."""
+        row: Row
+        if name:
+            row = next((r for r in self.panels["health"]["rows"] if r["piece"] == name), {})
+        else:
+            row = self._visible("health").get(self._table("health").key or "", {})
+        if row.get("piece") == "conn":
+            self.notify("you are here")
+        elif row.get("url"):
+            self.visit(row["piece"], row["url"])
+        else:
+            self.notify("no link to it: OPS_OS_LINKS says where the pieces are", severity="warning")
+
+    @on(DataTable.RowSelected, "#health-rows")
+    def _open(self) -> None:
+        self.action_open_piece()
 
     # -- keys --
     def _focus(self) -> None:

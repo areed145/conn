@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Protocol
 
+from .links import links
 from .neighbors import NeighborError, Neighbors
 from .plugins import available
 
@@ -26,18 +27,28 @@ class Panel(Protocol):
 
 
 class Health:
+    """Every piece Conn reads or has a link to: how it is, and where a person opens it (``url``, as ``OPS_OS_LINKS`` has
+    it). ``ok`` is null for one that Conn has a link to and doesn't read."""
+
     name, title, needs = "health", "Pieces", None
     columns = ["piece", "ok", "site", "detail"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        at = links()
+
         async def one(name: str) -> dict[str, Any]:
+            row = {"piece": name, "ok": None, "site": None, "detail": "", "url": at.get(name)}
+            if name == "conn":
+                return row | {"ok": True, "site": n.cfg.site}
+            if not n.has(name):
+                return row | {"detail": "Conn doesn't read it: add it under neighbors"}
             try:
                 h = await n.health(name)
-                return {"piece": name, "ok": bool(h.get("ok", True)), "site": h.get("site"),
-                        "detail": h.get("detail") or ""}
+                return row | {"ok": bool(h.get("ok", True)), "site": h.get("site"), "detail": h.get("detail") or ""}
             except NeighborError as e:
-                return {"piece": name, "ok": False, "site": None, "detail": str(e)}
-        return list(await asyncio.gather(*(one(x) for x in n.names())))
+                return row | {"ok": False, "detail": str(e)}
+
+        return list(await asyncio.gather(*(one(x) for x in [*at, *(x for x in n.names() if x not in at)])))
 
 
 class Alerts:

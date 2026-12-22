@@ -80,6 +80,7 @@
   .card.focus { border-color: var(--accent); }
   .note { padding: 16px; color: var(--muted); font-size: 13px; }
   .note.err { color: var(--warn); }
+  td a { color: var(--accent); }
   td.acts { white-space: nowrap; width: 1%; }
   td button { border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); border-radius: 6px; font: 500 12px "DM Sans", sans-serif;
               padding: 2px 8px; cursor: pointer; margin-right: 4px; }
@@ -144,12 +145,15 @@ function cell(col, v) {
   if (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v)) return esc(new Date(v).toLocaleString());
   return esc(v);
 }
+/* A piece's own console. A bare port is on the host this page is open at. */
+function at(url) { return url[0] === ":" ? location.protocol + "//" + location.hostname + url : url; }
+function field(col, r) { return col === "piece" && r.url ? `<a href="${esc(at(r.url))}">${esc(r.piece)}</a>` : cell(col, r[col]); }
 function draw() {
   const grid = document.getElementById("grid");
   grid.innerHTML = panels.map((p, i) => {
     const acts = ROW_ACTIONS[p.name] || [];
     const head = "<tr>" + p.columns.map(c => `<th>${esc(c.replace(/_/g, " "))}</th>`).join("") + (acts.length ? "<th></th>" : "") + "</tr>";
-    const body = p.rows.map((r, n) => `<tr data-p="${i}" data-n="${n}">` + p.columns.map(c => `<td>${cell(c, r[c])}</td>`).join("") +
+    const body = p.rows.map((r, n) => `<tr data-p="${i}" data-n="${n}">` + p.columns.map(c => `<td>${field(c, r)}</td>`).join("") +
       (acts.length ? '<td class="acts">' + acts.map(([a, l]) => `<button data-a="${a}" data-id="${esc(r.id || "")}">${l}</button>`).join("") + "</td>" : "") + "</tr>").join("");
     const note = p.error ? `<div class="note err">${esc(p.error)}</div>` : (p.rows.length ? "" : '<div class="note">Nothing here.</div>');
     return `<section class="card ${i === focus ? "focus" : ""}" data-name="${esc(p.name)}"><h2>${esc(p.title)} <span class="n">${p.rows.length}</span><kbd>${i + 1}</kbd></h2>

@@ -49,7 +49,7 @@ async def test_a_health_answer_of_ok_in_plain_text_is_healthy(conn: Conn, fake: 
     fake.text["relay", "/healthz"] = "ok\n"  # as Lattice answers
     panels = {p["name"]: p for p in await conn.overview()}
     assert next(r for r in panels["health"]["rows"] if r["piece"] == "relay") == {
-        "piece": "relay", "ok": True, "site": None, "detail": ""}
+        "piece": "relay", "ok": True, "site": None, "detail": "", "url": None}
     assert all(p["error"] is None for p in panels.values())
 
 
@@ -120,3 +120,13 @@ def test_heartbeats_do_not_redraw_anything() -> None:
     for p in build_panels(["cases", "triage", "state", "sites"]):
         assert any(matches(w, "relay.lake.site.quiet") for w in watches(p, {}))
         assert not any(matches(w, "relay.hewie.site.heartbeat") for w in watches(p, {}))
+
+
+async def test_every_piece_has_its_health_and_where_to_open_it(conn: Conn, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPS_OS_LINKS", "conn=:8110,relay=:8096,sigint=:8098,helm=https://helm.example.net")
+    fake.down = {"helm"}
+    rows = (await conn.panel("health"))["rows"]
+    assert [(r["piece"], r["ok"], r["url"]) for r in rows] == [
+        ("conn", True, ":8110"), ("relay", True, ":8096"), ("sigint", None, ":8098"),  # linked, and not a neighbor
+        ("helm", False, "https://helm.example.net"), ("dispatch", True, None), ("seer", True, None),
+    ]  # fmt: skip

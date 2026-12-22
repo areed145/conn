@@ -6,7 +6,13 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 
 ![Cases to triage, with the highlighted one in full](../assets/screens/terminal-triage.png)
 
-**Home** says what needs a person (quiet sites, pieces that are down, sources that are offline, cases to triage, commands
+![Home, with every piece, its health and a link](../assets/screens/terminal-home.png)
+
+**Home** is the front door to Ops OS: it lists every piece with its health, and a click or tap on a name goes to that piece's
+own console. The links come from [`OPS_OS_LINKS`](configuration.md), and `0` lists them from any tab, here and in every
+other piece's console. A hollow dot is a piece Conn has a link to and doesn't read.
+
+Home also says what needs a person (quiet sites, pieces that are down, sources that are offline, cases to triage, commands
 to approve, tasks for you), then shows the first rows of each panel. After it comes a tab for each [panel](../explanation/panels.md)
 in the config, in that order.
 
@@ -19,6 +25,7 @@ command it is the same from Helm.
 | `1` to `9`, `[` `]` | A tab; the one before, the one after |
 | `↑` `↓`, `tab` | Move; to the detail, to scroll it, and back |
 | `/`, `esc` | Show only rows with these words; clear that |
+| `0` | Go to another piece |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
 | `a`, `x`, `m` | On a case: accept it, decline it as a false alarm, or merge it into another |
 | `o` | On an open case: hand off its step, whoever has it. To `queue:NAME` or `agent:NAME` it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person |
@@ -26,6 +33,7 @@ command it is the same from Helm.
 | `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
 | `a`, `x` | On a command: approve or reject it |
 | `a` | On Seer's answers: ask a question |
+| `o`, `enter` | On a piece: open its console |
 
 Each action asks before it is sent. The owner's refusal is shown in its own words, and an owner that doesn't
 answer in time is not taken for one that refused.
@@ -56,4 +64,4 @@ The console redraws a panel when Relay says it changed ([Live updates](../explan
 ## The web pages
 
 The web page is at `/web`, with every panel on one page. The phone's page is at `/m/`: the triage queue, and one case or command
-from a page's link.
+from a page's link. Both list the pieces with their health and a link to each.
