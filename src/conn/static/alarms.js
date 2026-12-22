@@ -1,6 +1,7 @@
 /* Making an alarm on the phone (areed145/relay#200): what to watch and when it's wrong, what it means, who hears, then what it
    would have done last week. Loaded before the page's own script, whose main, api, esc, when and toast it uses.
-   The alarm being made is a draft in this browser tab. Once it is turned on, Sigint has the alarm and Dispatch has who hears. */
+   The alarm being made is in this browser tab until it is saved: as a draft that does nothing, on trial, where nobody is told, or
+   on. Sigint has the alarm in each, and Dispatch who hears about it (areed145/relay#221). */
 const STEPS = ["thing", "what", "means", "who", "try"];
 const WRONG = {below: "Below", above: "Above", falling: "Falling toward", rising: "Rising toward", on: "On or open too long",
   off: "Off or shut too long", silent: "Silent"};
@@ -12,14 +13,17 @@ let draft = null, turn = 0, saving = false;  // turn: which drawing of the form 
 const keep = () => { try { sessionStorage.setItem("alarm-draft", JSON.stringify(draft)); } catch (e) {} };
 function load() { if (!draft) try { draft = JSON.parse(sessionStorage.getItem("alarm-draft")); } catch (e) {} return draft; }
 const bare = s => String(s || "").split("/").slice(-1)[0];
+const TRIAL = 7;  // days
+const WEEK = () => new Date(Date.now() + TRIAL * 864e5).toISOString();
 const lasts = s => TIMES[s] || s || "";
 
 /* The draft as Sigint takes it. What an alarm already says that this form doesn't show goes back as it was. */
 function alarmOf(d) {
-  const n = +d.limit, a = {};
+  const n = +d.limit, a = {}, blank = String(d.limit ?? "").trim() === "";  // a draft may not have come to its limit yet
   for (const k of PLACE) if (d.was && d.was[k] != null) a[k] = d.was[k];
   if (!d.was) Object.assign(a, d.thing, {role: d.role});
   if (d.kind === "silent") a.silent_after = d.lasting;
+  else if (blank && !["on", "off"].includes(d.kind)) ;
   else if (d.kind === "falling" || d.kind === "rising") a.forecast = {[d.kind === "falling" ? "low" : "high"]: n, horizon: d.lasting};
   else {
     const holds = d.kind === "on" || d.kind === "off" || !!d.holds;
@@ -27,7 +31,7 @@ function alarmOf(d) {
     if (d.lasting && d.lasting !== "0min") a.limit.on_delay = d.lasting;
     if (holds) a.limit.holds = true;
   }
-  a.summary = d.summary.trim();
+  a.summary = (d.summary || "").trim();
   for (const k of ["consequence", "response"]) if ((d[k] || "").trim()) a[k] = d[k].trim();
   a.severity = d.severity;
   if (d.within) a.respond_within = d.within;
@@ -36,7 +40,7 @@ function alarmOf(d) {
 /* An alarm as a draft to change, or null when it says more than this form can show (a band, or a trend's own window). */
 function draftOf(got, rule) {
   const a = got.alarm, l = a.limit, f = a.forecast;
-  const d = {name: bare(got.name), site: got.site, unit: got.unit || "", id: got.id, version: got.version, was: a, role: a.role, ruleVersion: rule ? rule.version : null,
+  const d = {name: bare(got.name), site: got.site, unit: got.unit || "", id: got.id, version: got.version, stage: got.stage || "on", was: a, role: a.role, ruleVersion: rule ? rule.version : null,
     summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: a.severity || "major", within: a.respond_within || "",
     to: rule ? rule.rule.to : null, trigger: rule ? rule.rule.trigger : null, quiet: rule ? rule.rule.quiet : false};
   if (a.silent_after) Object.assign(d, {kind: "silent", lasting: a.silent_after});
@@ -46,6 +50,7 @@ function draftOf(got, rule) {
     Object.assign(d, {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !!l.holds, lasting: l.on_delay || "0min"});
   }
   d.auto = autoSays(d);  // a text the form wrote follows a change to the limit; a person's own stays
+  if (d.stage === "draft" && [d.name, ""].includes(d.summary)) d.auto = d.summary;  // it had come no further than the name
   Object.assign(d, {first: {kind: d.kind, lasting: d.lasting}, wasRule: rule ? rule.rule : null});
   const same = (x, y) => JSON.stringify(x, Object.keys(x || {}).sort()) === JSON.stringify(y, Object.keys(y || {}).sort());
   const back = alarmOf(d), full = x => Object.fromEntries(Object.entries(x || {}).filter(([, v]) => v != null && v !== false));
@@ -73,34 +78,73 @@ function saysWho(rule) {
   return rule ? `${rule.rule.quiet ? "One quiet page to" : "Pages"} ${rule.rule.to}` : "Whoever the site's alarms go to";
 }
 
+/* How far along it is, when it isn't simply on. */
+function saysStage(g) {
+  if (g.stage === "draft") return "draft";
+  if (g.stage === "trial") return g.over ? "trial over" : "on trial";
+  return g.status === "active" ? "" : g.status === "paused" ? "paused" : "not watching";
+}
+const titled = g => g.alarm.summary || `Unfinished: ${bare(g.name || g.alarm.role || g.id)}`;
+
 async function alarmList() {
   const v = await api("/api/alarms");
   main.innerHTML = `<h1>Alarms you made</h1><div class="actions"><button class="primary wide" id="new">New alarm</button></div>` +
-    (v.alarms.length ? v.alarms.map(a => `<a class="case card" href="#/alarm/${encodeURIComponent(a.id)}"><p><b>${esc(a.alarm.summary)}</b></p>
-      <p class="meta"><span>${esc(saysWhen(a.alarm, a.unit))}</span><span>${esc(v.errors.dispatch ? "" : saysWho(a.rule))}</span>
-      ${a.status === "active" ? "" : `<span class="chip normal">${a.status === "paused" ? "paused" : "not watching"}</span>`}</p></a>`).join("")
+    (v.alarms.length ? v.alarms.map(a => `<a class="case card" href="#/alarm/${encodeURIComponent(a.id)}"><p><b>${esc(titled(a))}</b></p>
+      <p class="meta">${[saysWhen(a.alarm, a.unit), v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("")}
+      ${saysStage(a) ? `<span class="chip normal">${saysStage(a)}</span>` : ""}</p></a>`).join("")
       : `<p class="note">None yet. The alarms a site was set up with aren't listed here.</p>`) + errors(v.errors);
   document.getElementById("new").onclick = () => { draft = {kind: null, severity: "major", summary: "", consequence: "", response: "", within: "2h", quiet: false}; keep(); location.hash = "#/make/thing"; };
 }
 
 async function alarmView(id) {
-  const v = await api("/api/alarms/" + encodeURIComponent(id)), g = v.alarm, a = g.alarm, change = draftOf(g, v.rule);
-  const facts = [["Goes off when", saysWhen(a, g.unit)], ["Watches", `${g.name || a.entity || a.place} · ${a.role}`], ["Why it matters", a.consequence], ["What to do", a.response],
-    ["Time to act", lasts(a.respond_within)], ["Who hears", v.errors.dispatch ? "" : saysWho(v.rule)]].filter(([, x]) => x);
-  main.innerHTML = `<h1>${esc(a.summary)}</h1><p class="meta">${priority(g)}<span>changed ${when(g.at)}</span></p>
-    ${g.status === "active" ? "" : `<div class="card"><p class="err">${g.status === "paused" ? "Paused" : "Not watching"}${g.note ? ": " + esc(g.note) : ""}</p></div>`}
+  const mine = turn, v = await api("/api/alarms/" + encodeURIComponent(id)), g = v.alarm, a = g.alarm, trial = g.stage === "trial", unfinished = g.stage === "draft";
+  let read = null;  // Sigint doesn't look a draft's thing up until it is on, so ask what it is
+  if (unfinished && a.entity) try { read = await readings(a.entity, a.namespace); } catch (e) {}
+  if (read) Object.assign(g, {name: read.name, site: read.site, unit: (read.readings.find(r => r.role === a.role) || {}).unit});
+  if (mine !== turn) return;  // the person has moved on
+  const change = draftOf(g, v.rule);
+  const facts = [["Goes off when", saysWhen(a, g.unit)], ["Watches", [bare(g.name) || a.entity || a.place, a.role].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
+    ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => x);
+  main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}</span></p>
+    ${unfinished ? `<div class="card"><p><b>A draft.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
+    ${g.status === "active" || unfinished ? "" : `<div class="card"><p class="err">${g.status === "paused" ? "Paused" : "Not watching"}${g.note ? ": " + esc(g.note) : ""}</p></div>`}
     <div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>${errors(v.errors)}
     ${change ? "" : `<p class="note">It says more than this form can show, so change it through Sigint's API.</p>`}
-    ${v.errors.dispatch ? "" : `<div class="actions">${change ? `<button class="primary wide" id="change">Change it</button>` : ""}<button class="wide" id="remove">Remove it</button></div>`}
+    ${v.errors.dispatch ? "" : `<div class="actions">${trial ? `<button class="primary wide" id="live">Turn it on</button><button class="wide" id="longer">Run the trial another week</button>` : ""}
+      ${change ? `<button class="${trial ? "" : "primary "}wide" id="change">${unfinished ? "Finish it" : "Change it"}</button>` : ""}<button class="wide" id="remove">Remove it</button></div>`}
     <p class="note"><a href="#/alarms">All alarms</a></p>`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("change", () => { draft = change; keep(); location.hash = "#/make/what"; });
+  const decide = (alarm, said) => async e => {
+    e.target.disabled = true;
+    try {
+      if (v.rule && !alarm.stage) await send("save_recipient", id, {rule: v.rule.rule, version: v.rule.version, dry_run: true});  // it still reaches someone
+      const got = await send("save_alarm", id, {alarm, version: g.version});
+      toast(got.status && got.status !== "active" ? "Saved, but it isn't watching yet" : said);
+    } catch (err) { toast(err.message); }
+    if (location.hash === "#/alarm/" + encodeURIComponent(id)) route();
+  };
+  const {stage, trial_until, ...asOn} = a;
+  on("live", decide(asOn, "It's on"));
+  on("longer", decide({...a, trial_until: WEEK()}, "The trial goes on"));
   let sure = false;
   on("remove", async e => {
-    if (!sure) { sure = true; e.target.textContent = "Remove it: nobody is told any more"; return; }
+    if (!sure) { sure = true; e.target.textContent = unfinished ? "Remove the draft" : trial ? "Remove it, and what it listed" : "Remove it: nobody is told any more"; return; }
     e.target.disabled = true;
     try { await takeAway(id, g, v.rule); toast("Removed"); location.hash = "#/alarms"; } catch (err) { toast(err.message); route(); }
   });
+}
+
+/* A trial so far: when it would have gone off, while nobody was told. */
+function trialCard(g) {
+  const t = g.times || [], n = t.length;
+  return `<div class="card"><p><b>${g.over ? "The trial is over." : `On trial until ${when(g.alarm.trial_until)}.`}</b> Nobody is told${g.over ? ", and it stays quiet until you decide" : ""}.</p>
+    <p>${n ? `It would have gone off ${["", "once", "twice"][n] || n + " times"} so far.` : "It wouldn't have gone off so far."}</p></div>${timesCard(t)}`;
+}
+/* The latest times it went off or would have, newest first. */
+function timesCard(times) {
+  const n = times.length, last = [...times].sort((a, b) => new Date(b.start) - new Date(a.start)).slice(0, 10);
+  return n ? `<div class="card alerts">${last.map(t => `<div><span>${when(t.start)}</span><span class="label">${t.end ? "until " + when(t.end) : "still going on"}</span></div>`).join("")}${n > 10 ? `<div><span class="label">and ${n - 10} before that</span></div>` : ""}</div>` : "";
 }
 
 /* Dispatch is asked whether this person may, while nothing has changed. Then the alarm goes before who hears about it, so it is
@@ -112,6 +156,7 @@ async function takeAway(id, alarm, rule, call = send) {
   if (rule) await call("remove_recipient", id, {version: rule.version});
 }
 
+const readings = (entity, space) => api(`/api/readings?entity=${encodeURIComponent(entity)}` + (space ? `&namespace=${encodeURIComponent(space)}` : ""));
 const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
 const options = (map, now, first) => (first ? `<option value="">${first}</option>` : "") + [...new Set([...Object.keys(map), ...(now ? [now] : [])])]
   .map(k => `<option value="${esc(k)}" ${k === now ? "selected" : ""}>${esc(map[k] || k)}</option>`).join("");
@@ -130,9 +175,14 @@ async function makeAlarm(step) {
   if (!newest()) return;
   main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => {
     const v = b.dataset.to; d[b.dataset.set] = b.dataset.set === "quiet" ? v === "true" : v; keep(); makeAlarm(step); });
+  const later = document.getElementById("later");
+  if (later) later.onclick = () => save(d, "draft", newest);
   main.querySelectorAll("[data-keep]").forEach(x => x.oninput = () => { d[x.dataset.keep] = x.value; keep(); });
 }
-const head = (d, n, name) => `<div class="top"><h1>${d.was ? "Change alarm" : "New alarm"}</h1><span class="meta">${n} of 3 · ${name}</span></div>`;
+/* One that is on can't go back to a draft: it would fall silent, and nobody would see why. */
+const canWait = d => !d.was || d.stage === "draft";
+const later = d => canWait(d) ? `<button class="wide" id="later">Save as a draft</button>` : "";
+const head = (d, n, name) => `<div class="top"><h1>${d.was ? d.stage === "draft" ? "Finish alarm" : "Change alarm" : "New alarm"}</h1><span class="meta">${n} of 3 · ${name}</span></div>`;
 function next(to, missing) {
   document.getElementById("next").onclick = () => { const m = missing && missing(); if (m) return toast(m); location.hash = "#/make/" + to; };
 }
@@ -158,7 +208,7 @@ async function pickThing(d) {
 async function readingsOf(d, thing, found, current) {
   found.innerHTML = `<p class="note">Reading ${esc(bare(thing.name))}…</p>`;
   let v;
-  try { v = await api(`/api/readings?entity=${encodeURIComponent(thing.id)}&namespace=${encodeURIComponent(thing.namespace)}`); }
+  try { v = await readings(thing.id, thing.namespace); }
   catch (e) { if (current()) found.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   if (!current()) return;
   const now = r => r.now == null ? "nothing read lately" : `${r.steps ? r.now ? "on or open" : "off or shut" : (+r.now.toFixed(2)) + (r.unit ? " " + r.unit : "")} now`;
@@ -190,7 +240,7 @@ async function sayWhat(d) {
     <div class="two">${number ? field(`Limit${d.unit ? ` (${esc(d.unit)})` : ""}`, `<input data-keep="limit" id="limit" type="number" step="any" inputmode="decimal" value="${esc(d.limit ?? "")}">`) : ""}
     ${field(trend ? "Within" : "For at least", `<select data-keep="lasting">${options(how, d.lasting)}</select>`)}</div>
     <p class="note"><a href="#" id="flip">${flips ? "It's a number, not on or off" : "It's on or off, not a number"}</a></p>
-    <div class="actions"><button class="primary wide" id="next">Next</button></div>`;
+    <div class="actions"><button class="primary wide" id="next">Next</button>${later(d)}</div>`;
   document.getElementById("flip").onclick = e => { e.preventDefault(); d.flip = !d.flip; keep(); makeAlarm("what"); };
   next("means", () => number && (String(d.limit ?? "").trim() === "" || !isFinite(+d.limit)) ? "What is the limit?" : "");
 }
@@ -206,7 +256,7 @@ async function sayMeans(d) {
     ${field("How bad if nobody acts", picks("severity", {minor: "Minor", major: "Major", severe: "Severe"}, d.severity, "three"))}
     ${field("Time to act", `<select data-keep="within">${options(only("15min", "30min", "1h", "2h", "4h", "8h", "1D", "2D"), d.within, "No hurry")}</select>`)}
     <p class="note">How urgent it is comes from how bad it is and how long there is. With nothing to do, it can only be a quiet page.</p>
-    <div class="actions"><button class="primary wide" id="next">Next</button></div>`;
+    <div class="actions"><button class="primary wide" id="next">Next</button>${later(d)}</div>`;
   next("who", () => d.summary.trim() ? "" : "What should the page say?");
 }
 
@@ -228,7 +278,7 @@ async function sayWho(d, newest) {
     ${triggers.length > 1 && (!quiet(d) || triggers !== v.triggers) ? field("Workflow", picks("trigger", Object.fromEntries(triggers.map(x => [x.name, esc(x.process) + `<span class="label">${esc(x.name)}</span>`])), d.trigger)) : ""}
     ${field("Who", held.length ? held.map(r => `<button class="pick" data-set="to" data-to="${esc(r.role)}" aria-pressed="${r.role === d.to}">${esc(r.role)}<span class="label">${r.people.length ? "now " + esc(r.people.join(", ")) : "nobody at this hour"}</span></button>`).join("")
       : `<p class="err">Nobody holds a role in Dispatch now.</p>`)}
-    <div class="actions"><button class="primary wide" id="next">Try it on the past week</button></div>`;
+    <div class="actions"><button class="primary wide" id="next">Try it on the past week</button>${later(d)}</div>`;
   next("try", () => d.to ? "" : "Who should hear?");
 }
 
@@ -249,51 +299,64 @@ async function tryIt(d, newest) {
   main.innerHTML = `<h1>${esc(a.summary)}</h1><p class="meta">${v ? priority(v) : ""}<span>${esc(saysWhen(a, d.unit || (r && r.unit) || ""))}</span><span>${esc(saysWho({rule}))}</span></p>
     ${v ? `<h1>${!r.count ? "There is nothing to try it on" : n ? `It would have gone off ${["", "once", "twice"][n] || n + " times"} this week` : "It wouldn't have gone off this week"}</h1>
       ${n > 7 ? `<p class="err">That is more than once a day. People stop looking at an alarm like that.</p>` : ""}${plot(v, a)}
-      ${n ? `<div class="card alerts">${v.times.slice(-10).reverse().map(t => `<div><span>${when(t.start)}</span><span class="label">${t.end ? "until " + when(t.end) : "still going on"}</span></div>`).join("")}${n > 10 ? `<div><span class="label">and ${n - 10} before that</span></div>` : ""}</div>` : ""}
+      ${timesCard(v.times)}
       <p class="note">Nothing was sent. ${r.count ? days < 7 ? `There were readings for only the last ${days === 1 ? "day" : days + " days"}.` : "" : "No reading came in the past week."}</p>`
       : `<p class="err">It couldn't be tried: ${esc(why)}</p>`}
     <p class="err" id="unsure" hidden></p>${mind.map(x => `<p class="err">${esc(x)}</p>`).join("")}
-    <div class="actions"><button class="primary wide" id="on">${d.was ? "Save the change" : "Turn it on"}</button><button class="wide" id="back">Change it</button></div>`;
+    <div class="actions"><button class="primary wide" id="on">${d.was && d.stage === "on" ? "Save the change" : "Turn it on"}</button>
+      ${d.was && d.stage === "on" ? "" : `<button class="wide" id="trial">Run a quiet trial for a week<span class="label">it runs for real, and nobody is told</span></button>`}${later(d)}<button class="wide" id="back">Change it</button></div>`;
   hover(v, r);
   document.getElementById("back").onclick = () => { location.hash = "#/make/what"; };
-  document.getElementById("on").onclick = async () => {
-    if (saving) return;
-    saving = true;
-    main.querySelectorAll(".actions button").forEach(b => b.disabled = true);
-    let to = null;
-    try {
-      const {id, saved} = await turnOn(d);
-      toast(saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet" : d.was ? "Saved" : "It's on");
-      to = "#/alarm/" + encodeURIComponent(id);
-    } catch (e) {
-      keep();
-      const said = document.getElementById("unsure");
-      if (e.unknown && said) { said.textContent = e.message; said.hidden = false; } else toast(e.message);
-    }
-    saving = false;
-    if (to) { draft = null; sessionStorage.removeItem("alarm-draft"); }
-    if (!location.hash.startsWith("#/make")) return;  // the person has moved on, and may be writing there
-    if (to && location.hash !== to) location.hash = to; else if (to || !newest()) route();
-    else main.querySelectorAll(".actions button").forEach(b => b.disabled = false);
-  };
+  document.getElementById("on").onclick = () => save(d, "on", newest);
+  const trial = document.getElementById("trial");
+  if (trial) trial.onclick = () => save(d, "trial", newest);
+}
+/* Save the alarm as a draft, on trial or on, then show it. */
+async function save(d, stage, newest) {
+  if (saving) return;
+  saving = true;
+  main.querySelectorAll(".actions button").forEach(b => b.disabled = true);
+  let to = null;
+  try {
+    const {id, saved} = await turnOn(d, send, stage);
+    toast(stage === "draft" ? "Draft saved" : saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet"
+      : stage === "trial" ? "On trial: nobody is told" : d.was && d.stage === "on" ? "Saved" : "It's on");
+    to = "#/alarm/" + encodeURIComponent(id);
+  } catch (e) {
+    keep();
+    const said = document.getElementById("unsure");
+    if (e.unknown && said) { said.textContent = e.message; said.hidden = false; } else toast(e.message);
+  }
+  saving = false;
+  if (to) { draft = null; sessionStorage.removeItem("alarm-draft"); }
+  if (!location.hash.startsWith("#/make")) return;  // the person has moved on, and may be writing there
+  if (to && location.hash !== to) location.hash = to; else if (to || !newest()) route();
+  else main.querySelectorAll(".actions button").forEach(b => b.disabled = false);
 }
 /* Both owners check it first, then Dispatch is told who hears, then Sigint starts watching: it is never on with the wrong people
-   told. A refusal puts who hears back. No answer isn't a refusal: the alarm may be on, so who hears stays as it should be then. */
-async function turnOn(d, call = send) {
-  const alarm = alarmOf(d), rule = ruleOf(d), v = d.version ?? null, w = d.ruleVersion ?? null;
+   told. A refusal puts who hears back. No answer isn't a refusal: the alarm may be on, so who hears stays as it should be then.
+   A draft and a trial keep who would hear too: nothing is sent for either, so the rule waits until the alarm is on. */
+async function turnOn(d, call = send, stage = "on") {
+  const alarm = alarmOf(d), v = d.version ?? null, w = d.ruleVersion ?? null, draft = stage === "draft";
+  let rule = draft && !(d.to && d.trigger) ? null : ruleOf(d);
+  if (stage !== "on") alarm.stage = stage;
+  if (draft && !alarm.summary) alarm.summary = bare(d.name);  // so a list can say what it is
+  if (stage === "trial") alarm.trial_until = d.until = new Date(d.until || 0) > Date.now() + (TRIAL - 1) * 864e5 ? d.until : WEEK();  // the same for a retry
   let id = d.id;
   for (let n = 1; ; n++) {
-    if (!d.id) id = idOf(alarm.summary, n);
-    try { await call("save_recipient", id, {rule, version: w, dry_run: true}); await call("save_alarm", id, {alarm, version: v, dry_run: true}); break; }
-    catch (e) { if (d.id || e.status !== 409 || n >= 20) throw e; }  // another alarm has that id
+    if (!d.id) id = idOf(alarm.summary || d.name || "", n);
+    try {
+      if (rule) try { await call("save_recipient", id, {rule, version: w, dry_run: true}); } catch (e) { if (draft && e.status === 422) rule = null; else throw e; }
+      await call("save_alarm", id, {alarm, version: v, dry_run: true}); break;
+    } catch (e) { if (d.id || e.status !== 409 || n >= 20) throw e; }  // another alarm has that id
   }
   const unknown = who => { d.id = id; return Object.assign(new Error(`${who} didn't answer, so this may be saved only in part. Save it again: that does no harm if it was.`), {unknown: true}); };
   const refused = e => e.status >= 400 && e.status < 500;
-  let told;
-  try { told = await call("save_recipient", id, {rule, version: w}); } catch (e) { throw refused(e) ? e : unknown("Dispatch"); }
+  let told = {};
+  if (rule) try { told = await call("save_recipient", id, {rule, version: w}); } catch (e) { throw refused(e) ? e : unknown("Dispatch"); }
   try { return {id, saved: await call("save_alarm", id, {alarm, version: v}) || {}}; }
   catch (e) {
-    if (!refused(e)) { d.ruleVersion = told.version; throw unknown("Sigint"); }
+    if (!refused(e)) { d.ruleVersion = told.version ?? w; throw unknown("Sigint"); }
     if (told.changed) try {
       if (d.wasRule) d.ruleVersion = (await call("save_recipient", id, {rule: d.wasRule, version: told.version})).version;
       else await call("remove_recipient", id, {version: told.version});

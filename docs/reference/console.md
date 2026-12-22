@@ -76,10 +76,20 @@ from a page's link. Both list the pieces with their health and a link to each.
    it can only be a quiet page.
 3. **Who hears.** A loud page, which opens a case, or a quiet one, to a role that somebody holds.
 
-Then it says how often the alarm would have gone off in the past week, and when. Nothing is saved until **Turn it on**. A
-half-made alarm stays in the browser tab and nowhere else.
+Then it says how often the alarm would have gone off in the past week, and when. Nothing is saved until you
+choose what to do with it:
+
+- **Turn it on.**
+- **Run a quiet trial for a week.** It runs on live readings and nobody is told. Its page lists when it would have gone off, and
+  there you turn it on, run it another week, change it or remove it. It never turns itself on, even once the week is over.
+- **Save as a draft**, also from each step before. Sigint keeps it as far as it came, and it does nothing until you finish it.
+
+An alarm that is on can't go back to a draft or a trial, because it would fall silent unseen. Until you save it, a half-made alarm
+stays in the browser tab.
 
 ![Trying an alarm on the past week](../assets/screens/phone-alarm-try.png){ width="320" }
+
+![An alarm on trial](../assets/screens/phone-alarm-trial.png){ width="320" }
 
 An alarm made over Sigint's API that says more than the form can show, such as a band with two limits, is listed and can be removed
 but not changed here. An alarm from a site's setup isn't listed. It needs `lattice`, `sigint` and `dispatch` under `neighbors:`
