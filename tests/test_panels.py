@@ -45,6 +45,31 @@ async def test_a_neighbor_that_answers_but_isnt_well_says_why(conn: Conn, fake: 
     assert row["ok"] is False and row["detail"] == "1 event refused"
 
 
+async def test_a_health_answer_of_ok_in_plain_text_is_healthy(conn: Conn, fake: Fake) -> None:
+    fake.text["relay", "/healthz"] = "ok\n"  # as Lattice answers
+    panels = {p["name"]: p for p in await conn.overview()}
+    assert next(r for r in panels["health"]["rows"] if r["piece"] == "relay") == {
+        "piece": "relay", "ok": True, "site": None, "detail": ""}
+    assert all(p["error"] is None for p in panels.values())
+
+
+@pytest.mark.parametrize("body", ["<html>Sign in</html>", "", "[]"])
+async def test_a_health_answer_that_says_nothing_of_health_is_not_healthy(conn: Conn, fake: Fake, body: str) -> None:
+    fake.text["relay", "/healthz"] = body  # such as a proxy's own page in front of the piece
+    rows = {r["piece"]: r for r in (await conn.panel("health"))["rows"]}
+    assert rows["relay"]["ok"] is False and rows["relay"]["detail"]
+    assert rows["helm"]["ok"] is True
+
+
+@pytest.mark.parametrize("body", ["<html>Sign in</html>", ""])
+async def test_an_answer_that_is_not_json_only_empties_its_own_panel(conn: Conn, fake: Fake, body: str) -> None:
+    fake.text["helm", "/commands"] = body
+    panels = {p["name"]: p for p in await conn.overview()}
+    assert panels["commands"]["rows"] == []
+    assert "helm answered /commands with something that isn't JSON" in panels["commands"]["error"]
+    assert all(p["error"] is None for name, p in panels.items() if name != "commands")
+
+
 async def test_a_neighbor_that_is_not_configured_says_so(fake: Fake) -> None:
     import httpx
 

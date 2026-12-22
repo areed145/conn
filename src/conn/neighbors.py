@@ -63,7 +63,7 @@ class Neighbors:
     def names(self) -> list[str]:
         return sorted(self._clients)
 
-    async def call(self, name: str, method: str, path: str, **kw: Any) -> Any:
+    async def _send(self, name: str, method: str, path: str, **kw: Any) -> httpx.Response:
         if name not in self._clients:
             raise NeighborError(f"{name} is not configured")
         if self._person and self.cfg.neighbors[name].sign_in:
@@ -74,7 +74,30 @@ class Neighbors:
             raise NeighborError(f"{name} did not answer: {type(e).__name__}") from e
         if r.status_code >= 400:
             raise _refusal(name, r)
-        return r.json() if r.content else None
+        return r
+
+    async def call(self, name: str, method: str, path: str, **kw: Any) -> Any:
+        r = await self._send(name, method, path, **kw)
+        if not r.content and method != "GET":  # nothing to add about something it did; a question needs an answer
+            return None
+        try:
+            return r.json()
+        except ValueError as e:
+            raise NeighborError(f"{name} answered {path} with something that isn't JSON: {r.text[:80]!r}") from e
+
+    async def health(self, name: str) -> dict[str, Any]:
+        """What a piece's ``/healthz`` says. Every piece answers with a JSON object but Lattice, which answers ``ok``
+        as text. Any other answer, such as a proxy's sign-in page, says nothing about the piece."""
+        r = await self._send(name, "GET", "/healthz")
+        if r.text.strip().lower() == "ok":
+            return {"ok": True}
+        try:
+            said = r.json()
+        except ValueError:
+            said = None
+        if not isinstance(said, dict):
+            raise NeighborError(f"{name} answered /healthz with something that isn't its health: {r.text[:80]!r}")
+        return said
 
     async def get(self, name: str, path: str, **params: Any) -> Any:
         return await self.call(name, "GET", path, params={k: v for k, v in params.items() if v is not None})

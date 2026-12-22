@@ -32,7 +32,7 @@ class Health:
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         async def one(name: str) -> dict[str, Any]:
             try:
-                h = await n.get(name, "/healthz")
+                h = await n.health(name)
                 return {"piece": name, "ok": bool(h.get("ok", True)), "site": h.get("site"),
                         "detail": h.get("detail") or ""}
             except NeighborError as e:

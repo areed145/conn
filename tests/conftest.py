@@ -71,6 +71,7 @@ class Fake:
         self.auth: list[str | None] = []  # the Authorization header of each call
         self.down: set[str] = set()
         self.health: dict[str, dict[str, Any]] = {}  # what a neighbor's /healthz says besides being up
+        self.text: dict[tuple[str, str], str] = {}  # (host, path) -> a 200 whose body is this text, not JSON
         self.answer: httpx.Response | None = None  # what every POST gets instead of the route's own answer
         self.sites: list[dict[str, Any]] = SITES
         self.cases: list[dict[str, Any]] = [CASE]
@@ -83,6 +84,8 @@ class Fake:
         self.auth.append(req.headers.get("authorization"))
         if host in self.down:
             raise httpx.ConnectError("refused", request=req)
+        if (host, req.url.path) in self.text:
+            return httpx.Response(200, text=self.text[host, req.url.path])
         if self.answer is not None and req.method == "POST":
             return self.answer
         if (host, req.url.path) == ("relay", "/api/tail"):
