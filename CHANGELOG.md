@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **How to reach me**, on the phone's page (areed145/relay#223). A person picks the channels that reach them and when each is used, sends
+  a test page through each, and opening it says it arrived. Relay keeps it, and only that person's. The first page and the
+  `on_call` panel warn when a role is held by someone no page would reach, or whose
+  test page never arrived. New routes `/api/reach` and `/api/on-call`, and actions `save_reach`,
+  `clear_reach`, `test_reach` and `confirm_reach`. Needs a Relay with `/api/reach`; with an older one there are no warnings.
 - An alarm's page says who changed it last. Conn tells Sigint who is asking, as it does Dispatch (areed145/relay#222).
 - The alarm form can save a draft at any step, or run a quiet trial for a week: the alarm runs and nobody is told, and its page
   lists when it would have gone off. From there a person turns it on, runs it longer or removes it (areed145/relay#221).

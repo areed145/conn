@@ -25,10 +25,16 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `remove_alarm` | Sigint `DELETE /ops/alarms/{id}` | `fields.version` in the query |
 | `save_recipient` | Dispatch `PUT /api/recipients/{id}` | `fields.rule`, with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `remove_recipient` | Dispatch `DELETE /api/recipients/{id}` | `fields.version` and `by=viewer` in the query |
+| `save_reach` | Relay `PUT /api/reach/{viewer}` | `fields.reach` (`{"ways": [...]}`), with `fields.version` and `by=viewer` in the query |
+| `clear_reach` | Relay `DELETE /api/reach/{viewer}` | `fields.version` and `by=viewer` in the query |
+| `test_reach` | Relay `POST /api/reach/{viewer}/test` | `{"by": viewer, "channel": fields.channel, "address": fields.address}`: a test page, one way |
+| `confirm_reach` | Relay `POST /api/reach/{viewer}/arrived` | `{"by": viewer, "test": fields.test}`: the viewer says it arrived |
 | `ask` | Seer `POST /ask` | `{"question": fields.question, "entities": fields.entities, "case_id": fields.case_id, "asked_by": viewer}`: with a `case_id`, the answer is on that case |
 
 The list is an allowlist in `src/conn/actions.py`. There is deliberately no action that writes to equipment or edits
 another piece's data directly: a change to equipment is a Helm command, and Helm decides.
+
+The four on how a person is reached are always on the viewer, whatever `target` says: nobody changes another person's.
 
 ## An alarm has two owners
 
@@ -45,8 +51,8 @@ A draft and a trial are saved the same way, with `stage` in the alarm. Sigint se
 Dispatch until the alarm is on. A draft that names nobody yet has no recipient rule.
 
 Taking one away asks Dispatch first whether the person may, then takes the alarm away, then who hears. Dispatch checks who may set things up (`may: [setup]`), so Conn's caller there needs that
-right, or the person does where Dispatch checks sign-ins. Sigint doesn't know yet who is asking (areed145/relay#222): anyone
-who can act in Conn, or reach Sigint, can change an alarm there.
+right, or the person does where Dispatch checks sign-ins. Sigint asks the same once it
+[knows who is calling](https://areed145.github.io/sigint/how-to/sign-in/); until then, anyone who can act in Conn can change an alarm there.
 
 A change names the version it changes. When someone else changed it first, the owner refuses with a `409`.
 

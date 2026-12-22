@@ -81,7 +81,7 @@ FEW: dict[str, tuple[str, ...]] = {
     "triage": ("title", "priority"),
     "work": ("title", "due", "state"),
     "handovers": ("offered", "due"),
-    "on_call": ("role", "people", "until"),
+    "on_call": ("role", "people", "warning"),
     "cases": ("title", "priority", "due"),
     "commands": ("action", "target"),
     "answers": ("question", "at"),

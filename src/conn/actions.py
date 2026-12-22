@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 from .alarms import PATIENCE
 from .neighbors import Neighbors
+from .reach import PATIENCE as REACH_PATIENCE
 
 # action -> (neighbor, path template); body() builds what the owner's API expects
 ACTIONS: dict[str, tuple[str, str]] = {
@@ -28,10 +29,16 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "remove_alarm": ("sigint", "/ops/alarms/{id}"),
     "save_recipient": ("dispatch", "/api/recipients/{id}"),
     "remove_recipient": ("dispatch", "/api/recipients/{id}"),
+    "save_reach": ("relay", "/api/reach/{id}"),
+    "clear_reach": ("relay", "/api/reach/{id}"),
+    "test_reach": ("relay", "/api/reach/{id}/test"),
+    "confirm_reach": ("relay", "/api/reach/{id}/arrived"),
 }
+OWN = ("save_reach", "clear_reach", "test_reach", "confirm_reach")  # on the viewer, whatever the target: nobody changes another's
 # What an owner keeps under an id is put there or taken away; everything else is a POST. Both name the version they change.
-METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE"}
-KEPT = {"save_alarm": "alarm", "save_recipient": "rule"}  # the field that has what to keep
+METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE",
+           "save_reach": "PUT", "clear_reach": "DELETE"}
+KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_reach": "reach"}  # the field that has what to keep
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -59,6 +66,14 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {"by": viewer, "note": fields.get("note") or {}} | to | ({"scope": fields["scope"]} if fields.get("scope") else {})
     if action in ("approve_command", "reject_command"):
         return {"by": viewer, "note": fields.get("note", "")}
+    if action == "test_reach":
+        if not fields.get("channel") or not fields.get("address"):
+            raise ValueError("test_reach needs fields.channel and fields.address: one of the viewer's ways")
+        return {"by": viewer, "channel": str(fields["channel"]), "address": str(fields["address"])}
+    if action == "confirm_reach":
+        if not fields.get("test"):
+            raise ValueError("confirm_reach needs fields.test: the test page's id")
+        return {"by": viewer, "test": str(fields["test"])}
     if not fields.get("question"):
         raise ValueError("ask needs fields.question")
     return {
@@ -73,6 +88,8 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
     if action not in ACTIONS:
         raise LookupError(f"no action {action!r} (have: {', '.join(ACTIONS)})")
     neighbor, path = ACTIONS[action]
+    if action in OWN:
+        target = viewer
     if "{id}" in path:
         if not target:
             raise ValueError(f"{action} needs a target id")
@@ -89,4 +106,6 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         if neighbor == "sigint":  # giving up before it answers would leave a person not knowing whether the alarm is on
             more["timeout"] = PATIENCE
         return await n.call(neighbor, METHODS[action], path, params=query, **more)
+    if action == "test_reach":
+        return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=REACH_PATIENCE)
     return await n.post(neighbor, path, body(action, viewer, fields))
