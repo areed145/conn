@@ -16,11 +16,13 @@ from typing import Any
 import httpx
 from rich import box
 from rich.console import Group, RenderableType
+from rich.style import Style
 from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
 from . import __version__
+from .links import SAYS
 
 Row = dict[str, Any]
 
@@ -383,7 +385,7 @@ def attention(panels: dict[str, Row]) -> list[tuple[str, Text]]:
     out = [("sites", Text(f"site {s['site']} is quiet: {s.get('reason') or 'no heartbeat'}", style=BAD))
            for s in rows("sites") if s.get("status") == "quiet"]  # fmt: skip
     out += [("health", Text(f"{h['piece']} is down: {h.get('detail') or 'not ok'}", style=BAD))
-            for h in rows("health") if not h.get("ok")]  # fmt: skip
+            for h in rows("health") if h.get("ok") is False]  # fmt: skip
     out += [("sources", Text(f"source {s['source']} at {s['site']} is offline: {s.get('reason') or 'no reason'}", style=BAD))
             for s in rows("sources") if s.get("status") == "offline"]  # fmt: skip
     if n := len(rows("triage")):
@@ -396,11 +398,30 @@ def attention(panels: dict[str, Row]) -> list[tuple[str, Text]]:
     return out
 
 
+def pieces_view(rows: list[Row]) -> RenderableType:
+    """Every piece, how it is, and its name as a link where there is one to open."""
+    t = Table.grid(padding=(0, 2))
+    t.add_column(no_wrap=True)
+    t.add_column(overflow="fold")
+    for r in rows:
+        name, ok = str(r["piece"]), r.get("ok")
+        link = Style(color=ACCENT, underline=True, meta={"@click": f"app.open_piece({name!r})"}) if r.get("url") else Style()
+        dot = ("○ ", DIM) if ok is None else ("● ", GOOD if ok else BAD)
+        says = "you are here" if name == "conn" else SAYS.get(name, "")
+        t.add_row(Text.assemble(dot, (name.capitalize(), Style() if name == "conn" else link)),
+                  Text(str(r.get("detail") or "not ok"), style=BAD) if ok is False else dim(says))
+    return t
+
+
 def home_view(width: int, info: Row, panels: dict[str, Row], narrow: dict[str, tuple[str, ...]]) -> RenderableType:
     todo: list[RenderableType] = [Text.assemble(("• ", DIM), t) for _, t in attention(panels)]
     top: list[RenderableType] = [] if width < NARROW else [banner(width), Text("")]  # a phone saw it at the start
     out: list[RenderableType] = [*top, heading("Needs a look"), *(todo or [Text("nothing", style=GOOD)])]
+    if (pieces := panels.get("health")) and not pieces["error"]:
+        out += [Text(""), heading(pieces["title"]), pieces_view(pieces["rows"])]
     for p in panels.values():
+        if p["name"] == "health" and not p["error"]:
+            continue
         out += [Text(""), Text.assemble((p["title"], f"bold {ACCENT}"), (f"  {len(p['rows'])}", DIM))]
         if p["error"]:
             out.append(Text(str(p["error"]), style=BAD if "add " not in p["error"] else DIM))

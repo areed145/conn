@@ -16,6 +16,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Conn is the front door (#32): Home, the web page and the phone's page list every piece with its health and a link to its
+  own console. `OPS_OS_LINKS` says where a person opens each (areed145/relay#193), and the `health` panel's rows have it as
+  `url`. A piece with a link that Conn doesn't read is listed as not checked (`ok` is null). `o` opens the highlighted
+  piece on that panel's tab, and `0` lists them from any tab.
 - A waiting command shows what it acts on, such as `lock.front_door`, wherever it can be approved: the commands panel, the
   terminal console and its question, and the phone's page (#28). Helm finds it from the target (areed145/helm#23).
 - A step whose assignee is away can go back in a queue from its case (#25): **Put it in a queue** on the phone's page, and

@@ -132,6 +132,12 @@ class Fake:
         return httpx.Response(404, json={"detail": "not found"})
 
 
+@pytest.fixture(autouse=True)
+def no_links(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Where the pieces are is up to each test, not the machine it runs on."""
+    monkeypatch.delenv("OPS_OS_LINKS", raising=False)
+
+
 @pytest.fixture
 def fake() -> Fake:
     return Fake()
