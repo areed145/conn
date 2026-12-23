@@ -84,6 +84,13 @@ choose what to do with it:
   there you turn it on, run it another week, change it or remove it. It never turns itself on, even once the week is over.
 - **Save as a draft**, also from each step before. Sigint keeps it as far as it came, and it does nothing until you finish it.
 
+When one reading isn't enough, **Add a condition** joins another to it: "front door open for 10 minutes, and below 32 °F outside,
+unless the heat tape is on". The alarm goes off when all of them are so, or any. Each has its own time. The try draws every
+reading, and the alarm's page shows each condition as Sigint last saw it. A number counts for 2 hours after it was read, and a door or a switch
+until it says otherwise. A sensor that has been silent for longer neither sets the alarm off nor clears it, and the page says so.
+
+![An alarm with more than one condition](../assets/screens/phone-alarm-conditions.png){ width="320" }
+
 An alarm that is on can't go back to a draft or a trial, because it would fall silent unseen. Until you save it, a half-made alarm
 stays in the browser tab.
 
@@ -91,6 +98,6 @@ stays in the browser tab.
 
 ![An alarm on trial](../assets/screens/phone-alarm-trial.png){ width="320" }
 
-An alarm made over Sigint's API that says more than the form can show, such as a band with two limits, is listed and can be removed
+An alarm made over Sigint's API that says more than the form can show, such as a band with two limits or conditions within conditions, is listed and can be removed
 but not changed here. An alarm from a site's setup isn't listed. It needs `lattice`, `sigint` and `dispatch` under `neighbors:`
 (see [An alarm has two owners](../explanation/actions.md#an-alarm-has-two-owners)).
