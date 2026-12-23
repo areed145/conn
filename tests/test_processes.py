@@ -128,8 +128,10 @@ def test_seers_marks_last_until_the_step_changes() -> None:
     const c = {...b, role: "ops"};
     const ops = {do: "change", step: "b", missing: [], guessed: []};
     noteSeer("p", {text: "three", left_out: "", steps: [a, c], changes: [ops], version: 7});
-    out.push(says("p", c)); savedOver("p", "b", 8); out.push(says("p", c), seers.p.version);
+    out.push(says("p", c)); savedOver("p", "b", 8, 7); out.push(says("p", c), seers.p.version);
+    savedOver("p", "b", 10, 9); out.push("p" in seers);
     console.log(JSON.stringify(out));"""
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
     assert json.loads(out.stdout) == ["|||", "not said|Seer's guess||", "|||", "|||", "|not said||", "not said|Seer's guess||",
-                                      ["one", "two"], ["at night"], "Seer", "adam", "|Seer's guess||", "|||", 8]  # fmt: skip
+                                      ["one", "two"], ["at night"], "Seer", "adam", "|Seer's guess||", "|||", 8,
+                                      False]  # fmt: skip

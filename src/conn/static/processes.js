@@ -40,6 +40,7 @@ function noteSeer(name, v) {
   const had = seers[name] || {text: [], left_out: [], steps: {}}, steps = Object.assign(Object.create(null), had.steps);
   for (const s of v.steps) {
     const told = v.changes.filter(c => c.step === s.name && ["add", "change"].includes(c.do)), old = steps[s.name] || {missing: [], guessed: []};
+    if (old.was && v.changes.some(c => c.step === s.name && c.do === "move")) old.missing = old.missing.filter(k => k !== "place");
     if (told.length) {  // what this sentence says nothing about stays marked
       const was = old.was ? JSON.parse(old.was) : {}, now = JSON.parse(flat(s)), still = k => SAID_IN[k].every(f => was[f] === now[f]);
       const missing = [...new Set([...told.flatMap(c => c.missing), ...old.missing.filter(still)])];
@@ -49,8 +50,9 @@ function noteSeer(name, v) {
   }
   seers[name] = {text: [...had.text, v.text], left_out: [...had.left_out, v.left_out].filter(Boolean), steps, version: v.version, lost: had.lost};
 }
-function savedOver(name, step, version) {
+function savedOver(name, step, version, from) {
   if (!seers[name]) return;
+  if (seers[name].version !== from) { delete seers[name]; return; }  // somebody else changed it in between
   delete seers[name].steps[step]; seers[name].version = version;
 }
 const seerSays = name => !seers[name] ? "" : `<div class="card"><p><b>Seer made these changes.</b> Check each step before you turn it on.</p>
@@ -124,7 +126,7 @@ async function describeSteps(name, version) {
   try { v = await send("draft_process", name, {text}); }
   catch (e) {
     why = `Seer couldn't draft it: ${e.message}`;
-    if (!e.status || /did not answer/.test(e.message)) {  // the answer was lost, and Seer may have kept a draft all the same
+    if (!e.status || e.status >= 500) {  // the answer was lost, and Seer may have kept a draft all the same
       let p = null;
       try { p = (await api("/api/processes/" + encodeURIComponent(name))).process; } catch (err) {}
       if (p && p.draft && p.version !== version && p.draft.by.startsWith("agent:")) {
@@ -133,7 +135,7 @@ async function describeSteps(name, version) {
         if (location.hash === processLink(name)) route(); else toast(`Seer's draft is in “${spoken(name)}”`);
         return;
       }
-      why += ". If a draft turns up here later, check every step of it";
+      if (!/answered 503/.test(e.message)) why += ". If a draft turns up here later, check every step of it";
     }
   }
   if (v && v.saved) {
@@ -142,7 +144,7 @@ async function describeSteps(name, version) {
     if (location.hash === processLink(name)) route(); else toast(`Seer's draft is in “${spoken(name)}”`);
     return;
   }
-  if (here !== turn) return toast(why || "Seer found nothing to change");
+  if (here !== turn) return toast(why || "Seer found nothing to change" + (v.left_out ? `. No step can say: ${v.left_out}` : ""));
   away.textContent = (v ? `Seer found nothing to change.${v.left_out ? ` No step can say: ${v.left_out}` : ""}` : why).replace(/\.?$/, ".") + " You can change the steps yourself."; away.hidden = false;
   button.disabled = by("said").disabled = false; others.forEach(b => b.disabled = false); button.textContent = "Draft it with Seer";
 }
@@ -194,7 +196,7 @@ async function stepView(name, at, place) {
   };
   const save = async (next, said) => {
     main.querySelectorAll("button").forEach(b => b.disabled = true);
-    try { const kept = await send("save_process", name, {process: {steps: next, stage: "draft"}, version: p.version}); savedOver(name, s.name, kept.version); toast(said); }
+    try { const kept = await send("save_process", name, {process: {steps: next, stage: "draft"}, version: p.version}); savedOver(name, s.name, kept.version, p.version); toast(said); }
     catch (e) {
       if (location.hash !== form) return toast(e.message);
       if (e.status !== 409) toast(e.message);
