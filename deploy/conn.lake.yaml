@@ -15,3 +15,4 @@ neighbors:
   dispatch: {url: "http://host.docker.internal:8100", token: "${DISPATCH_TOKEN}"}
   # helm and seer join in later releases; until then their panels say they aren't configured
 panels: [triage, on_call, health, sites, sources, hierarchy, state, work, cases, alerts]
+hierarchies: [location]    # where things are; Lattice also has the network, which isn't a place

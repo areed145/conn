@@ -95,9 +95,10 @@ def web(pieces: Pieces) -> TestClient:
     return TestClient(start(pieces))
 
 
-def start(pieces: Pieces, **http: Any) -> Any:
+def start(pieces: Pieces, hierarchies: list[str] | None = None, **http: Any) -> Any:
     urls = {"relay": {"url": "http://relay"}, "lattice": {"url": "http://lattice"}}
     cfg = Config.model_validate({"viewer": "adam", "panels": ["hierarchy"], "neighbors": urls, "live": {"enabled": False},
+                                 "hierarchies": hierarchies or [],
                                  "http": {"console": False} | http})  # fmt: skip
     return create_app(cfg, Conn(cfg, Neighbors(cfg, httpx.MockTransport(pieces))))
 
@@ -190,6 +191,14 @@ def test_home_shows_the_things_and_why_they_have_no_values() -> None:
 def test_every_hierarchy_of_every_namespace(web: TestClient, pieces: Pieces) -> None:
     pieces.spaces = {"empty": {}, "two": {"a": {"roots": [node("x", "site", "X")]}, "b": {"roots": [node("y", "site", "Y")]}}}
     assert list(rows(web)) == ["x", "y"]
+
+
+def test_only_the_hierarchies_the_config_names(pieces: Pieces) -> None:
+    net = {"roots": [node("internet", "device", "Internet")]}
+    pieces.spaces = {"home": {"network": net, "location": TREE}, "plant": {"physical": net}, "empty": {}}
+    assert "internet" in rows(TestClient(start(pieces)))
+    assert list(rows(TestClient(start(pieces, ["location"])), "")) == ["hewie", "lake"]
+    assert list(rows(TestClient(start(pieces, ["location", "network"])), "")) == ["hewie", "lake", "internet"]
 
 
 def test_a_circle_ends_and_what_lattice_left_out_is_said(web: TestClient, pieces: Pieces) -> None:

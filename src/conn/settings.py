@@ -115,6 +115,7 @@ class Config(Model):
     sign_in: SignInConfig | None = Field(None, description="Without it, Conn takes the viewer a request names")
     neighbors: dict[str, Neighbor] = Field(default_factory=dict)
     panels: list[str] = Field(default_factory=lambda: ["health", "alerts", "work", "cases", "commands", "answers"])
+    hierarchies: list[str] = Field(default_factory=list, description="Lattice's that say where things are; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
 
     @field_validator("site")
