@@ -145,12 +145,11 @@ session.then(s => { signIn = !!s.sign_in; if (s.name) { document.getElementById(
 const token = () => signIn ? "" : localStorage.getItem("conn-token") || "";
 function login() { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash); return new Promise(() => {}); }
 /* Conn's API never redirects: something that signs people in before Conn does, once its sign-in ran out. Loading the page goes
-   through it, and back to where this was. An action isn't sent again by itself, and what was typed stays. */
-let leaving = false;
-async function signInAgain(method) {
+   through it, and back to where this was. An action isn't sent again by itself, and what was typed for it stays. */
+async function signInAgain(stay) {
   if (leaving) return new Promise(() => {});
   const last = +sessionStorage.getItem("signed-out") || 0;
-  if (method && method !== "GET" || Date.now() - last < 10000) throw new Error("Your sign-in ran out, so this didn't go through. Sign in, then try again.");
+  if (stay || Date.now() - last < 10000) throw Object.assign(new Error("Your sign-in ran out, so this didn't go through. Tap Conn at the top to sign in, then try again."), {status: 401});
   leaving = true;
   sessionStorage.setItem("signed-out", Date.now());
   await keepLanding(location.hash);
@@ -161,7 +160,7 @@ async function api(path, opts = {}) {
   await session;
   const headers = Object.assign({"Content-Type": "application/json"}, token() ? {Authorization: "Bearer " + token()} : {});
   const r = await fetch(path, Object.assign({headers, redirect: "manual"}, opts));
-  if (r.type === "opaqueredirect") return signInAgain(opts.method);
+  if (r.type === "opaqueredirect") return signInAgain(opts.stay || (opts.method || "GET") !== "GET");
   sessionStorage.removeItem("signed-out");
   if (r.status === 401 && signIn) return login();
   if (r.status === 401) { const t = prompt("Conn token"); if (t) { localStorage.setItem("conn-token", t); return api(path, opts); } }
@@ -183,7 +182,7 @@ async function act(action, target, fields = {}) {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
   let got = null;
   try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
-  catch (e) { toast(e.message); if (location.hash === "#/handover" || action === "handoff_task" || fields.result) { document.querySelectorAll(".actions button").forEach(b => b.disabled = b.id === "done" && !!fields.result); return; } }  // keep what was typed
+  catch (e) { toast(e.message); if (e.status === 401 || location.hash === "#/handover" || action === "handoff_task" || fields.result) { document.querySelectorAll(".actions button").forEach(b => b.disabled = b.id === "done" && !!fields.result); return; } }  // keep what was typed
   if (got && action === "offer_handover") location.hash = "#/handover/" + encodeURIComponent(got.id);  // draws it
   else route();
 }
@@ -352,7 +351,7 @@ async function caseView(id) {
     const b = document.getElementById("send-free"), here = location.hash;
     b.disabled = true;  // a second tap would send it twice
     try {  // someone may have claimed it since this page was drawn, and it is theirs then
-      const now = ((await api("/api/case/" + encodeURIComponent(c.id))).case.tasks || []).find(t => t.id === step.id) || {};
+      const now = ((await api("/api/case/" + encodeURIComponent(c.id), {stay: true})).case.tasks || []).find(t => t.id === step.id) || {};
       if (["state", "assignee", "queue"].some(k => now[k] !== step[k])) { toast("It changed since this page was drawn. Look again."); return location.hash === here && route(); }
     } catch (e) { b.disabled = false; return toast(e.message); }
     if (location.hash !== here) return toast("Not sent: you left the case.");

@@ -27,20 +27,26 @@ async function subscription() {
   const reg = await navigator.serviceWorker.getRegistration("/m/").catch(() => null);
   return reg ? reg.pushManager.getSubscription().catch(() => null) : null;
 }
+const madeFor = (sub, key) => b64url(sub.options.applicationServerKey) === key;  // or for one Relay no longer has
 /* Asks for permission, so it has to be called straight from a tap. Gives the address Relay sends to. */
-async function turnOn(key) {
+async function turnOn(key, afresh) {
   if (await Notification.requestPermission() !== "granted") throw new Error("Notifications weren't allowed, so nothing changed");
   await worker();
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
-  if (sub && b64url(sub.options.applicationServerKey) !== key) { await sub.unsubscribe(); sub = null; }  // made for a key Relay no longer has
+  if (sub && (afresh || !madeFor(sub, key))) { await sub.unsubscribe(); sub = null; }
   sub = sub || await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: fromB64url(key)});
   return `${sub.endpoint}#k=${b64url(sub.getKey("p256dh"))}&a=${b64url(sub.getKey("auth"))}&n=${encodeURIComponent(deviceName())}`;
 }
 
 /* Where a tapped notification leads, once, or where the page was when a sign-in ran out. */
+let leaving = false;  // on the way to a sign-in, so nothing reads the landing before the page is back
 async function keepLanding(hash) {
-  try { await (await caches.open(LANDING)).put("/m/landing", new Response(JSON.stringify({hash, at: Date.now()}))); } catch (e) { /* it opens on the first page */ }
+  try {
+    const kept = await caches.open(LANDING), r = await kept.match("/m/landing");
+    if (r && Date.now() - (await r.json()).at < LANDING_MS) return;  // a tap says where to, and this page hasn't gone there yet
+    await kept.put("/m/landing", new Response(JSON.stringify({hash, at: Date.now()})));
+  } catch (e) { /* it opens on the first page */ }
 }
 async function landing() {
   try {
@@ -51,15 +57,14 @@ async function landing() {
     return Date.now() - at < LANDING_MS && hash.startsWith("#/") ? hash : "";
   } catch (e) { return ""; }  // not on https, where there are no notifications either
 }
-/* The first page goes there unless its address already says where. An open one goes there whenever it is shown again. */
+/* A page goes there when it is loaded, whatever its address says, and when it is shown again. */
 async function firstPage(draw) {
-  const to = await landing();
-  if (to && ["", "#", "#/"].includes(location.hash) && to !== "#/") location.hash = to;  // which draws it
-  else draw();
-  const go = async () => { const to = await landing(); if (!to) return; if (to === location.hash) draw(); else location.hash = to; };
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) go(); });
+  const go = to => { if (to && to !== (location.hash || "#/")) location.hash = to; else draw(); };  // a new hash draws it
+  go(await landing());
+  const look = async () => { const to = leaving ? "" : await landing(); if (to) go(to); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.addEventListener("message", e => { if (e.data === "landing") go(); });
+    navigator.serviceWorker.addEventListener("message", e => { if (e.data === "landing") look(); });
     if (window.Notification && Notification.permission === "granted") worker().catch(() => {});  // so it stays up to date
   }
 }

@@ -114,6 +114,9 @@ def test_after_a_sign_in_the_page_goes_where_the_notification_led_once() -> None
         0,
     ]
     assert page("await firstPage(draw); return [location.hash, out];") == ["", ["draw"]]
+    # an address left from before the sign-in doesn't win over the notification, nor does the page's own place
+    both = 'await keepLanding("#/case/7"); await keepLanding("#/"); await firstPage(draw); return [location.hash, out];'
+    assert page(both, "#/case/3") == ["#/case/7", []]
     # it got there without one: nothing is left for the next time
     assert page('await keepLanding("#/case/7"); await firstPage(draw); return [out, kept.size];', "#/case/7") == [["draw"], 0]
     old = 'kept.set("/m/landing", JSON.stringify({hash: "#/case/7", at: Date.now() - 11 * 60 * 1000}));'
@@ -147,20 +150,21 @@ def test_why_notifications_cant_be_turned_on(at: dict[str, Any], says: str) -> N
 @needs_node
 def test_a_sign_in_that_ran_out() -> None:
     """Something in front of Conn answers with its sign-in, which the page sees as a redirect."""
-    found = PHONE[PHONE.index("let leaving = false;") : PHONE.index("function esc(")]
+    found = PHONE[PHONE.index("async function signInAgain(") : PHONE.index("function esc(")]
     fakes = """
-      const store = {}, session = Promise.resolve({}), signIn = false, token = () => "";
+      let leaving = false; const store = {}, session = Promise.resolve({}), signIn = false, token = () => "";
       globalThis.sessionStorage = {getItem: k => store[k], setItem: (k, v) => store[k] = v, removeItem: k => delete store[k]};
       const location = {hash: "#/case/7", reload: () => out.push("reload")}, keepLanding = async h => { out.push(h); };
       globalThis.fetch = async (path, o) => { out.push(o.redirect); return {type: "opaqueredirect"}; };
     """
     steps = """
       const said = await api("/api/act", {method: "POST"}).catch(e => e.message);
+      await api("/api/case/7", {stay: true}).catch(e => { if (e.status !== 401) throw e; });
       api("/api/case/7"); api("/api/panels/triage"); await new Promise(r => setTimeout(r, 20)); return [said, out];
     """
     said, out = run(f"{BROWSER}{fakes}{found}\n(async () => {{ {steps} }})()")
     assert "didn't go through" in said
-    assert out == ["manual", "manual", "manual", "#/case/7", "reload"]  # once, and not for the action
+    assert out == ["manual"] * 4 + ["#/case/7", "reload"]  # once, and not for the action or while something is typed
 
 
 def test_what_a_home_screen_needs_is_served() -> None:
@@ -171,5 +175,6 @@ def test_what_a_home_screen_needs_is_served() -> None:
     for icon in [*(i["src"] for i in manifest["icons"]), "/static/icon-180.png"]:
         assert icon in PHONE or icon in json.dumps(manifest)
         assert c.get(icon).content.startswith(b"\x89PNG")
-    r = c.get("/m/sw.js")
-    assert r.headers["content-type"].startswith("text/javascript") and r.headers["cache-control"] == "no-cache"
+    for script in ("/m/sw.js", "/static/push.js", "/static/reach.js"):
+        r = c.get(script)
+        assert r.headers["content-type"].startswith("text/javascript") and r.headers["cache-control"] == "no-cache"

@@ -37,7 +37,8 @@ async function reachView() {
   const busy = on => { asking = on; main.querySelectorAll("button, select").forEach(b => b.disabled = on); };
   const redraw = () => { asking = false; if (location.hash === "#/reach") return route(); };
   const attempt = async f => { busy(true); try { await f(); } catch (e) { toast(e.message); if (e.status !== 409) { busy(false); return; } } await redraw(); };
-  const save = (ways, said) => attempt(async () => { await send("save_reach", null, {reach: {ways: tidy(ways)}, version: v.version}); toast(said); });
+  const keepWays = async (ways, said) => { await send("save_reach", null, {reach: {ways: tidy(ways)}, version: v.version}); toast(said); };
+  const save = (ways, said) => attempt(() => keepWays(ways, said));
   const each = (name, on, f) => main.querySelectorAll(`[data-${name}]`).forEach(b => b[on] = () => f(+b.dataset[name], b));
   each("test", "onclick", i => attempt(async () => {
     const w = v.ways[i], at = new Date().toISOString(), got = await send("test_reach", null, {channel: w.channel, address: w.address});
@@ -48,8 +49,10 @@ async function reachView() {
   each("arrived", "onclick", i => attempt(async () => { await send("confirm_reach", null, {test: sent[wayKey(v.ways[i])].test}); delete sent[wayKey(v.ways[i])]; toast("Good: pages reach you there"); }));
   each("remove", "onclick", i => {
     if (keep.length === 1) return toast("That is the only way to reach you. Add another first");
-    if (onThis(keep[i])) sub.unsubscribe().catch(() => {});  // it starts afresh if they are turned on again
-    save(keep.filter((_, n) => n !== i), "Removed");
+    attempt(async () => {
+      await keepWays(keep.filter((_, n) => n !== i), "Removed");
+      if (onThis(v.ways[i])) await sub.unsubscribe().catch(() => {});  // only now: until Relay lets go of it, pages still come here
+    });
   });
   each("when", "onchange", (i, b) => save(keep.map((w, n) => n === i ? {...w, when: b.value} : w), "Saved"));
   const back = document.getElementById("back");
@@ -61,14 +64,16 @@ async function reachView() {
     const timing = keep.length ? field("When", `<select id="when">${options(WHENS, "always")}</select>`) : "";
     const chosen = () => (document.getElementById("when") || {}).value || "always";
     if (c.type === "webpush") {
-      const no = keep.some(onThis) ? "This device gets them already." : noPush();
+      // One that stopped working is replaced where it stands, so it can be the only way too.
+      const old = keep.findIndex(onThis), works = old >= 0 && keep[old].state !== "failing" && madeFor(sub, c.key);
+      const no = works ? "This device gets them already." : noPush();
       document.getElementById("where").innerHTML = no ? `<p class="note" id="no-push">${no}</p>`
-        : `${timing}<div class="actions"><button class="primary wide" id="save-way">Turn on notifications on this device</button></div>`;
+        : `${old < 0 ? timing : ""}<div class="actions"><button class="primary wide" id="save-way">Turn on notifications ${old < 0 ? "" : "again "}on this device</button></div>`;
       if (!no) document.getElementById("save-way").onclick = () => {
-        const on = turnOn(c.key), w = chosen();  // at once: a browser lets a page ask only while it answers a tap
+        const on = turnOn(c.key, old >= 0), w = old < 0 ? chosen() : keep[old].when;  // at once: a browser lets a page ask only while it answers a tap
         attempt(async () => {
-          await send("save_reach", null, {reach: {ways: tidy([...keep, {channel: c.name, address: await on, when: w}])}, version: v.version});
-          toast("They are on. Now send a test");
+          const way = {channel: c.name, address: await on, when: w};
+          await keepWays(old < 0 ? [...keep, way] : keep.map((x, n) => n === old ? way : x), "They are on. Now send a test");
         });
       };
       return;
@@ -85,8 +90,9 @@ async function reachView() {
 }
 /* Where a test page's link lands: opening it says it arrived, once. */
 async function arrived(test) {
+  const here = turn;
   await api("/api/session");  // signs in again first if that ran out: what follows isn't sent twice
-  const here = turn, got = await send("confirm_reach", null, {test});
+  const got = await send("confirm_reach", null, {test});
   sent = {};
   toast(got.state === "confirmed" ? `It arrived: pages reach you through ${channelName(got.channel)}` : `It arrived, but ${channelName(got.channel)} has had a problem since`);
   if (here !== turn) return;

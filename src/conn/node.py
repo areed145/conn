@@ -54,4 +54,6 @@ def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
     async def static(name: str) -> Response:
         if name not in _STATIC:
             raise HTTPException(404)
-        return Response(files("conn").joinpath(f"static/{name}").read_bytes(), media_type=_STATIC[name])
+        # asked for again each time: the page and its scripts have to be from the same version, through a proxy too
+        fresh = {"Cache-Control": "no-cache"} if _STATIC[name] == _JS else None
+        return Response(files("conn").joinpath(f"static/{name}").read_bytes(), media_type=_STATIC[name], headers=fresh)

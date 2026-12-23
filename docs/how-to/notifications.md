@@ -25,5 +25,6 @@ and keeps where to send them. Conn keeps nothing.
 - **It arrives wherever the phone has internet.** Opening the case needs Conn to be reachable.
 - **When a sign-in in front of Conn ran out,** notifications still arrive with their words. Tapping one asks for the sign-in, then
   opens the case, if you sign in within ten minutes.
-- **When they stop,** the card says why. If they were turned off in the device's settings, allow them there, remove the card and turn them on again.
+- **When they stop,** the card says why. If they were turned off in the device's settings, allow them there. Then choose **Conn** under
+  **Add a way** again on that device: it takes the place of the one that stopped.
   Removing Conn from the Home Screen turns them off too.
