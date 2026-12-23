@@ -123,8 +123,8 @@ class Server:
         except ValueError as e:
             raise Unreachable(f"{self.url} answered with something that isn't Conn's") from e
 
-    async def get(self, path: str) -> Any:
-        return await self._call("GET", path, params={"viewer": self.viewer} if self.viewer else {})
+    async def get(self, path: str, **params: Any) -> Any:
+        return await self._call("GET", path, params=({"viewer": self.viewer} if self.viewer else {}) | params)
 
     async def act(self, action: str, target: str | None, fields: Row) -> Any:
         body = {"action": action, "target": target, "fields": fields, "viewer": self.viewer}
@@ -238,6 +238,25 @@ def cell(column: str, v: Any) -> Text:
     return Text(" ".join(v.split()) if isinstance(v, str) else compact(v) if isinstance(v, (dict, list)) else str(v))
 
 
+NO_VALUE = "no value yet"
+QUALITY = {"none": NO_VALUE, "stale": "no news"}  # neither says that something is wrong, so neither is in a color
+
+
+def place_cell(column: str, r: Row) -> Text:
+    """One value of a thing in the hierarchy: its name as deep as it is, open or closed, and what its last value is worth."""
+    if column == "name":
+        mark = {True: "▾ ", False: "▸ "}.get(r.get("open"), "  ")  # type: ignore[arg-type]
+        return Text.assemble("  " * int(r.get("depth") or 0), (mark, ACCENT), str(r.get("name")))
+    if column == "quality" and r.get("quality") in QUALITY:
+        return dim(QUALITY[str(r["quality"])])
+    if column == "value":
+        quality = r.get("quality")
+        if quality is None:  # how many values it holds, not one of its own
+            return dim(r.get("value") or "")
+        return dim(NO_VALUE) if quality == "none" else Text(str(r.get("value")), style=DIM if quality == "stale" else "")
+    return cell(column, r.get(column))
+
+
 def label(column: str) -> str:
     return {"age_s": "age", "no_news_since": "no news since"}.get(column, column.replace("_", " "))
 
@@ -276,6 +295,24 @@ def row_view(r: Row) -> RenderableType:
 
 def _minutes(s: Any) -> str:
     return span(float(s)) if isinstance(s, (int, float)) and s else ""
+
+
+def place_view(r: Row) -> RenderableType:
+    """A thing in the hierarchy in full: each of its values, when it came and why it may no longer hold."""
+    facts: list[tuple[str, RenderableType]] = [("kind", str(r.get("kind") or "")), ("id", str(r.get("id") or ""))]
+    if r.get("counts"):
+        facts.append(("holds", str(r["value"]) if r.get("quality") is None else f"{sum(r['counts'].values())} things"))
+    if r.get("quality") == "none":
+        facts.append(("last value", dim(NO_VALUE)))
+    out: list[RenderableType] = [Text(str(r.get("name")), style=f"bold {INK}"), grid(*(f for f in facts if f[1]))]
+    for v in r.get("values") or []:
+        stale = v.get("quality") == "stale"
+        said = Text(str(v.get("value")), style=f"bold {DIM if stale else STATE.get(str(v.get('quality')), DIM)}")
+        when = f"{'no news since then, ' if stale else ''}{span(v.get('age_s') or 0)} ago"
+        rows: list[tuple[str, RenderableType]] = [("value", said), ("arrived", f"{clock(v.get('time'))}  ({when})")]
+        rows += [(k, str(x)) for k, x in (("why", v.get("why")), ("from", v.get("name"))) if x]
+        out += [Text(""), heading(str(v.get("component"))), grid(*rows)]
+    return Group(*out)
 
 
 def _now(state: list[Row]) -> list[RenderableType]:
@@ -425,13 +462,15 @@ def home_view(width: int, info: Row, panels: dict[str, Row], narrow: dict[str, t
         out += [Text(""), Text.assemble((p["title"], f"bold {ACCENT}"), (f"  {len(p['rows'])}", DIM))]
         if p["error"]:
             out.append(Text(str(p["error"]), style=BAD if "add " not in p["error"] else DIM))
-        elif not p["rows"]:
+        if not p["rows"] and p["error"]:
+            continue
+        if not p["rows"]:
             out.append(dim("nothing"))
         else:
             columns = narrow.get(p["name"], tuple(p["columns"][:3])) if width < NARROW else tuple(p["columns"])
             t = table(*columns)
             for r in p["rows"][:5]:
-                t.add_row(*(cell(c, r.get(c)) for c in columns))
+                t.add_row(*(place_cell(c, r) if "place" in r else cell(c, r.get(c)) for c in columns))
             out.append(t)
             if len(p["rows"]) > 5:
                 out.append(dim(f"and {len(p['rows']) - 5} more"))

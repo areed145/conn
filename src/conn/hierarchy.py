@@ -1,0 +1,154 @@
+"""Where things are, with their last values: Lattice's hierarchies opened a level at a time, and Relay's last value of each
+thing in them (areed145/conn#54).
+
+Lattice says what is under what, and Relay how good a value is and when it expired. Conn joins the two by Lattice id, and
+keeps neither. The rows are flat and in the order they are drawn, each with its ``depth``, so every screen draws the same.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections import Counter
+from typing import Any
+from urllib.parse import quote
+
+from .neighbors import NeighborError, Neighbors, Partly
+from .panels import components
+
+Row = dict[str, Any]
+
+DEPTH, WIDTH = 12, 1000  # the most Lattice gives in one answer: levels down, and things under each
+# How a thing with several values is counted: by the one that most needs a look. It has gone without news only when all have.
+WORST = ("bad", "uncertain", "good", "stale")
+NONE = "none"  # it is of a kind that sends values, and has none
+
+
+async def _trees(n: Neighbors, space: str) -> list[Row]:
+    """Every hierarchy a namespace declares, from its tops down."""
+    at = f"/api/ns/{quote(space, safe='')}/hierarchies"
+    whole = {"depth": DEPTH, "limit": WIDTH}
+    try:
+        return [await n.get("lattice", f"{at}/-/tree", **whole)]  # the only one there is
+    except NeighborError as e:
+        if e.status != 400:
+            raise
+    names = [h["name"] for h in (await n.get("lattice", at))["hierarchies"]]
+    return list(await asyncio.gather(*(n.get("lattice", f"{at}/{quote(x, safe='')}/tree", **whole) for x in names)))
+
+
+async def _values(n: Neighbors) -> dict[str, list[Row]]:
+    """Relay's last values by Lattice id. One past its expiry is still the last there was, with the quality ``stale``."""
+    out: dict[str, list[Row]] = {}
+    for e in await n.get("relay", "/api/state"):
+        expired = [v | {"quality": "stale", "why": None} for v in components([e | {"components": e.get("stale")}])]
+        out.setdefault(e["entity"], []).extend(components([e]) + expired)
+    return out
+
+
+class _Tree:
+    """One hierarchy, by id. A thing with two parents is under both, and counted once in whatever holds both."""
+
+    def __init__(self, tree: Row, values: dict[str, list[Row]] | None) -> None:
+        self.kinds = tree.get("kind_info") or {}
+        self.under: dict[str, list[Row]] = {}
+        self.more: dict[str, int] = {}
+        self.kind: dict[str, str] = {}
+        todo = list(tree["roots"])
+        for x in todo:  # grows as it goes
+            self.kind[x["id"]] = x["kind"]
+            if not x.get("seen"):  # Lattice opens a thing once, where it comes first
+                self.under[x["id"]] = x.get("children") or []
+                self.more[x["id"]] = x.get("more") or 0
+                todo += self.under[x["id"]]
+        self.values = values or {}
+        self.known = values is not None
+        self.senders: set[str] = set()  # the kinds that send values, in any hierarchy: rows() fills it in
+
+    def holds(self, i: str) -> bool:
+        return bool(self.under.get(i) or self.more.get(i))
+
+    def quality(self, i: str) -> str | None:
+        """How a thing's last value is; ``none`` when it has none and its kind sends them; null when it isn't expected to."""
+        if got := {str(v["quality"]) for v in self.values.get(i, [])}:
+            return next((q for q in WORST if q in got), "uncertain")
+        sends = self.kind[i] in self.senders or not self.senders
+        return NONE if self.known and sends and not self.holds(i) else None
+
+    def counts(self, i: str) -> dict[str, int]:
+        """How many things there are under this one, by the quality of their last value."""
+        seen, todo = {i}, [i]
+        for x in todo:
+            for child in self.under.get(x, []):
+                if child["id"] not in seen:
+                    seen.add(child["id"])
+                    todo.append(child["id"])
+        return dict(Counter(q for x in seen - {i} if (q := self.quality(x))))
+
+
+def says(counts: dict[str, int]) -> str:
+    """``41 with a value, 1 bad, 2 no news, 3 no value yet``."""
+    live = sum(counts.get(q, 0) for q in ("good", "uncertain", "bad"))
+    parts = [(live, "with a value"), (counts.get("bad", 0), "bad"), (counts.get("uncertain", 0), "uncertain"),
+             (counts.get("stale", 0), "no news"), (counts.get(NONE, 0), "no value yet")]  # fmt: skip
+    return ", ".join(f"{n} {what}" for n, what in parts if n)
+
+
+def _rows(tree: _Tree, tops: list[Row], opened: set[str] | None) -> list[Row]:
+    out: list[Row] = []
+
+    def add(x: Row, above: tuple[str, ...], top: str) -> None:
+        i, name = x["id"], str(x.get("name") or x["id"])
+        head, _, rest = name.partition("/")
+        if above and head and rest and head.lower() in top.split():  # "lake/Garage", when it is under Lake or Lake House
+            name = rest
+        holds, values = tree.holds(i) and i not in above, tree.values.get(i, [])
+        shut = not holds or (bool(above) if opened is None else i not in opened)
+        counts = tree.counts(i) if holds else {}
+        own = ", ".join(f"{v['component']} {v['value']}" if len(values) > 1 else str(v["value"]) for v in values)
+        quality = tree.quality(i)
+        # when it came: the newest of those that made it this good or bad
+        newest = min((v for v in values if v["quality"] == quality), key=lambda v: v.get("age_s") or 0, default={})
+        out.append({
+            "place": "/".join((*above, i)), "id": i, "name": name, "depth": len(above), "open": not shut if holds else None,
+            "kind": (tree.kinds.get(x["kind"]) or {}).get("label") or x["kind"],
+            "value": "; ".join(x for x in (own, says(counts)) if x), "quality": quality,
+            "time": newest.get("time"), "age_s": newest.get("age_s"), "why": newest.get("why"),
+            "values": values, "counts": counts,
+        })  # fmt: skip
+        if shut:
+            return
+        for child in tree.under.get(i, []):
+            add(child, (*above, i), top)
+        if more := tree.more.get(i):
+            out.append({"place": f"{'/'.join((*above, i))}/+", "id": None, "name": f"and {more} more, in Lattice", "kind": "",
+                        "depth": len(above) + 1, "open": None, "value": "", "quality": None, "time": None, "age_s": None,
+                        "why": None, "values": [], "counts": {}})  # fmt: skip
+
+    for x in tops:
+        add(x, (), str(x.get("name") or "").lower())
+    return out
+
+
+async def rows(n: Neighbors, opened: set[str] | None = None) -> list[Row]:
+    """The tops of every hierarchy Conn may read, and what is under each thing in ``opened`` (default: the tops). Without
+    Relay the things still show, in a :class:`Partly` that says why they have no values."""
+    spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
+    missing: NeighborError | None = None
+
+    async def last() -> dict[str, list[Row]] | None:
+        nonlocal missing
+        try:
+            return await _values(n)
+        except NeighborError as e:
+            missing = e
+            return None
+
+    values, found = await asyncio.gather(last(), asyncio.gather(*(_trees(n, s) for s in spaces)))
+    trees = [(_Tree(t, values), t["roots"]) for ts in found for t in ts]
+    senders = {k for tree, _ in trees for i, k in tree.kind.items() if i in tree.values}
+    for tree, _ in trees:
+        tree.senders = senders
+    out = [r for tree, tops in trees for r in _rows(tree, tops, opened)]
+    if missing:
+        raise Partly(str(missing), out)
+    return out

@@ -10,7 +10,7 @@ import asyncio
 from typing import Any, Protocol
 
 from .links import links
-from .neighbors import NeighborError, Neighbors
+from .neighbors import NeighborError, Neighbors, Partly
 from .plugins import available
 from .reach import on_call
 
@@ -182,10 +182,29 @@ def components(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for e in entities:
         for comp, v in (e.get("components") or {}).items():
             unit = ((v.get("attributes") or {}).get("unit_of_measurement")) or ""
+            if v.get("quality") == "bad":  # "unavailable" has no unit
+                unit = ""
             out.append({"site": e.get("site"), "entity": e.get("entity"), "name": (e.get("refs") or [e.get("entity")])[0],
                         "component": comp, "value": f"{v.get('value')} {unit}".strip(), "quality": v.get("quality"),
-                        "why": v.get("why"), "age_s": v.get("age_s")})
+                        "why": v.get("why"), "time": v.get("time"), "age_s": v.get("age_s")})
     return out
+
+
+class Hierarchy:
+    """Where things are, each with its last value. ``opened`` is what a person has open; without it, the tops are."""
+
+    name, title = "hierarchy", "Where things are"
+    needs: str | None = "lattice"
+    columns = ["name", "value", "quality", "age_s"]
+    watches = ["lattice.*.entity.>", "relay.*.source.>", *SITE_CHANGES]
+
+    def __init__(self, opened: set[str] | None = None) -> None:
+        self.opened = opened
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        from .hierarchy import rows  # it draws its values as the panels here do
+
+        return await rows(n, self.opened)
 
 
 class Commands:
@@ -207,7 +226,8 @@ class Answers:
 
 
 BUILTIN: dict[str, type[Any]] = {
-    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Commands, Answers, State, Sources, Sites)}
+    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Commands, Answers, State, Hierarchy, Sources,
+                        Sites)}
 
 
 def build_panels(names: list[str]) -> list[Panel]:
@@ -233,6 +253,8 @@ async def render(panel: Panel, n: Neighbors, viewer: str) -> dict[str, Any]:
         return out
     try:
         out["rows"] = await panel.rows(n, viewer)
+    except Partly as e:
+        out["rows"], out["error"] = e.rows, str(e)
     except NeighborError as e:
         out["error"] = str(e)
     return out

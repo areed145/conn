@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -26,7 +26,7 @@ from .actions import ACTIONS, act
 from .live import Live
 from .neighbors import NeighborError, Neighbors
 from .node import mount_basics
-from .panels import Panel, build_panels, render
+from .panels import Hierarchy, Panel, build_panels, render
 from .settings import Config
 from .signin import Door, Looking, mount_sign_in
 
@@ -209,6 +209,13 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def on_call(who: Looking) -> Any:
         """Who holds each role now, from Dispatch, with a ``warning`` when a page might not reach them."""
         return await asked(reach.on_call(c.neighbors.as_person(who.token)))
+
+    @app.get("/api/hierarchy")
+    async def hierarchy(who: Looking, open: list[str] | None = Query(None)) -> dict[str, Any]:  # noqa: B008
+        """Where things are, from Lattice, each with its last value, from Relay: the tops, and what is under each id in
+        ``open``. Without it the tops are open; ``open=`` alone closes everything. A panel, as ``/api/panels/{name}`` has it."""
+        opened = None if open is None else {x for x in open if x}
+        return await render(Hierarchy(opened), c.neighbors.as_person(who.token), who.name or cfg.viewer)
 
     @app.get("/api/things")
     async def things(who: Looking, q: str) -> Any:
