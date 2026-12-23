@@ -74,7 +74,8 @@ def owners() -> Owners:
 @pytest.fixture
 def c(owners: Owners) -> TestClient:
     cfg = Config.model_validate({
-        "site": "lake", "viewer": "adam", "neighbors": {n: {"url": f"http://{n}"} for n in ("lattice", "sigint", "dispatch")},
+        "site": "lake", "viewer": "adam",
+        "neighbors": {n: {"url": f"http://{n}"} for n in ("lattice", "sigint", "dispatch", "seer")},
     })  # fmt: skip
     return TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(owners)))))
 
@@ -426,3 +427,54 @@ def test_a_trial_keeps_who_would_hear_and_is_the_same_when_sent_again() -> None:
     assert [round(x) for x in ends] == [7, 10, 31] and ends[2] < 31
     assert js("saysStage({stage: 'trial', status: 'paused'})") == "trial paused"
     assert "stage" not in on and "trial_until" not in on
+
+
+def test_a_sentence_goes_to_seer(c: TestClient, owners: Owners) -> None:
+    def act(**fields: Any) -> httpx.Response:
+        return c.post("/api/act", json={"action": "draft_alarm", "fields": fields})
+
+    owners.answers["POST", "seer/drafts/alarm"] = httpx.Response(200, json={"id": "door-open"})
+    assert act(text="the front door is open").json() == {"id": "door-open"}
+    assert owners.calls[-1] == ("POST", "seer/drafts/alarm", {}, {"text": "the front door is open"})
+    assert owners.timeouts["seer/drafts/alarm"] == 150
+    assert act(text=" ").status_code == 422
+    owners.answers["POST", "seer/drafts/alarm"] = httpx.Response(503, json={"detail": "no model"})
+    assert (act(text="x").status_code, act(text="x").json()["detail"]) == (502, "seer answered 503: no model")
+
+
+def seers(said: dict[str, Any], kept: dict[str, Any] | None) -> str:
+    """What the form makes of Seer's answer, with ``kept`` as the alarm in Sigint."""
+    page = {"alarm": {"id": "a", "version": 1, "stage": "draft", "by": "agent:seer", "alarm": kept}, "rule": None, "errors": {}}
+    thing = {"name": "lake/Porch", "site": "lake", "readings": [{"role": "temperature", "unit": "°F"}]}
+    return f"""(async () => {{
+      globalThis.document = {{querySelectorAll: () => []}}; globalThis.esc = String;
+      globalThis.api = async p => p.startsWith("/api/alarms/") ? {json.dumps(page)} : {json.dumps(thing)};
+      const d = await fromSeer({json.dumps(said)});
+      const marks = Object.keys(SEERS).map(k => mark(d, k).replace(/<[^>]*>/g, "").trim());
+      settled(d, "severity"); settled(d, "response");
+      return {{d, marks, after: [mark(d, "severity"), mark(d, "response")], alarm: d.role ? alarmOf(d) : null}};
+    }})()"""
+
+
+@needs_node
+def test_seers_draft_opens_in_the_form_with_what_is_missing_marked() -> None:
+    kept = {"stage": "draft", "entity": "lt-1", "role": "temperature", "summary": "Porch cold", "response": "Turn the heat up"}
+    said = {"id": "a", "text": "the porch is too cold", "alarm": kept, "missing": ["limit", "severity", "who"],
+            "guessed": ["response"], "first": {"kind": "above", "limit": None, "lasting": "30min"}}  # fmt: skip
+    got = js(seers(said, kept))
+    d = got["d"]
+    assert (d["kind"], d["limit"], d["lasting"], d["severity"], d["name"]) == ("above", "", "30min", None, "Porch")
+    assert got["marks"] == ["", "not said", "", "", "", "Seer's guess", "not said", ""]
+    assert got["after"] == ["", ""]  # once the person has set them
+    assert got["alarm"] == {"entity": "lt-1", "role": "temperature", "summary": "Porch cold", "response": "Turn the heat up",
+                            "severity": None}  # fmt: skip
+
+
+@needs_node
+def test_what_seer_found_nothing_to_watch_for_starts_at_the_first_step() -> None:
+    alarm = {"stage": "draft", "summary": "Sauna too hot", "severity": "severe", "limit": {"high": 200}}
+    said = {"id": None, "text": "the sauna is over 200", "alarm": alarm, "missing": ["reading"], "guessed": [],
+            "first": {"kind": "above", "limit": 200, "lasting": None}}  # fmt: skip
+    d = js(seers(said, None))["d"]
+    assert "id" not in d and "role" not in d
+    assert (d["kind"], d["limit"], d["lasting"], d["severity"], d["summary"]) == ("above", 200, "0min", "severe", "Sauna too hot")

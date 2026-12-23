@@ -76,6 +76,14 @@ from a page's link. Both list the pieces with their health and a link to each.
    it can only be a quiet page.
 3. **Who hears.** A loud page, which opens a case, or a quiet one, to a role that somebody holds.
 
+With Seer among the pieces, the first step also has **Describe it**: "tell me if the front door is open for an hour while we're
+away". Seer turns that into a [draft](https://areed145.github.io/seer/explanation/drafts/), which opens in the same form. What you
+didn't say is marked **not said**, what Seer chose or worded is marked **Seer's guess**, and a mark goes once you set the field.
+What an alarm can't say is listed at the top. Seer can't turn the draft on: you go through the steps and do that. If Seer didn't find
+what to watch, you pick it and the rest is filled in. If Seer is away the page says so, and the form works without it.
+
+![The form as Seer filled it in](../assets/screens/phone-alarm-seer.png){ width="320" }
+
 Then it says how often the alarm would have gone off in the past week, and when. Nothing is saved until you
 choose what to do with it:
 
@@ -83,6 +91,7 @@ choose what to do with it:
 - **Run a quiet trial for a week.** It runs on live readings and nobody is told. Its page lists when it would have gone off, and
   there you turn it on, run it another week, change it or remove it. It never turns itself on, even once the week is over.
 - **Save as a draft**, also from each step before. Sigint keeps it as far as it came, and it does nothing until you finish it.
+  While it is a draft, **Watch something else** changes what it is about.
 
 When one reading isn't enough, **Add a condition** joins another to it: "front door open for 10 minutes, and below 32 °F outside,
 unless the heat tape is on". The alarm goes off when all of them are so, or any. Each has its own time. The try draws every

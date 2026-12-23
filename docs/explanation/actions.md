@@ -32,6 +32,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `test_reach` | Relay `POST /api/reach/{viewer}/test` | `{"by": viewer, "channel": fields.channel, "address": fields.address}`: a test page, one way |
 | `confirm_reach` | Relay `POST /api/reach/{viewer}/arrived` | `{"by": viewer, "test": fields.test}`: the viewer says it arrived |
 | `ask` | Seer `POST /ask` | `{"question": fields.question, "entities": fields.entities, "case_id": fields.case_id, "asked_by": viewer}`: with a `case_id`, the answer is on that case |
+| `draft_alarm` | Seer `POST /drafts/alarm` | `{"text": fields.text}`: a sentence as a [draft alarm](https://areed145.github.io/seer/explanation/drafts/), which Seer keeps in Sigint and can't turn on |
 
 The list is an allowlist in `src/conn/actions.py`. There is deliberately no action that writes to equipment or edits
 another piece's data directly: a change to equipment is a Helm command, and Helm decides.
