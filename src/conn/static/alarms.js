@@ -365,7 +365,7 @@ function next(to, missing) {
 
 /* 1. The thing, from Lattice, then which of its readings, from Sigint. */
 async function pickThing(d, newest) {
-  const also = location.hash === "#/make/also";
+  const at = location.hash, also = at === "#/make/also";
   const seer = !also && !d.was && !d.seer && await hasSeer();
   if (!newest()) return;
   main.innerHTML = `${head(d, 1, "What")}${d.seer && !also && !d.was && !d.id ? `<div class="card"><p><b>Seer didn't find what to watch.</b> Pick it here. What else you said is filled in.</p><p class="meta">“${esc(d.seer.text)}”</p></div>` : ""}
@@ -382,7 +382,7 @@ async function pickThing(d, newest) {
     try { rows = await api("/api/things?q=" + encodeURIComponent(text)); } catch (e) { if (mine === search) found.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
     if (mine !== search) return;  // an older search that came back late
     found.innerHTML = rows.length ? rows.map((r, i) => `<button class="pick" data-i="${i}">${esc(bare(r.name))}<span class="label">${esc(aboutOf(r))}</span></button>`).join("") : `<p class="note">Nothing in Lattice is called that.</p>`;
-    found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => readingsOf(d, rows[+b.dataset.i], found, () => mine === search));
+    found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => readingsOf(d, rows[+b.dataset.i], found, () => mine === search && newest() && location.hash === at));  // not once the person has gone on, or gone and come back
   };
   q.oninput = () => { clearTimeout(wait); wait = setTimeout(show, 250); };
   if (seer) document.getElementById("describe").onclick = () => describe(d, newest);
@@ -417,16 +417,15 @@ async function readingsOf(d, thing, found, current) {
   found.innerHTML = `<h2>${esc(bare(v.name))}</h2>` + (v.note ? `<p class="err">${esc(v.note)}</p>` : "") + (v.readings.length ? v.readings.map((r, i) => (i && i === heard ? `<details><summary>${v.readings.length - heard} more that said nothing yet</summary>` : "") +
     `<button class="pick" data-i="${i}">${esc(roleSays(r.role))}<span class="label">${esc(now(r))} · ${esc(r.tag)}</span></button>`).join("") + (heard && heard < v.readings.length ? "</details>" : "")
     : `<p class="note">It has no readings of its own. Pick a sensor or device instead.</p>`);
-  const at = location.hash;
   let taps = 0;
   const pick = async one => {
-    const mine = ++taps, still = () => mine === taps && current() && location.hash === at;  // not tapped again, nor gone from here
+    const mine = ++taps, still = () => mine === taps && current();
     let v, r;  // from here on the picked reading as a thing of its own: a role of the whole can go to another sensor when one is added or gone
     try { v = await readings(`${whole.tag_scheme}=${one.tag}`, whole.namespace); r = v.readings.find(x => x.tag === one.tag); } catch (e) { if (still()) toast(e.message); return; }
     if (!still()) return;
     if (!r) return toast("Sigint can't watch that one by itself");
     const watch = {entity: v.entity}, flips = isSwitch(r, v.note);
-    if (at === "#/make/also") {
+    if (location.hash === "#/make/also") {
       const space = d.was ? d.was.namespace : d.thing.namespace;
       if (space && v.namespace !== space) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
       d.adding = {watch, name: bare(v.name), role: r.role, unit: r.unit || "", now: now(r), kind: flips ? "on" : "below", limit: "", lasting: "0min", not: false};

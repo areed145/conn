@@ -603,23 +603,60 @@ def test_a_text_the_form_wrote_before_it_named_the_reading_still_follows() -> No
     assert words == "Bedroom temperature: below 55 °F"
 
 
-@needs_node
-@pytest.mark.parametrize("then", ["buttons[0].onclick()", "(location.hash = '#/make/what')", "(location.hash = '#/alarms')"])
-def test_a_second_tap_or_leaving_changes_nothing_the_alarm_watches(then: str) -> None:
-    got = js(
-        """(async () => {
-      const box = {entity: "d1", name: "lake/Box", namespace: "home", tag_scheme: "ha"};
-      box.readings = [{role: "temperature", tag: "s.a", now: 38, unit: "F"}, {role: "other", tag: "s.b", now: 1, unit: "F"}];
-      const buttons = [0, 1].map(i => ({dataset: {i}}));
-      Object.assign(globalThis, {location: {hash: "#/make/also"}, esc: String, sessionStorage: {setItem() {}}});
-      globalThis.api = () => new Promise(ok => setTimeout(() => ok(box), 5));
-      const d = {was: {namespace: "home"}, watch: {entity: "freezer"}, name: "Freezer", to: "owner"};
-      await readingsOf(d, {id: "d1", name: "lake/Box"}, {querySelectorAll: () => buttons}, () => true);
-      const first = buttons[0].onclick(), second = THEN;
-      await Promise.all([first, second]);
-      return [d.name, d.watch.entity, d.to, !!d.adding, location.hash];
-    })()""".replace("THEN", then)
+FORM = """
+  const all = {};  // the page: main's fields by id, and the list's buttons
+  const box = id => ({id, value: "", dataset: {}, focus() {}, buttons: [],
+    set innerHTML(h) {
+    this.buttons = [...h.matchAll(/data-i="(\\d+)"/g)].map(m => ({dataset: {i: m[1]}}));
+    }, querySelectorAll() { return this.buttons; }});
+  Object.assign(globalThis, {esc: String, toast() {}, sessionStorage: {setItem() {}}, location: {hash: "#/make/also"},
+    document: {getElementById: id => all[id] ??= box(id)},
+    main: {set innerHTML(h) { for (const k in all) delete all[k]; all.q = Object.assign(box("q"), {value: d.q});
+    }, querySelectorAll: () => []}});
+  const waiting = [], land = async () => { waiting.shift()(); await new Promise(ok => setTimeout(ok, 5)); };
+  globalThis.api = path => {
+    const q = new URLSearchParams(path.split("?")[1]);
+    if (path.startsWith("/api/things"))
+      return Promise.resolve(["a", "b"].map(id => ({id, name: "lake/" + id, namespace: "home", kind: "device"})));
+    const id = q.get("entity").replace("ha=s.", ""), tags = id === "a" && MANY ? ["a", "c"] : [id];
+    const v = {entity: id, name: "lake/" + id, namespace: "home", tag_scheme: "ha",
+      readings: tags.map(t => ({role: "temperature", tag: "s." + t, now: 38, unit: "F"}))};
+    return new Promise(ok => waiting.push(() => ok(v)));
+  };
+  const d = {was: {namespace: "home"}, q: "lake", watch: {entity: "freezer"}, name: "Freezer", to: "owner"};
+  const open = async at => { location.hash = at; const mine = ++turn; await pickThing(d, () => mine === turn); };
+  const tap = i => { all.found.buttons[i].onclick(); };
+"""
+
+
+def picking(steps: str, many: bool = False) -> Any:
+    """What the draft watches after these steps on the page where a reading is picked."""
+    return js(
+        "(async () => {"
+        + FORM.replace("MANY", str(many).lower())
+        + steps
+        + "return [d.name, d.watch.entity, d.to, d.adding ? d.adding.name : null, location.hash]; })()"
     )
-    left = "hash" in then
-    assert got[:3] == ["Freezer", "freezer", "owner"] and got[3] is not left
-    assert got[4] == (then.split("'")[1] if left else "#/make/cond")
+
+
+@needs_node
+@pytest.mark.parametrize("to", ["#/make/what", "#/alarms"])
+@pytest.mark.parametrize("answered", [0, 1])
+def test_leaving_while_a_reading_is_looked_up_changes_nothing(to: str, answered: int) -> None:
+    steps = f"""await open("#/make/also"); tap(0); if ({answered}) await land();
+      location.hash = "{to}"; while (waiting.length) await land();"""
+    assert picking(steps) == ["Freezer", "freezer", "owner", None, to]
+
+
+@needs_node
+@pytest.mark.parametrize("answered", [0, 1])
+def test_a_late_answer_doesnt_win_after_coming_back(answered: int) -> None:
+    steps = f"""await open("#/make/also"); tap(0); if ({answered}) await land();
+      location.hash = "#/alarms"; await open("#/make/also"); tap(1); while (waiting.length) await land();"""
+    assert picking(steps) == ["Freezer", "freezer", "owner", "b", "#/make/cond"]
+
+
+@needs_node
+def test_a_second_tap_on_a_reading_adds_one_condition() -> None:
+    steps = """await open("#/make/also"); tap(0); await land(); tap(0); tap(0); while (waiting.length) await land();"""
+    assert picking(steps, many=True) == ["Freezer", "freezer", "owner", "a", "#/make/cond"]
