@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Describe it**, on the first step of a new alarm on the phone (areed145/relay#226). Seer turns a sentence into a draft that opens
+  in the form, with what wasn't said and what Seer guessed marked, for a person to check and turn on. New action `draft_alarm`. Needs a
+  Seer with `POST /drafts/alarm`; without one the form is as it was. A draft can also be pointed at something else to watch.
 - An alarm made on the phone can apply in some operating modes only, such as motion while the house is away
   (areed145/relay#48). **Only in these modes** shows the names the site has, once Relay has said its mode. The alarm's page says when
   it is held back. New route `/api/modes`. Needs a Sigint whose alarms take `modes`.

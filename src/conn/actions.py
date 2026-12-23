@@ -10,6 +10,8 @@ from .alarms import PATIENCE
 from .neighbors import Neighbors
 from .reach import PATIENCE as REACH_PATIENCE
 
+DRAFTING = 150.0  # seconds: Seer asks its model twice, and a local one is slow
+
 # action -> (neighbor, path template); body() builds what the owner's API expects
 ACTIONS: dict[str, tuple[str, str]] = {
     "accept_case": ("dispatch", "/cases/{id}/accept"),
@@ -25,6 +27,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "approve_command": ("helm", "/commands/{id}/approve"),
     "reject_command": ("helm", "/commands/{id}/reject"),
     "ask": ("seer", "/ask"),
+    "draft_alarm": ("seer", "/drafts/alarm"),
     "save_alarm": ("sigint", "/ops/alarms/{id}"),
     "remove_alarm": ("sigint", "/ops/alarms/{id}"),
     "save_recipient": ("dispatch", "/api/recipients/{id}"),
@@ -77,6 +80,10 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         if not fields.get("test"):
             raise ValueError("confirm_reach needs fields.test: the test page's id")
         return {"by": viewer, "test": str(fields["test"])}
+    if action == "draft_alarm":
+        if not str(fields.get("text") or "").strip():
+            raise ValueError("draft_alarm needs fields.text: what the alarm is for")
+        return {"text": str(fields["text"])}
     if not fields.get("question"):
         raise ValueError("ask needs fields.question")
     return {
@@ -111,4 +118,6 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         return await n.call(neighbor, METHODS[action], path, params=query, **more)
     if action == "test_reach":
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=REACH_PATIENCE)
+    if action == "draft_alarm":
+        return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=DRAFTING)
     return await n.post(neighbor, path, body(action, viewer, fields))

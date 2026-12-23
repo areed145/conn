@@ -29,12 +29,14 @@ class NeighborError(RuntimeError):
 
 
 def _refusal(name: str, r: httpx.Response) -> NeighborError:
-    message = f"{name} answered {r.status_code}: {r.text[:200]}"
-    if r.status_code not in REFUSALS:
-        return NeighborError(message)
     try:
         detail = r.json()["detail"]
     except (ValueError, KeyError, TypeError):
+        detail = None
+    message = f"{name} answered {r.status_code}: {(detail if isinstance(detail, str) else r.text)[:200]}"
+    if r.status_code not in REFUSALS:
+        return NeighborError(message)
+    if detail is None:
         detail = r.text[:200] or message
     return NeighborError(message, r.status_code, detail)
 

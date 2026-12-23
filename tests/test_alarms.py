@@ -74,7 +74,8 @@ def owners() -> Owners:
 @pytest.fixture
 def c(owners: Owners) -> TestClient:
     cfg = Config.model_validate({
-        "site": "lake", "viewer": "adam", "neighbors": {n: {"url": f"http://{n}"} for n in ("lattice", "sigint", "dispatch")},
+        "site": "lake", "viewer": "adam",
+        "neighbors": {n: {"url": f"http://{n}"} for n in ("lattice", "sigint", "dispatch", "seer")},
     })  # fmt: skip
     return TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(owners)))))
 
@@ -276,7 +277,7 @@ def test_a_condition_can_be_added_to_an_alarm_and_a_draft_may_lack_its_limit() -
     assert not {"role", "where", "limit"} & set(got)
     kept = json.dumps(got | {"stage": "draft"})
     back = f"draftOf({{id: 'a', version: 1, stage: 'draft', alarm: {kept}}}, null)"
-    assert js(f"(d => [d.more[0].kind, d.more[0].limit])({back})") == ["below", ""]
+    assert js(f"(d => [d.more[0].kind, d.more[0].limit])({back})") == [None, ""]  # a person says which
 
 
 @needs_node
@@ -426,3 +427,87 @@ def test_a_trial_keeps_who_would_hear_and_is_the_same_when_sent_again() -> None:
     assert [round(x) for x in ends] == [7, 10, 31] and ends[2] < 31
     assert js("saysStage({stage: 'trial', status: 'paused'})") == "trial paused"
     assert "stage" not in on and "trial_until" not in on
+
+
+def test_a_sentence_goes_to_seer(c: TestClient, owners: Owners) -> None:
+    def act(**fields: Any) -> httpx.Response:
+        return c.post("/api/act", json={"action": "draft_alarm", "fields": fields})
+
+    owners.answers["POST", "seer/drafts/alarm"] = httpx.Response(200, json={"id": "door-open"})
+    assert act(text="the front door is open").json() == {"id": "door-open"}
+    assert owners.calls[-1] == ("POST", "seer/drafts/alarm", {}, {"text": "the front door is open"})
+    assert owners.timeouts["seer/drafts/alarm"] == 150
+    assert act(text=" ").status_code == 422
+    owners.answers["POST", "seer/drafts/alarm"] = httpx.Response(503, json={"detail": "no model"})
+    assert (act(text="x").status_code, act(text="x").json()["detail"]) == (502, "seer answered 503: no model")
+
+
+def row(kind: str | None, limit: float | None, lasting: str | None, *missing: str, **more: Any) -> dict[str, Any]:
+    reading = {"entity": "lt-1", "namespace": "home", "role": "temperature", "name": "lake/Porch", "unit": "°F", "steps": False}
+    return {"reading": reading, "kind": kind, "limit": limit, "lasting": lasting, "not": False,
+            "missing": [*missing], "guessed": []} | more  # fmt: skip
+
+
+def seers(said: dict[str, Any], then: str = "null") -> Any:
+    """What the form makes of Seer's answer, its marks, and ``then``."""
+    page = {"alarm": {"id": "a", "version": 1}}
+    said = {"id": "a", "text": "too warm", "alarm": {"stage": "draft"}, "missing": [], "guessed": []} | said
+    return js(f"""(async () => {{
+      globalThis.document = {{querySelectorAll: () => []}};
+      globalThis.api = async p => p.startsWith("/api/alarms/") ? {json.dumps(page)} : {{site: "lake"}};
+      const d = await fromSeer({json.dumps(said)});
+      const marks = x => Object.keys(SEERS).filter(k => mark(x, k)).map(k => k + (mark(x, k).includes("guess") ? "?" : ""));
+      return {{d, marks: [d, ...d.more].map(marks), then: {then}}};
+    }})()""")
+
+
+@needs_node
+def test_seers_draft_opens_in_the_form_with_what_is_missing_marked() -> None:
+    said = {"conditions": [row("above", None, "45min", "limit")], "missing": ["limit", "severity", "who"],
+            "guessed": ["response"], "alarm": {"summary": "Porch warm", "response": "Open a window"}}  # fmt: skip
+    set_both = 'settled(d, "severity"), settled(d, "response")'
+    got = seers(said, f'({set_both}, [mark(d, "severity"), mark(d, "response"), alarmOf(d)])')
+    d = got["d"]
+    assert (d["kind"], d["limit"], d["lasting"], d["severity"]) == ("above", "", "45min", None)
+    assert (d["name"], d["site"]) == ("Porch", "lake")
+    assert (d["id"], d["version"], d["stage"]) == ("a", 1, "draft")  # finishing it changes the same draft
+    assert got["marks"] == [["limit", "response?", "severity"]]
+    assert got["then"] == ["", "", {"entity": "lt-1", "namespace": "home", "role": "temperature", "summary": "Porch warm",
+                                    "response": "Open a window", "severity": None}]  # fmt: skip
+
+
+@needs_node
+def test_each_of_seers_conditions_keeps_its_own_words_and_marks() -> None:
+    rows = [row("on", None, "10min"), row("above", None, "30min", "limit"), row("above", 5, None, "minutes", **{"not": True})]
+    got = seers({"conditions": rows, "missing": ["limit", "minutes"], "alarm": {"conditions": {"any": []}}},
+                "(d.more[0].limit = 90, alarmOf(d).conditions)")  # fmt: skip
+    assert got["marks"] == [[], ["limit"], ["lasting"]]
+    at = {"entity": "lt-1", "role": "temperature"}
+    assert got["then"] == {"any": [at | {"high": 0.5, "on_delay": "10min", "holds": True}, at | {"high": 90, "on_delay": "30min"},
+                                   {"not": at | {"high": 5}}]}  # fmt: skip
+
+
+@needs_node
+def test_what_seer_found_nothing_to_watch_for_starts_at_the_first_step() -> None:
+    d = seers({"id": None, "conditions": [row("above", 200, None, "reading", "minutes", reading=None)]})["d"]
+    assert "id" not in d and "role" not in d and "thing" not in d
+    assert (d["kind"], d["limit"], d["lasting"]) == ("above", 200, "0min")
+    for kind in ("silent", "falling"):  # these can't be at once
+        assert seers({"id": None, "conditions": [row(kind, None, None, reading=None)]})["d"]["lasting"] == "6h"
+
+
+@needs_node
+def test_no_side_of_a_limit_is_saved_before_a_person_says_which() -> None:
+    d = DRAFT | {"kind": None, "limit": "40"}
+    assert "limit" not in js(f"alarmOf({json.dumps(d)})")
+    two = d | {"watch": {"entity": "lt-1"}, "more": [{"watch": {"entity": "lt-2"}, "role": "door", "kind": None, "limit": "4"}]}
+    assert js(f"alarmOf({json.dumps(two)}).conditions") == {"all": [{"entity": "lt-1", "role": "temperature"},
+                                                                    {"entity": "lt-2", "role": "door"}]}  # fmt: skip
+
+
+@needs_node
+@pytest.mark.parametrize("kind", ["below", "above", "falling", "rising", "on", "off", "silent"])
+def test_there_and_back_between_a_number_and_on_or_off_changes_nothing(kind: str) -> None:
+    twice = "(d => { flipped(d, null); const there = d.kind; flipped(d, 'on'); return [there, d.kind]; })"
+    there = js(f"{twice}({{kind: '{kind}'}})")
+    assert there == ["silent" if kind == "silent" else None, kind]
