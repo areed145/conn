@@ -5,12 +5,12 @@ function since(s) { return s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.rou
 function holds(c) {  // what is inside a closed place: how many values, and what a person might look for
   const live = (c.good || 0) + (c.uncertain || 0) + (c.bad || 0);
   return [live && `${live} with a value`, c.bad && `<span class="q-bad">${c.bad} bad</span>`, c.uncertain && `<span class="q-uncertain">${c.uncertain} uncertain</span>`,
-    c.stale && `${c.stale} no news`, c.none && `${c.none} never sent`].filter(Boolean).join(" · ");
+    c.stale && `${c.stale} no news`, c.none && `${c.none} no value yet`].filter(Boolean).join(" · ");
 }
 function placeRow(r) {
   const inside = r.open !== null, many = r.values.length > 1;
   const left = v => v.quality === "stale" ? `no news for ${since(v.age_s)}` : `${since(v.age_s)} ago`;
-  const notes = [inside && holds(r.counts), r.quality === "none" && "never sent a value",
+  const notes = [inside && holds(r.counts), r.quality === "none" && "no value yet",
     ...(many ? [] : r.values.map(v => esc(left(v)) + (v.why ? ` · <span class="q-uncertain">${esc(v.why)}</span>` : "")))].filter(Boolean);
   const one = v => `<b class="q-${esc(v.quality)}">${esc(v.value)}</b>`;
   const head = `<span class="what"><span class="${inside ? "holds" : ""}">${esc(r.name)}</span>${notes.map(x => `<span class="label">${x}</span>`).join("")}</span>

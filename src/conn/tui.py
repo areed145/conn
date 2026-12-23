@@ -733,10 +733,10 @@ class ConnConsole(Switching[None]):
         self.action_open_piece()
 
     # -- the hierarchy --
-    def action_open_place(self, want: bool | None = None) -> None:
+    def action_open_place(self, want: bool | None = None, key: str = "") -> None:
         """Open or close the highlighted thing; None does whichever it isn't. Closing one that is shut goes to its parent."""
         table, rows = self._table("hierarchy"), self._visible("hierarchy")
-        key = table.key or ""
+        key = key or table.key or ""
         row = rows.get(key)
         if row is None:
             return
@@ -747,7 +747,11 @@ class ConnConsole(Switching[None]):
             if (parent := key.rpartition("/")[0]) in rows:
                 table.move_cursor(row=list(rows).index(parent))
             return
-        if is_open is None or is_open is want:
+        if is_open is None:
+            return
+        if is_open is want:
+            if row["open"] is not want:  # asked for already, and not read: perhaps nobody answered
+                self.poll(now=True)
             return
         if self.opened is None:
             self.opened = {str(r["id"]) for r in self.panels["hierarchy"]["rows"] if r.get("open")}
@@ -755,8 +759,8 @@ class ConnConsole(Switching[None]):
         self.poll(now=True)
 
     @on(DataTable.RowSelected, "#hierarchy-rows")
-    def _toggle_place(self) -> None:
-        self.action_open_place()
+    def _toggle_place(self, ev: DataTable.RowSelected) -> None:
+        self.action_open_place(key=ev.row_key.value or "")  # the cursor may have moved on
 
     # -- keys --
     def _focus(self) -> None:

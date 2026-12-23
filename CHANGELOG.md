@@ -8,7 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Where things are** (areed145/conn#54), a new panel `hierarchy` and a page on the phone at `/m/#/places`: Lattice's hierarchy opened a
-  level at a time, with each thing's last value from Relay and when it came. A thing that never sent a value or has gone without news
+  level at a time, with each thing's last value from Relay and when it came. A thing with no value yet or that has gone without news
   says so, and a closed place counts those inside. New route `/api/hierarchy`. Add `hierarchy` to `panels:` to have it in the consoles.
 - **Describe a change**, under the picture of how a kind of case is worked (areed145/dispatch#66). Seer turns a sentence such as "after
   the first step, have ops check the house within 30 minutes" into a draft that shows in the picture, with what wasn't said and what

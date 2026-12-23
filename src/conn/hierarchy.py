@@ -18,8 +18,8 @@ from .panels import components
 Row = dict[str, Any]
 
 DEPTH, WIDTH = 12, 1000  # the most Lattice gives in one answer: levels down, and things under each
-# How a thing with several values is counted: by the one that most needs a look.
-WORST = ("bad", "stale", "uncertain", "good")
+# How a thing with several values is counted: by the one that most needs a look. It has gone without news only when all have.
+WORST = ("bad", "uncertain", "good", "stale")
 NONE = "none"  # it is of a kind that sends values, and has none
 
 
@@ -75,21 +75,21 @@ class _Tree:
         return NONE if self.known and sends and not self.holds(i) else None
 
     def counts(self, i: str) -> dict[str, int]:
-        """How many things there are under this one, and itself, by the quality of their last value."""
+        """How many things there are under this one, by the quality of their last value."""
         seen, todo = {i}, [i]
         for x in todo:
             for child in self.under.get(x, []):
                 if child["id"] not in seen:
                     seen.add(child["id"])
                     todo.append(child["id"])
-        return dict(Counter(q for x in seen if (q := self.quality(x))))
+        return dict(Counter(q for x in seen - {i} if (q := self.quality(x))))
 
 
 def says(counts: dict[str, int]) -> str:
-    """``41 with a value, 1 bad, 2 no news, 3 never sent one``."""
+    """``41 with a value, 1 bad, 2 no news, 3 no value yet``."""
     live = sum(counts.get(q, 0) for q in ("good", "uncertain", "bad"))
     parts = [(live, "with a value"), (counts.get("bad", 0), "bad"), (counts.get("uncertain", 0), "uncertain"),
-             (counts.get("stale", 0), "no news"), (counts.get(NONE, 0), "never sent one")]  # fmt: skip
+             (counts.get("stale", 0), "no news"), (counts.get(NONE, 0), "no value yet")]  # fmt: skip
     return ", ".join(f"{n} {what}" for n, what in parts if n)
 
 

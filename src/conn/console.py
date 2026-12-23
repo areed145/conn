@@ -238,7 +238,7 @@ def cell(column: str, v: Any) -> Text:
     return Text(" ".join(v.split()) if isinstance(v, str) else compact(v) if isinstance(v, (dict, list)) else str(v))
 
 
-NO_VALUE = "never sent a value"
+NO_VALUE = "no value yet"
 QUALITY = {"none": NO_VALUE, "stale": "no news"}  # neither says that something is wrong, so neither is in a color
 
 
@@ -462,7 +462,9 @@ def home_view(width: int, info: Row, panels: dict[str, Row], narrow: dict[str, t
         out += [Text(""), Text.assemble((p["title"], f"bold {ACCENT}"), (f"  {len(p['rows'])}", DIM))]
         if p["error"]:
             out.append(Text(str(p["error"]), style=BAD if "add " not in p["error"] else DIM))
-        elif not p["rows"]:
+        if not p["rows"] and p["error"]:
+            continue
+        if not p["rows"]:
             out.append(dim("nothing"))
         else:
             columns = narrow.get(p["name"], tuple(p["columns"][:3])) if width < NARROW else tuple(p["columns"])

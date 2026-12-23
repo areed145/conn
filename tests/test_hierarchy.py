@@ -13,7 +13,7 @@ from rich.console import Console
 from textual.widgets import DataTable, Static
 
 from conn.app import Conn, create_app
-from conn.console import Server
+from conn.console import Server, home_view
 from conn.neighbors import Neighbors
 from conn.settings import Config
 from conn.tui import ConnConsole
@@ -131,7 +131,7 @@ def test_each_thing_has_its_last_value_and_what_it_is_worth(web: TestClient) -> 
 def test_a_place_counts_what_is_inside_once(web: TestClient) -> None:
     got = rows(web, *ALL)
     assert got["lake"]["counts"] == {"good": 1, "stale": 1, "bad": 1, "none": 1}  # the temperature is there twice
-    assert got["lake"]["value"] == "2 with a value, 1 bad, 1 no news, 1 never sent one"
+    assert got["lake"]["value"] == "2 with a value, 1 bad, 1 no news, 1 no value yet"
     assert got["lake/garage/freezer"]["name"] == "AC/DC Freezer"
     assert "lake/garage/temp" in got and "lake/garage/freezer/temp" in got
 
@@ -145,7 +145,7 @@ def test_a_house_none_of_whose_sensors_ever_sent_anything(web: TestClient, piece
 def test_a_place_with_a_value_of_its_own_still_counts_what_is_inside(web: TestClient, pieces: Pieces) -> None:
     pieces.state = [*STATE, state("freezer", power=value("on"))]
     got = rows(web, "lake", "garage")["lake/garage/freezer"]
-    assert got["value"] == "on; 3 with a value, 1 bad, 1 no news, 1 never sent one" and got["quality"] == "good"
+    assert got["value"] == "on; 2 with a value, 1 bad, 1 no news, 1 no value yet" and got["quality"] == "good"
 
 
 def test_things_that_never_send_values_are_not_missing_one(web: TestClient, pieces: Pieces) -> None:
@@ -164,7 +164,7 @@ def test_it_needs_the_token(pieces: Pieces) -> None:
 def test_a_thing_that_measures_several(web: TestClient, pieces: Pieces) -> None:
     pieces.state = [state("temp", {"motion": value("off", age=9e4)}, humidity=value("41"), temperature=value("-4", age=5.0))]
     got = rows(web, *ALL)["lake/garage/temp"]
-    assert (got["value"], got["quality"], got["age_s"]) == ("humidity 41, temperature -4, motion off", "stale", 9e4)
+    assert (got["value"], got["quality"], got["age_s"]) == ("humidity 41, temperature -4, motion off", "good", 5.0)
     assert [v["quality"] for v in got["values"]] == ["good", "good", "stale"]
 
 
@@ -176,6 +176,15 @@ def test_without_relay_the_things_still_show(web: TestClient, pieces: Pieces) ->
     pieces.down = {"lattice"}
     got = web.get("/api/hierarchy").json()
     assert got["rows"] == [] and "lattice did not answer" in got["error"]
+
+
+def test_home_shows_the_things_and_why_they_have_no_values() -> None:
+    panel = {"name": "hierarchy", "title": "Where things are", "columns": ["name", "value"], "error": "relay did not answer",
+             "rows": [{"place": "a", "name": "Lake House", "depth": 0, "open": True, "value": "", "quality": None}]}  # fmt: skip
+    con = Console(width=100)
+    with con.capture() as said:
+        con.print(home_view(100, {}, {"hierarchy": panel}, {}))
+    assert "Lake House" in said.get() and "relay did not answer" in said.get()
 
 
 def test_every_hierarchy_of_every_namespace(web: TestClient, pieces: Pieces) -> None:
@@ -216,6 +225,9 @@ async def test_the_console_opens_and_closes_a_place(pieces: Pieces) -> None:
             con.print(app.query_one("#hierarchy-detail", Static).content)
         assert "closed" in said.get() and "no news since then, 25 h ago" in said.get()
         assert (await press("left", "left"))[5] == "▸ AC/DC Freezer"  # to its parent, then closes that
+        table = app.query_one("#hierarchy-rows", DataTable)
+        table.post_message(DataTable.RowSelected(table, 0, table.ordered_rows[0].key))  # Enter, and the cursor is elsewhere
+        assert (await press("r"))[0] == "▸ Hewie"
         await press("right", "right")  # the second before the first is read, or after: open either way
         assert "Door" in await press("r")
         pieces.state = [state("temp", temperature=value("99"))]
@@ -237,4 +249,4 @@ def test_the_phone_escapes_names_and_says_what_a_value_is_worth(web: TestClient,
     assert NODE
     said = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
     assert "<b>A" not in said and "&lt;b&gt;A" in said and "<i>" not in said and "&lt;i&gt;" in said
-    assert "no news for 9h" in said and "never sent a value" in said and "1 no news · 1 never sent" in said
+    assert "no news for 9h" in said and "no value yet" in said and "1 no news · 1 no value yet" in said
