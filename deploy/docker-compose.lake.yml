@@ -13,11 +13,31 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./conn.lake.yaml:/etc/conn/conn.yaml:ro
+    networks: [default, outside]
     restart: unless-stopped
-  tunnel:              # conn.kk6gpv.net, from Cloudflare to Conn and nothing else; docs/how-to/outside.md comes first
+  # conn.kk6gpv.net, from Cloudflare to Conn. Off until started with --profile tunnel; docs/how-to/outside.md comes first.
+  tunnel:
     image: cloudflare/cloudflared:latest
-    profiles: [tunnel]   # off until started with --profile tunnel
+    profiles: [tunnel]
     command: ["tunnel", "--no-autoupdate", "run"]
     env_file: [{path: tunnel.env, required: false}]   # TUNNEL_TOKEN=..., mode 600; not in lake.env, which Conn reads
-    depends_on: [conn]
+    network_mode: "service:tunnel-wall"               # it can reach only what the wall allows
+    depends_on: {tunnel-wall: {condition: service_healthy}}
     restart: unless-stopped
+  tunnel-wall:
+    build:
+      dockerfile_inline: |
+        FROM alpine:3.22
+        RUN apk add --no-cache iptables
+    profiles: [tunnel]
+    command: ["sh", "/wall.sh"]
+    volumes: ["./tunnel-wall.sh:/wall.sh:ro"]
+    networks: [outside]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    init: true
+    healthcheck: {test: ["CMD", "test", "-e", "/tmp/up"], interval: 2s, retries: 15}
+    restart: unless-stopped
+networks:
+  outside:             # Conn and its tunnel, and nobody else
+    enable_ipv6: false # the wall's rules are for IPv4

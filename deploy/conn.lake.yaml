@@ -7,7 +7,7 @@ http:
   port: 8110
   # token: from CONN_TOKEN (see lake.env), for the web pages and the API. Without it whoever reaches this port can act as
   # the viewer. That is chosen at the lake, so only the house network, Tailscale and Conn's own tunnel may reach it.
-  console_sign_in: false   # the terminal console at / only shows things; Cloudflare Access guards it from outside
+  console_sign_in: false   # the terminal console at / opens to whoever gets here, and only shows things unless:
   # console_act: true      # lets whoever opens it accept, decline, claim and complete as the viewer; never approve commands
   consoles: 5              # open at once, about 80 MB each
 neighbors:
