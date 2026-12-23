@@ -277,7 +277,7 @@ def test_a_condition_can_be_added_to_an_alarm_and_a_draft_may_lack_its_limit() -
     assert not {"role", "where", "limit"} & set(got)
     kept = json.dumps(got | {"stage": "draft"})
     back = f"draftOf({{id: 'a', version: 1, stage: 'draft', alarm: {kept}}}, null)"
-    assert js(f"(d => [d.more[0].kind, d.more[0].limit])({back})") == ["below", ""]
+    assert js(f"(d => [d.more[0].kind, d.more[0].limit])({back})") == [None, ""]  # a person says which
 
 
 @needs_node
@@ -442,39 +442,55 @@ def test_a_sentence_goes_to_seer(c: TestClient, owners: Owners) -> None:
     assert (act(text="x").status_code, act(text="x").json()["detail"]) == (502, "seer answered 503: no model")
 
 
-def seers(said: dict[str, Any], kept: dict[str, Any] | None) -> str:
-    """What the form makes of Seer's answer, with ``kept`` as the alarm in Sigint."""
-    page = {"alarm": {"id": "a", "version": 1, "stage": "draft", "by": "agent:seer", "alarm": kept}, "rule": None, "errors": {}}
-    thing = {"name": "lake/Porch", "site": "lake", "readings": [{"role": "temperature", "unit": "°F"}]}
-    return f"""(async () => {{
-      globalThis.document = {{querySelectorAll: () => []}}; globalThis.esc = String;
-      globalThis.api = async p => p.startsWith("/api/alarms/") ? {json.dumps(page)} : {json.dumps(thing)};
+def row(kind: str | None, limit: float | None, lasting: str | None, *missing: str, **more: Any) -> dict[str, Any]:
+    reading = {"entity": "lt-1", "namespace": "home", "role": "temperature", "name": "lake/Porch", "unit": "°F", "steps": False}
+    return {"reading": reading, "kind": kind, "limit": limit, "lasting": lasting, "not": False,
+            "missing": [*missing], "guessed": []} | more  # fmt: skip
+
+
+def seers(said: dict[str, Any], then: str = "null") -> Any:
+    """What the form makes of Seer's answer, its marks, and ``then``."""
+    page = {"alarm": {"id": "a", "version": 1}}
+    said = {"id": "a", "text": "too warm", "alarm": {"stage": "draft"}, "missing": [], "guessed": []} | said
+    return js(f"""(async () => {{
+      globalThis.document = {{querySelectorAll: () => []}};
+      globalThis.api = async p => p.startsWith("/api/alarms/") ? {json.dumps(page)} : {{site: "lake"}};
       const d = await fromSeer({json.dumps(said)});
-      const marks = Object.keys(SEERS).map(k => mark(d, k).replace(/<[^>]*>/g, "").trim());
-      settled(d, "severity"); settled(d, "response");
-      return {{d, marks, after: [mark(d, "severity"), mark(d, "response")], alarm: d.role ? alarmOf(d) : null}};
-    }})()"""
+      const marks = x => Object.keys(SEERS).filter(k => mark(x, k)).map(k => k + (mark(x, k).includes("guess") ? "?" : ""));
+      return {{d, marks: [d, ...d.more].map(marks), then: {then}}};
+    }})()""")
 
 
 @needs_node
 def test_seers_draft_opens_in_the_form_with_what_is_missing_marked() -> None:
-    kept = {"stage": "draft", "entity": "lt-1", "role": "temperature", "summary": "Porch cold", "response": "Turn the heat up"}
-    said = {"id": "a", "text": "the porch is too cold", "alarm": kept, "missing": ["limit", "severity", "who"],
-            "guessed": ["response"], "first": {"kind": "above", "limit": None, "lasting": "30min"}}  # fmt: skip
-    got = js(seers(said, kept))
+    said = {"conditions": [row("above", None, "45min", "limit")], "missing": ["limit", "severity", "who"],
+            "guessed": ["response"], "alarm": {"summary": "Porch warm", "response": "Open a window"}}  # fmt: skip
+    set_both = 'settled(d, "severity"), settled(d, "response")'
+    got = seers(said, f'({set_both}, [mark(d, "severity"), mark(d, "response"), alarmOf(d)])')
     d = got["d"]
-    assert (d["kind"], d["limit"], d["lasting"], d["severity"], d["name"]) == ("above", "", "30min", None, "Porch")
-    assert got["marks"] == ["", "not said", "", "", "", "Seer's guess", "not said", ""]
-    assert got["after"] == ["", ""]  # once the person has set them
-    assert got["alarm"] == {"entity": "lt-1", "role": "temperature", "summary": "Porch cold", "response": "Turn the heat up",
-                            "severity": None}  # fmt: skip
+    assert (d["kind"], d["limit"], d["lasting"], d["severity"]) == ("above", "", "45min", None)
+    assert (d["name"], d["site"]) == ("Porch", "lake")
+    assert (d["id"], d["version"], d["stage"]) == ("a", 1, "draft")  # finishing it changes the same draft
+    assert got["marks"] == [["limit", "response?", "severity"]]
+    assert got["then"] == ["", "", {"entity": "lt-1", "namespace": "home", "role": "temperature", "summary": "Porch warm",
+                                    "response": "Open a window", "severity": None}]  # fmt: skip
+
+
+@needs_node
+def test_each_of_seers_conditions_keeps_its_own_words_and_marks() -> None:
+    rows = [row("on", None, "10min"), row("above", None, "30min", "limit"), row("above", 5, None, "minutes", **{"not": True})]
+    got = seers({"conditions": rows, "missing": ["limit", "minutes"], "alarm": {"conditions": {"any": []}}},
+                "(d.more[0].limit = 90, alarmOf(d).conditions)")  # fmt: skip
+    assert got["marks"] == [[], ["limit"], ["lasting"]]
+    at = {"entity": "lt-1", "role": "temperature"}
+    assert got["then"] == {"any": [at | {"high": 0.5, "on_delay": "10min", "holds": True}, at | {"high": 90, "on_delay": "30min"},
+                                   {"not": at | {"high": 5}}]}  # fmt: skip
 
 
 @needs_node
 def test_what_seer_found_nothing_to_watch_for_starts_at_the_first_step() -> None:
-    alarm = {"stage": "draft", "summary": "Sauna too hot", "severity": "severe", "limit": {"high": 200}}
-    said = {"id": None, "text": "the sauna is over 200", "alarm": alarm, "missing": ["reading"], "guessed": [],
-            "first": {"kind": "above", "limit": 200, "lasting": None}}  # fmt: skip
-    d = js(seers(said, None))["d"]
-    assert "id" not in d and "role" not in d
-    assert (d["kind"], d["limit"], d["lasting"], d["severity"], d["summary"]) == ("above", 200, "0min", "severe", "Sauna too hot")
+    d = seers({"id": None, "conditions": [row("above", 200, None, "reading", "minutes", reading=None)]})["d"]
+    assert "id" not in d and "role" not in d and "thing" not in d
+    assert (d["kind"], d["limit"], d["lasting"]) == ("above", 200, "0min")
+    for kind in ("silent", "falling"):  # these can't be at once
+        assert seers({"id": None, "conditions": [row(kind, None, None, reading=None)]})["d"]["lasting"] == "6h"

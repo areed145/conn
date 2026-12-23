@@ -79,7 +79,7 @@ from a page's link. Both list the pieces with their health and a link to each.
 With Seer among the pieces, the first step also has **Describe it**: "tell me if the front door is open for an hour while we're
 away". Seer turns that into a [draft](https://areed145.github.io/seer/explanation/drafts/), which opens in the same form. What you
 didn't say is marked **not said**, what Seer chose or worded is marked **Seer's guess**, and a mark goes once you set the field.
-What an alarm can't say is listed at the top. Seer can't turn the draft on: you go through the steps and do that. If Seer didn't find
+What isn't in the alarm is listed at the top, and again before you turn it on. The marks last while the form is open. Seer can't turn the draft on: you go through the steps and do that. If Seer didn't find
 what to watch, you pick it and the rest is filled in. If Seer is away the page says so, and the form works without it.
 
 ![The form as Seer filled it in](../assets/screens/phone-alarm-seer.png){ width="320" }

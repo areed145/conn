@@ -50,7 +50,7 @@ function moreOf(c, seen) {
     if (!x || typeof x !== "object") return null;
     const leaf = x.not || x, s = (seen || [])[i] || {}, {entity, place, where, role, stale_after} = leaf;
     if (x.not && (!i || x.on_delay) || !role || !(entity || place)) return null;
-    const limit = leaf.low == null && leaf.high == null ? {kind: "below", limit: "", lasting: leaf.on_delay || "0min"} : wordsOf(leaf);
+    const limit = leaf.low == null && leaf.high == null ? {kind: null, limit: "", lasting: leaf.on_delay || "0min"} : wordsOf(leaf);
     rows.push({watch: JSON.parse(JSON.stringify({entity, place, where})), role, name: bare(s.name || entity || place), unit: s.unit || "", stale: stale_after, not: !!x.not, ...limit});
   }
   return {join, rows};
@@ -191,7 +191,7 @@ async function alarmView(id) {
   const facts = [["Goes off when", readable(() => saysWhen(a, g.unit, g.conditions), UNREAD)], ["Only in mode", modesOf(a).join(", ")], ["Watches", a.conditions ? "" : [bare(g.name) || text(a.entity) || text(a.place), text(a.role)].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
     ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => text(x));
   main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
-    ${unfinished ? `<div class="card"><p><b>A draft${/^agent:/.test(g.by || "") ? ", made by Seer" : ""}.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
+    ${unfinished ? `<div class="card"><p><b>A draft${/^agent:/.test(g.by || "") ? `, made by ${esc(g.by === "agent:seer" ? "Seer" : g.by.slice(6))}` : ""}.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
     ${g.status === "active" && g.unsure ? `<div class="card"><p class="err">It can't tell whether to go off. ${saysSilent(g)}</p></div>` : ""}
     ${g.status === "active" && g.suppressed ? `<div class="card"><p><b>Held back.</b> ${esc(g.site)} is in mode ${esc(text(g.suppressed.mode))} since ${when(g.suppressed.since)}, so nothing new is told. What it finds is kept, and an alert somebody was told of still says when it ends.</p></div>` : ""}
     ${g.status === "active" && !g.unsure && !g.suppressed && modesOf(a).length && g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}
@@ -296,20 +296,27 @@ function settled(d, k) {
   for (const l of ["missing", "guessed"]) d.seer[l] = d.seer[l].filter(x => x !== SEERS[k]);
   document.querySelectorAll(`[data-mark="${k}"]`).forEach(x => x.remove());
 }
-const seerCard = d => !d.seer ? "" : `<div class="card"><p><b>Seer filled this in.</b> Check each field before you turn it on.</p><p class="meta">“${esc(d.seer.text)}”</p>
-  ${d.seer.left_out ? `<p class="err">Not in the alarm: ${esc(d.seer.left_out)}</p>` : ""}</div>`;
-/* Seer's draft as the form has it: opened from Sigint when it is kept there, else as far as it came. */
+const leftOut = d => d.seer && d.seer.left_out ? `<p class="err">Not in the alarm: ${esc(d.seer.left_out)}</p>` : "";
+const seerCard = d => !d.seer ? "" : `<div class="card"><p><b>Seer filled this in.</b> Check each field before you turn it on.</p><p class="meta">“${esc(d.seer.text)}”</p>${leftOut(d)}</div>`;
+/* Seer's draft as the form has it. The conditions are Seer's own rows: an alarm in Sigint can't say "above" before it has a limit.
+   One without a reading isn't kept anywhere yet, and starts at the first step. */
 async function fromSeer(v) {
-  const seer = {text: v.text, missing: v.missing || [], guessed: v.guessed || [], left_out: v.left_out || "", joined: !!v.alarm.conditions}, first = v.first || {}, a = v.alarm;
-  let d = null;
-  if (v.id) {
-    const got = await api("/api/alarms/" + encodeURIComponent(v.id));
-    await nameDraft(got.alarm, got.errors);
-    d = draftOf(got.alarm, got.rule);
-    if (!d) return null;
-  } else d = {summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: a.severity || null, within: a.respond_within || "", modes: modesOf(a), quiet: false};
-  if (first.kind && (!v.id || !d.kind)) Object.assign(d, {kind: first.kind, limit: first.limit ?? "", lasting: first.lasting || "0min", first: {kind: first.kind, lasting: first.lasting || "0min"}});
-  return Object.assign(d, {seer});
+  const a = v.alarm, rows = v.conditions || [], [c = {}, ...more] = rows, r = c.reading;
+  const own = x => ({missing: x.missing || [], guessed: x.guessed || []}), all = ["reading", "kind", "limit", "minutes"];
+  const rest = l => (l || []).filter(x => !all.includes(x));  // those of the conditions are with each
+  const d = {summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: a.severity || null, within: a.respond_within || "",
+    modes: modesOf(a), quiet: false, to: null, trigger: null, ...rowOf(c), join: a.conditions && a.conditions.any ? "any" : "all", more: more.map(x => ({...rowOf(x), not: !!x.not, seer: own(x)})),
+    seer: {text: v.text, left_out: v.left_out || "", missing: [...own(c).missing, ...rest(v.missing)], guessed: [...own(c).guessed, ...rest(v.guessed)]}};
+  d.first = {kind: d.kind, lasting: d.lasting};
+  if (!v.id) return d;
+  const got = (await api("/api/alarms/" + encodeURIComponent(v.id))).alarm;
+  let read = {};
+  try { read = await readings(r.entity, r.namespace); } catch (e) {}  // only its site, for the modes and who can hear
+  return Object.assign(d, {id: v.id, version: got.version, stage: "draft", site: read.site, thing: {entity: r.entity, namespace: r.namespace, tag_scheme: r.tag_scheme, role_attribute: r.role_attribute}});
+}
+function rowOf(c) {
+  const r = c.reading, needs = ["silent", "falling", "rising"].includes(c.kind);  // these can't be at once
+  return {kind: c.kind || null, limit: c.limit ?? "", lasting: c.lasting || (needs ? "6h" : "0min"), ...(r ? {watch: {entity: r.entity}, role: r.role, name: bare(r.name), unit: r.unit || "", steps: !!r.steps} : {})};
 }
 const field = (label, html) => `<div class="field"><span class="label">${label}</span>${html}</div>`;
 
@@ -342,7 +349,7 @@ async function pickThing(d, newest) {
   const also = location.hash === "#/make/also";
   const seer = !also && !d.was && !d.seer && await hasSeer();
   if (!newest()) return;
-  main.innerHTML = `${head(d, 1, "What")}${d.seer && !also && !d.was ? `<div class="card"><p><b>Seer didn't find what to watch.</b> Pick it here. ${d.seer.joined ? "It has several conditions: add the others after this one." : "What else you said is filled in."}</p><p class="meta">“${esc(d.seer.text)}”</p></div>` : ""}
+  main.innerHTML = `${head(d, 1, "What")}${d.seer && !also && !d.was ? `<div class="card"><p><b>Seer didn't find what to watch.</b> Pick it here. What else you said is filled in.</p><p class="meta">“${esc(d.seer.text)}”</p></div>` : ""}
     ${seer ? field("Describe it", `<textarea data-keep="said" id="said" rows="3" maxlength="2000" placeholder="Tell me if the front door is open for ten minutes while we're away">${esc(d.said || "")}</textarea>
       <div class="actions"><button class="wide" id="describe">Draft it with Seer</button></div><p class="err" id="away" hidden></p>`) + `<p class="note">Or fill it in yourself:</p>` : ""}
     ${field(also ? "What else has to be so" : "What to watch", `<input id="q" type="search" autocomplete="off" placeholder="Front door, freezer, utility room" value="${esc(d.q || "")}">`)}<div id="found"></div>`;
@@ -394,8 +401,12 @@ async function readingsOf(d, thing, found, current) {
       d.adding = {watch, name: bare(v.name), role: r.role, unit: r.unit || "", now: now(r), kind: r.steps ? "on" : "below", limit: "", lasting: "0min", not: false};
       d.on = -1; keep(); location.hash = "#/make/cond"; return;
     }
-    const said = d.seer && (d.kind === "silent" || ["on", "off"].includes(d.kind) === !!r.steps) ? {kind: d.kind, limit: d.limit, lasting: d.lasting} : {};
-    Object.assign(d, {was: null, flip: false, join: null, watch, more: [], thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
+    const more = d.more || [], old = d.was || d.thing || {};  // the others stay when a draft is to watch something else
+    if (more.length && old.namespace && v.namespace !== old.namespace) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
+    const goesOn = (d.id || d.seer) && d.kind && (d.kind === "silent" || ["on", "off"].includes(d.kind) === !!r.steps);
+    const said = goesOn ? {kind: d.kind, limit: d.limit, lasting: d.lasting, first: {kind: d.kind, lasting: d.lasting}} : {first: null};
+    if (d.seer && !d.id && String(d.limit ?? "") !== "") d.seer.guessed.push("limit");  // Seer didn't know the unit
+    Object.assign(d, {was: null, flip: false, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
       role: r.role, unit: r.unit || "", steps: r.steps, now: now(r), kind: r.steps ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
     keep(); location.hash = "#/make/what";
   });
@@ -409,30 +420,30 @@ function sayCond(d) {
   main.innerHTML = `${head(d, 1, "What")}
     ${field("What else has to be so", `<div class="card"><p><b>${esc(m.name)}</b> · ${esc(m.role)}</p>${m.now ? `<p class="meta">${esc(m.now)}</p>` : ""}</div>`)}
     ${field("How it counts", picks("not", {false: "When it is", true: d.join === "any" ? "When it isn't" : "Unless it is"}, !!m.not))}
-    ${field("", picks("kind", Object.fromEntries((flips ? ["on", "off"] : ["below", "above"]).map(k => [k, {below: "Below", above: "Above", on: "On or open", off: "Off or shut"}[k]])), m.kind))}
-    <div class="two">${flips ? "" : field(`Limit${m.unit ? ` (${esc(m.unit)})` : ""}`, `<input id="limit" type="number" step="any" inputmode="decimal" value="${esc(m.limit ?? "")}">`)}
-    ${field("For at least", `<select id="lasting">${options(how, m.lasting)}</select>`)}</div>
+    ${field(mark(m, "kind"), picks("kind", Object.fromEntries((flips ? ["on", "off"] : ["below", "above"]).map(k => [k, {below: "Below", above: "Above", on: "On or open", off: "Off or shut"}[k]])), m.kind))}
+    <div class="two">${flips ? "" : field(`Limit${m.unit ? ` (${esc(m.unit)})` : ""}${mark(m, "limit")}`, `<input id="limit" type="number" step="any" inputmode="decimal" value="${esc(m.limit ?? "")}">`)}
+    ${field("For at least" + mark(m, "lasting"), `<select id="lasting">${options(how, m.lasting)}</select>`)}</div>
     <p class="note"><a href="#" id="flip">${flips ? "It's a number, not on or off" : "It's on or off, not a number"}</a></p>
     <div class="actions"><button class="primary wide" id="next">Done</button><button class="wide" id="drop">Leave it out</button></div>`;
   const by = id => document.getElementById(id);
-  main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { m[b.dataset.set] = b.dataset.set === "not" ? b.dataset.to === "true" : b.dataset.to; keep(); sayCond(d); });
-  if (by("limit")) by("limit").oninput = e => { m.limit = e.target.value; keep(); };
-  by("lasting").onchange = e => { m.lasting = e.target.value; keep(); };
+  main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { settled(m, b.dataset.set); m[b.dataset.set] = b.dataset.set === "not" ? b.dataset.to === "true" : b.dataset.to; keep(); sayCond(d); });
+  if (by("limit")) by("limit").oninput = e => { m.limit = e.target.value; settled(m, "limit"); keep(); };
+  by("lasting").onchange = e => { m.lasting = e.target.value; settled(m, "lasting"); keep(); };
   by("flip").onclick = e => { e.preventDefault(); m.kind = flips ? "below" : "on"; m.holds = false; keep(); sayCond(d); };
   by("drop").onclick = () => { if (d.on < 0) d.adding = null; else d.more.splice(d.on, 1); keep(); location.hash = "#/make/what"; };
-  by("next").onclick = () => { if (lacksLimit(m)) return toast("What is the limit?"); if (d.on < 0) { d.more = [...(d.more || []), m]; d.on = d.more.length - 1; d.adding = null; keep(); } location.hash = "#/make/what"; };
+  by("next").onclick = () => { if (!m.kind) return toast("When does it count?"); if (lacksLimit(m)) return toast("What is the limit?"); if (d.on < 0) { d.more = [...(d.more || []), m]; d.on = d.more.length - 1; d.adding = null; keep(); } location.hash = "#/make/what"; };
 }
 
 /* The rest of 1: when it's wrong. */
 async function sayWhat(d, newest) {
-  const flips = (d.was ? ["on", "off"].includes(d.first.kind) : !!d.steps) !== !!d.flip;
+  const flips = (d.was || (d.seer && d.first && d.first.kind && d.first.kind !== "silent") ? ["on", "off"].includes(d.first.kind) : !!d.steps) !== !!d.flip;
   const more = d.more || [], all = flips ? ["on", "off", "silent"] : ["below", "above", "falling", "rising", "silent"];
   const kinds = more.length ? all.filter(k => LIMITS.includes(k)) : all;  // a trend or a silence is an alarm of its own
-  if (!kinds.includes(d.kind)) d.kind = kinds[0];
+  if (!kinds.includes(d.kind)) d.kind = d.id || d.seer ? null : kinds[0];  // a draft that never came to it: a person says which
   const trend = d.kind === "falling" || d.kind === "rising", number = trend || d.kind === "below" || d.kind === "above";
   const how = d.kind === "silent" ? only("30min", "1h", "2h", "6h", "12h", "1D", "2D") : trend ? only("1h", "2h", "4h", "6h", "12h", "1D", "2D", "3D")
     : only("0min", "5min", "10min", "15min", "30min", "1h", "2h", "6h", "12h", "1D");
-  const asItWas = d.was && d.kind === d.first.kind && d.lasting === d.first.lasting;  // a time of its own, made elsewhere
+  const asItWas = d.first && d.kind === d.first.kind && d.lasting === d.first.lasting;  // a time of its own, made elsewhere
   if (!how[d.lasting] && !asItWas) d.lasting = d.kind === "silent" || trend ? "6h" : "10min";
   keep();
   main.innerHTML = `${head(d, 1, "What")}${seerCard(d)}
@@ -441,7 +452,7 @@ async function sayWhat(d, newest) {
     <div class="two">${number ? field(`Limit${d.unit ? ` (${esc(d.unit)})` : ""}${mark(d, "limit")}`, `<input data-keep="limit" id="limit" type="number" step="any" inputmode="decimal" value="${esc(d.limit ?? "")}">`) : ""}
     ${field((trend ? "Within" : "For at least") + mark(d, "lasting"), `<select data-keep="lasting">${options(how, d.lasting)}</select>`)}</div>
     <p class="note"><a href="#" id="flip">${flips ? "It's a number, not on or off" : "It's on or off, not a number"}</a></p>
-    ${more.map((m, i) => `<button class="pick" data-more="${i}">${d.join === "any" ? m.not ? "Or not" : "Or" : m.not ? "Unless" : "And"} ${esc(saysJoined({all: [joinedOf({...d, more: [{...m, not: false}]})[d.join || "all"][1]]}, [m]))}<span class="label">${esc(m.role)} · tap to change</span></button>`).join("")}
+    ${more.map((m, i) => `<button class="pick" data-more="${i}">${d.join === "any" ? m.not ? "Or not" : "Or" : m.not ? "Unless" : "And"} ${esc(saysJoined({all: [joinedOf({...d, more: [{...m, not: false}]})[d.join || "all"][1]]}, [m]))}<span class="label">${esc(m.role)} · tap to change</span>${m.seer && [...m.seer.missing, ...m.seer.guessed].length ? `<span class="chip normal">check it</span>` : ""}</button>`).join("")}
     ${more.length ? field("It goes off when", picks("join", {all: "All of these are so", any: "Any of these is so"}, d.join || "all")) : ""}
     ${more.length && [d, ...more].some(x => x.kind === "below" || x.kind === "above") ? `<p class="note">A number counts for ${[d, ...more].some(x => x.stale) ? "a while" : lasts("2h")} after it was read. A sensor that has been silent for longer neither sets the alarm off nor clears it.</p>` : ""}
     ${LIMITS.includes(d.kind) && d.watch && more.length < 11 ? `<div class="actions"><button class="wide" id="also">Add a condition<span class="label">such as only when it's freezing outside</span></button></div>` : ""}
@@ -452,7 +463,7 @@ async function sayWhat(d, newest) {
   const also = document.getElementById("also");
   if (also) also.onclick = () => { d.q = ""; keep(); location.hash = "#/make/also"; };
   document.getElementById("flip").onclick = e => { e.preventDefault(); d.flip = !d.flip; keep(); makeAlarm("what"); };
-  next("means", () => number && lacksLimit(d) ? "What is the limit?" : more.some(lacksLimit) ? "One of the conditions has no limit yet" : "");
+  next("means", () => !d.kind || more.some(m => !m.kind) ? "When is it wrong?" : number && lacksLimit(d) ? "What is the limit?" : more.some(lacksLimit) ? "One of the conditions has no limit yet" : "");
 }
 
 /* 2. What it means: with nothing to do about it, it can only be a quiet page. */
@@ -513,7 +524,7 @@ async function tryIt(d, newest) {
       ${timesCard(v.times)}
       <p class="note">Nothing was sent. ${r.count ? days < 7 ? `There were readings for only the last ${days === 1 ? "day" : days + " days"}.` : "" : "No reading came in the past week."}${(d.modes || []).length ? ` This counts every mode; it will only go off in ${esc(d.modes.join(" or "))}.` : ""}</p>`
       : `<p class="err">It couldn't be tried: ${esc(why)}</p>`}
-    <p class="err" id="unsure" hidden></p>${mind.map(x => `<p class="err">${esc(x)}</p>`).join("")}
+    ${leftOut(d)}<p class="err" id="unsure" hidden></p>${mind.map(x => `<p class="err">${esc(x)}</p>`).join("")}
     <div class="actions"><button class="primary wide" id="on">${d.was && d.stage === "on" ? "Save the change" : "Turn it on"}</button>
       ${d.was && d.stage === "on" ? "" : `<button class="wide" id="trial">Run a quiet trial for a week<span class="label">it runs for real, and nobody is told</span></button>`}${later(d)}<button class="wide" id="back">Change it</button></div>`;
   if (v && v.conditions) v.conditions.forEach((c, i) => hover({...v, readings: c.readings}, c.readings, i)); else hover(v, r);
