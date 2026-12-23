@@ -96,6 +96,15 @@ def test_what_a_thing_has_and_who_can_hear(c: TestClient, owners: Owners) -> Non
     assert ("GET", "dispatch/api/triggers", {"subject": "sigint.hewie.alert.opened"}, None) in owners.calls
 
 
+def test_the_modes_an_alarm_can_apply_in(c: TestClient, owners: Owners) -> None:
+    assert c.get("/api/modes").json() == []  # a Sigint without them
+    lake = {"site": "lake", "mode": "home", "since": "2026-12-20T08:00:00Z", "modes": ["home", "away"]}
+    owners.answers["GET", "sigint/ops/modes"] = httpx.Response(200, json=[lake])
+    assert c.get("/api/modes").json() == [lake]
+    owners.answers["GET", "sigint/ops/modes"] = httpx.Response(500)
+    assert c.get("/api/modes").status_code >= 500
+
+
 def test_the_alarms_with_who_hears(c: TestClient, owners: Owners) -> None:
     got = c.get("/api/alarms").json()
     assert [(a["id"], a["rule"] and a["rule"]["rule"]["to"]) for a in got["alarms"]] == [("door-open", "owner"), ("other", None)]
@@ -175,6 +184,19 @@ def test_each_kind_of_wrong_and_back(kind: str, wrong: dict[str, Any]) -> None:
     assert sent == rest | {"severity": "severe"} | wrong
     back = f"alarmOf(draftOf({{id: 'a', version: 1, alarm: {json.dumps(sent)}}}, null))"
     assert js(back) == sent
+
+
+@needs_node
+def test_an_alarms_modes_and_back() -> None:
+    sent = js(f"alarmOf({json.dumps(DRAFT | {'kind': 'below', 'modes': ['away']})})")
+    assert sent["modes"] == ["away"]
+    back = f"draftOf({{id: 'a', version: 1, alarm: {json.dumps(sent)}}}, null)"
+    assert js(f"alarmOf({back})") == sent
+    assert "modes" not in js(f"alarmOf({{...{back}, modes: []}})")  # every mode again
+    for odd in ("away", [None, 3, "away"], {"a": 1}):  # a draft can say anything
+        assert js(f"modesOf({json.dumps({'modes': odd})})") == (["away"] if isinstance(odd, list) else [])
+    held = {"stage": "on", "status": "active", "suppressed": {"mode": "home", "since": "2026-12-20T08:00:00Z"}}
+    assert js(f"saysStage({json.dumps(held)})") == "held back (home)"
 
 
 @needs_node

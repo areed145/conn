@@ -38,6 +38,16 @@ async def readings(n: Neighbors, entity: str, namespace: str | None) -> Any:
     return await n.get("sigint", "/ops/readings", entity=entity, namespace=namespace)
 
 
+async def modes(n: Neighbors) -> Any:
+    """Each site's operating mode and the names it has, as Sigint judges its alarms by. None from one older than modes."""
+    try:
+        return await n.get("sigint", "/ops/modes")
+    except NeighborError as e:
+        if e.status == 404:
+            return []
+        raise
+
+
 async def hears(n: Neighbors, site: str) -> dict[str, Any]:
     """Who can be told about an alarm at ``site``: Dispatch's triggers that hear it, and every role with who holds it
     now. One that nobody holds at this hour can still be the right one."""

@@ -74,13 +74,16 @@ function alarmOf(d) {
   for (const k of ["consequence", "response"]) if ((d[k] || "").trim()) a[k] = d[k].trim();
   a.severity = d.severity;
   if (d.within) a.respond_within = d.within;
+  if ((d.modes || []).length) a.modes = d.modes;
   return a;
 }
+/* The operating modes it applies in, none for all of them. */
+const modesOf = a => Array.isArray(a.modes) ? a.modes.filter(m => m && typeof m === "string") : [];
 /* An alarm as a draft to change, or null when it says more than this form can show (a band, or a trend's own window). */
 function draftOf(got, rule) {
   const a = got.alarm, l = a.limit, f = a.forecast;
   const d = {name: bare(got.name), site: got.site, unit: got.unit || "", id: got.id, version: got.version, stage: got.stage || "on", was: a, role: a.role, ruleVersion: rule ? rule.version : null,
-    summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: a.severity || "major", within: a.respond_within || "",
+    summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: a.severity || "major", within: a.respond_within || "", modes: modesOf(a),
     to: rule ? rule.rule.to : null, trigger: rule ? rule.rule.trigger : null, quiet: rule ? rule.rule.quiet : false};
   if (a.silent_after) Object.assign(d, {kind: "silent", lasting: a.silent_after});
   else if (f) Object.assign(d, f.low != null ? {kind: "falling", limit: f.low} : {kind: "rising", limit: f.high}, {lasting: f.horizon});
@@ -151,7 +154,7 @@ const partly = g => g.status === "review" && (g.conditions || []).some(c => c.tr
 function saysStage(g) {
   if (g.stage === "draft") return "draft";
   if (g.stage === "trial") return g.status !== "active" ? `trial ${g.status === "paused" ? "paused" : "not watching"}` : g.over ? "trial over" : "on trial";
-  return g.status === "active" ? g.unsure ? "can't tell" : "" : g.status === "paused" ? "paused" : partly(g) ? "partly watching" : "not watching";
+  return g.status === "active" ? g.unsure ? "can't tell" : g.suppressed ? `held back (${text(g.suppressed.mode)})` : "" : g.status === "paused" ? "paused" : partly(g) ? "partly watching" : "not watching";
 }
 /* Sigint keeps a draft as it was sent, so a text may be anything. */
 const text = x => typeof x === "string" ? x : "";
@@ -179,11 +182,13 @@ async function alarmView(id) {
   if (mine !== turn) return;  // the person has moved on
   let change = null;  // stays so without its site, when the wrong people could be offered
   if (!v.errors.sigint) try { change = draftOf(g, v.rule); } catch (e) {}  // a draft that makes no sense can still be removed
-  const facts = [["Goes off when", readable(() => saysWhen(a, g.unit, g.conditions), UNREAD)], ["Watches", a.conditions ? "" : [bare(g.name) || text(a.entity) || text(a.place), text(a.role)].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
+  const facts = [["Goes off when", readable(() => saysWhen(a, g.unit, g.conditions), UNREAD)], ["Only in mode", modesOf(a).join(", ")], ["Watches", a.conditions ? "" : [bare(g.name) || text(a.entity) || text(a.place), text(a.role)].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
     ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => text(x));
   main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
     ${unfinished ? `<div class="card"><p><b>A draft.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
     ${g.status === "active" && g.unsure ? `<div class="card"><p class="err">It can't tell whether to go off. ${saysSilent(g)}</p></div>` : ""}
+    ${g.status === "active" && g.suppressed ? `<div class="card"><p><b>Held back.</b> ${esc(g.site)} is in mode ${esc(text(g.suppressed.mode))} since ${when(g.suppressed.since)}, so nobody is told. What it finds is kept.</p></div>` : ""}
+    ${g.status === "active" && !g.unsure && !g.suppressed && modesOf(a).length && g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}
     ${g.status === "active" || unfinished ? "" : `<div class="card"><p class="err">${g.status === "paused" ? "Paused" : partly(g) ? "Only partly watching" : "Not watching"}${g.note ? ": " + esc(g.note) : ""}</p></div>`}
     <div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>${unfinished ? "" : nowCard(g)}${errors(v.errors)}
     ${change || v.errors.sigint ? "" : `<p class="note">${unfinished ? "This form can't finish it" : "It says more than this form can show"}, so change it through Sigint's API.</p>`}
@@ -255,6 +260,14 @@ const send = (action, target, fields) => api("/api/act", {method: "POST", body: 
 const options = (map, now, first) => (first ? `<option value="">${first}</option>` : "") + [...new Set([...Object.keys(map), ...(now ? [now] : [])])]
   .map(k => `<option value="${esc(k)}" ${k === now ? "selected" : ""}>${esc(map[k] || k)}</option>`).join("");
 const only = (...keys) => Object.fromEntries(keys.map(k => [k, TIMES[k]]));
+/* Which modes an alarm applies in, of those its site has: none pressed is all of them. */
+async function modeField(d) {
+  let site = null;
+  try { site = (await api("/api/modes")).find(m => m.site === d.site); } catch (e) {}  // the alarm can be made without
+  const names = [...new Set([...(site ? site.modes : []), ...(d.modes || [])])];
+  return names.length ? field("Only in these modes", `<div class="picks" role="group">${names.map(m => `<button type="button" data-mode="${esc(m)}" aria-pressed="${(d.modes || []).includes(m)}">${esc(m)}</button>`).join("")}</div>
+    <p class="note">${(d.modes || []).length ? "In any other mode what it finds is kept, and nobody is told." : "None picked, so it always counts."}${site && site.mode ? ` ${esc(site.site)} is in mode ${esc(site.mode)} now.` : ""}</p>`) : "";
+}
 const picks = (name, map, now, more = "") => `<div class="picks ${more}" role="group">` + Object.entries(map).map(([k, x]) =>
   `<button type="button" data-set="${name}" data-to="${esc(k)}" aria-pressed="${k === String(now)}">${x}</button>`).join("") + `</div>`;
 const field = (label, html) => `<div class="field"><span class="label">${label}</span>${html}</div>`;
@@ -349,7 +362,9 @@ function sayCond(d) {
 }
 
 /* The rest of 1: when it's wrong. */
-async function sayWhat(d) {
+async function sayWhat(d, newest) {
+  const modes = await modeField(d);
+  if (!newest()) return;
   const flips = (d.was ? ["on", "off"].includes(d.first.kind) : !!d.steps) !== !!d.flip;
   const more = d.more || [], all = flips ? ["on", "off", "silent"] : ["below", "above", "falling", "rising", "silent"];
   const kinds = more.length ? all.filter(k => LIMITS.includes(k)) : all;  // a trend or a silence is an alarm of its own
@@ -370,7 +385,12 @@ async function sayWhat(d) {
     ${more.length ? field("It goes off when", picks("join", {all: "All of these are so", any: "Any of these is so"}, d.join || "all")) : ""}
     ${more.length && [d, ...more].some(x => x.kind === "below" || x.kind === "above") ? `<p class="note">A number counts for ${[d, ...more].some(x => x.stale) ? "a while" : lasts("2h")} after it was read. A sensor that has been silent for longer neither sets the alarm off nor clears it.</p>` : ""}
     ${LIMITS.includes(d.kind) && d.watch && more.length < 11 ? `<div class="actions"><button class="wide" id="also">Add a condition<span class="label">such as only when it's freezing outside</span></button></div>` : ""}
+    ${modes}
     <div class="actions"><button class="primary wide" id="next">Next</button>${later(d)}</div>`;
+  main.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
+    const m = b.dataset.mode, on = d.modes || [];
+    d.modes = on.includes(m) ? on.filter(x => x !== m) : [...on, m]; keep(); makeAlarm("what");
+  });
   main.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { d.on = +b.dataset.more; keep(); location.hash = "#/make/cond"; });
   const also = document.getElementById("also");
   if (also) also.onclick = () => { d.q = ""; keep(); location.hash = "#/make/also"; };
@@ -434,7 +454,7 @@ async function tryIt(d, newest) {
     ${v ? `<h1>${!r.count && !n ? "There is nothing to try it on" : n ? `It would have gone off ${["", "once", "twice"][n] || n + " times"} this week` : "It wouldn't have gone off this week"}</h1>
       ${n > 7 ? `<p class="err">That is more than once a day. People stop looking at an alarm like that.</p>` : ""}${v.conditions ? v.conditions.map((c, i) => `<p class="label">${esc(bare(c.name || c.entity))} · ${esc(c.role)}</p>${plot({...v, readings: c.readings}, {limit: c}, i)}`).join("") : plot(v, a)}
       ${timesCard(v.times)}
-      <p class="note">Nothing was sent. ${r.count ? days < 7 ? `There were readings for only the last ${days === 1 ? "day" : days + " days"}.` : "" : "No reading came in the past week."}</p>`
+      <p class="note">Nothing was sent. ${r.count ? days < 7 ? `There were readings for only the last ${days === 1 ? "day" : days + " days"}.` : "" : "No reading came in the past week."}${(d.modes || []).length ? ` This counts every mode; it will only go off in ${esc(d.modes.join(" or "))}.` : ""}</p>`
       : `<p class="err">It couldn't be tried: ${esc(why)}</p>`}
     <p class="err" id="unsure" hidden></p>${mind.map(x => `<p class="err">${esc(x)}</p>`).join("")}
     <div class="actions"><button class="primary wide" id="on">${d.was && d.stage === "on" ? "Save the change" : "Turn it on"}</button>
