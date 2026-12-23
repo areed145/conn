@@ -167,6 +167,25 @@ def test_a_sign_in_that_ran_out() -> None:
     assert out == ["manual"] * 4 + ["#/case/7", "reload"]  # once, and not for the action or while something is typed
 
 
+@needs_node
+@pytest.mark.parametrize(
+    ("others", "asks"),
+    [
+        ([("untested", "always")], True),
+        ([("failing", "always"), ("confirmed", "unanswered")], True),  # the failing one gets the page, the other much later
+        ([("confirmed", "unanswered")], False),  # it moves up, so it gets every page
+        ([("confirmed", "failed")], False),
+        ([("failing", "always"), ("confirmed", "failed")], False),
+    ],
+)
+def test_removing_the_only_way_that_works_asks_first(others: list[tuple[str, str]], asks: bool) -> None:
+    ways = [
+        {"channel": "a", "address": str(n), "state": s, "when": w} for n, (s, w) in enumerate([("confirmed", "always"), *others])
+    ]
+    script = (STATIC / "reach.js").read_text()
+    assert run(f"{script}\n(async () => lastThatWorks({json.dumps(ways)}, 0))()") is asks
+
+
 def test_what_a_home_screen_needs_is_served() -> None:
     c = TestClient(create_app(Config.model_validate({"http": {"console": False}})))
     assert 'rel="manifest" href="/static/conn.webmanifest" crossorigin="use-credentials"' in PHONE  # a sign-in is a cookie

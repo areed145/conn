@@ -10,6 +10,11 @@ const wayKey = w => w.channel + " " + w.address;
 
 /* The first way is for every page, so what moves up there becomes that. */
 function tidy(ways) { return ways.map((w, i) => ({channel: w.channel, address: w.address, when: i ? w.when : "always"})); }
+/* Whether taking a way out leaves nothing a page was seen to arrive on. One for when nobody answers doesn't get the first page. */
+function lastThatWorks(ways, i) {
+  const left = ways.filter((_, n) => n !== i);
+  return ways[i].state === "confirmed" && !tidy(left).some((w, n) => w.when !== "unanswered" && left[n].state === "confirmed");
+}
 function wayCard(w, i, mine, here) {
   const key = wayKey(w), waiting = sent[key] && !(w.confirmed && w.confirmed > sent[key].at);
   const how = w.state === "failing" ? `<p class="err">${esc(w.problem)}${w.failed ? `<span class="label">${when(w.failed)}</span>` : ""}</p>`
@@ -47,8 +52,12 @@ async function reachView() {
     toast(got.sent ? "Sent. Tap it when it arrives" : got.problem);
   }));
   each("arrived", "onclick", i => attempt(async () => { await send("confirm_reach", null, {test: sent[wayKey(v.ways[i])].test}); delete sent[wayKey(v.ways[i])]; toast("Good: pages reach you there"); }));
-  each("remove", "onclick", i => {
+  each("remove", "onclick", (i, b) => {
     if (keep.length === 1) return toast("That is the only way to reach you. Add another first");
+    if (lastThatWorks(keep, i) && !b.dataset.sure) {
+      b.dataset.sure = "yes"; b.textContent = "Remove anyway";
+      return toast("Nobody has seen a page arrive through what is left. Send a test there first");
+    }
     attempt(async () => {
       await keepWays(keep.filter((_, n) => n !== i), "Removed");
       if (onThis(v.ways[i])) await sub.unsubscribe().catch(() => {});  // only now: until Relay lets go of it, pages still come here
