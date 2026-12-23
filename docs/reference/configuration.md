@@ -35,6 +35,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `sign_in` | The OpenID Connect provider people [sign in](../how-to/sign-in.md) with: `issuer`, `client_id`, `client_secret` (leave out for a public client) and `url`, where people open Conn. Also `scopes` (`[openid, profile, groups]`), `name_claim` (`preferred_username`) and `timeout` in seconds (5). |
 | `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment; if it is unset, the log says so at start, and the screen says which variable is missing when the piece asks for it. `timeout` is in seconds. `sign_in: true` marks an owner that checks sign-ins itself: what a signed-in person reads and does there goes with their own sign-in, not Conn's token. |
 | `panels` | Which panels show, in order. See [Panels](../explanation/panels.md). |
+| `hierarchies` | Which of Lattice's hierarchies the `hierarchy` panel shows, in order, such as `[location]`. Left out, it shows every one a namespace declares, so name them when one isn't about places (a network, say). |
 | `live` | `enabled` (default on when `relay` is a neighbor), `watch` to replace a panel's subject patterns, `retry` in seconds. See [Live updates](../explanation/live.md). |
 
 | Variable | Sets |

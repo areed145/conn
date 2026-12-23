@@ -24,15 +24,19 @@ NONE = "none"  # it is of a kind that sends values, and has none
 
 
 async def _trees(n: Neighbors, space: str) -> list[Row]:
-    """Every hierarchy a namespace declares, from its tops down."""
+    """The hierarchies of a namespace that say where things are, from their tops down: those the config names, in its
+    order, or every one."""
     at = f"/api/ns/{quote(space, safe='')}/hierarchies"
-    whole = {"depth": DEPTH, "limit": WIDTH}
-    try:
-        return [await n.get("lattice", f"{at}/-/tree", **whole)]  # the only one there is
-    except NeighborError as e:
-        if e.status != 400:
-            raise
+    whole, wanted = {"depth": DEPTH, "limit": WIDTH}, n.cfg.hierarchies
+    if not wanted:
+        try:
+            return [await n.get("lattice", f"{at}/-/tree", **whole)]  # the only one there is
+        except NeighborError as e:
+            if e.status != 400:
+                raise
     names = [h["name"] for h in (await n.get("lattice", at))["hierarchies"]]
+    if wanted:
+        names = [x for x in wanted if x in names]
     return list(await asyncio.gather(*(n.get("lattice", f"{at}/{quote(x, safe='')}/tree", **whole) for x in names)))
 
 
