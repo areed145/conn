@@ -10,7 +10,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /` | The [terminal console](console.md), or a redirect to `/web` when it is off or not installed |
 | `GET /web` | The [web page](console.md#the-web-pages) |
 | `GET`, `POST /terminal/session`, `/terminal/ws` | How the console's page signs in and runs; not for other callers |
-| `GET /m/` | The phone's page: the triage queue at `#/`, one case at `#/case/<id>`, one command at `#/command/<id>`, one handover at `#/handover/<id>` (where a page's link lands), `#/handover` to offer your work to the next person, `#/reach` for how to reach you (a test page lands on `#/reach/<test>`), `#/alarms` for the alarms people made, `#/alarm/<id>` for one, and `#/make/<step>` to make or change one |
+| `GET /m/` | The phone's page: the triage queue at `#/`, one case at `#/case/<id>`, one command at `#/command/<id>`, one handover at `#/handover/<id>` (where a page's link lands), `#/handover` to offer your work to the next person, `#/reach` for how to reach you (a test page lands on `#/reach/<test>`), `#/alarms` for the alarms people made, `#/alarm/<id>` for one, `#/make/<step>` to make or change one, `#/processes` for how cases are worked, and `#/process/<name>` to see and change one |
 | `GET /api/session` | `{sign_in, name}`: whether people sign in to this Conn, and who is signed in here |
 | `GET /login?next=` | Sign in with the provider and come back to `next`, a path on this Conn (default `/web`). `404` without `sign_in` |
 | `POST /logout` | Forget the sign-in in this browser |
@@ -25,6 +25,8 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /api/handover/{id}` | One handover from Dispatch, with who is looking: `{viewer, handover}` |
 | `GET /api/things?q=` | The things in Lattice that fit `q`, in every namespace Conn may read, those with it in their name first: `[{id, name, kind, namespace}]`, 40 at most |
 | `GET /api/readings?entity=&namespace=` | What Sigint can watch about a thing: its answer to `GET /ops/readings` |
+| `GET /api/processes` | The [processes](https://areed145.github.io/dispatch/explanation/processes/#changing-one-on-a-screen) a person may change, from Dispatch, each with any draft |
+| `GET /api/processes/{name}` | `process`, from Dispatch, and `roles`: every role a step can go to, with who holds it now |
 | `GET /api/reach?viewer=` | How the viewer is [reached](https://areed145.github.io/relay/how-to/page-people/#let-people-choose), from Relay: their ways, how each is doing, and the channels to choose from. A signed-in person sees only their own |
 | `GET /api/on-call` | Who holds each role now, from Dispatch, each with a `warning` when a page might not reach them: nothing works, no test page arrived yet, or Relay can't say |
 | `GET /api/hears?site=` | Who can be told about an alarm at a site (default Conn's own): `{site, triggers, roles}`, Dispatch's triggers that hear it, and every role with who holds it now |
