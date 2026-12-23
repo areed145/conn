@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An alarm made on the phone can have several conditions, such as "front door open, and below 32 °F outside, unless the heat tape
+  is on" (areed145/relay#197). **Add a condition** picks another thing and reading. The try draws each reading, and the alarm's
+  page shows each condition as Sigint last saw it, and says when a silent sensor keeps it from being judged. Needs a Sigint whose
+  alarms take `conditions`.
 - **How cases are worked**, on the phone's page (areed145/relay#224). A process is drawn from top to bottom. Tapping a step opens
   a short form: what is to be done, who does it, how long they have, and who gets it when time runs out. Steps can be added,
   moved and taken out. Each change goes into a draft that Dispatch keeps, with what is wrong with it, until a person turns it

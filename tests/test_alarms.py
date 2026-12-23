@@ -190,6 +190,63 @@ def test_an_alarm_that_says_more_than_the_form_is_left_alone() -> None:
     assert js(f"alarmOf(draftOf({{id: 'a', version: 1, alarm: {json.dumps(kept)}}}, null))") == kept  # what it doesn't show stays
 
 
+JOINED = {
+    "entity": "lt-1", "namespace": "home", "summary": "Cold", "severity": "severe",
+    "conditions": {"all": [
+        {"entity": "lt-1", "role": "door", "high": 0.5, "holds": True, "on_delay": "10min"},
+        {"entity": "lt-2", "role": "temperature", "low": 32, "stale_after": "4h"},
+        {"not": {"entity": "lt-3", "role": "switch", "high": 0.5, "holds": True}},
+    ]},
+}  # fmt: skip
+SEEN = [{"name": "lake/Front door"}, {"name": "lake/Outside", "unit": "°F"}, {"name": "lake/Heat tape"}]
+
+
+@needs_node
+def test_several_conditions_and_back() -> None:
+    door = {"watch": {"entity": "lt-1"}, "name": "Front door", "role": "door", "kind": "on", "lasting": "10min", "limit": ""}
+    cold = {"watch": {"entity": "lt-2"}, "name": "Outside", "unit": "°F", "role": "temperature", "kind": "below", "limit": "32",
+            "lasting": "0min", "stale": "4h"}  # fmt: skip
+    tape = {"watch": {"entity": "lt-3"}, "name": "Heat tape", "role": "switch", "kind": "on", "lasting": "0min", "not": True}
+    draft = DRAFT | {"response": "", "thing": {"entity": "lt-1", "namespace": "home"}} | door | {"more": [cold, tape]}
+    assert js(f"alarmOf({json.dumps(draft)})") == JOINED
+    got = f"draftOf({{id: 'a', version: 1, alarm: {json.dumps(JOINED)}, conditions: {json.dumps(SEEN)}}}, null)"
+    assert js(f"alarmOf({got})") == JOINED
+    words = "Front door on or open for 10 minutes and Outside below 32 °F, unless Heat tape on or open"
+    assert js(f"[saysWhen({json.dumps(JOINED)}, '', {json.dumps(SEEN)}), autoSays({got})]") == [words, words]
+    alone = js(f"(d => {{ d.more = []; return alarmOf(d); }})({got})")  # the others left out: an alarm on one reading again
+    assert "conditions" not in alone and (alone["entity"], alone["role"]) == ("lt-1", "door")
+    assert alone["limit"] == {"high": 0.5, "holds": True, "on_delay": "10min"}
+
+
+@needs_node
+def test_a_condition_can_be_added_to_an_alarm_and_a_draft_may_lack_its_limit() -> None:
+    placed = {k: v for k, v in DOOR.items() if k != "entity"} | {"place": "ha_area=lake/porch", "where": {"platform": "zha"}}
+    more = [{"watch": {"entity": "lt-2"}, "name": "Out", "role": "temperature", "kind": "below", "limit": "", "lasting": "1h"}]
+    got = js(f"(d => {{ d.more = {json.dumps(more)}; d.join = 'any'; return alarmOf(d); }})"
+             f"(draftOf({{id: 'a', version: 1, alarm: {json.dumps(placed)}}}, null))")  # fmt: skip
+    first, second = got["conditions"]["any"]
+    assert (first["place"], first["where"], first["role"]) == ("ha_area=lake/porch", {"platform": "zha"}, "door")
+    assert second == {"entity": "lt-2", "role": "temperature"} and got["place"] == "ha_area=lake/porch"
+    assert not {"role", "where", "limit"} & set(got)
+    kept = json.dumps(got | {"stage": "draft"})
+    back = f"draftOf({{id: 'a', version: 1, stage: 'draft', alarm: {kept}}}, null)"
+    assert js(f"(d => [d.more[0].kind, d.more[0].limit])({back})") == ["below", ""]
+
+
+@needs_node
+@pytest.mark.parametrize("change", [
+    {"all": [{"any": JOINED["conditions"]["all"]}, JOINED["conditions"]["all"][1]]},
+    {"all": JOINED["conditions"]["all"], "on_delay": "5min"},
+    {"not": JOINED["conditions"]["all"][0]},
+    {"all": JOINED["conditions"]["all"][::-1]},
+    {"all": [JOINED["conditions"]["all"][0], {"entity": "lt-2", "role": "temperature", "low": 1, "high": 9}]},
+])  # fmt: skip
+def test_conditions_that_say_more_than_the_form_are_left_alone(change: dict[str, Any]) -> None:
+    alarm = json.dumps(JOINED | {"conditions": change})
+    assert js(f"draftOf({{id: 'a', version: 1, alarm: {alarm}}}, null)") is None
+    assert js(f"saysWhen({alarm}, '', [])")  # and it can still be read
+
+
 @needs_node
 def test_an_id_and_the_words() -> None:
     assert js('[idOf("Chalet: 10 °C, à l\'aube!"), idOf("°"), idOf("Cold", 2)]') == ["chalet-10-c-a-l-aube", "alarm", "cold-2"]
