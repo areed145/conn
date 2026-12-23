@@ -1,0 +1,65 @@
+/* Notifications on this device (areed145/conn#59): what this browser needs before it can get them, turning them on, and going
+   where one leads. Loaded before the page's own script. sw.js shows them; Relay keeps where to send them and sends them. */
+const LANDING = "conn-landing", LANDING_MS = 10 * 60 * 1000;
+const b64url = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromB64url = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const onHomeScreen = () => !!navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+
+/* Why notifications can't be turned on here, in words that say what to do, or "". */
+function noPush() {
+  if (!window.isSecureContext) return "Open Conn at its https address first. Browsers allow notifications nowhere else.";
+  if (apple() && !onHomeScreen()) return "Add Conn to your Home Screen first: in Safari, tap Share, then Add to Home Screen. Open it from there and come back here.";
+  if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)) return "This browser can't show notifications from a web page. Try another one.";
+  if (Notification.permission === "denied") return "Notifications from Conn are turned off on this device. Allow them in its settings, then come back here.";
+  return "";
+}
+function deviceName() {
+  const ua = navigator.userAgent, os = /iPhone/.test(ua) ? "iPhone" : apple() ? "iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "Computer";
+  const browser = /Edg/.test(ua) ? "Edge" : /Firefox/.test(ua) ? "Firefox" : /Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "";
+  return onHomeScreen() || !browser ? os : `${browser} on ${os}`;
+}
+const worker = () => navigator.serviceWorker.register("/m/sw.js", {scope: "/m/"});
+
+/* This browser's subscription, or null. It never asks for anything. */
+async function subscription() {
+  if (!("serviceWorker" in navigator && "PushManager" in window)) return null;
+  const reg = await navigator.serviceWorker.getRegistration("/m/").catch(() => null);
+  return reg ? reg.pushManager.getSubscription().catch(() => null) : null;
+}
+/* Asks for permission, so it has to be called straight from a tap. Gives the address Relay sends to. */
+async function turnOn(key) {
+  if (await Notification.requestPermission() !== "granted") throw new Error("Notifications weren't allowed, so nothing changed");
+  await worker();
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && b64url(sub.options.applicationServerKey) !== key) { await sub.unsubscribe(); sub = null; }  // made for a key Relay no longer has
+  sub = sub || await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: fromB64url(key)});
+  return `${sub.endpoint}#k=${b64url(sub.getKey("p256dh"))}&a=${b64url(sub.getKey("auth"))}&n=${encodeURIComponent(deviceName())}`;
+}
+
+/* Where a tapped notification leads, once, or where the page was when a sign-in ran out. */
+async function keepLanding(hash) {
+  try { await (await caches.open(LANDING)).put("/m/landing", new Response(JSON.stringify({hash, at: Date.now()}))); } catch (e) { /* it opens on the first page */ }
+}
+async function landing() {
+  try {
+    const kept = await caches.open(LANDING), r = await kept.match("/m/landing");
+    if (!r) return "";
+    await kept.delete("/m/landing");
+    const {hash, at} = await r.json();
+    return Date.now() - at < LANDING_MS && hash.startsWith("#/") ? hash : "";
+  } catch (e) { return ""; }  // not on https, where there are no notifications either
+}
+/* The first page goes there unless its address already says where. An open one goes there whenever it is shown again. */
+async function firstPage(draw) {
+  const to = await landing();
+  if (to && ["", "#", "#/"].includes(location.hash) && to !== "#/") location.hash = to;  // which draws it
+  else draw();
+  const go = async () => { const to = await landing(); if (!to) return; if (to === location.hash) draw(); else location.hash = to; };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) go(); });
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", e => { if (e.data === "landing") go(); });
+    if (window.Notification && Notification.permission === "granted") worker().catch(() => {});  // so it stays up to date
+  }
+}

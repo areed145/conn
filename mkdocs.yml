@@ -85,6 +85,7 @@ nav:
       - Add a panel: how-to/add-a-panel.md
       - Sign people in: how-to/sign-in.md
       - Open Conn from outside: how-to/outside.md
+      - Get notifications from Conn: how-to/notifications.md
       - Connect an agent: how-to/connect-an-agent.md
   - Reference:
       - reference/index.md

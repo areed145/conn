@@ -6,4 +6,5 @@ Steps for a job you already know you want to do. To learn Conn from the start, b
 - [Add a panel](add-a-panel.md): show a new question from one piece's API, and redraw it live.
 - [Sign people in](sign-in.md): Pocket ID or another provider, so every action is somebody's.
 - [Open Conn from outside](outside.md): an address that works from anywhere, behind a sign-in.
+- [Get notifications from Conn](notifications.md): pages on your phone, with no other app.
 - [Connect an agent](connect-an-agent.md): give an agent the same overview a person sees.

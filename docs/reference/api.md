@@ -1,7 +1,7 @@
 # HTTP API
 
 Served by `conn serve` on port 8090. When a token is set, every route except `/healthz`, `/`,
-`/web`, `/m/`, `/terminal/*`, `/static/*`, `/api/session` and the sign-in pages needs `Authorization: Bearer <CONN_TOKEN>`. Where people
+`/web`, `/m/`, `/m/sw.js`, `/terminal/*`, `/static/*`, `/api/session` and the sign-in pages needs `Authorization: Bearer <CONN_TOKEN>`. Where people
 [sign in](../how-to/sign-in.md), the sign-in's cookie does too, and the token only reads. The OpenAPI page is at `/docs`.
 
 | Route | Does |
@@ -11,6 +11,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /web` | The [web page](console.md#the-web-pages) |
 | `GET`, `POST /terminal/session`, `/terminal/ws` | How the console's page signs in and runs; not for other callers |
 | `GET /m/` | The phone's page: the triage queue at `#/`, one case at `#/case/<id>`, one command at `#/command/<id>`, one handover at `#/handover/<id>` (where a page's link lands), `#/handover` to offer your work to the next person, `#/reach` for how to reach you (a test page lands on `#/reach/<test>`), `#/alarms` for the alarms people made, `#/alarm/<id>` for one, `#/make/<step>` to make or change one, `#/places` for where things are with their last values, `#/processes` for how cases are worked, and `#/process/<name>` to see and change one |
+| `GET /m/sw.js` | The phone page's service worker, which shows [notifications](../how-to/notifications.md) and opens what a tapped one is about |
 | `GET /api/session` | `{sign_in, name}`: whether people sign in to this Conn, and who is signed in here |
 | `GET /login?next=` | Sign in with the provider and come back to `next`, a path on this Conn (default `/web`). `404` without `sign_in` |
 | `POST /logout` | Forget the sign-in in this browser |

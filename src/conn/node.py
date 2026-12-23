@@ -9,9 +9,21 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-_JS, _SVG = "text/javascript", "image/svg+xml"
-_STATIC = {"alarms.js": _JS, "forms.js": _JS, "processes.js": _JS, "reach.js": _JS, "places.js": _JS,
-           "logo.svg": _SVG, "favicon.svg": _SVG}
+_JS, _SVG, _PNG = "text/javascript", "image/svg+xml", "image/png"
+_STATIC = {
+    "alarms.js": _JS,
+    "forms.js": _JS,
+    "processes.js": _JS,
+    "reach.js": _JS,
+    "places.js": _JS,
+    "push.js": _JS,
+    "logo.svg": _SVG,
+    "favicon.svg": _SVG,
+    "icon-180.png": _PNG,
+    "icon-192.png": _PNG,
+    "icon-512.png": _PNG,
+    "conn.webmanifest": "application/manifest+json",
+}
 
 
 def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
@@ -31,6 +43,12 @@ def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
     @app.get("/m", include_in_schema=False)
     async def phone_slash() -> RedirectResponse:
         return RedirectResponse("/m/")
+
+    @app.get("/m/sw.js", include_in_schema=False)
+    async def worker() -> Response:
+        """The phone page's service worker. It is here, not under ``/static``, because one can only serve pages below itself."""
+        script = files("conn").joinpath("static/sw.js").read_bytes()
+        return Response(script, media_type=_JS, headers={"Cache-Control": "no-cache"})
 
     @app.get("/static/{name}", include_in_schema=False)
     async def static(name: str) -> Response:
