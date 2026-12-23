@@ -116,3 +116,19 @@ finds is kept and nobody is told, and the alarm's page says it is held back. Wha
 An alarm made over Sigint's API that says more than the form can show, such as a band with two limits or conditions within conditions, is listed and can be removed
 but not changed here. An alarm from a site's setup isn't listed. It needs `lattice`, `sigint` and `dispatch` under `neighbors:`
 (see [An alarm has two owners](../explanation/actions.md#an-alarm-has-two-owners)).
+
+### How cases are worked, on the phone
+
+`/m/#/processes` lists the processes a person may change, and each is drawn from top to bottom: who has each step, for how long, and
+what happens when time runs out. Tap a step to change it, or **+** to add one. Changes go into a
+[draft](https://areed145.github.io/dispatch/explanation/processes/#changing-one-on-a-screen) in Dispatch, which no case follows until
+you turn it on.
+
+With Seer among the pieces, **Describe a change** is under the picture: "after the first step, have ops check the house within 30
+minutes". Seer turns that into the [draft](https://areed145.github.io/seer/explanation/drafts/#how-cases-are-worked), and the picture
+shows what is new or changed. What you didn't say is marked **not said**, what Seer chose is marked **Seer's guess**, and what no step can say is listed at the top. A step's marks go once you save it,
+and all of them when the page is reloaded. Another sentence adds to Seer's draft. Once you change the draft yourself it is yours, and Seer leaves it alone
+until you turn it on or drop it. Seer can't turn one on. Whoever may use this screen can have Seer write a draft; turning it on takes the same right as
+changing a step by hand.
+
+![Two sentences as a draft of the steps](../assets/screens/phone-process-seer.png){ width="320" }

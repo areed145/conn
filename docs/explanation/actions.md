@@ -25,6 +25,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `remove_alarm` | Sigint `DELETE /ops/alarms/{id}` | `fields.version` in the query |
 | `save_recipient` | Dispatch `PUT /api/recipients/{id}` | `fields.rule`, with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `remove_recipient` | Dispatch `DELETE /api/recipients/{id}` | `fields.version` and `by=viewer` in the query |
+| `draft_process` | Seer `POST /drafts/process` | `{"process": target, "text": fields.text}`: a sentence as a [draft change to a process](https://areed145.github.io/seer/explanation/drafts/#how-cases-are-worked), which Seer keeps in Dispatch and can't turn on |
 | `save_process` | Dispatch `PUT /api/processes/{target}` | `fields.process` (`{"steps": [...], "stage": "draft" \| "on"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `restore_process` | Dispatch `DELETE /api/processes/{target}` | `fields.version`, `fields.draft` (drop only the draft) and `by=viewer` in the query |
 | `save_reach` | Relay `PUT /api/reach/{viewer}` | `fields.reach` (`{"ways": [...]}`), with `fields.version` and `by=viewer` in the query |

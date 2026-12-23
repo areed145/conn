@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Describe a change**, under the picture of how a kind of case is worked (areed145/dispatch#66). Seer turns a sentence such as "after
+  the first step, have ops check the house within 30 minutes" into a draft that shows in the picture, with what wasn't said and what
+  Seer guessed marked, for a person to check and turn on. New action `draft_process`. Needs a Seer with `POST /drafts/process` and a
+  Dispatch that lets an agent keep a draft.
 - **Describe it**, on the first step of a new alarm on the phone (areed145/relay#226). Seer turns a sentence into a draft that opens
   in the form, with what wasn't said and what Seer guessed marked, for a person to check and turn on. New action `draft_alarm`. Needs a
   Seer with `POST /drafts/alarm`; without one the form is as it was. A draft can also be pointed at something else to watch.
