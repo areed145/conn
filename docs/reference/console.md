@@ -86,8 +86,8 @@ choose what to do with it:
 
 When one reading isn't enough, **Add a condition** joins another to it: "front door open for 10 minutes, and below 32 °F outside,
 unless the heat tape is on". The alarm goes off when all of them are so, or any. Each has its own time. The try draws every
-reading, and the alarm's page shows each condition as Sigint last saw it. A sensor that goes silent neither sets the alarm off nor
-clears it, and the page says so.
+reading, and the alarm's page shows each condition as Sigint last saw it. A number counts for 2 hours after it was read, and a door or a switch
+until it says otherwise. A sensor that has been silent for longer neither sets the alarm off nor clears it, and the page says so.
 
 ![An alarm with more than one condition](../assets/screens/phone-alarm-conditions.png){ width="320" }
 

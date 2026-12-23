@@ -219,6 +219,19 @@ def test_several_conditions_and_back() -> None:
 
 
 @needs_node
+@pytest.mark.parametrize("given", [
+    {}, "x", 5, [], [None], {"all": "x"}, {"all": {}}, {"all": 5}, {"all": [None]}, {"any": [[]]}, {"not": None}, {"not": "x"},
+    {"all": [{"not": [None]}, 3]}, {"all": [{"entity": 4, "low": "x"}]}, {"all": [{}, {"not": {}}]},
+])  # fmt: skip
+def test_a_draft_that_makes_no_sense_can_still_be_listed(given: Any) -> None:
+    alarm = json.dumps({"stage": "draft", "summary": "x", "conditions": given})
+    page = "globalThis.readings = async () => { throw new Error('no'); }"
+    shown = f"(async () => {{ {page}; await namesOf({alarm}); return typeof saysWhen({alarm}); }})()"
+    assert js(shown) == "string"
+    assert js(f"draftOf({{id: 'a', version: 1, stage: 'draft', alarm: {alarm}}}, null)") is None
+
+
+@needs_node
 def test_a_condition_can_be_added_to_an_alarm_and_a_draft_may_lack_its_limit() -> None:
     placed = {k: v for k, v in DOOR.items() if k != "entity"} | {"place": "ha_area=lake/porch", "where": {"platform": "zha"}}
     more = [{"watch": {"entity": "lt-2"}, "name": "Out", "role": "temperature", "kind": "below", "limit": "", "lasting": "1h"}]
