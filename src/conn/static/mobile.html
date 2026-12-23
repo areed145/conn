@@ -344,7 +344,7 @@ async function route() {
     else if (kind === "reach") await (id ? arrived(decodeURIComponent(id)) : reachView());
     else if (kind === "handover") await (id ? handoverView(decodeURIComponent(id)) : handoverDraft());
     else await home();
-  } catch (e) { if (turn > mine && !location.hash.startsWith("#/make")) return; main.innerHTML = `<p class="err">${esc(e.message)}</p><p><a href="#/">Back to triage</a></p>`; }
+  } catch (e) { if (turn > mine && kind !== "make") return; main.innerHTML = `<p class="err">${esc(e.message)}</p><p><a href="#/">Back to triage</a></p>`; }
 }
 window.addEventListener("hashchange", route);
 fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").textContent = h.site || "").catch(() => {});

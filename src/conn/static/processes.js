@@ -17,6 +17,8 @@ function whoSays(p, s, i) {
   if (s.agent) return `${spoken(s.agent)}, an agent`;
   return i && accepted(p) ? "Whoever accepted the case" : "Whoever the case goes to";
 }
+/* A step in one form, whatever order Dispatch or the site's file has its fields in, to tell whether two are the same. */
+const flat = x => JSON.stringify(x, (k, y) => y && typeof y === "object" && !Array.isArray(y) ? Object.fromEntries(Object.entries(y).filter(([, z]) => z != null && z !== "").sort()) : y);
 const timeSays = (p, s) => timed(p, s) ? "the alarm's own time" : s.sla ? SPANS[s.sla] || s.sla : "no time limit";
 function lateSays(p, s) {
   if (!s.sla && !timed(p, s)) return "";
@@ -42,7 +44,6 @@ async function processList() {
 async function processView(name) {
   const here = turn, v = await api("/api/processes/" + encodeURIComponent(name)), p = v.process, d = p.draft, steps = draftSteps(p);
   if (here !== turn) return;
-  const flat = x => JSON.stringify(x, (k, y) => y && typeof y === "object" && !Array.isArray(y) ? Object.fromEntries(Object.entries(y).filter(([, z]) => z != null && z !== "").sort()) : y);
   const was = new Map(p.steps.map(s => [s.name, flat(s)])), now = new Set(steps.map(s => s.name));
   const before = (rows, s, both) => rows.slice(0, rows.findIndex(x => x.name === s.name)).map(x => x.name).filter(n => both.has(n)).sort().join("\n");
   const fresh = s => !d ? "" : !was.has(s.name) ? "new" : was.get(s.name) !== flat(s) ? "changed" : before(p.steps, s, now) !== before(steps, s, was) ? "moved" : "";
@@ -126,11 +127,14 @@ async function stepView(name, at, place) {
       if (location.hash !== form) return toast(e.message);
       if (e.status !== 409) toast(e.message);
       else try {  // someone else saved: what was typed stays, on top of theirs
-        p = (await api("/api/processes/" + encodeURIComponent(name))).process; steps = draftSteps(p);
-        i = making ? Math.min(i, steps.length) : steps.findIndex(x => x.name === s.name);
+        const after = making && i ? steps[i - 1].name : "", got = await api("/api/processes/" + encodeURIComponent(name));
+        if (location.hash !== form) return;
+        p = got.process; steps = draftSteps(p);
+        const theirs = steps.findIndex(x => x.name === (making ? after : s.name));
+        i = !making ? theirs : theirs < 0 ? Math.min(i, steps.length) : theirs + 1;
         if (i < 0) { toast("Someone took this step out just now"); location.hash = processLink(name); return; }
-        toast("Someone changed it just now. Save again to add yours to theirs");
-      } catch (err) { toast(err.message); }
+        toast(making || flat(steps[i]) === flat(s) ? "Someone changed it just now. Save again to add yours to theirs" : "Someone changed this step just now. Save again to put yours in place of theirs");
+      } catch (err) { if (location.hash !== form) return; toast(err.message); }
       main.querySelectorAll("button").forEach(b => b.disabled = false); bounds();
       return;
     }
