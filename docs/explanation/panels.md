@@ -14,7 +14,7 @@ the data, so every row is the owner's own.
 | `cases` | Dispatch `GET /cases?state=open` | Open cases. While the site a case came from is quiet (Relay `GET /api/sites`), `no news since` says when it was last heard |
 | `commands` | Helm `GET /commands?state=pending` | Commands waiting for approval, with **Approve** and **Reject** |
 | `state` | Relay `GET /api/state` | Last values, one row per component, with the quality and age Relay judged |
-| `hierarchy` | Lattice `GET /api/ns/<ns>/hierarchies/-/tree`, Relay `GET /api/state` | Where things are, opened a level at a time, each with its [last value](../reference/console.md#where-things-are) and how old it is, and how many values a closed place holds |
+| `hierarchy` | Lattice `GET /api/ns/<ns>/hierarchies/<name>/tree`, Relay `GET /api/state` | Where things are, opened a level at a time, each with its [last value](../reference/console.md#where-things-are) and how old it is, and how many values a closed place holds |
 | `sources` | Relay `GET /api/sources` | Which sources are online, since when, and why one went offline |
 | `sites` | Relay `GET /api/sites` | Which sites the hub hears, since when, and when a quiet one was last heard |
 | `answers` | Seer `GET /answers` | Seer's latest answers and the lessons they cite |

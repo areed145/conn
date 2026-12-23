@@ -504,18 +504,16 @@ class ConnConsole(Switching[None]):
             if name == HOME:
                 self.stale.clear()
                 got = {p["name"]: p for p in await self.server.get("/api/overview")}
-                gone = {"rows": [], "error": "this Conn no longer has this panel"}
                 if self.opened is not None and "hierarchy" in got:  # the overview doesn't know what is open there
-                    got["hierarchy"] = self.panels["hierarchy"]
+                    got["hierarchy"] = await self._places()
+                gone = {"rows": [], "error": "this Conn no longer has this panel"}
                 self.panels = {name: got.get(name, p | gone) for name, p in self.panels.items()}
                 self._draw_home()
             else:
                 self.stale.discard(name)
                 asked = self.opened
-                if name == "hierarchy" and asked is not None:
-                    got = await self.server.get("/api/hierarchy", open=sorted(asked) or [""])
-                else:
-                    got = await self.server.get(f"/api/panels/{name}")
+                places = name == "hierarchy" and asked is not None
+                got = await (self._places() if places else self.server.get(f"/api/panels/{name}"))
                 if name == "hierarchy" and asked != self.opened:  # something was opened meanwhile, and that is being read
                     return
                 self.panels[name] = got
@@ -523,6 +521,10 @@ class ConnConsole(Switching[None]):
             self._summary()
         except Unreachable as e:
             self.say(str(e), BAD)
+
+    async def _places(self) -> Any:
+        """The hierarchy with what is open here."""
+        return await self.server.get("/api/hierarchy", open=sorted(self.opened or ()) or [""])
 
     @work(exclusive=True, group="follow")
     async def follow(self) -> None:
@@ -739,6 +741,8 @@ class ConnConsole(Switching[None]):
         if row is None:
             return
         is_open = row.get("open")
+        if is_open is not None and self.opened is not None:  # what was asked for last, which may still be on its way
+            is_open = str(row["id"]) in self.opened
         if want is False and not is_open:
             if (parent := key.rpartition("/")[0]) in rows:
                 table.move_cursor(row=list(rows).index(parent))

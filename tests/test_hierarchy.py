@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 from typing import Any
 
 import httpx
@@ -16,6 +18,10 @@ from conn.neighbors import Neighbors
 from conn.settings import Config
 from conn.tui import ConnConsole
 
+from .test_web import NODE, PHONE, STATIC
+
+PLACES = (STATIC / "places.js").read_text()
+ESC = next(line for line in PHONE.splitlines() if line.startswith("function esc("))
 Row = dict[str, Any]
 
 
@@ -89,10 +95,10 @@ def web(pieces: Pieces) -> TestClient:
     return TestClient(start(pieces))
 
 
-def start(pieces: Pieces) -> Any:
+def start(pieces: Pieces, **http: Any) -> Any:
     urls = {"relay": {"url": "http://relay"}, "lattice": {"url": "http://lattice"}}
     cfg = Config.model_validate({"viewer": "adam", "panels": ["hierarchy"], "neighbors": urls, "live": {"enabled": False},
-                                 "http": {"console": False}})  # fmt: skip
+                                 "http": {"console": False} | http})  # fmt: skip
     return create_app(cfg, Conn(cfg, Neighbors(cfg, httpx.MockTransport(pieces))))
 
 
@@ -136,10 +142,29 @@ def test_a_house_none_of_whose_sensors_ever_sent_anything(web: TestClient, piece
     assert got["hewie"]["counts"] == {"none": 1} and got["lake/garage/freezer/door"]["quality"] == "none"
 
 
+def test_a_place_with_a_value_of_its_own_still_counts_what_is_inside(web: TestClient, pieces: Pieces) -> None:
+    pieces.state = [*STATE, state("freezer", power=value("on"))]
+    got = rows(web, "lake", "garage")["lake/garage/freezer"]
+    assert got["value"] == "on; 3 with a value, 1 bad, 1 no news, 1 never sent one" and got["quality"] == "good"
+
+
+def test_things_that_never_send_values_are_not_missing_one(web: TestClient, pieces: Pieces) -> None:
+    people = node("team", "group", "Team", node("kate", "person", "T/L Kate"))
+    pieces.spaces["people"] = {"org": {"roots": [people]}}
+    got = rows(web, "team")["team/kate"]
+    assert got["quality"] is None and got["name"] == "T/L Kate"  # only a whole word of the top's name is a prefix
+
+
+def test_it_needs_the_token(pieces: Pieces) -> None:
+    c = TestClient(start(pieces, token="s3cret"))
+    assert c.get("/api/hierarchy").status_code == 401
+    assert c.get("/api/hierarchy", headers={"Authorization": "Bearer s3cret"}).status_code == 200
+
+
 def test_a_thing_that_measures_several(web: TestClient, pieces: Pieces) -> None:
     pieces.state = [state("temp", {"motion": value("off", age=9e4)}, humidity=value("41"), temperature=value("-4", age=5.0))]
     got = rows(web, *ALL)["lake/garage/temp"]
-    assert (got["value"], got["quality"], got["age_s"]) == ("humidity 41, temperature -4, motion off", "stale", 5.0)
+    assert (got["value"], got["quality"], got["age_s"]) == ("humidity 41, temperature -4, motion off", "stale", 9e4)
     assert [v["quality"] for v in got["values"]] == ["good", "good", "stale"]
 
 
@@ -191,4 +216,25 @@ async def test_the_console_opens_and_closes_a_place(pieces: Pieces) -> None:
             con.print(app.query_one("#hierarchy-detail", Static).content)
         assert "closed" in said.get() and "no news since then, 25 h ago" in said.get()
         assert (await press("left", "left"))[5] == "▸ AC/DC Freezer"  # to its parent, then closes that
-        assert "Hewie" in (await press("1"))[0]
+        await press("right", "right")  # the second before the first is read, or after: open either way
+        assert "Door" in await press("r")
+        pieces.state = [state("temp", temperature=value("99"))]
+        await press("1")
+        for _ in range(60):  # Home reads it again too, with what is open
+            await p.pause(0.05)
+            app.stale.add("hierarchy")
+            if any(r["value"] == "99" for r in app.panels["hierarchy"]["rows"]):
+                break
+        assert "99" in [r["value"] for r in app.panels["hierarchy"]["rows"]]
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_the_phone_escapes_names_and_says_what_a_value_is_worth(web: TestClient, pieces: Pieces) -> None:
+    pieces.spaces["home"]["location"] = {"roots": [node("a", "area", "<b>A", node("temp", "e", "T"), node("x", "e", "X"))]}
+    pieces.state = [state("temp", {"t": value("<i>", age=32400.0)})]
+    given = json.dumps(list(rows(web).values()))
+    script = f"const sessionStorage = {{getItem: () => null}};\n{ESC}\n{PLACES}\nconsole.log({given}.map(placeRow).join(''))"
+    assert NODE
+    said = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
+    assert "<b>A" not in said and "&lt;b&gt;A" in said and "<i>" not in said and "&lt;i&gt;" in said
+    assert "no news for 9h" in said and "never sent a value" in said and "1 no news · 1 never sent" in said

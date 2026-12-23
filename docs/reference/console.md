@@ -52,7 +52,7 @@ each thing and how long ago it came. It is here and on the phone, at `/m/#/place
 |---|---|
 | **good**, **uncertain**, **bad** | What Relay makes of the value, with its reason. A sensor Home Assistant calls unavailable is bad; one whose site is quiet, or that is later than expected, is uncertain |
 | **no news** | Nothing came for so long that Relay's value has expired. The last one still shows, in gray. Many things only send a value when it changes, so a light that stayed off says this too |
-| **never sent a value** | Relay has none, though other things of its kind send them |
+| **never sent a value** | Relay has none, though other things of its kind send them. When Relay has no values for anything here, everything at the end of a branch says it |
 
 A closed place counts what is inside, so a room says that one of its sensors is bad before you open it. A thing with two parents, such as
 a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened until you

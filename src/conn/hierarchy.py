@@ -62,7 +62,7 @@ class _Tree:
                 todo += self.under[x["id"]]
         self.values = values or {}
         self.known = values is not None
-        self.senders = {k for i, k in self.kind.items() if i in self.values}
+        self.senders: set[str] = set()  # the kinds that send values, in any hierarchy: rows() fills it in
 
     def holds(self, i: str) -> bool:
         return bool(self.under.get(i) or self.more.get(i))
@@ -99,18 +99,19 @@ def _rows(tree: _Tree, tops: list[Row], opened: set[str] | None) -> list[Row]:
     def add(x: Row, above: tuple[str, ...], top: str) -> None:
         i, name = x["id"], str(x.get("name") or x["id"])
         head, _, rest = name.partition("/")
-        if above and head and rest and top.startswith(head.lower()):  # "lake/Garage", when it is under Lake or Lake House
+        if above and head and rest and head.lower() in top.split():  # "lake/Garage", when it is under Lake or Lake House
             name = rest
         holds, values = tree.holds(i) and i not in above, tree.values.get(i, [])
         shut = not holds or (bool(above) if opened is None else i not in opened)
         counts = tree.counts(i) if holds else {}
-        newest = min(values, key=lambda v: v.get("age_s") or 0, default={})
         own = ", ".join(f"{v['component']} {v['value']}" if len(values) > 1 else str(v["value"]) for v in values)
         quality = tree.quality(i)
+        # when it came: the newest of those that made it this good or bad
+        newest = min((v for v in values if v["quality"] == quality), key=lambda v: v.get("age_s") or 0, default={})
         out.append({
             "place": "/".join((*above, i)), "id": i, "name": name, "depth": len(above), "open": not shut if holds else None,
             "kind": (tree.kinds.get(x["kind"]) or {}).get("label") or x["kind"],
-            "value": own or says(counts), "quality": quality,
+            "value": "; ".join(x for x in (own, says(counts)) if x), "quality": quality,
             "time": newest.get("time"), "age_s": newest.get("age_s"), "why": newest.get("why"),
             "values": values, "counts": counts,
         })  # fmt: skip
@@ -143,7 +144,11 @@ async def rows(n: Neighbors, opened: set[str] | None = None) -> list[Row]:
             return None
 
     values, found = await asyncio.gather(last(), asyncio.gather(*(_trees(n, s) for s in spaces)))
-    out = [r for trees in found for t in trees for r in _rows(_Tree(t, values), t["roots"], opened)]
+    trees = [(_Tree(t, values), t["roots"]) for ts in found for t in ts]
+    senders = {k for tree, _ in trees for i, k in tree.kind.items() if i in tree.values}
+    for tree, _ in trees:
+        tree.senders = senders
+    out = [r for tree, tops in trees for r in _rows(tree, tops, opened)]
     if missing:
         raise Partly(str(missing), out)
     return out
