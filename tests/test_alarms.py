@@ -494,3 +494,12 @@ def test_what_seer_found_nothing_to_watch_for_starts_at_the_first_step() -> None
     assert (d["kind"], d["limit"], d["lasting"]) == ("above", 200, "0min")
     for kind in ("silent", "falling"):  # these can't be at once
         assert seers({"id": None, "conditions": [row(kind, None, None, reading=None)]})["d"]["lasting"] == "6h"
+
+
+@needs_node
+def test_no_side_of_a_limit_is_saved_before_a_person_says_which() -> None:
+    d = DRAFT | {"kind": None, "limit": "40"}
+    assert "limit" not in js(f"alarmOf({json.dumps(d)})")
+    two = d | {"watch": {"entity": "lt-1"}, "more": [{"watch": {"entity": "lt-2"}, "role": "door", "kind": None, "limit": "4"}]}
+    assert js(f"alarmOf({json.dumps(two)}).conditions") == {"all": [{"entity": "lt-1", "role": "temperature"},
+                                                                    {"entity": "lt-2", "role": "door"}]}  # fmt: skip

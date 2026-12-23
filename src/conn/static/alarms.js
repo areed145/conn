@@ -32,7 +32,7 @@ function wordsOf(l) {
   return {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !!l.holds, lasting: l.on_delay || "0min"};
 }
 const joined = d => (d.more || []).length > 0;
-const lacksLimit = d => !["on", "off", "silent"].includes(d.kind) && (String(d.limit ?? "").trim() === "" || !isFinite(+d.limit));
+const lacksLimit = d => !d.kind || !["on", "off", "silent"].includes(d.kind) && (String(d.limit ?? "").trim() === "" || !isFinite(+d.limit));
 /* Several conditions as Sigint takes them: the alarm's own reading first, which is what the alert is about. One that a draft
    hasn't come to the limit of keeps its thing and its role, and Sigint says what is missing. */
 function joinedOf(d) {
@@ -67,6 +67,7 @@ function alarmOf(d) {
   } else if (d.was && d.was.conditions) { delete a.entity; delete a.place; Object.assign(a, d.watch, {role: d.role}); }  // the others were taken away
   if (joined(d)) ;
   else if (d.kind === "silent") a.silent_after = d.lasting;
+  else if (!d.kind) ;  // nobody has said which side of the limit is wrong
   else if (blank && !["on", "off"].includes(d.kind)) ;
   else if (d.kind === "falling" || d.kind === "rising") a.forecast = {[d.kind === "falling" ? "low" : "high"]: n, horizon: d.lasting};
   else a.limit = limitOf(d);
@@ -349,7 +350,7 @@ async function pickThing(d, newest) {
   const also = location.hash === "#/make/also";
   const seer = !also && !d.was && !d.seer && await hasSeer();
   if (!newest()) return;
-  main.innerHTML = `${head(d, 1, "What")}${d.seer && !also && !d.was ? `<div class="card"><p><b>Seer didn't find what to watch.</b> Pick it here. What else you said is filled in.</p><p class="meta">“${esc(d.seer.text)}”</p></div>` : ""}
+  main.innerHTML = `${head(d, 1, "What")}${d.seer && !also && !d.was && !d.id ? `<div class="card"><p><b>Seer didn't find what to watch.</b> Pick it here. What else you said is filled in.</p><p class="meta">“${esc(d.seer.text)}”</p></div>` : ""}
     ${seer ? field("Describe it", `<textarea data-keep="said" id="said" rows="3" maxlength="2000" placeholder="Tell me if the front door is open for ten minutes while we're away">${esc(d.said || "")}</textarea>
       <div class="actions"><button class="wide" id="describe">Draft it with Seer</button></div><p class="err" id="away" hidden></p>`) + `<p class="note">Or fill it in yourself:</p>` : ""}
     ${field(also ? "What else has to be so" : "What to watch", `<input id="q" type="search" autocomplete="off" placeholder="Front door, freezer, utility room" value="${esc(d.q || "")}">`)}<div id="found"></div>`;
@@ -404,7 +405,8 @@ async function readingsOf(d, thing, found, current) {
     const more = d.more || [], old = d.was || d.thing || {};  // the others stay when a draft is to watch something else
     if (more.length && old.namespace && v.namespace !== old.namespace) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
     const goesOn = (d.id || d.seer) && d.kind && (d.kind === "silent" || ["on", "off"].includes(d.kind) === !!r.steps);
-    const said = goesOn ? {kind: d.kind, limit: d.limit, lasting: d.lasting, first: {kind: d.kind, lasting: d.lasting}} : {first: null};
+    const sort = goesOn ? d.kind : null;  // what doesn't fit this reading is for the person to say again
+    const said = d.id || d.seer ? {kind: sort, limit: goesOn ? d.limit : "", lasting: d.lasting, first: {kind: sort, lasting: d.lasting}} : {first: null};
     if (d.seer && !d.id && String(d.limit ?? "") !== "") d.seer.guessed.push("limit");  // Seer didn't know the unit
     Object.assign(d, {was: null, flip: false, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
       role: r.role, unit: r.unit || "", steps: r.steps, now: now(r), kind: r.steps ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
@@ -439,11 +441,12 @@ async function sayWhat(d, newest) {
   const flips = (d.was || (d.seer && d.first && d.first.kind && d.first.kind !== "silent") ? ["on", "off"].includes(d.first.kind) : !!d.steps) !== !!d.flip;
   const more = d.more || [], all = flips ? ["on", "off", "silent"] : ["below", "above", "falling", "rising", "silent"];
   const kinds = more.length ? all.filter(k => LIMITS.includes(k)) : all;  // a trend or a silence is an alarm of its own
-  if (!kinds.includes(d.kind)) d.kind = d.id || d.seer ? null : kinds[0];  // a draft that never came to it: a person says which
+  if (!kinds.includes(d.kind)) d.kind = !d.kind && (d.id || d.seer) ? null : kinds[0];  // a draft that never came to it: a person says which
   const trend = d.kind === "falling" || d.kind === "rising", number = trend || d.kind === "below" || d.kind === "above";
   const how = d.kind === "silent" ? only("30min", "1h", "2h", "6h", "12h", "1D", "2D") : trend ? only("1h", "2h", "4h", "6h", "12h", "1D", "2D", "3D")
     : only("0min", "5min", "10min", "15min", "30min", "1h", "2h", "6h", "12h", "1D");
-  const asItWas = d.first && d.kind === d.first.kind && d.lasting === d.first.lasting;  // a time of its own, made elsewhere
+  const sort = k => k === "silent" ? k : ["falling", "rising"].includes(k) ? "trend" : "limit";
+  const asItWas = d.first && sort(d.kind) === sort(d.first.kind) && d.lasting === d.first.lasting;  // a time of its own, made elsewhere
   if (!how[d.lasting] && !asItWas) d.lasting = d.kind === "silent" || trend ? "6h" : "10min";
   keep();
   main.innerHTML = `${head(d, 1, "What")}${seerCard(d)}
