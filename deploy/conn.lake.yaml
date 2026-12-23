@@ -5,7 +5,7 @@ site: lake
 viewer: adam
 http:
   port: 8110
-  # token: from CONN_TOKEN (see lake.env), for the web pages and the API
+  token: "${CONN_TOKEN}"   # from lake.env, for the web pages and the API; without it Conn won't start, since anyone could act
   console_sign_in: false   # the terminal console at / only shows things; Cloudflare Access guards it from outside
   # console_act: true      # lets whoever opens it accept, decline, claim and complete as the viewer; never approve commands
   consoles: 5              # open at once, about 80 MB each

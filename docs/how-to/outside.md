@@ -6,8 +6,9 @@ are for a Cloudflare Tunnel with Cloudflare Access. Another proxy works too if i
 
 !!! warning "The sign-in comes first"
 
-    With `http.console_sign_in: false`, or no token, whoever reaches Conn sees what it shows. Guard the name before
-    anything answers at it, and keep the network closed until you have checked.
+    With `http.console_sign_in: false`, whoever reaches Conn sees what it shows. With no `CONN_TOKEN` they can also act as
+    the `viewer`, so set one first: `/api/info` must answer `401` without it. Guard the name before anything answers at it,
+    and keep the network closed until you have checked.
 
 1. **Guard the name.** In Cloudflare Zero Trust, under **Access controls → Applications**, add the name, such as
    `conn.example.net`, to a self-hosted application whose policy allows only the people who may open Conn. Leave the path
@@ -29,7 +30,7 @@ VPN. Conn's phone page says so when it is opened over `https` and a link isn't.
 ## What it doesn't do
 
 Access decides who gets in, and Conn isn't told who that was: without [`sign_in`](sign-in.md) everyone acts as the configured
-`viewer`. Before Helm is among the `neighbors` of a Conn that can be reached from outside, have people sign in, so that an
+`viewer`. When a sign-in to Access runs out while a page is open, the page shows errors until you reload it. Before Helm is among the `neighbors` of a Conn that can be reached from outside, have people sign in, so that an
 approval is somebody's.
 
 ## What Conn needs from the proxy

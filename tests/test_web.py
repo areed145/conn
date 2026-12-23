@@ -65,6 +65,7 @@ def test_no_page_on_the_phone_shows_a_bare_priority() -> None:
 @pytest.mark.parametrize(("opened", "url", "says"), [
     ("https://conn.example.net/m/", "http://192.168.1.20:8096", True),
     ("https://conn.example.net/m/", "https://relay.example.net", False),
+    ("https://conn.example.net/m/", ":8096", False),  # no VPN would help
     ("http://nuc:8110/m/", "http://192.168.1.20:8096", False),
     ("http://nuc:8110/m/", ":8096", False),
 ])
