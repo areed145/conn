@@ -601,3 +601,25 @@ def test_a_text_the_form_wrote_before_it_named_the_reading_still_follows() -> No
     got = {"id": "a", "version": 1, "name": "lake/Bedroom", "unit": "°F", "alarm": alarm}
     words = js(f"(d => {{ d.limit = 55; reword(d); return d.summary; }})(draftOf({json.dumps(got)}, null))")
     assert words == "Bedroom temperature: below 55 °F"
+
+
+@needs_node
+@pytest.mark.parametrize("then", ["buttons[0].onclick()", "(location.hash = '#/make/what')", "(location.hash = '#/alarms')"])
+def test_a_second_tap_or_leaving_changes_nothing_the_alarm_watches(then: str) -> None:
+    got = js(
+        """(async () => {
+      const box = {entity: "d1", name: "lake/Box", namespace: "home", tag_scheme: "ha"};
+      box.readings = [{role: "temperature", tag: "s.a", now: 38, unit: "F"}, {role: "other", tag: "s.b", now: 1, unit: "F"}];
+      const buttons = [0, 1].map(i => ({dataset: {i}}));
+      Object.assign(globalThis, {location: {hash: "#/make/also"}, esc: String, sessionStorage: {setItem() {}}});
+      globalThis.api = () => new Promise(ok => setTimeout(() => ok(box), 5));
+      const d = {was: {namespace: "home"}, watch: {entity: "freezer"}, name: "Freezer", to: "owner"};
+      await readingsOf(d, {id: "d1", name: "lake/Box"}, {querySelectorAll: () => buttons}, () => true);
+      const first = buttons[0].onclick(), second = THEN;
+      await Promise.all([first, second]);
+      return [d.name, d.watch.entity, d.to, !!d.adding, location.hash];
+    })()""".replace("THEN", then)
+    )
+    left = "hash" in then
+    assert got[:3] == ["Freezer", "freezer", "owner"] and got[3] is not left
+    assert got[4] == (then.split("'")[1] if left else "#/make/cond")

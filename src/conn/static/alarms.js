@@ -417,13 +417,16 @@ async function readingsOf(d, thing, found, current) {
   found.innerHTML = `<h2>${esc(bare(v.name))}</h2>` + (v.note ? `<p class="err">${esc(v.note)}</p>` : "") + (v.readings.length ? v.readings.map((r, i) => (i && i === heard ? `<details><summary>${v.readings.length - heard} more that said nothing yet</summary>` : "") +
     `<button class="pick" data-i="${i}">${esc(roleSays(r.role))}<span class="label">${esc(now(r))} · ${esc(r.tag)}</span></button>`).join("") + (heard && heard < v.readings.length ? "</details>" : "")
     : `<p class="note">It has no readings of its own. Pick a sensor or device instead.</p>`);
+  const at = location.hash;
+  let taps = 0;
   const pick = async one => {
+    const mine = ++taps, still = () => mine === taps && current() && location.hash === at;  // not tapped again, nor gone from here
     let v, r;  // from here on the picked reading as a thing of its own: a role of the whole can go to another sensor when one is added or gone
-    try { v = await readings(`${whole.tag_scheme}=${one.tag}`, whole.namespace); r = v.readings.find(x => x.tag === one.tag); } catch (e) { if (current()) toast(e.message); return; }
-    if (!current()) return;
+    try { v = await readings(`${whole.tag_scheme}=${one.tag}`, whole.namespace); r = v.readings.find(x => x.tag === one.tag); } catch (e) { if (still()) toast(e.message); return; }
+    if (!still()) return;
     if (!r) return toast("Sigint can't watch that one by itself");
     const watch = {entity: v.entity}, flips = isSwitch(r, v.note);
-    if (location.hash === "#/make/also") {
+    if (at === "#/make/also") {
       const space = d.was ? d.was.namespace : d.thing.namespace;
       if (space && v.namespace !== space) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
       d.adding = {watch, name: bare(v.name), role: r.role, unit: r.unit || "", now: now(r), kind: flips ? "on" : "below", limit: "", lasting: "0min", not: false};
