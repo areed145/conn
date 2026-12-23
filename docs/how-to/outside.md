@@ -6,20 +6,24 @@ are for a Cloudflare Tunnel with Cloudflare Access. Another proxy works too if i
 
 !!! warning "The sign-in comes first"
 
-    With `http.console_sign_in: false`, whoever reaches Conn sees what it shows. With no `CONN_TOKEN` they can also act as
-    the `viewer`, so set one first: `/api/info` must answer `401` without it. Guard the name before anything answers at it,
-    and keep the network closed until you have checked.
+    With `http.console_sign_in: false`, whoever reaches Conn sees what it shows. With no `CONN_TOKEN`, or with
+    `http.console_act: true`, they can also act as the `viewer`. Then the proxy's sign-in is the only one from outside, and
+    nothing but the proxy and your own network may reach Conn's port. Guard the name before anything answers at it.
 
 1. **Guard the name.** In Cloudflare Zero Trust, under **Access controls → Applications**, add the name, such as
    `conn.example.net`, to a self-hosted application whose policy allows only the people who may open Conn. Leave the path
    empty, so it covers every address under the name. Don't add a bypass or a public path: Conn needs none.
-2. **Add the route.** On the tunnel, publish the same name to `http://<conn's host>:<port>`. Under its additional
+2. **Add the route.** Give Conn a tunnel of its own, run beside it, so no other machine needs to reach Conn's port.
+   `deploy/docker-compose.lake.yml` has one, off until you start it. Cloudflare finishes making a tunnel only once it has
+   connected, so start it, then stop it again before you add the route. Publish the name to `http://conn:<port>`. Under its additional
    settings, turn on **Protect with Access** and pick that application. The tunnel then checks Access's signature itself,
    and refuses a request that came some other way. Leave **HTTP Host Header** empty.
-3. **Check from outside** while the tunnel's host still can't reach Conn. A browser that hasn't signed in must get
+3. **Check from outside** before the tunnel is started. A browser that hasn't signed in must get
    Access's page at `/`, `/m/`, `/web`, `/api/info` and `/terminal/ws`.
-4. **Open the network** from the tunnel's host to Conn's port, and nothing else there.
-5. **Sign in** and open `/m/` and `/`. The phone's page asks for Conn's token once, because a browser keeps it per address.
+4. **Start the tunnel:** put `TUNNEL_TOKEN=...` in `tunnel.env` beside the compose file, readable by you only, and add
+   `--profile tunnel` to the `docker compose ... up -d` you start Conn with. Check from outside again.
+5. **Sign in** and open `/m/` and `/`. With a `CONN_TOKEN`, the phone's page asks for it once, because a browser keeps it
+   per address.
 
 ## The links to the other pieces
 

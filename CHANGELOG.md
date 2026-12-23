@@ -9,8 +9,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - How to [open Conn from outside](docs/how-to/outside.md), behind a proxy that signs people in, and the lake's settings for
   `conn.kk6gpv.net` (areed145/relay#263). Its links to the other pieces are full addresses now, since a bare port leads nowhere
-  from there: change `OPS_OS_LINKS` in `lake.env` to match. The lake's Conn
-  no longer starts without `CONN_TOKEN`. The phone's page says when the others need a VPN.
+  from there: change `OPS_OS_LINKS` in `lake.env` to match. The lake's
+  compose file has a Cloudflare Tunnel for Conn alone, off until started with `--profile tunnel`. The phone's page says when the others need a VPN.
 - `hierarchies` in the config names the Lattice hierarchies that **Where things are** shows, so a network of what connects to what
   stays out of it (#56). The lake's config names `location`.
 - **Where things are** (areed145/conn#54), a new panel `hierarchy` and a page on the phone at `/m/#/places`: Lattice's hierarchy opened a

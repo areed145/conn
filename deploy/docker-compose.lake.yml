@@ -14,3 +14,10 @@ services:
     volumes:
       - ./conn.lake.yaml:/etc/conn/conn.yaml:ro
     restart: unless-stopped
+  tunnel:              # conn.kk6gpv.net, from Cloudflare to Conn and nothing else; docs/how-to/outside.md comes first
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]   # off until started with --profile tunnel
+    command: ["tunnel", "--no-autoupdate", "run"]
+    env_file: [{path: tunnel.env, required: false}]   # TUNNEL_TOKEN=..., mode 600; not in lake.env, which Conn reads
+    depends_on: [conn]
+    restart: unless-stopped
