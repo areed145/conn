@@ -1,11 +1,12 @@
 # Conn on the lake NUC, beside the Relay hub and Dispatch. The pager's link (Relay's notify bridge) opens
-# http://lake-nuc:8110/m/#/case/<id> here, so the phone lands on the case with Accept and Decline.
+# https://conn.kk6gpv.net/m/#/case/<id> here, so the phone lands on the case with Accept and Decline. That name comes
+# through Cloudflare Access, which lets only Adam in, and lake-nuc:8110 stays open on the house network and Tailscale.
 site: lake
 viewer: adam
 http:
   port: 8110
   # token: from CONN_TOKEN (see lake.env), for the web pages and the API
-  console_sign_in: false   # the terminal console at / is on the LAN and tailnet only, and only shows things
+  console_sign_in: false   # the terminal console at / only shows things; Cloudflare Access guards it from outside
   # console_act: true      # lets whoever opens it accept, decline, claim and complete as the viewer; never approve commands
   consoles: 5              # open at once, about 80 MB each
 neighbors:
@@ -13,6 +14,7 @@ neighbors:
   relay:    {url: "http://host.docker.internal:8096", token: "${RELAY_TOKEN}"}
   sigint:   {url: "http://host.docker.internal:8098", token: "${SIGINT_API_KEY}"}  # alarms people make
   dispatch: {url: "http://host.docker.internal:8100", token: "${DISPATCH_TOKEN}"}
-  # helm and seer join in later releases; until then their panels say they aren't configured
+  # Seer joins in a later release; until then its panel says it isn't configured.
+  # Don't add helm: Conn can be reached from outside, so that waits for areed145/relay#265.
 panels: [triage, on_call, health, sites, sources, hierarchy, state, work, cases, alerts]
 hierarchies: [location]    # where things are; Lattice also has the network, which isn't a place

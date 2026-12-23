@@ -252,7 +252,9 @@ function pieces(rows) {
   if (!rows.some(r => r.url)) return "";
   const line = r => `<span><i class="dot ${r.ok ? "ok" : r.ok === false ? "no" : ""}"></i>${esc(r.piece)}</span>
     <span class="label">${r.piece === "conn" ? "you are here" : r.ok === false ? "down" : r.ok ? "" : "not checked"}</span>`;
-  return `<h2>Pieces</h2><nav class="card pieces">` + rows.map(r => r.url && r.piece !== "conn" ? `<a href="${esc(at(r.url))}">${line(r)}</a>` : `<div>${line(r)}</div>`).join("") + `</nav>`;
+  // Opened from outside at an https name, while the others are still at an address inside: a tap would only time out.
+  const inside = location.protocol === "https:" && rows.some(r => r.url && r.piece !== "conn" && !r.url.startsWith("https:"));
+  return `<h2>Pieces</h2>${inside ? `<p class="note">Away from home, the other pieces open only over your VPN.</p>` : ""}<nav class="card pieces">` + rows.map(r => r.url && r.piece !== "conn" ? `<a href="${esc(at(r.url))}">${line(r)}</a>` : `<div>${line(r)}</div>`).join("") + `</nav>`;
 }
 
 async function home() {

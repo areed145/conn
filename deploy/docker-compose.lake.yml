@@ -1,7 +1,7 @@
 # Conn on the lake NUC. Start the Relay hub and Dispatch first.
 #   cp lake.env.example lake.env   # fill in the tokens
 #   docker compose -f docker-compose.lake.yml --env-file lake.env up -d
-# The phone opens http://lake-nuc:8110/m/ (on the house network or Tailscale).
+# The phone opens https://conn.kk6gpv.net/m/ from anywhere, or http://lake-nuc:8110/m/ on the house network or Tailscale.
 services:
   conn:
     build: ..

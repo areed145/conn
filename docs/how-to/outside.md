@@ -1,0 +1,40 @@
+# Open Conn from outside
+
+Conn can have an address that works from anywhere, behind a proxy that signs people in before anything reaches it. These steps
+are for a Cloudflare Tunnel with Cloudflare Access. Another proxy works too if it does what
+[the last section](#what-conn-needs-from-the-proxy) lists.
+
+!!! warning "The sign-in comes first"
+
+    With `http.console_sign_in: false`, or no token, whoever reaches Conn sees what it shows. Guard the name before
+    anything answers at it, and keep the network closed until you have checked.
+
+1. **Guard the name.** In Cloudflare Zero Trust, under **Access controls → Applications**, add the name, such as
+   `conn.example.net`, to a self-hosted application whose policy allows only the people who may open Conn. Leave the path
+   empty, so it covers every address under the name. Don't add a bypass or a public path: Conn needs none.
+2. **Add the route.** On the tunnel, publish the same name to `http://<conn's host>:<port>`. Under its additional
+   settings, turn on **Protect with Access** and pick that application. The tunnel then checks Access's signature itself,
+   and refuses a request that came some other way. Leave **HTTP Host Header** empty.
+3. **Check from outside** while the tunnel's host still can't reach Conn. A browser that hasn't signed in must get
+   Access's page at `/`, `/m/`, `/web`, `/api/info` and `/terminal/ws`.
+4. **Open the network** from the tunnel's host to Conn's port, and nothing else there.
+5. **Sign in** and open `/m/` and `/`. The phone's page asks for Conn's token once, because a browser keeps it per address.
+
+## The links to the other pieces
+
+A bare port in [`OPS_OS_LINKS`](../reference/configuration.md) is on the host the browser has open, and only Conn is at the
+outside name. Give addresses in full, such as `relay=http://192.168.1.20:8096`: they open at home, and away from it over a
+VPN. Conn's phone page says so when it is opened over `https` and a link isn't.
+
+## What it doesn't do
+
+Access decides who gets in, and Conn isn't told who that was: without [`sign_in`](sign-in.md) everyone acts as the configured
+`viewer`. Before Helm is among the `neighbors` of a Conn that can be reached from outside, have people sign in, so that an
+approval is somebody's.
+
+## What Conn needs from the proxy
+
+- **The `Host` header as the browser sent it.** The terminal console refuses a WebSocket from any other address.
+- **WebSockets**, for the terminal console, and responses passed on as they come, for live updates. Conn sends something on both
+  at least every 20 seconds, so an idle limit above that is fine.
+- **Every path behind the sign-in.** Conn's pages, API and `/healthz` have no part that must be public.
