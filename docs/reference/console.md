@@ -86,10 +86,12 @@ from a page's link. Both list the pieces with their health and a link to each.
 
 ### Alarms on the phone
 
-**Alarms you made**, at the end of the phone's first page, lists the alarms people made one at a time. **New alarm** asks for:
+**Alarms you made**, first in the list under the phone's triage queue (`/m/#/alarms`), lists the alarms people made one at a time. **New alarm** asks for:
 
-1. **What.** A thing, by name, then one of its readings, then when it's wrong: below or above a limit, falling or rising toward one,
-   on or open (or off or shut) too long, or silent.
+1. **What.** A thing, by name, then one of its readings if it has several, then when it's wrong: below or above a limit, falling or rising toward one,
+   on or open (or off or shut) too long, or silent. A lamp, a switch or a door that said nothing yet
+   is taken for on or off, and anything with a unit for a number; a link below changes it. The form says how much later than your time a
+   page can come, which is how often Sigint looks.
 2. **What it means.** What the page says, why it matters, what to do, how bad it is and how long there is. With nothing to do,
    it can only be a quiet page.
 3. **Who hears.** A loud page, which opens a case, or a quiet one, to a role that somebody holds.

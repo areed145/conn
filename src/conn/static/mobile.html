@@ -79,14 +79,14 @@
   .pieces > * { display: flex; justify-content: space-between; align-items: center; min-height: 48px; border-top: 1px solid var(--line);
                 text-transform: capitalize; }
   .pieces > :first-child { border-top: 0; } main .pieces a { color: var(--accent); text-decoration: none; font-weight: 600; }
-  .pieces .label { text-transform: none; font-weight: 400; }
+  .pieces.go > * { text-transform: none; } .pieces .label { text-transform: none; font-weight: 400; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 10px; border: 1px solid var(--muted); }
   .dot.ok { background: var(--ok); border-color: var(--ok); } .dot.no { background: var(--no); border-color: var(--no); }
   .field { margin: 14px 0; } .field > .label { margin-bottom: 4px; }
   .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .picks.three { grid-template-columns: 1fr 1fr 1fr; }
   .picks button, .pick { min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
                          color: var(--fg); font: 500 16px "DM Sans", sans-serif; text-align: left; cursor: pointer; }
-  .pick { display: block; width: 100%; margin: 8px 0; }
+  summary { min-height: 44px; padding: 10px 0; color: var(--accent); cursor: pointer; } .pick { display: block; width: 100%; margin: 8px 0; }
   .picks button[aria-pressed="true"], .pick[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   select { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
@@ -265,7 +265,7 @@ async function home() {
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
-      : `<p class="note">Nothing to triage.</p>`) + `<p class="note"><a href="#/places">Where things are, with their last values</a><br><a href="#/handover">Hand over your work</a><br><a href="#/alarms">Alarms you made</a><br><a href="#/processes">How cases are worked</a><br><a href="#/reach">How to reach me</a></p><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
+      : `<p class="note">Nothing to triage.</p>`) + `<nav class="card pieces go">${[["alarms", "Alarms you made"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
   onCallWarning();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })

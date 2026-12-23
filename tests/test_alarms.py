@@ -392,7 +392,7 @@ def test_a_draft_is_kept_however_far_it_came() -> None:
     said = js(
         f"(async () => {{ const d = {json.dumps(own)}; await turnOn(d, async () => ({{}}), 'draft'); return d.summary; }})()"
     )
-    assert said == "Freezer: below 20 °F for 30 minutes"
+    assert said == "Freezer temperature: below 20 °F for 30 minutes"
     # with its text cleared, a list calls it by its thing
     bare = own | {"summary": ""}
     sent = f"""(async () => {{
@@ -511,3 +511,71 @@ def test_there_and_back_between_a_number_and_on_or_off_changes_nothing(kind: str
     twice = "(d => { flipped(d, null); const there = d.kind; flipped(d, 'on'); return [there, d.kind]; })"
     there = js(f"{twice}({{kind: '{kind}'}})")
     assert there == ["silent" if kind == "silent" else None, kind]
+
+
+def graph(root: tuple[str, str, str], up: Any = None, parts: tuple[Any, ...] = ()) -> httpx.Response:
+    """Lattice's answer about what a thing is part of, and what is part of it."""
+    near = [*([up] if up else []), *parts]
+    rel = ([(root, up)] if up else []) + [(p, root) for p in parts]
+    return httpx.Response(200, json={
+        "root": root[0], "entities": [{"id": i, "kind": k, "name": x} for i, k, x in (root, *near)],
+        "relations": [{"from_entity": a[0], "to_entity": b[0], "type": "part_of"} for a, b in rel],
+    })  # fmt: skip
+
+
+def test_each_thing_is_listed_once_and_no_place(owners: Owners) -> None:
+    """A person picks a thing, never one of two rows that are the same lamp to them (areed145/conn)."""
+    lamp, bulb = ("d1", "device", "lake/Desk Lamp"), ("e1", "entity", "lake/Desk Lamp")
+    room, floor = ("a1", "area", "lake/Desk"), ("f1", "floor", "lake/Desk floor")
+    box, temp = ("d2", "device", "lake/Desk Box"), ("e2", "entity", "lake/Desk Box · Temperature")
+    loose, lone = ("e3", "entity", "lake/Desk count"), ("d3", "device", "lake/Desk Fan")
+    rows = [{"id": i, "kind": k, "name": x} for i, k, x in (floor, room, lamp, bulb, temp, loose, lone)]
+    at = "lattice/api/ns/home/entities"
+    owners.answers["GET", at] = httpx.Response(200, json={"entities": rows})
+    owners.answers["GET", "lattice/api/ns/wells/entities"] = httpx.Response(200, json={"entities": []})
+    for got in (graph(lamp, parts=(bulb,)), graph(bulb, lamp), graph(floor, parts=(room,)), graph(box, parts=(temp,)),
+                graph(temp, box), graph(loose)):  # fmt: skip
+        owners.answers["GET", f"{at}/{got.json()['root']}/neighbors"] = got
+    # Lattice has no answer about the fan: it is listed all the same
+    near = {n: {"url": f"http://{n}"} for n in ("lattice", "sigint")}
+    cfg = Config.model_validate({"neighbors": near, "watch": ["device", "entity"]})
+    c = TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(owners)))))
+    got = c.get("/api/things?q=desk").json()
+    assert {(r["id"], tuple(r["has"])) for r in got} == {("d1", ()), ("d2", ("Temperature",)), ("d3", ()), ("e3", ())}
+
+
+def test_how_often_sigint_looks(c: TestClient, owners: Owners) -> None:
+    owners.answers["GET", "sigint/ops/scheduler"] = httpx.Response(200, json={"scheduler": "running", "every": "5min"})
+    assert c.get("/api/pace").json() == {"every": "5min"}
+    owners.answers["GET", "sigint/ops/scheduler"] = httpx.Response(200, content=b"null")
+    assert c.get("/api/pace").json() == {"every": None}
+
+
+@needs_node
+def test_the_form_in_a_persons_words() -> None:
+    row = {"name": "lake/Bedroom Sensor", "kind": "device", "has": ["Occupancy", "Temperature"]}
+    assert js(f"aboutOf({json.dumps(row)})") == "lake · Occupancy, Temperature"
+    assert js('aboutOf({name: "Pad 4", kind: "well"})') == "well"
+    lamp, lights = {"name": "Office Desk Lamp", "role": "office_desk_lamp"}, {"name": "Kitchen Sensor", "role": "kitchen_lights"}
+    assert js(f"[nameOf({json.dumps(lamp)}), nameOf({json.dumps(lights)})]") == [
+        "Office Desk Lamp",
+        "Kitchen Sensor kitchen lights",
+    ]
+    # nothing read yet: on or off, unless it has a unit
+    given = [{"steps": None}, {"steps": None, "unit": "°F"}, {"steps": False}, {"steps": True}]
+    assert js(f"{json.dumps(given)}.map(isSwitch)") == [True, False, False, True]
+    assert js('[saysPace("5min"), saysPace("1h")].map(s => s.match(/up to (.*?) later/)[1])') == ["5 minutes", "1 hour"]
+
+
+@needs_node
+def test_a_text_the_form_wrote_before_it_named_the_reading_still_follows() -> None:
+    alarm = {
+        "entity": "lt-1",
+        "role": "temperature",
+        "limit": {"low": 60},
+        "severity": "major",
+        "summary": "Bedroom: below 60 °F",
+    }
+    got = {"id": "a", "version": 1, "name": "lake/Bedroom", "unit": "°F", "alarm": alarm}
+    words = js(f"(d => {{ d.limit = 55; reword(d); return d.summary; }})(draftOf({json.dumps(got)}, null))")
+    assert words == "Bedroom temperature: below 55 °F"

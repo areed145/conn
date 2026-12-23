@@ -18,4 +18,5 @@ neighbors:
   # Seer joins in a later release; until then its panel says it isn't configured.
   # Don't add helm: Conn can be reached from outside, so that waits for areed145/relay#265.
 panels: [triage, on_call, health, sites, sources, hierarchy, state, work, cases, alerts]
+watch: [device, entity]    # what an alarm can be about: an entity shows as the device it is part of, and a room not at all
 hierarchies: [location]    # where things are; Lattice also has the network, which isn't a place

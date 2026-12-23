@@ -170,6 +170,10 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]Where things are[/]
        [b]→[/] open, [b]←[/] close, or [b]enter[/]
 
+[b {ACCENT}]Alarms you made[/]
+Make, change and remove them on Conn's
+phone page: /m/#/alarms, at this address.
+
 Conn sends each to the piece that owns it,
 and shows what that piece answers.
 
