@@ -245,7 +245,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """How each kind of case is worked: the processes a person may change, from Dispatch, each with any draft."""
         return await asked(processes.listing(c.neighbors.as_person(who.token)))
 
-    @app.get("/api/processes/{name}")
+    @app.get("/api/processes/{name:path}")
     async def process(who: Looking, name: str) -> Any:
         """One process from Dispatch, with its draft, and every role a step can go to with who holds it now."""
         return await asked(processes.one(c.neighbors.as_person(who.token), name))

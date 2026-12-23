@@ -48,6 +48,13 @@ def test_only_the_processes_a_person_may_change_are_listed() -> None:
     assert start(Dispatch()).get("/api/processes").json() == [ALARM]
 
 
+def test_an_older_dispatch_is_named_as_the_reason() -> None:
+    d = Dispatch()
+    d.down["/api/processes"] = httpx.Response(200, json=[{"name": "alarm", "steps": []}])
+    r = start(d).get("/api/processes")
+    assert r.status_code == 502 and "older" in r.json()["detail"]
+
+
 def test_a_process_comes_with_who_a_step_can_go_to() -> None:
     d = Dispatch()
     c = start(d)

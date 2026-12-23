@@ -14,7 +14,10 @@ from .neighbors import NeighborError, Neighbors
 
 async def listing(n: Neighbors) -> list[dict[str, Any]]:
     """The processes a site was set up with. The built-in ones can't be changed, so they aren't listed."""
-    return [p for p in await n.get("dispatch", "/api/processes") if p.get("can_change")]
+    rows = await n.get("dispatch", "/api/processes")
+    if rows and not any("can_change" in p for p in rows):
+        raise NeighborError("this Dispatch is older than the screen: update it to see and change how cases are worked")
+    return [p for p in rows if p.get("can_change")]
 
 
 async def one(n: Neighbors, name: str) -> dict[str, Any]:

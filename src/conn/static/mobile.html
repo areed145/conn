@@ -331,7 +331,7 @@ async function commandView(id) {
 }
 
 async function route() {
-  turn++;  // an answer the alarm form still waits for draws nothing on another page
+  const mine = ++turn;  // an answer the alarm form still waits for draws nothing on another page
   const [, kind, id, part, place] = (location.hash || "#/").split("/");
   try {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
@@ -344,7 +344,7 @@ async function route() {
     else if (kind === "reach") await (id ? arrived(decodeURIComponent(id)) : reachView());
     else if (kind === "handover") await (id ? handoverView(decodeURIComponent(id)) : handoverDraft());
     else await home();
-  } catch (e) { main.innerHTML = `<p class="err">${esc(e.message)}</p><p><a href="#/">Back to triage</a></p>`; }
+  } catch (e) { if (turn > mine && !location.hash.startsWith("#/make")) return; main.innerHTML = `<p class="err">${esc(e.message)}</p><p><a href="#/">Back to triage</a></p>`; }
 }
 window.addEventListener("hashchange", route);
 fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").textContent = h.site || "").catch(() => {});

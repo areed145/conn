@@ -42,8 +42,10 @@ async function processList() {
 async function processView(name) {
   const here = turn, v = await api("/api/processes/" + encodeURIComponent(name)), p = v.process, d = p.draft, steps = draftSteps(p);
   if (here !== turn) return;
-  const flat = s => JSON.stringify(Object.entries(s).sort()), was = Object.fromEntries(p.steps.map(s => [s.name, flat(s)]));
-  const fresh = s => !d ? "" : !(s.name in was) ? "new" : was[s.name] !== flat(s) ? "changed" : "";
+  const flat = x => JSON.stringify(x, (k, y) => y && typeof y === "object" && !Array.isArray(y) ? Object.fromEntries(Object.entries(y).filter(([, z]) => z != null && z !== "").sort()) : y);
+  const was = new Map(p.steps.map(s => [s.name, flat(s)])), now = new Set(steps.map(s => s.name));
+  const before = (rows, s, both) => rows.slice(0, rows.findIndex(x => x.name === s.name)).map(x => x.name).filter(n => both.has(n)).sort().join("\n");
+  const fresh = s => !d ? "" : !was.has(s.name) ? "new" : was.get(s.name) !== flat(s) ? "changed" : before(p.steps, s, now) !== before(steps, s, was) ? "moved" : "";
   const gone = d ? p.steps.filter(s => !steps.some(x => x.name === s.name)) : [];
   const add = i => `<div class="flow"><a class="add" href="${processLink(name, "/new/" + i)}" aria-label="Add a step ${i ? "after " + esc(titleOf(steps[i - 1])) : "first"}">+</a></div>`;
   const moved = (d || p.changed || {}).site_moved_on;
@@ -75,9 +77,12 @@ async function processView(name) {
 
 /* One step's form: `at` is its place in the draft, or "new" with the place it goes to. */
 async function stepView(name, at, place) {
-  const here = turn, v = await api("/api/processes/" + encodeURIComponent(name)), p = v.process, steps = draftSteps(p);
+  const here = turn, v = await api("/api/processes/" + encodeURIComponent(name));
   if (here !== turn) return;
-  const making = at === "new", i = making ? Math.min(+place || 0, steps.length) : +at, s = making ? {} : steps[i];
+  let p = v.process, steps = draftSteps(p);
+  const making = at === "new";
+  let i = making ? Math.min(+place || 0, steps.length) : +at;
+  const s = making ? {} : steps[i];
   if (!s) { location.hash = processLink(name); return; }
   const holders = Object.fromEntries(v.roles.map(r => [r.role, r.people])), roles = [...new Set([...v.roles.map(r => r.role), s.role, s.escalate_to].filter(Boolean))];
   const people = [...new Set([...v.roles.flatMap(r => r.people), s.person].filter(Boolean))].sort();
@@ -118,17 +123,25 @@ async function stepView(name, at, place) {
     main.querySelectorAll("button").forEach(b => b.disabled = true);
     try { await send("save_process", name, {process: {steps: next, stage: "draft"}, version: p.version}); toast(said); }
     catch (e) {
-      toast(e.message);
-      if (e.status !== 409) { if (location.hash === form) { main.querySelectorAll("button").forEach(b => b.disabled = false); bounds(); } return; }
+      if (location.hash !== form) return toast(e.message);
+      if (e.status !== 409) toast(e.message);
+      else try {  // someone else saved: what was typed stays, on top of theirs
+        p = (await api("/api/processes/" + encodeURIComponent(name))).process; steps = draftSteps(p);
+        i = making ? Math.min(i, steps.length) : steps.findIndex(x => x.name === s.name);
+        if (i < 0) { toast("Someone took this step out just now"); location.hash = processLink(name); return; }
+        toast("Someone changed it just now. Save again to add yours to theirs");
+      } catch (err) { toast(err.message); }
+      main.querySelectorAll("button").forEach(b => b.disabled = false); bounds();
+      return;
     }
     if (location.hash === form) location.hash = processLink(name);
   };
   const bounds = () => { if (making) return; el("up").disabled = !i; el("down").disabled = i === steps.length - 1; el("take-out").disabled = steps.length === 1; };
-  const others = steps.filter((_, n) => making || n !== i);
-  const put = (n, said) => { const step = filled(); if (step) save([...others.slice(0, n), step, ...others.slice(n)], said); };
+  const others = () => steps.filter((_, n) => making || n !== i);
+  const put = (n, said) => { const step = filled(); if (step) save([...others().slice(0, n), step, ...others().slice(n)], said); };
   el("save-step").onclick = () => put(i, making ? "Added to the draft" : "Saved to the draft");
   if (making) return;
   el("up").onclick = () => put(i - 1, "Moved, in the draft");
   el("down").onclick = () => put(i + 1, "Moved, in the draft");
-  el("take-out").onclick = () => save(others, "Taken out, in the draft");
+  el("take-out").onclick = () => save(others(), "Taken out, in the draft");
 }
