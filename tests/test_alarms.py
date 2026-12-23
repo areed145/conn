@@ -503,3 +503,11 @@ def test_no_side_of_a_limit_is_saved_before_a_person_says_which() -> None:
     two = d | {"watch": {"entity": "lt-1"}, "more": [{"watch": {"entity": "lt-2"}, "role": "door", "kind": None, "limit": "4"}]}
     assert js(f"alarmOf({json.dumps(two)}).conditions") == {"all": [{"entity": "lt-1", "role": "temperature"},
                                                                     {"entity": "lt-2", "role": "door"}]}  # fmt: skip
+
+
+@needs_node
+@pytest.mark.parametrize("kind", ["below", "above", "falling", "rising", "on", "off", "silent"])
+def test_there_and_back_between_a_number_and_on_or_off_changes_nothing(kind: str) -> None:
+    twice = "(d => { flipped(d, null); const there = d.kind; flipped(d, 'on'); return [there, d.kind]; })"
+    there = js(f"{twice}({{kind: '{kind}'}})")
+    assert there == ["silent" if kind == "silent" else None, kind]

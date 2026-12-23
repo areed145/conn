@@ -31,6 +31,8 @@ function wordsOf(l) {
   const low = l.low != null, flips = l.holds && (low ? l.low : l.high) === 0.5;
   return {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !!l.holds, lasting: l.on_delay || "0min"};
 }
+/* From a number to on or off, or back: what it was on the other side is there again. "Above" must not come back as "below". */
+function flipped(x, first) { if (x.kind !== "silent") [x.kind, x.other] = [x.other || first, x.kind]; }
 const joined = d => (d.more || []).length > 0;
 const lacksLimit = d => !d.kind || !["on", "off", "silent"].includes(d.kind) && (String(d.limit ?? "").trim() === "" || !isFinite(+d.limit));
 /* Several conditions as Sigint takes them: the alarm's own reading first, which is what the alert is about. One that a draft
@@ -406,9 +408,11 @@ async function readingsOf(d, thing, found, current) {
     if (more.length && old.namespace && v.namespace !== old.namespace) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
     const goesOn = (d.id || d.seer) && d.kind && (d.kind === "silent" || ["on", "off"].includes(d.kind) === !!r.steps);
     const sort = goesOn ? d.kind : null;  // what doesn't fit this reading is for the person to say again
-    const said = d.id || d.seer ? {kind: sort, limit: goesOn ? d.limit : "", lasting: d.lasting, first: {kind: sort, lasting: d.lasting}} : {first: null};
+    const lasting = goesOn || !["silent", "falling", "rising"].includes(d.kind) ? d.lasting : "0min";  // how far ahead isn't how long
+    if (d.seer && lasting !== d.lasting) d.seer.missing.push("minutes");
+    const said = d.id || d.seer ? {kind: sort, limit: goesOn ? d.limit : "", lasting, first: {kind: sort, lasting}} : {first: null};
     if (d.seer && !d.id && String(d.limit ?? "") !== "") d.seer.guessed.push("limit");  // Seer didn't know the unit
-    Object.assign(d, {was: null, flip: false, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
+    Object.assign(d, {was: null, flip: false, other: null, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
       role: r.role, unit: r.unit || "", steps: r.steps, now: now(r), kind: r.steps ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
     keep(); location.hash = "#/make/what";
   });
@@ -431,7 +435,7 @@ function sayCond(d) {
   main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { settled(m, b.dataset.set); m[b.dataset.set] = b.dataset.set === "not" ? b.dataset.to === "true" : b.dataset.to; keep(); sayCond(d); });
   if (by("limit")) by("limit").oninput = e => { m.limit = e.target.value; settled(m, "limit"); keep(); };
   by("lasting").onchange = e => { m.lasting = e.target.value; settled(m, "lasting"); keep(); };
-  by("flip").onclick = e => { e.preventDefault(); m.kind = flips ? "below" : "on"; m.holds = false; keep(); sayCond(d); };
+  by("flip").onclick = e => { e.preventDefault(); flipped(m, flips ? null : "on"); m.holds = false; keep(); sayCond(d); };
   by("drop").onclick = () => { if (d.on < 0) d.adding = null; else d.more.splice(d.on, 1); keep(); location.hash = "#/make/what"; };
   by("next").onclick = () => { if (!m.kind) return toast("When does it count?"); if (lacksLimit(m)) return toast("What is the limit?"); if (d.on < 0) { d.more = [...(d.more || []), m]; d.on = d.more.length - 1; d.adding = null; keep(); } location.hash = "#/make/what"; };
 }
@@ -441,12 +445,12 @@ async function sayWhat(d, newest) {
   const flips = (d.was || (d.seer && d.first && d.first.kind && d.first.kind !== "silent") ? ["on", "off"].includes(d.first.kind) : !!d.steps) !== !!d.flip;
   const more = d.more || [], all = flips ? ["on", "off", "silent"] : ["below", "above", "falling", "rising", "silent"];
   const kinds = more.length ? all.filter(k => LIMITS.includes(k)) : all;  // a trend or a silence is an alarm of its own
-  if (!kinds.includes(d.kind)) d.kind = !d.kind && (d.id || d.seer) ? null : kinds[0];  // a draft that never came to it: a person says which
+  if (!kinds.includes(d.kind)) d.kind = d.id || d.seer ? null : kinds[0];  // of an alarm that is there, a person says which
   const trend = d.kind === "falling" || d.kind === "rising", number = trend || d.kind === "below" || d.kind === "above";
   const how = d.kind === "silent" ? only("30min", "1h", "2h", "6h", "12h", "1D", "2D") : trend ? only("1h", "2h", "4h", "6h", "12h", "1D", "2D", "3D")
     : only("0min", "5min", "10min", "15min", "30min", "1h", "2h", "6h", "12h", "1D");
   const sort = k => k === "silent" ? k : ["falling", "rising"].includes(k) ? "trend" : "limit";
-  const asItWas = d.first && sort(d.kind) === sort(d.first.kind) && d.lasting === d.first.lasting;  // a time of its own, made elsewhere
+  const asItWas = d.first && d.first.lasting && sort(d.kind) === sort(d.first.kind) && d.lasting === d.first.lasting;  // a time of its own, made elsewhere
   if (!how[d.lasting] && !asItWas) d.lasting = d.kind === "silent" || trend ? "6h" : "10min";
   keep();
   main.innerHTML = `${head(d, 1, "What")}${seerCard(d)}
@@ -465,7 +469,7 @@ async function sayWhat(d, newest) {
   main.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { d.on = +b.dataset.more; keep(); location.hash = "#/make/cond"; });
   const also = document.getElementById("also");
   if (also) also.onclick = () => { d.q = ""; keep(); location.hash = "#/make/also"; };
-  document.getElementById("flip").onclick = e => { e.preventDefault(); d.flip = !d.flip; keep(); makeAlarm("what"); };
+  document.getElementById("flip").onclick = e => { e.preventDefault(); d.flip = !d.flip; flipped(d, null); keep(); makeAlarm("what"); };
   next("means", () => !d.kind || more.some(m => !m.kind) ? "When is it wrong?" : number && lacksLimit(d) ? "What is the limit?" : more.some(lacksLimit) ? "One of the conditions has no limit yet" : "");
 }
 
