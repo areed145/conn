@@ -261,7 +261,8 @@ async function home() {
 }
 
 async function caseView(id) {
-  const v = await api("/api/case/" + encodeURIComponent(id));
+  const here = turn, v = await api("/api/case/" + encodeURIComponent(id));
+  if (here !== turn) return;
   const c = v.case, d = c.data || {};
   const open = c.state === "open", pending = c.triage === "pending";
   const facts = [["Do", d.response], ["Why it matters", d.consequence], ["Likely cause", d.cause],
@@ -303,6 +304,7 @@ async function caseView(id) {
   on("send-merge", () => act("merge_case", c.id, {into: document.getElementById("into-id").value.trim()}));
   on("done", () => {
     if (!asksFor(step.form)) return act("complete_task", step.id);
+    turn++;  // a redraw still on its way must not wipe the form
     document.getElementById("done").disabled = true;
     document.getElementById("fill").hidden = false;
     document.querySelector("#fill input, #fill textarea, #fill select").focus();
