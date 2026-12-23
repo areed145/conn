@@ -232,6 +232,17 @@ def test_a_draft_that_makes_no_sense_can_still_be_listed(given: Any) -> None:
 
 
 @needs_node
+def test_one_alarm_that_cant_be_read_hides_no_other() -> None:
+    odd = {"id": "a", "alarm": {"summary": {"toString": 1}, "conditions": {"all": [{"entity": "x", "low": {"toString": 1}}]}}}
+    said = f"[titled({json.dumps(odd)}), readable(() => saysWhen({json.dumps(odd)}.alarm), UNREAD)]"
+    assert js(said) == ["Unfinished: a", "Sigint has it, but this page can't read it"]
+    gone = {"status": "review", "conditions": [{"entity": "lt-1", "role": "door"}]}  # Sigint reads none of its things
+    assert js(f"[saysStage({json.dumps(gone)})]") == ["not watching"]
+    gone["conditions"].append({"entity": "lt-2", "true": False})  # type: ignore[attr-defined]
+    assert js(f"[saysStage({json.dumps(gone)})]") == ["partly watching"]
+
+
+@needs_node
 def test_a_condition_can_be_added_to_an_alarm_and_a_draft_may_lack_its_limit() -> None:
     placed = {k: v for k, v in DOOR.items() if k != "entity"} | {"place": "ha_area=lake/porch", "where": {"platform": "zha"}}
     more = [{"watch": {"entity": "lt-2"}, "name": "Out", "role": "temperature", "kind": "below", "limit": "", "lasting": "1h"}]

@@ -153,12 +153,17 @@ function saysStage(g) {
   if (g.stage === "trial") return g.status !== "active" ? `trial ${g.status === "paused" ? "paused" : "not watching"}` : g.over ? "trial over" : "on trial";
   return g.status === "active" ? g.unsure ? "can't tell" : "" : g.status === "paused" ? "paused" : partly(g) ? "partly watching" : "not watching";
 }
-const titled = g => g.alarm.summary || `Unfinished: ${bare(g.name || g.alarm.role || g.id)}`;
+/* Sigint keeps a draft as it was sent, so a text may be anything. */
+const text = x => typeof x === "string" ? x : "";
+const titled = g => text(g.alarm.summary) || `Unfinished: ${bare(g.name || text(g.alarm.role) || g.id)}`;
+
+const UNREAD = "Sigint has it, but this page can't read it";
+function readable(f, otherwise) { try { return String(f()); } catch (e) { return otherwise; } }
 
 async function alarmList() {
   const v = await api("/api/alarms");
   main.innerHTML = `<h1>Alarms you made</h1><div class="actions"><button class="primary wide" id="new">New alarm</button></div>` +
-    (v.alarms.length ? v.alarms.map(a => { try { a.says = saysWhen(a.alarm, a.unit, a.conditions); } catch (e) { a.says = "Sigint has it, but this page can't read it"; } return `<a class="case card" href="#/alarm/${encodeURIComponent(a.id)}"><p><b>${esc(titled(a))}</b></p>
+    (v.alarms.length ? v.alarms.map(a => { a.says = readable(() => saysWhen(a.alarm, a.unit, a.conditions), UNREAD); return `<a class="case card" href="#/alarm/${encodeURIComponent(a.id)}"><p><b>${esc(titled(a))}</b></p>
       <p class="meta">${[a.says, v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("")}
       ${saysStage(a) ? `<span class="chip normal">${saysStage(a)}</span>` : ""}</p></a>`; }).join("")
       : `<p class="note">None yet. The alarms a site was set up with aren't listed here.</p>`) + errors(v.errors);
@@ -172,9 +177,10 @@ async function alarmView(id) {
   if (read) Object.assign(g, {name: read.name, site: read.site, unit: (read.readings.find(r => r.role === a.role) || {}).unit});
   if (unfinished && a.conditions && !g.conditions) g.conditions = await namesOf(a);
   if (mine !== turn) return;  // the person has moved on
-  const change = v.errors.sigint ? null : draftOf(g, v.rule);  // without its site, the wrong people could be offered
-  const facts = [["Goes off when", saysWhen(a, g.unit, g.conditions)], ["Watches", a.conditions ? "" : [bare(g.name) || a.entity || a.place, a.role].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
-    ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => x);
+  let change = null;  // stays so without its site, when the wrong people could be offered
+  if (!v.errors.sigint) try { change = draftOf(g, v.rule); } catch (e) {}  // a draft that makes no sense can still be removed
+  const facts = [["Goes off when", readable(() => saysWhen(a, g.unit, g.conditions), UNREAD)], ["Watches", a.conditions ? "" : [bare(g.name) || text(a.entity) || text(a.place), text(a.role)].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
+    ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => text(x));
   main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
     ${unfinished ? `<div class="card"><p><b>A draft.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
     ${g.status === "active" && g.unsure ? `<div class="card"><p class="err">It can't tell whether to go off. ${saysSilent(g)}</p></div>` : ""}
@@ -362,7 +368,7 @@ async function sayWhat(d) {
     <p class="note"><a href="#" id="flip">${flips ? "It's a number, not on or off" : "It's on or off, not a number"}</a></p>
     ${more.map((m, i) => `<button class="pick" data-more="${i}">${d.join === "any" ? m.not ? "Or not" : "Or" : m.not ? "Unless" : "And"} ${esc(saysJoined({all: [joinedOf({...d, more: [{...m, not: false}]})[d.join || "all"][1]]}, [m]))}<span class="label">${esc(m.role)} · tap to change</span></button>`).join("")}
     ${more.length ? field("It goes off when", picks("join", {all: "All of these are so", any: "Any of these is so"}, d.join || "all")) : ""}
-    ${more.length && [d, ...more].some(x => x.kind === "below" || x.kind === "above") ? `<p class="note">A number counts for ${lasts([d, ...more].map(x => x.stale).find(Boolean) || "2h")} after it was read. A sensor that has been silent for longer neither sets the alarm off nor clears it.</p>` : ""}
+    ${more.length && [d, ...more].some(x => x.kind === "below" || x.kind === "above") ? `<p class="note">A number counts for ${[d, ...more].some(x => x.stale) ? "a while" : lasts("2h")} after it was read. A sensor that has been silent for longer neither sets the alarm off nor clears it.</p>` : ""}
     ${LIMITS.includes(d.kind) && d.watch && more.length < 11 ? `<div class="actions"><button class="wide" id="also">Add a condition<span class="label">such as only when it's freezing outside</span></button></div>` : ""}
     <div class="actions"><button class="primary wide" id="next">Next</button>${later(d)}</div>`;
   main.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { d.on = +b.dataset.more; keep(); location.hash = "#/make/cond"; });
