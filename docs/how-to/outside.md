@@ -35,7 +35,8 @@ VPN. Conn's phone page says so when it is opened over `https` and a link isn't.
 ## What it doesn't do
 
 Access decides who gets in, and Conn isn't told who that was: without [`sign_in`](sign-in.md) everyone acts as the configured
-`viewer`. When a sign-in to Access runs out while a page is open, the page shows errors until you reload it.
+`viewer`. When a sign-in to Access runs out while the phone's page is open, the page goes through the
+sign-in and comes back to where it was. An action isn't sent again by itself. The page at `/web` shows errors until you reload it.
 Before Helm is among the `neighbors` of a Conn that can be reached from outside, have people sign in, so that an approval is
 somebody's.
 
@@ -44,4 +45,5 @@ somebody's.
 - **The `Host` header as the browser sent it.** The terminal console refuses a WebSocket from any other address.
 - **WebSockets**, for the terminal console, and responses passed on as they come, for live updates. Conn sends something on both
   at least every 20 seconds, so an idle limit above that is fine.
+- **A redirect to the sign-in** for a request that isn't signed in. Conn's API never redirects, so that is how the page knows.
 - **Every path behind the sign-in.** Conn's pages, API and `/healthz` have no part that must be public.

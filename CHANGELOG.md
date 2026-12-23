@@ -14,6 +14,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The phone's page can be added to the Home Screen and [get notifications itself](docs/how-to/notifications.md) (#59). Under **How to reach
+  me**, a person turns them on for the device in their hand, and tapping one opens its case. It needs a Relay with the `webpush` channel
+  (areed145/relay#262) and an `https` address.
+- When a sign-in in front of Conn runs out, the phone's page goes through it and back to where it was (#59).
 - How to [open Conn from outside](docs/how-to/outside.md), behind a proxy that signs people in, and the lake's settings for
   `conn.kk6gpv.net` (areed145/relay#263). Its links to the other pieces are full addresses now, since a bare port leads nowhere
   from there: change `OPS_OS_LINKS` in `lake.env` to match. The lake's
