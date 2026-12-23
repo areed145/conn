@@ -187,7 +187,7 @@ async function alarmView(id) {
   main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
     ${unfinished ? `<div class="card"><p><b>A draft.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
     ${g.status === "active" && g.unsure ? `<div class="card"><p class="err">It can't tell whether to go off. ${saysSilent(g)}</p></div>` : ""}
-    ${g.status === "active" && g.suppressed ? `<div class="card"><p><b>Held back.</b> ${esc(g.site)} is in mode ${esc(text(g.suppressed.mode))} since ${when(g.suppressed.since)}, so nobody is told. What it finds is kept.</p></div>` : ""}
+    ${g.status === "active" && g.suppressed ? `<div class="card"><p><b>Held back.</b> ${esc(g.site)} is in mode ${esc(text(g.suppressed.mode))} since ${when(g.suppressed.since)}, so nothing new is told. What it finds is kept, and an alert somebody was told of still says when it ends.</p></div>` : ""}
     ${g.status === "active" && !g.unsure && !g.suppressed && modesOf(a).length && g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}
     ${g.status === "active" || unfinished ? "" : `<div class="card"><p class="err">${g.status === "paused" ? "Paused" : partly(g) ? "Only partly watching" : "Not watching"}${g.note ? ": " + esc(g.note) : ""}</p></div>`}
     <div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>${unfinished ? "" : nowCard(g)}${errors(v.errors)}
@@ -261,9 +261,20 @@ const options = (map, now, first) => (first ? `<option value="">${first}</option
   .map(k => `<option value="${esc(k)}" ${k === now ? "selected" : ""}>${esc(map[k] || k)}</option>`).join("");
 const only = (...keys) => Object.fromEntries(keys.map(k => [k, TIMES[k]]));
 /* Which modes an alarm applies in, of those its site has: none pressed is all of them. */
-async function modeField(d) {
+async function showModes(d, newest) {
   let site = null;
   try { site = (await api("/api/modes")).find(m => m.site === d.site); } catch (e) {}  // the alarm can be made without
+  const box = document.getElementById("modes");
+  const show = () => {
+    box.innerHTML = modeField(d, site);
+    box.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
+      const m = b.dataset.mode, on = d.modes || [];
+      d.modes = on.includes(m) ? on.filter(x => x !== m) : [...on, m]; keep(); show();
+    });
+  };
+  if (box && newest()) show();
+}
+function modeField(d, site) {
   const names = [...new Set([...(site ? site.modes : []), ...(d.modes || [])])];
   return names.length ? field("Only in these modes", `<div class="picks" role="group">${names.map(m => `<button type="button" data-mode="${esc(m)}" aria-pressed="${(d.modes || []).includes(m)}">${esc(m)}</button>`).join("")}</div>
     <p class="note">${(d.modes || []).length ? "In any other mode what it finds is kept, and nobody is told." : "None picked, so it always counts."}${site && site.mode ? ` ${esc(site.site)} is in mode ${esc(site.mode)} now.` : ""}</p>`) : "";
@@ -363,8 +374,6 @@ function sayCond(d) {
 
 /* The rest of 1: when it's wrong. */
 async function sayWhat(d, newest) {
-  const modes = await modeField(d);
-  if (!newest()) return;
   const flips = (d.was ? ["on", "off"].includes(d.first.kind) : !!d.steps) !== !!d.flip;
   const more = d.more || [], all = flips ? ["on", "off", "silent"] : ["below", "above", "falling", "rising", "silent"];
   const kinds = more.length ? all.filter(k => LIMITS.includes(k)) : all;  // a trend or a silence is an alarm of its own
@@ -385,12 +394,9 @@ async function sayWhat(d, newest) {
     ${more.length ? field("It goes off when", picks("join", {all: "All of these are so", any: "Any of these is so"}, d.join || "all")) : ""}
     ${more.length && [d, ...more].some(x => x.kind === "below" || x.kind === "above") ? `<p class="note">A number counts for ${[d, ...more].some(x => x.stale) ? "a while" : lasts("2h")} after it was read. A sensor that has been silent for longer neither sets the alarm off nor clears it.</p>` : ""}
     ${LIMITS.includes(d.kind) && d.watch && more.length < 11 ? `<div class="actions"><button class="wide" id="also">Add a condition<span class="label">such as only when it's freezing outside</span></button></div>` : ""}
-    ${modes}
+    <div id="modes"></div>
     <div class="actions"><button class="primary wide" id="next">Next</button>${later(d)}</div>`;
-  main.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
-    const m = b.dataset.mode, on = d.modes || [];
-    d.modes = on.includes(m) ? on.filter(x => x !== m) : [...on, m]; keep(); makeAlarm("what");
-  });
+  showModes(d, newest);  // the rest of the form doesn't wait for them
   main.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { d.on = +b.dataset.more; keep(); location.hash = "#/make/cond"; });
   const also = document.getElementById("also");
   if (also) also.onclick = () => { d.q = ""; keep(); location.hash = "#/make/also"; };
