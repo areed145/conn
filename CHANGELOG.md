@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An alarm made on the phone can apply in some operating modes only, such as motion while the house is away
+  (areed145/relay#48). **Only in these modes** shows the names the site has, once Relay has said its mode. The alarm's page says when
+  it is held back. New route `/api/modes`. Needs a Sigint whose alarms take `modes`.
 - An alarm made on the phone can have several conditions, such as "front door open, and below 32 °F outside, unless the heat tape
   is on" (areed145/relay#197). **Add a condition** picks another thing and reading. The try draws each reading, and the alarm's
   page shows each condition as Sigint last saw it, and says when a silent sensor keeps it from being judged. Needs a Sigint whose

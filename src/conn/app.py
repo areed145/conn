@@ -225,6 +225,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """Who can be told about an alarm at a site: Dispatch's triggers that hear it, and the roles somebody holds."""
         return await asked(alarms.hears(c.neighbors.as_person(who.token), site or cfg.site))
 
+    @app.get("/api/modes")
+    async def site_modes(who: Looking) -> Any:
+        """Each site's operating mode, since when, and the names it has, from Sigint: the modes an alarm can apply in."""
+        return await asked(alarms.modes(c.neighbors.as_person(who.token)))
+
     @app.get("/api/alarms")
     async def made(who: Looking) -> Any:
         """The alarms people made one at a time, from Sigint, each with who hears about it, from Dispatch."""
