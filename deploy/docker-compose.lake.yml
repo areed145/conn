@@ -1,6 +1,6 @@
 # Conn on the lake NUC. Start the Relay hub and Dispatch first.
 #   cp lake.env.example lake.env   # fill in the tokens
-#   docker compose -f docker-compose.lake.yml --env-file lake.env up -d
+#   docker compose -f docker-compose.lake.yml --env-file lake.env up -d   # Compose 2.24 or newer
 # The phone opens https://conn.kk6gpv.net/m/ from anywhere, or http://lake-nuc:8110/m/ on the house network or Tailscale.
 services:
   conn:
@@ -22,6 +22,7 @@ services:
     command: ["tunnel", "--no-autoupdate", "run"]
     env_file: [{path: tunnel.env, required: false}]   # TUNNEL_TOKEN=..., mode 600; not in lake.env, which Conn reads
     network_mode: "service:tunnel-wall"               # it can reach only what the wall allows
+    cap_drop: [ALL]
     depends_on: {tunnel-wall: {condition: service_healthy}}
     restart: unless-stopped
   tunnel-wall:
@@ -33,6 +34,7 @@ services:
     command: ["sh", "/wall.sh"]
     volumes: ["./tunnel-wall.sh:/wall.sh:ro"]
     networks: [outside]
+    tmpfs: [/tmp]        # so a restart counts as not ready until the rules are back
     cap_drop: [ALL]
     cap_add: [NET_ADMIN, NET_RAW]
     init: true

@@ -1,6 +1,6 @@
 #!/bin/sh
 # What Conn's Cloudflare Tunnel may reach: Conn's port on the network they share, name lookups and the internet. Never the
-# other pieces on this host, the house network or Tailscale, whatever a route in Cloudflare says. The tunnel runs in this
+# other pieces on this host, the house network or Tailscale (but for name lookups, on port 53), whatever a route in Cloudflare says. The tunnel runs in this
 # container's network without the right to change it (docker-compose.lake.yml).
 set -eu
 iptables -P OUTPUT DROP    # first, so nothing gets out while the rest is set

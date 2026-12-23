@@ -15,14 +15,14 @@ are for a Cloudflare Tunnel with Cloudflare Access. Another proxy works too if i
    empty, so it covers every address under the name. Don't add a bypass or a public path: Conn needs none.
 2. **Make a tunnel for Conn alone**, run beside it, so no other machine needs to reach Conn's port.
    `deploy/docker-compose.lake.yml` has one, off until you start it, and walled in: `tunnel-wall.sh` lets it reach Conn's port
-   and the internet, never the other pieces or your network. Put its token in `tunnel.env` beside the compose file as
+   and the internet, and nothing on your own network but name lookups. Put its token in `tunnel.env` beside the compose file as
    `TUNNEL_TOKEN=...`, readable by you only. Don't start it yet.
 3. **Add the route.** Publish the name to `http://conn:<port>`. Under its additional settings, turn on **Protect with Access**
    and pick that application. The tunnel then checks Access's signature itself, and refuses a request that came some other
    way. Leave **HTTP Host Header** empty.
 4. **Check from outside, then start the tunnel.** A browser that hasn't signed in must get Access's page at `/`, `/m/`, `/web`,
-   `/api/info` and `/terminal/ws`. Then add `--profile tunnel` to the `docker compose ... up -d` you start Conn with (Compose
-   2.24 or newer), and check again.
+   `/api/info` and `/terminal/ws`. Then add `--profile tunnel` to the `docker compose ... up -d` you start Conn with and check
+   again. After the host restarts, look that the tunnel is back: Docker before version 29 may leave it stopped.
 5. **Sign in** and open `/m/` and `/`. With a `CONN_TOKEN`, the phone's page asks for it once, because a browser keeps it
    per address.
 
