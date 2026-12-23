@@ -117,6 +117,7 @@
 <main id="main"><p class="note">Loading…</p></main>
 <div id="toast" hidden></div>
 <script src="/static/alarms.js"></script>
+<script src="/static/forms.js"></script>
 <script src="/static/processes.js"></script>
 <script src="/static/reach.js"></script>
 <script>
@@ -154,7 +155,7 @@ async function act(action, target, fields = {}) {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
   let got = null;
   try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
-  catch (e) { toast(e.message); if (location.hash === "#/handover" || action === "handoff_task") { document.querySelectorAll(".actions button").forEach(b => b.disabled = false); return; } }  // keep what was typed
+  catch (e) { toast(e.message); if (location.hash === "#/handover" || action === "handoff_task" || fields.result) { document.querySelectorAll(".actions button").forEach(b => b.disabled = b.id === "done" && !!fields.result); return; } }  // keep what was typed
   if (got && action === "offer_handover") location.hash = "#/handover/" + encodeURIComponent(got.id);  // draws it
   else route();
 }
@@ -284,6 +285,7 @@ async function caseView(id) {
       <div class="actions"><button class="primary wide" id="done">Done: ${esc(step.title)}</button>
         ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button></div>
+      <div id="fill" hidden>${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
       <div id="whom" hidden><input id="person" autocapitalize="off" placeholder="Who takes it?">
         <textarea id="brief" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-give">Offer it</button></div></div>
@@ -299,7 +301,17 @@ async function caseView(id) {
   on("merge", () => { document.getElementById("into").hidden = false; document.getElementById("why").hidden = true; });
   on("send-decline", () => act("decline_case", c.id, {reason: document.getElementById("reason").value}));
   on("send-merge", () => act("merge_case", c.id, {into: document.getElementById("into-id").value.trim()}));
-  on("done", () => act("complete_task", step.id));
+  on("done", () => {
+    if (!asksFor(step.form)) return act("complete_task", step.id);
+    document.getElementById("done").disabled = true;
+    document.getElementById("fill").hidden = false;
+    document.querySelector("#fill input, #fill textarea, #fill select").focus();
+  });
+  on("send-done", () => {
+    const got = filledIn(step.form, document.getElementById("fill"));
+    if (got.missing) return toast(`Fill in: ${got.missing}`);
+    act("complete_task", step.id, {result: got.result});
+  });
   on("give", () => { document.getElementById("whom").hidden = false; document.getElementById("where").hidden = true; });
   on("free", () => { document.getElementById("where").hidden = false; document.getElementById("whom").hidden = true; });
   on("send-free", async () => {
@@ -350,7 +362,7 @@ window.addEventListener("hashchange", route);
 fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").textContent = h.site || "").catch(() => {});
 route();
 const typing = () => [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.getElementById("save-way") && !document.getElementById("save-step") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.getElementById("save-way") && !document.getElementById("save-step") && !document.querySelector("#fill:not([hidden])") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
 </script>
 </body>
 </html>

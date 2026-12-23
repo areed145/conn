@@ -24,6 +24,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A step with a form can be finished on the phone (#46). **Done** sent nothing, so Dispatch refused a step whose form asks for a
+  note. It now opens the form, and keeps what was typed when Dispatch says it doesn't fit.
 - The lake's config gives Conn Sigint's key (`SIGINT_API_KEY` in `lake.env`), so the alarm form works there. When a piece answers
   401, Conn says what to set: the variable that is empty, the token that is missing, or the one that is wrong
   (areed145/relay#200).
