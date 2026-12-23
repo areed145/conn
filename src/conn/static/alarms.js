@@ -98,6 +98,7 @@ function draftOf(got, rule) {
     Object.assign(d, first, {join: m.join, more: m.rows.slice(1)});
   } else d.watch = Object.fromEntries(["entity", "place", "where"].filter(k => a[k] != null).map(k => [k, a[k]]));
   d.auto = autoSays(d);  // a text the form wrote follows a change to the limit; a person's own stays
+  if (d.summary === d.auto.replace(nameOf(d), () => d.name)) d.auto = d.summary;  // as the form wrote it before it said which reading
   if (d.stage === "draft" && [d.name, ""].includes(d.summary)) d.auto = d.summary;  // it had come no further than the name
   Object.assign(d, {first: {kind: d.kind, lasting: d.lasting}, wasRule: rule ? rule.rule : null});
   const same = (x, y) => JSON.stringify(x, Object.keys(x || {}).sort()) === JSON.stringify(y, Object.keys(y || {}).sort());
@@ -109,7 +110,14 @@ function draftOf(got, rule) {
   return back.silent_after === a.silent_after && same(full(back.limit), full(l)) && same(full(back.forecast), full(f)) ? d : null;
 }
 const seenOf = d => [d, ...(d.more || [])].map(x => ({name: x.name, unit: x.unit}));
-const autoSays = d => joined(d) ? saysWhen(alarmOf(d), "", seenOf(d)) : `${d.name}: ${saysWhen(alarmOf(d), d.unit).replace(/^./, c => c.toLowerCase())}`;
+/* A role as a person reads it: "kitchen_lights" is "Kitchen lights". */
+const roleSays = role => String(role || "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+/* The thing, and which of its readings when its name doesn't say. */
+function nameOf(d) {
+  const words = s => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), has = words(d.name);
+  return words(d.role).every(w => has.includes(w)) ? d.name : `${d.name} ${roleSays(d.role).toLowerCase()}`;
+}
+const autoSays = d => joined(d) ? saysWhen(alarmOf(d), "", seenOf(d)) : `${nameOf(d)}: ${saysWhen(alarmOf(d), d.unit).replace(/^./, c => c.toLowerCase())}`;
 /* The form's own text follows the limit, until a person words it. */
 function reword(d) { if (d.name && (d.auto ? d.summary === d.auto : !d.summary)) d.summary = d.auto = saysWhen(alarmOf(d)) ? autoSays(d) : d.name; }
 const quiet = d => !(d.response || "").trim() || !!d.quiet;  // with nothing to do about it, it can't be loud
@@ -269,6 +277,14 @@ const send = (action, target, fields) => api("/api/act", {method: "POST", body: 
 const options = (map, now, first) => (first ? `<option value="">${first}</option>` : "") + [...new Set([...Object.keys(map), ...(now ? [now] : [])])]
   .map(k => `<option value="${esc(k)}" ${k === now ? "selected" : ""}>${esc(map[k] || k)}</option>`).join("");
 const only = (...keys) => Object.fromEntries(keys.map(k => [k, TIMES[k]]));
+/* Sigint looks every so often, so a page can come that much after the time a person sets. */
+async function showPace(newest) {
+  let every = null;
+  try { every = (await api("/api/pace")).every; } catch (e) {}  // the alarm can be made without
+  const box = document.getElementById("pace");
+  if (every && box && newest()) { box.textContent = saysPace(every); box.hidden = false; }
+}
+const saysPace = every => { const m = /^(\d+)\s*(?:min|m)$/.exec(every), t = m ? `${m[1]} minute${m[1] === "1" ? "" : "s"}` : lasts(every); return `The page can come up to ${t} later than this, because readings are checked every ${t}.`; };
 /* Which modes an alarm applies in, of those its site has: none pressed is all of them. */
 async function showModes(d, newest) {
   let site = null;
@@ -319,7 +335,7 @@ async function fromSeer(v) {
 }
 function rowOf(c) {
   const r = c.reading, needs = ["silent", "falling", "rising"].includes(c.kind);  // these can't be at once
-  return {kind: c.kind || null, limit: c.limit ?? "", lasting: c.lasting || (needs ? "6h" : "0min"), ...(r ? {watch: {entity: r.entity}, role: r.role, name: bare(r.name), unit: r.unit || "", steps: !!r.steps} : {})};
+  return {kind: c.kind || null, limit: c.limit ?? "", lasting: c.lasting || (needs ? "6h" : "0min"), ...(r ? {watch: {entity: r.entity}, role: r.role, name: bare(r.name), unit: r.unit || "", steps: isSwitch(r)} : {})};
 }
 const field = (label, html) => `<div class="field"><span class="label">${label}</span>${html}</div>`;
 
@@ -349,7 +365,7 @@ function next(to, missing) {
 
 /* 1. The thing, from Lattice, then which of its readings, from Sigint. */
 async function pickThing(d, newest) {
-  const also = location.hash === "#/make/also";
+  const at = location.hash, also = at === "#/make/also";
   const seer = !also && !d.was && !d.seer && await hasSeer();
   if (!newest()) return;
   main.innerHTML = `${head(d, 1, "What")}${d.seer && !also && !d.was && !d.id ? `<div class="card"><p><b>Seer didn't find what to watch.</b> Pick it here. What else you said is filled in.</p><p class="meta">“${esc(d.seer.text)}”</p></div>` : ""}
@@ -365,13 +381,15 @@ async function pickThing(d, newest) {
     let rows;
     try { rows = await api("/api/things?q=" + encodeURIComponent(text)); } catch (e) { if (mine === search) found.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
     if (mine !== search) return;  // an older search that came back late
-    found.innerHTML = rows.length ? rows.map((r, i) => `<button class="pick" data-i="${i}">${esc(bare(r.name))}<span class="label">${esc(r.kind)} · ${esc(r.name)}</span></button>`).join("") : `<p class="note">Nothing in Lattice is called that.</p>`;
-    found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => readingsOf(d, rows[+b.dataset.i], found, () => mine === search));
+    found.innerHTML = rows.length ? rows.map((r, i) => `<button class="pick" data-i="${i}">${esc(bare(r.name))}<span class="label">${esc(aboutOf(r))}</span></button>`).join("") : `<p class="note">Nothing in Lattice is called that.</p>`;
+    found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => readingsOf(d, rows[+b.dataset.i], found, () => mine === search && newest() && location.hash === at));  // not once the person has gone on, or gone and come back
   };
   q.oninput = () => { clearTimeout(wait); wait = setTimeout(show, 250); };
   if (seer) document.getElementById("describe").onclick = () => describe(d, newest);
   if (q.value) await show(); else if (!seer) q.focus();
 }
+/* A search's row under its name: the house or area its name begins with, then what it has. Without that, its kind. */
+const aboutOf = r => [r.name.includes("/") ? r.name.split("/").slice(0, -1).join("/") : "", r.has ? r.has.slice(0, 3).join(", ") + (r.has.length > 3 ? ` and ${r.has.length - 3} more` : "") : r.kind].filter(Boolean).join(" · ");
 const hasSeer = async () => { try { return (await api("/api/info")).neighbors.includes("seer"); } catch (e) { return false; } };
 /* A sentence to Seer, and what it made of it into the form. The form works the same without it. */
 async function describe(d, newest) {
@@ -388,43 +406,57 @@ async function describe(d, newest) {
 }
 async function readingsOf(d, thing, found, current) {
   found.innerHTML = `<p class="note">Reading ${esc(bare(thing.name))}…</p>`;
-  let v;
-  try { v = await readings(thing.id, thing.namespace); }
+  let whole;
+  try { whole = await readings(thing.id, thing.namespace); }
   catch (e) { if (current()) found.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   if (!current()) return;
   const now = r => r.now == null ? "nothing read lately" : `${r.steps ? r.now ? "on or open" : "off or shut" : (+r.now.toFixed(2)) + (r.unit ? " " + r.unit : "")} now`;
-  found.innerHTML = `<h2>${esc(bare(v.name))}</h2>` + (v.note ? `<p class="err">${esc(v.note)}</p>` : "") + (v.readings.length ? v.readings.map((r, i) =>
-    `<button class="pick" data-i="${i}">${esc(r.role)}<span class="label">${esc(now(r))} · ${esc(r.tag)}</span></button>`).join("")
+  const v = whole;
+  v.readings.sort((a, b) => (a.now == null) - (b.now == null));  // what has said something first
+  const heard = v.readings.filter(r => r.now != null).length;
+  found.innerHTML = `<h2>${esc(bare(v.name))}</h2>` + (v.note ? `<p class="err">${esc(v.note)}</p>` : "") + (v.readings.length ? v.readings.map((r, i) => (i && i === heard ? `<details><summary>${v.readings.length - heard} more that said nothing yet</summary>` : "") +
+    `<button class="pick" data-i="${i}">${esc(roleSays(r.role))}<span class="label">${esc(now(r))} · ${esc(r.tag)}</span></button>`).join("") + (heard && heard < v.readings.length ? "</details>" : "")
     : `<p class="note">It has no readings of its own. Pick a sensor or device instead.</p>`);
-  found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
-    const r = v.readings[+b.dataset.i], watch = {entity: v.entity};
+  let taps = 0;
+  const pick = async one => {
+    const mine = ++taps, still = () => mine === taps && current();
+    let v, r;  // from here on the picked reading as a thing of its own: a role of the whole can go to another sensor when one is added or gone
+    try { v = await readings(`${whole.tag_scheme}=${one.tag}`, whole.namespace); r = v.readings.find(x => x.tag === one.tag); } catch (e) { if (still()) toast(e.message); return; }
+    if (!still()) return;
+    if (!r) return toast("Sigint can't watch that one by itself");
+    const watch = {entity: v.entity}, flips = isSwitch(r, v.note);
     if (location.hash === "#/make/also") {
       const space = d.was ? d.was.namespace : d.thing.namespace;
       if (space && v.namespace !== space) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
-      d.adding = {watch, name: bare(v.name), role: r.role, unit: r.unit || "", now: now(r), kind: r.steps ? "on" : "below", limit: "", lasting: "0min", not: false};
+      d.adding = {watch, name: bare(v.name), role: r.role, unit: r.unit || "", now: now(r), kind: flips ? "on" : "below", limit: "", lasting: "0min", not: false};
       d.on = -1; keep(); location.hash = "#/make/cond"; return;
     }
     const more = d.more || [], old = d.was || d.thing || {};  // the others stay when a draft is to watch something else
     if (more.length && old.namespace && v.namespace !== old.namespace) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
-    const goesOn = (d.id || d.seer) && d.kind && (d.kind === "silent" || ["on", "off"].includes(d.kind) === !!r.steps);
+    const goesOn = (d.id || d.seer) && d.kind && (d.kind === "silent" || ["on", "off"].includes(d.kind) === flips);
     const sort = goesOn ? d.kind : null;  // what doesn't fit this reading is for the person to say again
     const lasting = goesOn || !["silent", "falling", "rising"].includes(d.kind) ? d.lasting : "0min";  // how far ahead isn't how long
     if (d.seer && lasting !== d.lasting) d.seer.missing.push("minutes");
     const said = d.id || d.seer ? {kind: sort, limit: goesOn ? d.limit : "", lasting, first: {kind: sort, lasting}} : {first: null};
     if (d.seer && !d.id && String(d.limit ?? "") !== "") d.seer.guessed.push("limit");  // Seer didn't know the unit
     Object.assign(d, {was: null, flip: false, other: null, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
-      role: r.role, unit: r.unit || "", steps: r.steps, now: now(r), kind: r.steps ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
+      role: r.role, unit: r.unit || "", steps: flips, now: now(r), kind: flips ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
     keep(); location.hash = "#/make/what";
-  });
+  };
+  found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => pick(v.readings[+b.dataset.i]));
+  if (v.readings.length === 1 && !v.note) pick(v.readings[0]);  // nothing to choose
 }
 
+/* Whether a reading is on or off. Before the first one came nobody knows, and then one without a unit most likely is.
+   With a ``note`` the historian couldn't be read, which says nothing about the reading. */
+const isSwitch = (r, note) => r.steps ?? (!r.unit && !note);
 /* The condition being worded: one of the alarm's, or a new one, which isn't in the alarm until a person is done with it. */
 const condOf = d => d.on < 0 ? d.adding : (d.more || [])[d.on];
 /* One more condition: what it is, and how long it has to have been so. */
 function sayCond(d) {
   const m = condOf(d), flips = m.kind === "on" || m.kind === "off", how = only("0min", "5min", "10min", "15min", "30min", "1h", "2h", "6h", "12h", "1D");
   main.innerHTML = `${head(d, 1, "What")}
-    ${field("What else has to be so", `<div class="card"><p><b>${esc(m.name)}</b> · ${esc(m.role)}</p>${m.now ? `<p class="meta">${esc(m.now)}</p>` : ""}</div>`)}
+    ${field("What else has to be so", `<div class="card"><p><b>${esc(m.name)}</b>${nameOf(m) === m.name ? "" : ` · ${esc(roleSays(m.role))}`}</p>${m.now ? `<p class="meta">${esc(m.now)}</p>` : ""}</div>`)}
     ${field("How it counts", picks("not", {false: "When it is", true: d.join === "any" ? "When it isn't" : "Unless it is"}, !!m.not))}
     ${field(mark(m, "kind"), picks("kind", Object.fromEntries((flips ? ["on", "off"] : ["below", "above"]).map(k => [k, {below: "Below", above: "Above", on: "On or open", off: "Off or shut"}[k]])), m.kind))}
     <div class="two">${flips ? "" : field(`Limit${m.unit ? ` (${esc(m.unit)})` : ""}${mark(m, "limit")}`, `<input id="limit" type="number" step="any" inputmode="decimal" value="${esc(m.limit ?? "")}">`)}
@@ -454,10 +486,11 @@ async function sayWhat(d, newest) {
   if (!how[d.lasting] && !asItWas) d.lasting = d.kind === "silent" || trend ? "6h" : "10min";
   keep();
   main.innerHTML = `${head(d, 1, "What")}${seerCard(d)}
-    ${field("What to watch", `<div class="card"><p><b>${esc(d.name || d.was.entity || d.was.place)}</b> · ${esc(d.role)}</p>${d.now ? `<p class="meta">${esc(d.now)}</p>` : ""}</div>${canWait(d) ? `<p class="note"><a href="#/make/thing">Watch something else</a></p>` : ""}`)}
+    ${field("What to watch", `<div class="card"><p><b>${esc(d.name || d.was.entity || d.was.place)}</b>${nameOf(d) === d.name ? "" : ` · ${esc(roleSays(d.role))}`}</p>${d.now ? `<p class="meta">${esc(d.now)}</p>` : ""}</div>${canWait(d) ? `<p class="note"><a href="#/make/thing">Watch something else</a></p>` : ""}`)}
     ${field("It's wrong when it is" + mark(d, "kind"), picks("kind", Object.fromEntries(kinds.map(k => [k, WRONG[k]])), d.kind))}
     <div class="two">${number ? field(`Limit${d.unit ? ` (${esc(d.unit)})` : ""}${mark(d, "limit")}`, `<input data-keep="limit" id="limit" type="number" step="any" inputmode="decimal" value="${esc(d.limit ?? "")}">`) : ""}
     ${field((trend ? "Within" : "For at least") + mark(d, "lasting"), `<select data-keep="lasting">${options(how, d.lasting)}</select>`)}</div>
+    <p class="note" id="pace" hidden></p>
     <p class="note"><a href="#" id="flip">${flips ? "It's a number, not on or off" : "It's on or off, not a number"}</a></p>
     ${more.map((m, i) => `<button class="pick" data-more="${i}">${d.join === "any" ? m.not ? "Or not" : "Or" : m.not ? "Unless" : "And"} ${esc(saysJoined({all: [joinedOf({...d, more: [{...m, not: false}]})[d.join || "all"][1]]}, [m]))}<span class="label">${esc(m.role)} · tap to change</span>${m.seer && [...m.seer.missing, ...m.seer.guessed].length ? `<span class="chip normal">check it</span>` : ""}</button>`).join("")}
     ${more.length ? field("It goes off when", picks("join", {all: "All of these are so", any: "Any of these is so"}, d.join || "all")) : ""}
@@ -465,6 +498,7 @@ async function sayWhat(d, newest) {
     ${LIMITS.includes(d.kind) && d.watch && more.length < 11 ? `<div class="actions"><button class="wide" id="also">Add a condition<span class="label">such as only when it's freezing outside</span></button></div>` : ""}
     <div id="modes"></div>
     <div class="actions"><button class="primary wide" id="next">Next</button>${later(d)}</div>`;
+  if (!trend) showPace(newest);  // how far ahead to look isn't how long to wait
   showModes(d, newest);  // the rest of the form doesn't wait for them
   main.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { d.on = +b.dataset.more; keep(); location.hash = "#/make/cond"; });
   const also = document.getElementById("also");

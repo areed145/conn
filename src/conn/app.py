@@ -227,6 +227,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """What Sigint can watch about a thing: each reading, its unit and what it is now."""
         return await asked(alarms.readings(c.neighbors.as_person(who.token), entity, namespace))
 
+    @app.get("/api/pace")
+    async def pace(who: Looking) -> Any:
+        """How often Sigint looks at its alarms, so a screen can say how late one can be."""
+        return await asked(alarms.pace(c.neighbors.as_person(who.token)))
+
     @app.get("/api/hears")
     async def hears(who: Looking, site: str | None = None) -> Any:
         """Who can be told about an alarm at a site: Dispatch's triggers that hear it, and the roles somebody holds."""

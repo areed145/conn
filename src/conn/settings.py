@@ -116,6 +116,7 @@ class Config(Model):
     neighbors: dict[str, Neighbor] = Field(default_factory=dict)
     panels: list[str] = Field(default_factory=lambda: ["health", "alerts", "work", "cases", "commands", "answers"])
     hierarchies: list[str] = Field(default_factory=list, description="Lattice's that say where things are; none: every one")
+    watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
 
     @field_validator("site")

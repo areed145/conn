@@ -14,6 +14,7 @@ from urllib.parse import quote
 from .neighbors import NeighborError, Neighbors
 
 FOUND = 40  # things listed for a search: more than that needs a better word
+ASKED = 80  # of what a search found, how many are looked up to list each thing once
 PATIENCE = 60.0  # seconds: noisy readings take Sigint a while to try, and a save waits for a run that is going on
 
 
@@ -30,12 +31,55 @@ async def things(n: Neighbors, q: str) -> list[dict[str, Any]]:
     ]
     words = q.lower().split()
     rows.sort(key=lambda r: (not all(w in str(r["name"]).lower() for w in words), len(str(r["name"])), str(r["name"])))
-    return rows[:FOUND]
+    return await whole(n, [r for r in rows if r["kind"] in n.cfg.watch][:ASKED]) if n.cfg.watch else rows[:FOUND]
+
+
+async def whole(n: Neighbors, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each thing of a kind in ``watch`` once, with the names of what it ``has``, so nobody has to know a thing from a part of
+    it. A part stands for the thing it is part of, when that is of such a kind too. Other kinds, such as a room, aren't
+    offered: they have nothing of their own to watch."""
+    links: dict[tuple[str, str], tuple[list[dict[str, Any]], list[str]]] = {}
+
+    async def look(row: dict[str, Any]) -> None:
+        """What a row is part of, and the names of its parts."""
+        at = f"/api/ns/{quote(row['namespace'], safe='')}/entities/{quote(row['id'], safe='')}/neighbors"
+        try:
+            got = await n.get("lattice", at, type="part_of")
+        except NeighborError:
+            got = {}  # it is still listed, as it was found
+        known, me = {e["id"]: e for e in got.get("entities") or []}, got.get("root") or row["id"]
+        pairs = [(r["from_entity"], r["to_entity"]) for r in got.get("relations") or []]
+        links[row["namespace"], row["id"]] = (
+            [known[b] for a, b in pairs if a == me and b in known],
+            [str(known[a].get("name") or "") for a, b in pairs if b == me and a in known],
+        )
+
+    await asyncio.gather(*(look(r) for r in found))
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in found:
+        within, _ = links[row["namespace"], row["id"]]
+        if up := next((e for e in within if e.get("kind") in n.cfg.watch), None):
+            row = {"id": up["id"], "name": up.get("name") or up["id"], "kind": up["kind"], "namespace": row["namespace"]}
+        out.setdefault((row["namespace"], row["id"]), row)
+    await asyncio.gather(*(look(r) for key, r in out.items() if key not in links))
+    return [r | {"has": own(str(r["name"]), links[key][1])} for key, r in out.items()][:FOUND]
+
+
+def own(name: str, parts: list[str]) -> list[str]:
+    """The parts by what they add to the thing's own name: "Temperature" for "Bedroom · Temperature" in the bedroom's sensor."""
+    said = (p.removeprefix(name).lstrip(" ·-:") if p.startswith(name) else p.rsplit("/", 1)[-1] for p in parts)
+    return sorted({s for s in said if s})
 
 
 async def readings(n: Neighbors, entity: str, namespace: str | None) -> Any:
     """What Sigint can watch about a thing."""
     return await n.get("sigint", "/ops/readings", entity=entity, namespace=namespace)
+
+
+async def pace(n: Neighbors) -> dict[str, Any]:
+    """How often Sigint looks (``every``): how much later than its delay an alarm can come. Null when it isn't looking."""
+    got = await n.get("sigint", "/ops/scheduler") or {}
+    return {"every": got.get("every") if got.get("scheduler") in ("running", "failing") else None}
 
 
 async def modes(n: Neighbors) -> Any:
