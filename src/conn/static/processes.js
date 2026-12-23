@@ -25,9 +25,11 @@ function lateSays(p, s) {
   return s.escalate_to ? `Not done in time: goes to ${s.escalate_to}` : "Not done in time: its priority goes up";
 }
 /* What Seer said of the drafts it made while this page is open, by process: the sentences, what no step can say, and for each step
-   what the person didn't say and what Seer chose. A mark goes once the step isn't as Seer left it. */
-const seers = {};
-const ASKED = {who: "Who does it", minutes: "How long", late: "When time runs out"};
+   what the person didn't say and what Seer chose. A step's marks go once a person saves it. ``version`` is the draft they are about:
+   another one that isn't an agent's is somebody else's work. */
+const seers = Object.create(null), unsent = Object.create(null);  // unsent: a sentence that was typed and hasn't become a draft
+const ASKED = {who: "Who does it", minutes: "How long", late: "When time runs out", place: "Where it goes"};
+const SAID_IN = {who: ["role", "person", "agent"], minutes: ["sla"], late: ["escalate_to"], place: []};
 function seerOf(name, s) {
   const m = s && seers[name] && seers[name].steps[s.name];
   return m && m.was === flat(s) ? m : {missing: [], guessed: []};
@@ -35,16 +37,24 @@ function seerOf(name, s) {
 const stepMark = (m, k) => m.missing.includes(k) ? ` <span class="chip normal">not said</span>` : m.guessed.includes(k) ? ` <span class="chip">Seer's guess</span>` : "";
 const byWhom = by => by === "agent:seer" ? "Seer" : by.replace(/^agent:/, "");
 function noteSeer(name, v) {
-  const had = seers[name] || {text: [], left_out: [], steps: {}}, steps = {...had.steps};
+  const had = seers[name] || {text: [], left_out: [], steps: {}}, steps = Object.assign(Object.create(null), had.steps);
   for (const s of v.steps) {
     const told = v.changes.filter(c => c.step === s.name && ["add", "change"].includes(c.do)), old = steps[s.name] || {missing: [], guessed: []};
-    if (told.length) steps[s.name] = {was: flat(s), missing: told.flatMap(c => c.missing), guessed: told.flatMap(c => c.guessed)};
+    if (told.length) {  // what this sentence says nothing about stays marked
+      const was = old.was ? JSON.parse(old.was) : {}, now = JSON.parse(flat(s)), still = k => SAID_IN[k].every(f => was[f] === now[f]);
+      const missing = [...new Set([...told.flatMap(c => c.missing), ...old.missing.filter(still)])];
+      steps[s.name] = {was: flat(s), missing, guessed: [...new Set([...told.flatMap(c => c.guessed), ...old.guessed.filter(still)])].filter(k => !missing.includes(k))};
+    }
     else if (old.was !== flat(s)) delete steps[s.name];
   }
-  seers[name] = {text: [...had.text, v.text], left_out: [...had.left_out, v.left_out].filter(Boolean), steps};
+  seers[name] = {text: [...had.text, v.text], left_out: [...had.left_out, v.left_out].filter(Boolean), steps, version: v.version, lost: had.lost};
+}
+function savedOver(name, step, version) {
+  if (!seers[name]) return;
+  delete seers[name].steps[step]; seers[name].version = version;
 }
 const seerSays = name => !seers[name] ? "" : `<div class="card"><p><b>Seer made these changes.</b> Check each step before you turn it on.</p>
-  ${seers[name].text.map(t => `<p class="meta">“${esc(t)}”</p>`).join("")}${seers[name].left_out.length ? `<p class="err">Not in the steps: ${esc(seers[name].left_out.join("; "))}</p>` : ""}</div>`;
+  ${seers[name].text.map(t => `<p class="meta">“${esc(t)}”</p>`).join("")}${seers[name].left_out.length ? `<p class="err">Not in the steps: ${esc(seers[name].left_out.join("; "))}</p>` : ""}${seers[name].lost ? `<p class="err">Seer's answer was lost on the way, so what you didn't say and what Seer guessed isn't all marked. Look at every step.</p>` : ""}</div>`;
 
 function stepCard(p, s, i, fresh) {
   const late = lateSays(p, s), m = seerOf(p.name, s), marks = Object.keys(ASKED).filter(k => stepMark(m, k));
@@ -66,7 +76,7 @@ async function processList() {
 async function processView(name) {
   const here = turn, [v, seer] = await Promise.all([api("/api/processes/" + encodeURIComponent(name)), hasSeer()]), p = v.process, d = p.draft, steps = draftSteps(p);
   if (here !== turn) return;
-  if (!d) delete seers[name];
+  if (!d || (seers[name] && seers[name].version !== p.version && !d.by.startsWith("agent:"))) delete seers[name];
   const describes = seer && (!d || d.by.startsWith("agent:"));  // a draft a person made is theirs, and Seer leaves it alone
   const was = new Map(p.steps.map(s => [s.name, flat(s)])), now = new Set(steps.map(s => s.name));
   const before = (rows, s, both) => rows.slice(0, rows.findIndex(x => x.name === s.name)).map(x => x.name).filter(n => both.has(n)).sort().join("\n");
@@ -87,7 +97,7 @@ async function processView(name) {
     ${d && d.warnings.length ? `<div class="card"><p class="err">${d.warnings.map(esc).join("<br>")}</p></div>` : ""}
     <div class="actions">${d ? `<button class="primary wide" id="turn-on" ${d.problems.length ? "disabled" : ""}>Turn it on</button><button class="wide" id="drop">Drop the draft</button>`
       : p.changed ? `<button class="wide" id="restore">Go back to the site's own steps</button>` : ""}</div>${errors(v.errors)}
-    ${describes ? field(d ? "Describe another change" : "Describe a change", `<textarea id="said" rows="3" maxlength="2000" placeholder="After the first step, have ops check the house within 30 minutes"></textarea>
+    ${describes ? field(d ? "Describe another change" : "Describe a change", `<textarea id="said" rows="3" maxlength="2000" placeholder="After the first step, have ops check the house within 30 minutes">${esc(unsent[name] || "")}</textarea>
       <div class="actions"><button class="wide" id="describe">Draft it with Seer</button></div><p class="err" id="away" hidden></p>`) : ""}
     <p class="note"><a href="#/processes">How other cases are worked</a></p>`;
   const on = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; };
@@ -97,26 +107,42 @@ async function processView(name) {
     if (location.hash === processLink(name)) route();
   };
   const sure = (words, f) => { let asked = false; return e => { if (asked) return f(e.target); asked = true; e.target.textContent = words; }; };
-  on("describe", () => describeSteps(name));
+  on("describe", () => describeSteps(name, p.version));
+  if (describes) document.getElementById("said").oninput = e => { unsent[name] = e.target.value; };
   on("turn-on", e => send_(e.target, "save_process", {process: {steps, stage: "on"}}, "It's on. The next case follows it"));
   on("drop", sure("Drop it: what was changed is lost", b => send_(b, "restore_process", {draft: true}, "Dropped")));
   on("restore", sure("Go back, from the next case on", b => send_(b, "restore_process", {}, "The next case follows the site's own steps")));
 }
 
-async function describeSteps(name) {
+async function describeSteps(name, version) {
   const by = id => document.getElementById(id), button = by("describe"), away = by("away"), text = by("said").value.trim(), here = turn;
   if (!text) return toast("Say what should change");
   const others = [...main.querySelectorAll("#turn-on, #drop, #restore")].filter(b => !b.disabled);  // they would change it under Seer
   button.disabled = by("said").disabled = true; others.forEach(b => b.disabled = true);
   button.textContent = "Seer is drafting it. This can take a minute"; away.hidden = true;
   let v = null, why = "";
-  try { v = await send("draft_process", name, {text}); } catch (e) { why = `Seer couldn't draft it: ${e.message}`; }
+  try { v = await send("draft_process", name, {text}); }
+  catch (e) {
+    why = `Seer couldn't draft it: ${e.message}`;
+    if (!e.status || /did not answer/.test(e.message)) {  // the answer was lost, and Seer may have kept a draft all the same
+      let p = null;
+      try { p = (await api("/api/processes/" + encodeURIComponent(name))).process; } catch (err) {}
+      if (p && p.draft && p.version !== version && p.draft.by.startsWith("agent:")) {
+        noteSeer(name, {text, steps: [], changes: [], version: p.version, left_out: ""}); seers[name].lost = true;
+        if ((unsent[name] || "").trim() === text) delete unsent[name];
+        if (location.hash === processLink(name)) route(); else toast(`Seer's draft is in “${spoken(name)}”`);
+        return;
+      }
+      why += ". If a draft turns up here later, check every step of it";
+    }
+  }
   if (v && v.saved) {
     noteSeer(name, v);
+    if ((unsent[name] || "").trim() === text) delete unsent[name];
     if (location.hash === processLink(name)) route(); else toast(`Seer's draft is in “${spoken(name)}”`);
     return;
   }
-  if (here !== turn) return why ? toast(why) : undefined;
+  if (here !== turn) return toast(why || "Seer found nothing to change");
   away.textContent = (v ? `Seer found nothing to change.${v.left_out ? ` No step can say: ${v.left_out}` : ""}` : why).replace(/\.?$/, ".") + " You can change the steps yourself."; away.hidden = false;
   button.disabled = by("said").disabled = false; others.forEach(b => b.disabled = false); button.textContent = "Draft it with Seer";
 }
@@ -168,7 +194,7 @@ async function stepView(name, at, place) {
   };
   const save = async (next, said) => {
     main.querySelectorAll("button").forEach(b => b.disabled = true);
-    try { await send("save_process", name, {process: {steps: next, stage: "draft"}, version: p.version}); toast(said); }
+    try { const kept = await send("save_process", name, {process: {steps: next, stage: "draft"}, version: p.version}); savedOver(name, s.name, kept.version); toast(said); }
     catch (e) {
       if (location.hash !== form) return toast(e.message);
       if (e.status !== 409) toast(e.message);

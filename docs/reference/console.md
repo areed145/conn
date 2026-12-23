@@ -126,8 +126,9 @@ you turn it on.
 
 With Seer among the pieces, **Describe a change** is under the picture: "after the first step, have ops check the house within 30
 minutes". Seer turns that into the [draft](https://areed145.github.io/seer/explanation/drafts/#how-cases-are-worked), and the picture
-shows what is new or changed. What you didn't say is marked **not said**, what Seer chose is marked **Seer's guess**, and what no step can say is listed at the top. A mark goes once you change the
-step, and all of them when the page is reloaded. Another sentence adds to Seer's draft. Once you change the draft yourself it is yours, and Seer leaves it alone
-until you turn it on or drop it. Seer can't turn one on.
+shows what is new or changed. What you didn't say is marked **not said**, what Seer chose is marked **Seer's guess**, and what no step can say is listed at the top. A step's marks go once you save it,
+and all of them when the page is reloaded. Another sentence adds to Seer's draft. Once you change the draft yourself it is yours, and Seer leaves it alone
+until you turn it on or drop it. Seer can't turn one on. Whoever may use this screen can have Seer write a draft; turning it on takes the same right as
+changing a step by hand.
 
 ![Two sentences as a draft of the steps](../assets/screens/phone-process-seer.png){ width="320" }
