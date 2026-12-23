@@ -28,6 +28,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "reject_command": ("helm", "/commands/{id}/reject"),
     "ask": ("seer", "/ask"),
     "draft_alarm": ("seer", "/drafts/alarm"),
+    "draft_process": ("seer", "/drafts/process"),
     "save_alarm": ("sigint", "/ops/alarms/{id}"),
     "remove_alarm": ("sigint", "/ops/alarms/{id}"),
     "save_recipient": ("dispatch", "/api/recipients/{id}"),
@@ -84,6 +85,10 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         if not str(fields.get("text") or "").strip():
             raise ValueError("draft_alarm needs fields.text: what the alarm is for")
         return {"text": str(fields["text"])}
+    if action == "draft_process":
+        if not str(fields.get("text") or "").strip():
+            raise ValueError("draft_process needs fields.text: what should change")
+        return {"text": str(fields["text"])}
     if not fields.get("question"):
         raise ValueError("ask needs fields.question")
     return {
@@ -120,4 +125,9 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=REACH_PATIENCE)
     if action == "draft_alarm":
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=DRAFTING)
+    if action == "draft_process":
+        if not target:
+            raise ValueError("draft_process needs a target: the process's name")
+        sent = {"process": target} | body(action, viewer, fields)
+        return await n.call(neighbor, "POST", path, json=sent, timeout=DRAFTING)
     return await n.post(neighbor, path, body(action, viewer, fields))

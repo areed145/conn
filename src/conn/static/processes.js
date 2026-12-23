@@ -24,11 +24,33 @@ function lateSays(p, s) {
   if (!s.sla && !timed(p, s)) return "";
   return s.escalate_to ? `Not done in time: goes to ${s.escalate_to}` : "Not done in time: its priority goes up";
 }
+/* What Seer said of the drafts it made while this page is open, by process: the sentences, what no step can say, and for each step
+   what the person didn't say and what Seer chose. A mark goes once the step isn't as Seer left it. */
+const seers = {};
+const ASKED = {who: "Who does it", minutes: "How long", late: "When time runs out"};
+function seerOf(name, s) {
+  const m = s && seers[name] && seers[name].steps[s.name];
+  return m && m.was === flat(s) ? m : {missing: [], guessed: []};
+}
+const stepMark = (m, k) => m.missing.includes(k) ? ` <span class="chip normal">not said</span>` : m.guessed.includes(k) ? ` <span class="chip">Seer's guess</span>` : "";
+const byWhom = by => by === "agent:seer" ? "Seer" : by.replace(/^agent:/, "");
+function noteSeer(name, v) {
+  const had = seers[name] || {text: [], left_out: [], steps: {}}, steps = {...had.steps};
+  for (const s of v.steps) {
+    const told = v.changes.filter(c => c.step === s.name && ["add", "change"].includes(c.do)), old = steps[s.name] || {missing: [], guessed: []};
+    if (told.length) steps[s.name] = {was: flat(s), missing: told.flatMap(c => c.missing), guessed: told.flatMap(c => c.guessed)};
+    else if (old.was !== flat(s)) delete steps[s.name];
+  }
+  seers[name] = {text: [...had.text, v.text], left_out: [...had.left_out, v.left_out].filter(Boolean), steps};
+}
+const seerSays = name => !seers[name] ? "" : `<div class="card"><p><b>Seer made these changes.</b> Check each step before you turn it on.</p>
+  ${seers[name].text.map(t => `<p class="meta">“${esc(t)}”</p>`).join("")}${seers[name].left_out.length ? `<p class="err">Not in the steps: ${esc(seers[name].left_out.join("; "))}</p>` : ""}</div>`;
+
 function stepCard(p, s, i, fresh) {
-  const late = lateSays(p, s);
+  const late = lateSays(p, s), m = seerOf(p.name, s), marks = Object.keys(ASKED).filter(k => stepMark(m, k));
   return `<a class="case card step" href="${processLink(p.name, "/" + i)}"><p class="top"><b>${i + 1} · ${esc(titleOf(s))}</b>${fresh ? `<span class="chip normal">${fresh}</span>` : ""}</p>
     <p class="meta"><span>${esc(whoSays(p, s, i))}</span><span>${esc(timeSays(p, s))}</span>${s.form ? "<span>fills in a form</span>" : ""}</p>
-    ${late ? `<p class="late">${esc(late)}</p>` : ""}</a>`;
+    ${late ? `<p class="late">${esc(late)}</p>` : ""}${marks.map(k => `<p class="meta"><span>${ASKED[k]}</span>${stepMark(m, k)}</p>`).join("")}</a>`;
 }
 
 async function processList() {
@@ -42,17 +64,19 @@ async function processList() {
 
 /* The picture. With a draft it shows the draft, and marks what turning it on would change. */
 async function processView(name) {
-  const here = turn, v = await api("/api/processes/" + encodeURIComponent(name)), p = v.process, d = p.draft, steps = draftSteps(p);
+  const here = turn, [v, seer] = await Promise.all([api("/api/processes/" + encodeURIComponent(name)), hasSeer()]), p = v.process, d = p.draft, steps = draftSteps(p);
   if (here !== turn) return;
+  if (!d) delete seers[name];
+  const describes = seer && (!d || d.by.startsWith("agent:"));  // a draft a person made is theirs, and Seer leaves it alone
   const was = new Map(p.steps.map(s => [s.name, flat(s)])), now = new Set(steps.map(s => s.name));
   const before = (rows, s, both) => rows.slice(0, rows.findIndex(x => x.name === s.name)).map(x => x.name).filter(n => both.has(n)).sort().join("\n");
   const fresh = s => !d ? "" : !was.has(s.name) ? "new" : was.get(s.name) !== flat(s) ? "changed" : before(p.steps, s, now) !== before(steps, s, was) ? "moved" : "";
   const gone = d ? p.steps.filter(s => !steps.some(x => x.name === s.name)) : [];
   const add = i => `<div class="flow"><a class="add" href="${processLink(name, "/new/" + i)}" aria-label="Add a step ${i ? "after " + esc(titleOf(steps[i - 1])) : "first"}">+</a></div>`;
   const moved = (d || p.changed || {}).site_moved_on;
-  main.innerHTML = `<h1>${esc(spoken(p.name))}</h1><p class="meta">${d ? `<span class="chip normal">draft</span><span>${when(d.at)} by ${esc(d.by)}</span>`
+  main.innerHTML = `<h1>${esc(spoken(p.name))}</h1><p class="meta">${d ? `<span class="chip normal">draft</span><span>${when(d.at)} by ${esc(byWhom(d.by))}</span>`
       : p.changed ? `<span>changed ${when(p.changed.at)} by ${esc(p.changed.by)}</span>` : esc(p.description)}</p>
-    ${d ? `<div class="card"><p><b>Nothing follows this yet.</b> Turn it on and the next case does. Cases that are open keep the steps they have.</p></div>` : ""}
+    ${d ? `<div class="card"><p><b>Nothing follows this yet.</b> Turn it on and the next case does. Cases that are open keep the steps they have.</p></div>${seerSays(name)}` : ""}
     ${moved ? `<div class="card"><p class="err">The site's setup has brought other steps since. These go before them.</p></div>` : ""}
     <div class="end">${p.started_by.length ? "An alarm or event opens the case" : "Someone starts the case"}</div>
     ${add(0)}${steps.map((s, i) => stepCard(p, s, i, fresh(s)) + add(i + 1)).join("")}
@@ -63,6 +87,8 @@ async function processView(name) {
     ${d && d.warnings.length ? `<div class="card"><p class="err">${d.warnings.map(esc).join("<br>")}</p></div>` : ""}
     <div class="actions">${d ? `<button class="primary wide" id="turn-on" ${d.problems.length ? "disabled" : ""}>Turn it on</button><button class="wide" id="drop">Drop the draft</button>`
       : p.changed ? `<button class="wide" id="restore">Go back to the site's own steps</button>` : ""}</div>${errors(v.errors)}
+    ${describes ? field(d ? "Describe another change" : "Describe a change", `<textarea id="said" rows="3" maxlength="2000" placeholder="After the first step, have ops check the house within 30 minutes"></textarea>
+      <div class="actions"><button class="wide" id="describe">Draft it with Seer</button></div><p class="err" id="away" hidden></p>`) : ""}
     <p class="note"><a href="#/processes">How other cases are worked</a></p>`;
   const on = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; };
   const send_ = async (b, action, fields, said) => {
@@ -71,9 +97,28 @@ async function processView(name) {
     if (location.hash === processLink(name)) route();
   };
   const sure = (words, f) => { let asked = false; return e => { if (asked) return f(e.target); asked = true; e.target.textContent = words; }; };
+  on("describe", () => describeSteps(name));
   on("turn-on", e => send_(e.target, "save_process", {process: {steps, stage: "on"}}, "It's on. The next case follows it"));
   on("drop", sure("Drop it: what was changed is lost", b => send_(b, "restore_process", {draft: true}, "Dropped")));
   on("restore", sure("Go back, from the next case on", b => send_(b, "restore_process", {}, "The next case follows the site's own steps")));
+}
+
+async function describeSteps(name) {
+  const by = id => document.getElementById(id), button = by("describe"), away = by("away"), text = by("said").value.trim(), here = turn;
+  if (!text) return toast("Say what should change");
+  const others = [...main.querySelectorAll("#turn-on, #drop, #restore")].filter(b => !b.disabled);  // they would change it under Seer
+  button.disabled = by("said").disabled = true; others.forEach(b => b.disabled = true);
+  button.textContent = "Seer is drafting it. This can take a minute"; away.hidden = true;
+  let v = null, why = "";
+  try { v = await send("draft_process", name, {text}); } catch (e) { why = `Seer couldn't draft it: ${e.message}`; }
+  if (v && v.saved) {
+    noteSeer(name, v);
+    if (location.hash === processLink(name)) route(); else toast(`Seer's draft is in “${spoken(name)}”`);
+    return;
+  }
+  if (here !== turn) return why ? toast(why) : undefined;
+  away.textContent = (v ? `Seer found nothing to change.${v.left_out ? ` No step can say: ${v.left_out}` : ""}` : why).replace(/\.?$/, ".") + " You can change the steps yourself."; away.hidden = false;
+  button.disabled = by("said").disabled = false; others.forEach(b => b.disabled = false); button.textContent = "Draft it with Seer";
 }
 
 /* One step's form: `at` is its place in the draft, or "new" with the place it goes to. */
@@ -85,6 +130,7 @@ async function stepView(name, at, place) {
   let i = making ? Math.min(+place || 0, steps.length) : +at;
   const s = making ? {} : steps[i];
   if (!s) { location.hash = processLink(name); return; }
+  const m = seerOf(name, making ? null : s);
   const holders = Object.fromEntries(v.roles.map(r => [r.role, r.people])), roles = [...new Set([...v.roles.map(r => r.role), s.role, s.escalate_to].filter(Boolean))];
   const people = [...new Set([...v.roles.flatMap(r => r.people), s.person].filter(Boolean))].sort();
   const agents = [...new Set([...p.steps, ...steps].map(x => x.agent).filter(Boolean))];
@@ -95,10 +141,10 @@ async function stepView(name, at, place) {
   main.innerHTML = `<h1>${making ? "A new step" : `Step ${i + 1}`}</h1>
     <p class="meta">${esc(spoken(p.name))}${making && i ? ` · after ${esc(titleOf(steps[i - 1]))}` : ""}</p>
     ${field("What is to be done", `<input id="title" maxlength="200" value="${esc(making ? "" : titleOf(s))}" placeholder="Check the house">`)}
-    ${field("Who does it", `<select id="who">${pick("", whoSays(p, {}, i), who)}${group("Whoever holds the role", roles.map(r => pick("role:" + r, roleSays(r), who)))}
+    ${field("Who does it" + stepMark(m, "who"), `<select id="who">${pick("", whoSays(p, {}, i), who)}${group("Whoever holds the role", roles.map(r => pick("role:" + r, roleSays(r), who)))}
       ${group("One person", people.map(x => pick("person:" + x, x, who)))}${group("An agent", agents.map(a => pick("agent:" + a, spoken(a), who)))}</select>`)}
-    ${field("How long they have", `<select id="sla">${options(SPANS, s.sla, "No time limit")}</select>${timed(p, s) ? `<span class="label">An alarm that says its own time to respond goes before this.</span>` : ""}`)}
-    ${field("When time runs out", `<select id="late">${pick("", "It stays with them, more urgent", s.escalate_to || "")}${group("It goes to", roles.map(r => pick(r, roleSays(r), s.escalate_to)))}</select>`)}
+    ${field("How long they have" + stepMark(m, "minutes"), `<select id="sla">${options(SPANS, s.sla, "No time limit")}</select>${timed(p, s) ? `<span class="label">An alarm that says its own time to respond goes before this.</span>` : ""}`)}
+    ${field("When time runs out" + stepMark(m, "late"), `<select id="late">${pick("", "It stays with them, more urgent", s.escalate_to || "")}${group("It goes to", roles.map(r => pick(r, roleSays(r), s.escalate_to)))}</select>`)}
     ${s.form ? `<p class="note">They also fill in a form. That stays as it is.</p>` : ""}${errors(v.errors)}
     <div class="actions"><button class="primary wide" id="save-step">${making ? "Add it to the draft" : "Save to the draft"}</button>
       ${making ? "" : `<button id="up" ${i ? "" : "disabled"}>Move up</button><button id="down" ${i < steps.length - 1 ? "" : "disabled"}>Move down</button>
