@@ -21,7 +21,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, alarms, reach, views
+from . import __version__, alarms, processes, reach, views
 from .actions import ACTIONS, act
 from .live import Live
 from .neighbors import NeighborError, Neighbors
@@ -239,6 +239,16 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def alarm(who: Looking, alarm_id: str) -> Any:
         """One alarm from Sigint, with who hears about it, from Dispatch."""
         return await asked(alarms.one(c.neighbors.as_person(who.token), alarm_id))
+
+    @app.get("/api/processes")
+    async def worked(who: Looking) -> Any:
+        """How each kind of case is worked: the processes a person may change, from Dispatch, each with any draft."""
+        return await asked(processes.listing(c.neighbors.as_person(who.token)))
+
+    @app.get("/api/processes/{name}")
+    async def process(who: Looking, name: str) -> Any:
+        """One process from Dispatch, with its draft, and every role a step can go to with who holds it now."""
+        return await asked(processes.one(c.neighbors.as_person(who.token), name))
 
     @app.post("/api/act")
     async def do(who: Looking, body: ActIn) -> Any:

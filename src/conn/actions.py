@@ -29,6 +29,8 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "remove_alarm": ("sigint", "/ops/alarms/{id}"),
     "save_recipient": ("dispatch", "/api/recipients/{id}"),
     "remove_recipient": ("dispatch", "/api/recipients/{id}"),
+    "save_process": ("dispatch", "/api/processes/{id}"),
+    "restore_process": ("dispatch", "/api/processes/{id}"),
     "save_reach": ("relay", "/api/reach/{id}"),
     "clear_reach": ("relay", "/api/reach/{id}"),
     "test_reach": ("relay", "/api/reach/{id}/test"),
@@ -37,8 +39,9 @@ ACTIONS: dict[str, tuple[str, str]] = {
 OWN = ("save_reach", "clear_reach", "test_reach", "confirm_reach")  # on the viewer, whatever the target: nobody changes another's
 # What an owner keeps under an id is put there or taken away; everything else is a POST. Both name the version they change.
 METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE",
-           "save_reach": "PUT", "clear_reach": "DELETE"}
-KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_reach": "reach"}  # the field that has what to keep
+           "save_process": "PUT", "restore_process": "DELETE", "save_reach": "PUT", "clear_reach": "DELETE"}
+# The field that has what to keep.
+KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "process", "save_reach": "reach"}
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -95,7 +98,7 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
             raise ValueError(f"{action} needs a target id")
         path = path.format(id=quote(target, safe=""))
     if action in METHODS:
-        query = {k: fields[k] for k in ("version", "dry_run") if fields.get(k) is not None}
+        query = {k: fields[k] for k in ("version", "dry_run", "draft") if fields.get(k) is not None}
         query["by"] = viewer
         kept = KEPT.get(action)
         if kept and not isinstance(fields.get(kept), dict):

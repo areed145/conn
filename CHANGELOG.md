@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **How cases are worked**, on the phone's page (areed145/relay#224). A process is drawn from top to bottom. Tapping a step opens
+  a short form: what is to be done, who does it, how long they have, and who gets it when time runs out. Steps can be added,
+  moved and taken out. Each change goes into a draft that Dispatch keeps, with what is wrong with it, until a person turns it
+  on for the next case. New routes `/api/processes` and `/api/processes/{name}`, and actions `save_process` and
+  `restore_process`. Needs a Dispatch with `PUT /api/processes/{name}`.
 - **How to reach me**, on the phone's page (areed145/relay#223). A person picks the channels that reach them and when each is used, sends
   a test page through each, and opening it says it arrived. Relay keeps it, and only that person's. The first page and the
   `on_call` panel warn when a role is held by someone no page would reach, or whose

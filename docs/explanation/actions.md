@@ -25,6 +25,8 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `remove_alarm` | Sigint `DELETE /ops/alarms/{id}` | `fields.version` in the query |
 | `save_recipient` | Dispatch `PUT /api/recipients/{id}` | `fields.rule`, with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `remove_recipient` | Dispatch `DELETE /api/recipients/{id}` | `fields.version` and `by=viewer` in the query |
+| `save_process` | Dispatch `PUT /api/processes/{target}` | `fields.process` (`{"steps": [...], "stage": "draft" \| "on"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
+| `restore_process` | Dispatch `DELETE /api/processes/{target}` | `fields.version`, `fields.draft` (drop only the draft) and `by=viewer` in the query |
 | `save_reach` | Relay `PUT /api/reach/{viewer}` | `fields.reach` (`{"ways": [...]}`), with `fields.version` and `by=viewer` in the query |
 | `clear_reach` | Relay `DELETE /api/reach/{viewer}` | `fields.version` and `by=viewer` in the query |
 | `test_reach` | Relay `POST /api/reach/{viewer}/test` | `{"by": viewer, "channel": fields.channel, "address": fields.address}`: a test page, one way |

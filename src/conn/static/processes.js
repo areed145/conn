@@ -1,0 +1,134 @@
+/* How cases are worked (areed145/relay#224): a process drawn from top to bottom, with a short form for each step. Loaded before the
+   page's own script, whose main, api, esc, when and toast it uses, and alarms.js, whose send, field, options and idOf it uses.
+   Every change goes into Dispatch's draft, which does nothing until a person turns it on; nothing is kept here. */
+const SPANS = {"5m": "5 minutes", "10m": "10 minutes", "15m": "15 minutes", "30m": "30 minutes", "1h": "1 hour", "2h": "2 hours", "4h": "4 hours",
+  "8h": "8 hours", "12h": "12 hours", "1d": "1 day", "2d": "2 days", "3d": "3 days", "7d": "7 days"};
+const spoken = s => String(s || "").replace(/[-_]+/g, " ").replace(/^./, c => c.toUpperCase());
+const titleOf = s => s.title || spoken(s.name);
+const draftSteps = p => (p.draft || p).steps;
+const processLink = (name, more = "") => `#/process/${encodeURIComponent(name)}${more}`;
+/* What the triggers that start it say of a step: whether a person accepts the case there, and whether the alarm gives its time. */
+const accepted = p => p.started_by.some(t => t.triage);
+const timed = (p, s) => p.started_by.some(t => t.timed && (!t.timed.length || (s && t.timed.includes(s.name))));
+
+function whoSays(p, s, i) {
+  if (s.role) return s.role;
+  if (s.person) return s.person;
+  if (s.agent) return `${spoken(s.agent)}, an agent`;
+  return i && accepted(p) ? "Whoever accepted the case" : "Whoever the case goes to";
+}
+const timeSays = (p, s) => timed(p, s) ? "the alarm's own time" : s.sla ? SPANS[s.sla] || s.sla : "no time limit";
+function lateSays(p, s) {
+  if (!s.sla && !timed(p, s)) return "";
+  return s.escalate_to ? `Not done in time: goes to ${s.escalate_to}` : "Not done in time: its priority goes up";
+}
+function stepCard(p, s, i, fresh) {
+  const late = lateSays(p, s);
+  return `<a class="case card step" href="${processLink(p.name, "/" + i)}"><p class="top"><b>${i + 1} · ${esc(titleOf(s))}</b>${fresh ? `<span class="chip normal">${fresh}</span>` : ""}</p>
+    <p class="meta"><span>${esc(whoSays(p, s, i))}</span><span>${esc(timeSays(p, s))}</span>${s.form ? "<span>fills in a form</span>" : ""}</p>
+    ${late ? `<p class="late">${esc(late)}</p>` : ""}</a>`;
+}
+
+async function processList() {
+  const here = turn, rows = await api("/api/processes");
+  if (here !== turn) return;
+  main.innerHTML = `<h1>How cases are worked</h1><p class="meta">The steps each kind of case goes through, and who has them.</p>` +
+    (rows.length ? rows.map(p => `<a class="case card" href="${processLink(p.name)}"><p class="top"><b>${esc(spoken(p.name))}</b>${p.draft ? `<span class="chip normal">has a draft</span>` : ""}</p>
+      ${p.description ? `<p>${esc(p.description)}</p>` : ""}<p class="meta"><span>${p.steps.map(s => esc(titleOf(s))).join(" → ")}</span></p></a>`).join("")
+      : `<p class="note">This site was set up without any.</p>`);
+}
+
+/* The picture. With a draft it shows the draft, and marks what turning it on would change. */
+async function processView(name) {
+  const here = turn, v = await api("/api/processes/" + encodeURIComponent(name)), p = v.process, d = p.draft, steps = draftSteps(p);
+  if (here !== turn) return;
+  const flat = s => JSON.stringify(Object.entries(s).sort()), was = Object.fromEntries(p.steps.map(s => [s.name, flat(s)]));
+  const fresh = s => !d ? "" : !(s.name in was) ? "new" : was[s.name] !== flat(s) ? "changed" : "";
+  const gone = d ? p.steps.filter(s => !steps.some(x => x.name === s.name)) : [];
+  const add = i => `<div class="flow"><a class="add" href="${processLink(name, "/new/" + i)}" aria-label="Add a step ${i ? "after " + esc(titleOf(steps[i - 1])) : "first"}">+</a></div>`;
+  const moved = (d || p.changed || {}).site_moved_on;
+  main.innerHTML = `<h1>${esc(spoken(p.name))}</h1><p class="meta">${d ? `<span class="chip normal">draft</span><span>${when(d.at)} by ${esc(d.by)}</span>`
+      : p.changed ? `<span>changed ${when(p.changed.at)} by ${esc(p.changed.by)}</span>` : esc(p.description)}</p>
+    ${d ? `<div class="card"><p><b>Nothing follows this yet.</b> Turn it on and the next case does. Cases that are open keep the steps they have.</p></div>` : ""}
+    ${moved ? `<div class="card"><p class="err">The site's setup has brought other steps since. These go before them.</p></div>` : ""}
+    <div class="end">${p.started_by.length ? "An alarm or event opens the case" : "Someone starts the case"}</div>
+    ${add(0)}${steps.map((s, i) => stepCard(p, s, i, fresh(s)) + add(i + 1)).join("")}
+    <div class="end">The case closes</div>
+    ${p.close_on.includes("cleared") ? `<p class="note">It also closes by itself when what opened it clears.</p>` : ""}
+    ${gone.length ? `<div class="card"><p><span class="label">Taken out</span>${gone.map(s => esc(titleOf(s))).join(", ")}</p></div>` : ""}
+    ${d && d.problems.length ? `<div class="card"><p class="err"><b>It can't be turned on yet.</b><br>${d.problems.map(esc).join("<br>")}</p></div>` : ""}
+    ${d && d.warnings.length ? `<div class="card"><p class="err">${d.warnings.map(esc).join("<br>")}</p></div>` : ""}
+    <div class="actions">${d ? `<button class="primary wide" id="turn-on" ${d.problems.length ? "disabled" : ""}>Turn it on</button><button class="wide" id="drop">Drop the draft</button>`
+      : p.changed ? `<button class="wide" id="restore">Go back to the site's own steps</button>` : ""}</div>${errors(v.errors)}
+    <p class="note"><a href="#/processes">How other cases are worked</a></p>`;
+  const on = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; };
+  const send_ = async (b, action, fields, said) => {
+    b.disabled = true;
+    try { await send(action, name, {...fields, version: p.version}); toast(said); } catch (e) { toast(e.message); }
+    if (location.hash === processLink(name)) route();
+  };
+  const sure = (words, f) => { let asked = false; return e => { if (asked) return f(e.target); asked = true; e.target.textContent = words; }; };
+  on("turn-on", e => send_(e.target, "save_process", {process: {steps, stage: "on"}}, "It's on. The next case follows it"));
+  on("drop", sure("Drop it: what was changed is lost", b => send_(b, "restore_process", {draft: true}, "Dropped")));
+  on("restore", sure("Go back, from the next case on", b => send_(b, "restore_process", {}, "The next case follows the site's own steps")));
+}
+
+/* One step's form: `at` is its place in the draft, or "new" with the place it goes to. */
+async function stepView(name, at, place) {
+  const here = turn, v = await api("/api/processes/" + encodeURIComponent(name)), p = v.process, steps = draftSteps(p);
+  if (here !== turn) return;
+  const making = at === "new", i = making ? Math.min(+place || 0, steps.length) : +at, s = making ? {} : steps[i];
+  if (!s) { location.hash = processLink(name); return; }
+  const holders = Object.fromEntries(v.roles.map(r => [r.role, r.people])), roles = [...new Set([...v.roles.map(r => r.role), s.role, s.escalate_to].filter(Boolean))];
+  const people = [...new Set([...v.roles.flatMap(r => r.people), s.person].filter(Boolean))].sort();
+  const agents = [...new Set([...p.steps, ...steps].map(x => x.agent).filter(Boolean))];
+  const roleSays = r => r + ((holders[r] || []).length ? ` (${holders[r].join(", ")} now)` : "");
+  const pick = (value, says, now) => `<option value="${esc(value)}" ${value === now ? "selected" : ""}>${esc(says)}</option>`;
+  const who = s.role ? "role:" + s.role : s.person ? "person:" + s.person : s.agent ? "agent:" + s.agent : "";
+  const group = (label, rows) => rows.length ? `<optgroup label="${label}">${rows.join("")}</optgroup>` : "";
+  main.innerHTML = `<h1>${making ? "A new step" : `Step ${i + 1}`}</h1>
+    <p class="meta">${esc(spoken(p.name))}${making && i ? ` · after ${esc(titleOf(steps[i - 1]))}` : ""}</p>
+    ${field("What is to be done", `<input id="title" maxlength="200" value="${esc(making ? "" : titleOf(s))}" placeholder="Check the house">`)}
+    ${field("Who does it", `<select id="who">${pick("", whoSays(p, {}, i), who)}${group("Whoever holds the role", roles.map(r => pick("role:" + r, roleSays(r), who)))}
+      ${group("One person", people.map(x => pick("person:" + x, x, who)))}${group("An agent", agents.map(a => pick("agent:" + a, spoken(a), who)))}</select>`)}
+    ${field("How long they have", `<select id="sla">${options(SPANS, s.sla, "No time limit")}</select>${timed(p, s) ? `<span class="label">An alarm that says its own time to respond goes before this.</span>` : ""}`)}
+    ${field("When time runs out", `<select id="late">${pick("", "It stays with them, more urgent", s.escalate_to || "")}${group("It goes to", roles.map(r => pick(r, roleSays(r), s.escalate_to)))}</select>`)}
+    ${s.form ? `<p class="note">They also fill in a form. That stays as it is.</p>` : ""}${errors(v.errors)}
+    <div class="actions"><button class="primary wide" id="save-step">${making ? "Add it to the draft" : "Save to the draft"}</button>
+      ${making ? "" : `<button id="up" ${i ? "" : "disabled"}>Move up</button><button id="down" ${i < steps.length - 1 ? "" : "disabled"}>Move down</button>
+      <button class="wide" id="take-out" ${steps.length > 1 ? "" : "disabled"}>Take this step out</button>`}</div>
+    <p class="note"><a href="${processLink(name)}">Back to the picture</a></p>`;
+  const el = id => document.getElementById(id), form = location.hash;
+  const filled = () => {
+    const title = el("title").value.trim(), [kind, ...rest] = el("who").value.split(":"), out = {...s};
+    if (!title) { toast("Say what is to be done"); return null; }
+    for (const k of ["role", "person", "agent", "sla", "escalate_to"]) delete out[k];
+    if (making || title !== titleOf(s)) out.title = title;
+    if (kind) out[kind] = rest.join(":");
+    if (el("sla").value) out.sla = el("sla").value;
+    if (el("late").value) out.escalate_to = el("late").value;
+    if (making) {  // a name of its own, which no step here has had
+      const taken = [...p.steps, ...steps, ...((p.changed || {}).site_steps || [])].map(x => x.name);
+      let n = 1; while (taken.includes(idOf(title, n))) n++;
+      out.name = idOf(title, n);
+    }
+    return out;
+  };
+  const save = async (next, said) => {
+    main.querySelectorAll("button").forEach(b => b.disabled = true);
+    try { await send("save_process", name, {process: {steps: next, stage: "draft"}, version: p.version}); toast(said); }
+    catch (e) {
+      toast(e.message);
+      if (e.status !== 409) { if (location.hash === form) { main.querySelectorAll("button").forEach(b => b.disabled = false); bounds(); } return; }
+    }
+    if (location.hash === form) location.hash = processLink(name);
+  };
+  const bounds = () => { if (making) return; el("up").disabled = !i; el("down").disabled = i === steps.length - 1; el("take-out").disabled = steps.length === 1; };
+  const others = steps.filter((_, n) => making || n !== i);
+  const put = (n, said) => { const step = filled(); if (step) save([...others.slice(0, n), step, ...others.slice(n)], said); };
+  el("save-step").onclick = () => put(i, making ? "Added to the draft" : "Saved to the draft");
+  if (making) return;
+  el("up").onclick = () => put(i - 1, "Moved, in the draft");
+  el("down").onclick = () => put(i + 1, "Moved, in the draft");
+  el("take-out").onclick = () => save(others, "Taken out, in the draft");
+}
