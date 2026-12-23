@@ -89,4 +89,5 @@ def test_a_change_says_what_and_which_version(action: str, fields: dict[str, Any
 def test_the_phone_gets_the_script() -> None:
     c = start(Dispatch())
     assert "/static/processes.js" in c.get("/m/").text
+    assert "stepForm" in c.get("/static/forms.js").text
     assert "stepView" in c.get("/static/processes.js").text

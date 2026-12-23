@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 _JS, _SVG = "text/javascript", "image/svg+xml"
-_STATIC = {"alarms.js": _JS, "processes.js": _JS, "reach.js": _JS, "logo.svg": _SVG, "favicon.svg": _SVG}
+_STATIC = {"alarms.js": _JS, "forms.js": _JS, "processes.js": _JS, "reach.js": _JS, "logo.svg": _SVG, "favicon.svg": _SVG}
 
 
 def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
