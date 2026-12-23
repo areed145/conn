@@ -28,6 +28,14 @@ class NeighborError(RuntimeError):
         self.status, self.detail = status, detail
 
 
+class Partly(NeighborError):
+    """One neighbor answered and another it goes with didn't: the ``rows`` there are, and why they lack something."""
+
+    def __init__(self, message: str, rows: list[dict[str, Any]]) -> None:
+        super().__init__(message)
+        self.rows = rows
+
+
 def _refusal(name: str, r: httpx.Response) -> NeighborError:
     try:
         detail = r.json()["detail"]

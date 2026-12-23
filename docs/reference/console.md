@@ -33,12 +33,30 @@ command it is the same from Helm.
 | `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
 | `a`, `x` | On a command: approve or reject it |
 | `a` | On Seer's answers: ask a question |
+| `→`, `←`, `enter` | On a thing in [Where things are](#where-things-are): open it, close it, or whichever it isn't |
 | `o`, `enter` | On a piece: open its console |
 
 Each action asks before it is sent. The owner's refusal is shown in its own words, and an owner that doesn't
 answer in time is not taken for one that refused.
 
 The console redraws a panel when Relay says it changed ([Live updates](../explanation/live.md)), and every 15 seconds.
+
+## Where things are
+
+The `hierarchy` panel is Lattice's hierarchy (a house, its floors, rooms, devices and sensors, say), with Relay's last value of
+each thing and how long ago it came. It is here and on the phone, at `/m/#/places`.
+
+![Where things are, on the phone](../assets/screens/phone-places.png){ width="320" }
+
+| It says | It means |
+|---|---|
+| **good**, **uncertain**, **bad** | What Relay makes of the value, with its reason. A sensor Home Assistant calls unavailable is bad; one whose site is quiet, or that is later than expected, is uncertain |
+| **no news** | Nothing came for so long that Relay's value has expired. The last one still shows, in gray. Many things only send a value when it changes, so a light that stayed off says this too |
+| **never sent a value** | Relay has none, though other things of its kind send them |
+
+A closed place counts what is inside, so a room says that one of its sensors is bad before you open it. A thing with two parents, such as
+a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened until you
+close the tab.
 
 ## In the browser
 

@@ -86,6 +86,7 @@ FEW: dict[str, tuple[str, ...]] = {
     "commands": ("action", "target"),
     "answers": ("question", "at"),
     "state": ("name", "value"),
+    "hierarchy": ("name", "value"),
     "sources": ("source", "status", "since"),
     "sites": ("site", "status", "last_seen"),
 }
@@ -166,6 +167,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
        [b]a[/] ask
 [b]Pieces[/]
        [b]o[/] open its own console
+[b]Where things are[/]
+       [b]→[/] open, [b]←[/] close, or [b]enter[/]
 
 Conn sends each to the piece that owns it,
 and shows what that piece answers.
@@ -177,6 +180,8 @@ and swipe to scroll.
 
 
 def key_of(row: Row) -> str:
+    if row.get("place"):  # a thing with two parents is in the hierarchy twice, with one id
+        return str(row["place"])
     return str(row["id"]) if row.get("id") else "/".join(str(row[k]) for k in PARTS if row.get(k)) or C.compact(row)
 
 
@@ -313,6 +318,15 @@ class Rows(DataTable[Any]):
         return rows[self.cursor_row].key.value if 0 <= self.cursor_row < len(rows) else None
 
 
+class PlaceRows(Rows):
+    """The hierarchy's table: the arrows open and close a row, as in Lattice's tree, and so does Enter."""
+
+    BINDINGS = [
+        Binding("right", "app.open_place(True)", "open"),
+        Binding("left", "app.open_place(False)", "close"),
+    ]
+
+
 def pane_for(title: str, panel: str, tid: str, allowed: set[str]) -> TabPane:
     """The panel's tab: its table over the highlighted row in full. Its actions are keys in both, and come first in the
     footer, because a phone's footer shows only a few."""
@@ -321,7 +335,8 @@ def pane_for(title: str, panel: str, tid: str, allowed: set[str]) -> TabPane:
         keys.append(Binding("o", "app.open_piece", "open"))
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
     kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
-    table = Rows(id=f"{tid}-rows", cursor_type="row", cursor_foreground_priority="renderable")
+    rows = PlaceRows if panel == "hierarchy" else Rows
+    table = rows(id=f"{tid}-rows", cursor_type="row", cursor_foreground_priority="renderable")
     return kind(Content(title), Vertical(table, VerticalScroll(Static(id=f"{tid}-detail"), classes="page")), id=tid)
 
 
@@ -375,6 +390,7 @@ class ConnConsole(Switching[None]):
         self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its panel: a panel's name can be anything
         self.filters: dict[str, str] = {}
         self.shown: dict[str, str] = {}  # the row each detail shows, by its key
+        self.opened: set[str] | None = None  # what is open in the hierarchy, by id; None: as Conn opens it
         self.stale: set[str] = set()  # panels Conn says have changed since they were read
 
     # -- layout --
@@ -489,11 +505,20 @@ class ConnConsole(Switching[None]):
                 self.stale.clear()
                 got = {p["name"]: p for p in await self.server.get("/api/overview")}
                 gone = {"rows": [], "error": "this Conn no longer has this panel"}
+                if self.opened is not None and "hierarchy" in got:  # the overview doesn't know what is open there
+                    got["hierarchy"] = self.panels["hierarchy"]
                 self.panels = {name: got.get(name, p | gone) for name, p in self.panels.items()}
                 self._draw_home()
             else:
                 self.stale.discard(name)
-                self.panels[name] = await self.server.get(f"/api/panels/{name}")
+                asked = self.opened
+                if name == "hierarchy" and asked is not None:
+                    got = await self.server.get("/api/hierarchy", open=sorted(asked) or [""])
+                else:
+                    got = await self.server.get(f"/api/panels/{name}")
+                if name == "hierarchy" and asked != self.opened:  # something was opened meanwhile, and that is being read
+                    return
+                self.panels[name] = got
                 self._draw(name)
             self._summary()
         except Unreachable as e:
@@ -533,7 +558,7 @@ class ConnConsole(Switching[None]):
             t.clear(columns=True)
             t.add_columns(*(C.label(c) for c in columns))
             for k, r in rows.items():
-                t.add_row(*(C.cell(c, r.get(c)) for c in columns), key=k)
+                t.add_row(*(C.place_cell(c, r) if "place" in r else C.cell(c, r.get(c)) for c in columns), key=k)
             if rows:
                 t.move_cursor(row=at, animate=False, scroll=False)
                 t.scroll_to(y=top if at else 0, animate=False)
@@ -552,13 +577,14 @@ class ConnConsole(Switching[None]):
             return
         row = keyed(panel["rows"])[key]
         whole = self._whole(name, row)
+        draw = C.place_view if "place" in row else C.row_view
         if self.shown.get(name) != key:
             self.shown[name] = key
-            view.update(C.row_view(row))
+            view.update(draw(row))
             if isinstance(view.parent, VerticalScroll):
                 view.parent.scroll_home(animate=False)
         elif whole is None:
-            view.update(C.row_view(row))
+            view.update(draw(row))
         if whole:
             self._fetch(name, key, *whole)
 
@@ -703,6 +729,30 @@ class ConnConsole(Switching[None]):
     @on(DataTable.RowSelected, "#health-rows")
     def _open(self) -> None:
         self.action_open_piece()
+
+    # -- the hierarchy --
+    def action_open_place(self, want: bool | None = None) -> None:
+        """Open or close the highlighted thing; None does whichever it isn't. Closing one that is shut goes to its parent."""
+        table, rows = self._table("hierarchy"), self._visible("hierarchy")
+        key = table.key or ""
+        row = rows.get(key)
+        if row is None:
+            return
+        is_open = row.get("open")
+        if want is False and not is_open:
+            if (parent := key.rpartition("/")[0]) in rows:
+                table.move_cursor(row=list(rows).index(parent))
+            return
+        if is_open is None or is_open is want:
+            return
+        if self.opened is None:
+            self.opened = {str(r["id"]) for r in self.panels["hierarchy"]["rows"] if r.get("open")}
+        self.opened = self.opened ^ {str(row["id"])}
+        self.poll(now=True)
+
+    @on(DataTable.RowSelected, "#hierarchy-rows")
+    def _toggle_place(self) -> None:
+        self.action_open_place()
 
     # -- keys --
     def _focus(self) -> None:

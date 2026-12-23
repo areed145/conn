@@ -25,7 +25,7 @@ def build_server(conn: Any) -> Any:
 
     @mcp.tool
     async def panel(name: str, viewer: str | None = None) -> dict[str, Any]:
-        """One panel: health, alerts, work, cases, commands or answers."""
+        """One panel, such as health, alerts, work, cases, hierarchy (where things are, with their last values) or answers."""
         result: dict[str, Any] = await conn.panel(name, viewer)
         return result
 

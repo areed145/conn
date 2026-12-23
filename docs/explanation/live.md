@@ -29,6 +29,7 @@ consumer on the bus.
 | `cases` | `work.*.case.>` |
 | `commands` | `control.*.command.>` |
 | `answers` | `agents.*.answer.>` |
+| `hierarchy` | `lattice.*.entity.>`, `relay.*.source.>`, and a site going quiet or coming back. Values are read with each redraw, not at each message |
 | `health` | nothing: it is read every 30 seconds |
 
 A panel whose neighbor isn't configured isn't watched. A burst of messages becomes one read per panel.
