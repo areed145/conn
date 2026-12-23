@@ -14,6 +14,7 @@ from urllib.parse import quote
 from .neighbors import NeighborError, Neighbors
 
 FOUND = 40  # things listed for a search: more than that needs a better word
+ASKED = 80  # of what a search found, how many are looked up to list each thing once
 PATIENCE = 60.0  # seconds: noisy readings take Sigint a while to try, and a save waits for a run that is going on
 
 
@@ -30,7 +31,7 @@ async def things(n: Neighbors, q: str) -> list[dict[str, Any]]:
     ]
     words = q.lower().split()
     rows.sort(key=lambda r: (not all(w in str(r["name"]).lower() for w in words), len(str(r["name"])), str(r["name"])))
-    return await whole(n, [r for r in rows if r["kind"] in n.cfg.watch][:FOUND]) if n.cfg.watch else rows[:FOUND]
+    return await whole(n, [r for r in rows if r["kind"] in n.cfg.watch][:ASKED]) if n.cfg.watch else rows[:FOUND]
 
 
 async def whole(n: Neighbors, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -61,7 +62,7 @@ async def whole(n: Neighbors, found: list[dict[str, Any]]) -> list[dict[str, Any
             row = {"id": up["id"], "name": up.get("name") or up["id"], "kind": up["kind"], "namespace": row["namespace"]}
         out.setdefault((row["namespace"], row["id"]), row)
     await asyncio.gather(*(look(r) for key, r in out.items() if key not in links))
-    return [r | {"has": own(str(r["name"]), links[key][1])} for key, r in out.items()]
+    return [r | {"has": own(str(r["name"]), links[key][1])} for key, r in out.items()][:FOUND]
 
 
 def own(name: str, parts: list[str]) -> list[str]:
@@ -77,7 +78,8 @@ async def readings(n: Neighbors, entity: str, namespace: str | None) -> Any:
 
 async def pace(n: Neighbors) -> dict[str, Any]:
     """How often Sigint looks (``every``): how much later than its delay an alarm can come. Null when it isn't looking."""
-    return {"every": (await n.get("sigint", "/ops/scheduler") or {}).get("every")}
+    got = await n.get("sigint", "/ops/scheduler") or {}
+    return {"every": got.get("every") if got.get("scheduler") in ("running", "failing") else None}
 
 
 async def modes(n: Neighbors) -> Any:

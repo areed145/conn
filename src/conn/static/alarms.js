@@ -335,7 +335,7 @@ async function fromSeer(v) {
 }
 function rowOf(c) {
   const r = c.reading, needs = ["silent", "falling", "rising"].includes(c.kind);  // these can't be at once
-  return {kind: c.kind || null, limit: c.limit ?? "", lasting: c.lasting || (needs ? "6h" : "0min"), ...(r ? {watch: {entity: r.entity}, role: r.role, name: bare(r.name), unit: r.unit || "", steps: !!r.steps} : {})};
+  return {kind: c.kind || null, limit: c.limit ?? "", lasting: c.lasting || (needs ? "6h" : "0min"), ...(r ? {watch: {entity: r.entity}, role: r.role, name: bare(r.name), unit: r.unit || "", steps: isSwitch(r)} : {})};
 }
 const field = (label, html) => `<div class="field"><span class="label">${label}</span>${html}</div>`;
 
@@ -406,42 +406,48 @@ async function describe(d, newest) {
 }
 async function readingsOf(d, thing, found, current) {
   found.innerHTML = `<p class="note">Reading ${esc(bare(thing.name))}…</p>`;
-  let v;
-  try { v = await readings(thing.id, thing.namespace); }
+  let whole;
+  try { whole = await readings(thing.id, thing.namespace); }
   catch (e) { if (current()) found.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   if (!current()) return;
   const now = r => r.now == null ? "nothing read lately" : `${r.steps ? r.now ? "on or open" : "off or shut" : (+r.now.toFixed(2)) + (r.unit ? " " + r.unit : "")} now`;
+  const v = whole;
   v.readings.sort((a, b) => (a.now == null) - (b.now == null));  // what has said something first
   const heard = v.readings.filter(r => r.now != null).length;
   found.innerHTML = `<h2>${esc(bare(v.name))}</h2>` + (v.note ? `<p class="err">${esc(v.note)}</p>` : "") + (v.readings.length ? v.readings.map((r, i) => (i && i === heard ? `<details><summary>${v.readings.length - heard} more that said nothing yet</summary>` : "") +
     `<button class="pick" data-i="${i}">${esc(roleSays(r.role))}<span class="label">${esc(now(r))} · ${esc(r.tag)}</span></button>`).join("") + (heard && heard < v.readings.length ? "</details>" : "")
     : `<p class="note">It has no readings of its own. Pick a sensor or device instead.</p>`);
-  const pick = r => {
-    const watch = {entity: v.entity};
+  const pick = async one => {
+    let v, r;  // from here on the picked reading as a thing of its own: a role of the whole can go to another sensor when one is added or gone
+    try { v = await readings(`${whole.tag_scheme}=${one.tag}`, whole.namespace); r = v.readings.find(x => x.tag === one.tag); } catch (e) { if (current()) toast(e.message); return; }
+    if (!current()) return;
+    if (!r) return toast("Sigint can't watch that one by itself");
+    const watch = {entity: v.entity}, flips = isSwitch(r, v.note);
     if (location.hash === "#/make/also") {
       const space = d.was ? d.was.namespace : d.thing.namespace;
       if (space && v.namespace !== space) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
-      d.adding = {watch, name: bare(v.name), role: r.role, unit: r.unit || "", now: now(r), kind: isSwitch(r) ? "on" : "below", limit: "", lasting: "0min", not: false};
+      d.adding = {watch, name: bare(v.name), role: r.role, unit: r.unit || "", now: now(r), kind: flips ? "on" : "below", limit: "", lasting: "0min", not: false};
       d.on = -1; keep(); location.hash = "#/make/cond"; return;
     }
     const more = d.more || [], old = d.was || d.thing || {};  // the others stay when a draft is to watch something else
     if (more.length && old.namespace && v.namespace !== old.namespace) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
-    const goesOn = (d.id || d.seer) && d.kind && (d.kind === "silent" || ["on", "off"].includes(d.kind) === isSwitch(r));
+    const goesOn = (d.id || d.seer) && d.kind && (d.kind === "silent" || ["on", "off"].includes(d.kind) === flips);
     const sort = goesOn ? d.kind : null;  // what doesn't fit this reading is for the person to say again
     const lasting = goesOn || !["silent", "falling", "rising"].includes(d.kind) ? d.lasting : "0min";  // how far ahead isn't how long
     if (d.seer && lasting !== d.lasting) d.seer.missing.push("minutes");
     const said = d.id || d.seer ? {kind: sort, limit: goesOn ? d.limit : "", lasting, first: {kind: sort, lasting}} : {first: null};
     if (d.seer && !d.id && String(d.limit ?? "") !== "") d.seer.guessed.push("limit");  // Seer didn't know the unit
     Object.assign(d, {was: null, flip: false, other: null, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
-      role: r.role, unit: r.unit || "", steps: isSwitch(r), now: now(r), kind: isSwitch(r) ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
+      role: r.role, unit: r.unit || "", steps: flips, now: now(r), kind: flips ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
     keep(); location.hash = "#/make/what";
   };
   found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => pick(v.readings[+b.dataset.i]));
   if (v.readings.length === 1 && !v.note) pick(v.readings[0]);  // nothing to choose
 }
 
-/* Whether a reading is on or off. Before the first one came nobody knows, and then one without a unit most likely is. */
-const isSwitch = r => r.steps ?? !r.unit;
+/* Whether a reading is on or off. Before the first one came nobody knows, and then one without a unit most likely is.
+   With a ``note`` the historian couldn't be read, which says nothing about the reading. */
+const isSwitch = (r, note) => r.steps ?? (!r.unit && !note);
 /* The condition being worded: one of the alarm's, or a new one, which isn't in the alarm until a person is done with it. */
 const condOf = d => d.on < 0 ? d.adding : (d.more || [])[d.on];
 /* One more condition: what it is, and how long it has to have been so. */
@@ -490,7 +496,7 @@ async function sayWhat(d, newest) {
     ${LIMITS.includes(d.kind) && d.watch && more.length < 11 ? `<div class="actions"><button class="wide" id="also">Add a condition<span class="label">such as only when it's freezing outside</span></button></div>` : ""}
     <div id="modes"></div>
     <div class="actions"><button class="primary wide" id="next">Next</button>${later(d)}</div>`;
-  showPace(newest);
+  if (!trend) showPace(newest);  // how far ahead to look isn't how long to wait
   showModes(d, newest);  // the rest of the form doesn't wait for them
   main.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { d.on = +b.dataset.more; keep(); location.hash = "#/make/cond"; });
   const also = document.getElementById("also");

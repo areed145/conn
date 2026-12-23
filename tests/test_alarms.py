@@ -547,8 +547,29 @@ def test_each_thing_is_listed_once_and_no_place(owners: Owners) -> None:
 def test_how_often_sigint_looks(c: TestClient, owners: Owners) -> None:
     owners.answers["GET", "sigint/ops/scheduler"] = httpx.Response(200, json={"scheduler": "running", "every": "5min"})
     assert c.get("/api/pace").json() == {"every": "5min"}
-    owners.answers["GET", "sigint/ops/scheduler"] = httpx.Response(200, content=b"null")
-    assert c.get("/api/pace").json() == {"every": None}
+    for off in (b"null", b'{"scheduler": "off", "every": "5min"}'):
+        owners.answers["GET", "sigint/ops/scheduler"] = httpx.Response(200, content=off)
+        assert c.get("/api/pace").json() == {"every": None}
+
+
+@needs_node
+def test_an_alarm_is_on_the_reading_that_was_picked() -> None:
+    """Of a thing with two temperatures, "temperature" is whichever comes first, and another sensor could take its place."""
+    got = js("""(async () => {
+      const asked = [], fridge = {role: "temperature", tag: "s.fridge", now: 38, unit: "F"};
+      const both = [fridge, {...fridge, role: "freezer", tag: "s.freezer"}];
+      const own = {entity: "e2", name: "lake/Box · Freezer", namespace: "home", readings: [{...both[1], role: "temperature"}]};
+      const whole = {entity: "d1", name: "lake/Box", namespace: "home", tag_scheme: "ha", readings: both};
+      const buttons = [0, 1].map(i => ({dataset: {i}}));
+      Object.assign(globalThis, {location: {hash: "#/make/thing"}, esc: String, sessionStorage: {setItem() {}}});
+      globalThis.api = async p => {
+        const e = new URLSearchParams(p.split("?")[1]).get("entity"); asked.push(e); return e === "ha=s.freezer" ? own : whole; };
+      const d = {};
+      await readingsOf(d, {id: "d1", name: "lake/Box"}, {querySelectorAll: () => buttons}, () => true);
+      await buttons[1].onclick();
+      return [asked, alarmOf({...d, limit: 10}).entity, d.role, d.name, location.hash];
+    })()""")
+    assert got == [["d1", "ha=s.freezer"], "e2", "temperature", "Box · Freezer", "#/make/what"]
 
 
 @needs_node
@@ -563,7 +584,8 @@ def test_the_form_in_a_persons_words() -> None:
     ]
     # nothing read yet: on or off, unless it has a unit
     given = [{"steps": None}, {"steps": None, "unit": "°F"}, {"steps": False}, {"steps": True}]
-    assert js(f"{json.dumps(given)}.map(isSwitch)") == [True, False, False, True]
+    assert js(f"{json.dumps(given)}.map(r => isSwitch(r))") == [True, False, False, True]
+    assert js("isSwitch({steps: null}, 'no historian')") is False
     assert js('[saysPace("5min"), saysPace("1h")].map(s => s.match(/up to (.*?) later/)[1])') == ["5 minutes", "1 hour"]
 
 
