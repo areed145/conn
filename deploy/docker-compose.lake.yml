@@ -1,7 +1,7 @@
 # Conn on the lake NUC. Start the Relay hub and Dispatch first.
 #   cp lake.env.example lake.env   # fill in the tokens
-#   docker compose -f docker-compose.lake.yml --env-file lake.env up -d
-# The phone opens http://lake-nuc:8110/m/ (on the house network or Tailscale).
+#   docker compose -f docker-compose.lake.yml --env-file lake.env up -d   # Compose 2.24 or newer
+# The phone opens https://conn.kk6gpv.net/m/ from anywhere, or http://lake-nuc:8110/m/ on the house network or Tailscale.
 services:
   conn:
     build: ..
@@ -13,4 +13,33 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./conn.lake.yaml:/etc/conn/conn.yaml:ro
+    networks: [default, outside]
     restart: unless-stopped
+  # conn.kk6gpv.net, from Cloudflare to Conn. Off until started with --profile tunnel; docs/how-to/outside.md comes first.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    env_file: [{path: tunnel.env, required: false}]   # TUNNEL_TOKEN=..., mode 600; not in lake.env, which Conn reads
+    network_mode: "service:tunnel-wall"               # it can reach only what the wall allows
+    cap_drop: [ALL]
+    depends_on: {tunnel-wall: {condition: service_healthy}}
+    restart: unless-stopped
+  tunnel-wall:
+    build:
+      dockerfile_inline: |
+        FROM alpine:3.22
+        RUN apk add --no-cache iptables
+    profiles: [tunnel]
+    command: ["sh", "/wall.sh"]
+    volumes: ["./tunnel-wall.sh:/wall.sh:ro"]
+    networks: [outside]
+    tmpfs: [/tmp]        # so a restart counts as not ready until the rules are back
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    init: true
+    healthcheck: {test: ["CMD", "test", "-e", "/tmp/up"], interval: 2s, retries: 15}
+    restart: unless-stopped
+networks:
+  outside:             # Conn and its tunnel, and nobody else
+    enable_ipv6: false # the wall's rules are for IPv4

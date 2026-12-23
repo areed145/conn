@@ -59,3 +59,22 @@ def test_a_priority_says_that_it_is_one(given: str, color: str) -> None:
 
 def test_no_page_on_the_phone_shows_a_bare_priority() -> None:
     assert PHONE.count("${priority(c)}") == 3 and "esc(c.priority)" not in PHONE
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+@pytest.mark.parametrize(("opened", "url", "says"), [
+    ("https://conn.example.net/m/", "http://192.168.1.20:8096", True),
+    ("https://conn.example.net/m/", "https://relay.example.net", False),
+    ("https://conn.example.net/m/", ":8096", False),  # no VPN would help
+    ("http://nuc:8110/m/", "http://192.168.1.20:8096", False),
+    ("http://nuc:8110/m/", ":8096", False),
+])
+def test_the_phone_says_when_the_other_pieces_need_a_vpn(opened: str, url: str, says: bool) -> None:
+    at, pieces = (re.search(rf"^function {name}\(.*?}}$", PHONE, re.M | re.S) for name in ("at", "pieces"))
+    assert at and pieces and NODE
+    rows = [{"piece": "conn", "url": "http://192.168.1.20:8110", "ok": True}, {"piece": "relay", "url": url, "ok": True}]
+    script = "\n".join([f"const location = new URL({json.dumps(opened)}), esc = s => s;", at.group(), pieces.group(),
+                        f"console.log(pieces({json.dumps(rows)}))"])
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30, check=True).stdout
+    assert ("over your VPN" in out) is says
+    assert out.count("<a ") == 1  # Relay's; Conn doesn't link to itself
