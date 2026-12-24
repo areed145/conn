@@ -17,7 +17,11 @@ const bare = s => String(s || "").split("/").slice(-1)[0];
 const TRIAL = 7;  // days
 const LONGEST = 31;  // days, Sigint's
 const WEEK = from => new Date(Math.min(Math.max(Date.now(), +new Date(from || 0)) + TRIAL * 864e5, Date.now() + LONGEST * 864e5 - 6e4)).toISOString();
-const lasts = s => TIMES[s] || s || "";
+/* A time as a person says it. A site's own files can hold others than the form offers, such as 2min or 1d. */
+function lasts(s) {
+  const m = /^(\d+)\s*(min|m|h|d)$/i.exec(s || "");
+  return TIMES[s] || (m ? `${m[1]} ${{m: "minute", h: "hour", d: "day"}[m[2][0].toLowerCase()]}${m[1] === "1" ? "" : "s"}` : s || "");
+}
 
 /* What a reading's limit is, as Sigint takes it. */
 function limitOf(d) {
@@ -283,7 +287,7 @@ async function showPace(newest) {
   const box = document.getElementById("pace");
   if (every && box && newest()) { box.textContent = saysPace(every); box.hidden = false; }
 }
-const saysPace = every => { const m = /^(\d+)\s*(?:min|m)$/.exec(every), t = m ? `${m[1]} minute${m[1] === "1" ? "" : "s"}` : lasts(every); return `The page can come up to ${t} later than this, because readings are checked every ${t}.`; };
+const saysPace = every => { const t = lasts(every); return `The page can come up to ${t} later than this, because readings are checked every ${t}.`; };
 /* Which modes an alarm applies in, of those its site has: none pressed is all of them. */
 async function showModes(d, newest) {
   let site = null;

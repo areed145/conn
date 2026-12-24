@@ -115,6 +115,20 @@ def test_every_alarm_is_in_one_list_by_name() -> None:
 
 
 @needs_node
+def test_two_alarms_of_one_thing_dont_look_the_same() -> None:
+    """Without an alarm record's words, each is named by when it goes off (areed145/conn#81)."""
+    door = SITE_ALARM | {"id": "d:limits:door", "monitor": "limits:door", "role": "door", "name": "lake/Front Door"}
+    left = door | {"holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": ""}}
+    quiet = door | {"id": "d:silent:door", "monitor": "silent:door", "settings": {"silent_after": "1d", "summary": ""}}
+    html = js(f"cards({json.dumps({'alarms': [], 'site': [left, quiet], 'rules': [], 'errors': {}})})")
+    assert re.findall(r"<b>(.*?)</b>", html) == ["Front Door: no reading for 1 day", "Front Door: on or open for 10 minutes"]
+    assert js("['2min', '1d', '1D', '1h', '1min', '1W'].map(lasts)") == [
+        "2 minutes", "1 day", "1 day", "1 hour", "1 minute", "1W"]  # fmt: skip
+    assert js("timesWith({'1h': '1 hour', '1D': '1 day'}, '1d')") == {"1h": "1 hour", "1d": "1 day"}
+    assert html.lower().count("no reading for") == 1  # the title says it, so the line below doesn't
+
+
+@needs_node
 def test_what_was_changed_before_goes_with_a_new_change() -> None:
     row = {"change": {"on": False, "low": 55, "to": None, "high": 40}, "settings": {"low": 55, "high": 80}}  # 40 isn't in use
     got = js(f"changeOf({json.dumps(row)}, {{low: 55, summary: 'Cold'}}, {{low: 55, summary: ''}})")

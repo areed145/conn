@@ -10,7 +10,8 @@ function shapeOf(g, s = g.settings) {
     : kind === "conditions" ? {conditions: g.conditions} : {limit: {...set, holds: g.holds}};
 }
 const saysSite = (g, s) => readable(() => saysWhen(shapeOf(g, s), g.unit), "Sigint has it, but this page can't read it");
-const siteTitle = g => text(g.settings.summary) || [bare(g.name), g.role && roleSays(g.role).toLowerCase()].filter(Boolean).join(" ");
+/* One that no alarm record words is named by when it goes off too: a thing can have one for its limit and one for its silence. */
+const siteTitle = g => text(g.settings.summary) || `${nameOf({name: bare(g.name), role: g.role})}: ${saysSite(g).replace(/^./, c => c.toLowerCase())}`;
 
 /* Which rules an alert of this alarm starts, as far as the alarm's own fields tell: true, false, or null when a rule asks for
    something that only the alert itself will say. Dispatch decides it when one comes. */
@@ -46,10 +47,13 @@ const saysTitle = r => { const x = text(r.title).replace(/\{[^{}]*\}/g, "…"); 
 function cards(v) {
   const made = v.alarms.map(a => [titled(a), card("alarm/" + encodeURIComponent(a.id), titled(a), [readable(() => saysWhen(a.alarm, a.unit, a.conditions), UNREAD),
     v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)], saysStage(a))]);
-  const site = v.site.map(g => [siteTitle(g), card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g))]);
+  const site = v.site.map(g => [siteTitle(g), card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [text(g.settings.summary) && saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g))]);
   const rules = v.rules.map(r => [wordy(r.name), card("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off")]);
   return [...made, ...site, ...rules].sort(([a], [b]) => a.localeCompare(b, undefined, {numeric: true})).map(([, html]) => html).join("");
 }
+
+/* The times to pick from, with the one in use as its owner writes it: 1d takes the place of 1D. */
+const timesWith = (times, now) => ({...Object.fromEntries(Object.entries(times).map(([k, x]) => [x === lasts(now) ? now : k, x])), [now]: lasts(now)});
 
 /* What to send: what was changed before and is in use, with what the form says now and didn't when it was drawn. What no longer
    fits isn't in use, and the form doesn't show it, so it goes. The owner leaves out what is as the site has it. */
@@ -116,7 +120,7 @@ async function siteAlarmView(id) {
     if (has("low")) add("low", "Goes off below" + unit, input("low", s.low, number));
     if (has("high")) add("high", "Goes off above" + unit, input("high", s.high, number));
   }
-  const choose = (k, times, now) => `<select id="set-${k}">${options(times, now)}</select>`;
+  const choose = (k, times, now) => `<select id="set-${k}">${options(timesWith(times, now), now)}</select>`;
   if (/^(limits|forecast):/.test(g.monitor)) { s.on_delay = s.on_delay || "0min"; add("on_delay", "Once it has been so for", choose("on_delay", TIMES, s.on_delay)); }
   const {"0min": _, ...some} = TIMES;
   if (has("silent_after")) add("silent_after", "No reading for", choose("silent_after", some, s.silent_after));
