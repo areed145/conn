@@ -10,10 +10,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The alarm form on the phone is easier (#63). With `watch` in the config, a search lists each thing once with what it has, so a device
   and its entities are no longer separate rows, and rooms are left out. A lamp or switch that said nothing yet offers **On or open** at once.
   A thing with one reading goes straight on. The form says how much later a page can come than the time you set (new route `/api/pace`).
-  An alarm's own text names the reading when the thing's name doesn't, and **Alarms you made** is the first link under the triage queue.
+  An alarm's own text names the reading when the thing's name doesn't, and the alarms are the first link under the triage queue.
+
+### Fixed
+
+- Saving an alarm on the phone called the function that turns notifications on, so nothing was saved (#72).
 
 ### Added
 
+- **Alarms** on the phone lists everything that can page a person or open a case, not only the alarms people made: the alarms
+  a site came with, from Sigint, and the page rules and triggers of Dispatch, such as a note that a door opened (#71). Each can be
+  turned off, given other limits, times, words or people, and put back as the site has it. New actions `change_alarm`,
+  `restore_alarm`, `change_rule` and `restore_rule`, and `GET /api/alarms` answers `site` and `rules` too. It needs a Sigint
+  with `/ops/site-alarms` and a Dispatch with `/api/standing-rules`, and says so when one is older.
 - The phone's page can be added to the Home Screen and [get notifications itself](docs/how-to/notifications.md) (#59). Under **How to reach
   me**, a person turns them on for the device in their hand, and tapping one opens its case. It needs a Relay with the `webpush` channel
   (areed145/relay#262) and an `https` address.

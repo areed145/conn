@@ -33,6 +33,10 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "remove_alarm": ("sigint", "/ops/alarms/{id}"),
     "save_recipient": ("dispatch", "/api/recipients/{id}"),
     "remove_recipient": ("dispatch", "/api/recipients/{id}"),
+    "change_alarm": ("sigint", "/ops/site-alarms/{id}"),
+    "restore_alarm": ("sigint", "/ops/site-alarms/{id}"),
+    "change_rule": ("dispatch", "/api/standing-rules/{id}"),
+    "restore_rule": ("dispatch", "/api/standing-rules/{id}"),
     "save_process": ("dispatch", "/api/processes/{id}"),
     "restore_process": ("dispatch", "/api/processes/{id}"),
     "save_reach": ("relay", "/api/reach/{id}"),
@@ -43,9 +47,11 @@ ACTIONS: dict[str, tuple[str, str]] = {
 OWN = ("save_reach", "clear_reach", "test_reach", "confirm_reach")  # on the viewer, whatever the target: nobody changes another's
 # What an owner keeps under an id is put there or taken away; everything else is a POST. Both name the version they change.
 METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE",
-           "save_process": "PUT", "restore_process": "DELETE", "save_reach": "PUT", "clear_reach": "DELETE"}
+           "save_process": "PUT", "restore_process": "DELETE", "save_reach": "PUT", "clear_reach": "DELETE",
+           "change_alarm": "PUT", "restore_alarm": "DELETE", "change_rule": "PUT", "restore_rule": "DELETE"}
 # The field that has what to keep.
-KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "process", "save_reach": "reach"}
+KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "process", "save_reach": "reach",
+        "change_alarm": "change", "change_rule": "change"}
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:

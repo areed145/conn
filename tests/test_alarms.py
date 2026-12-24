@@ -29,6 +29,18 @@ THINGS = {
              {"id": "lt-door", "name": "lake/Front Door", "kind": "device"}],
     "wells": [{"id": "lt-9", "name": "Pad 4 front door", "kind": "door"}],
 }  # fmt: skip
+# An alarm a site came with, as Sigint lists it, and the page rule and trigger of a config file, as Dispatch does.
+SITE_ALARM = {"id": "bedroom:limits:temperature", "asset": "bedroom", "monitor": "limits:temperature", "role": "temperature",
+              "name": "lake/Bedroom", "unit": "°F", "site": "lake", "from": "lake", "on": True, "holds": False, "change": None,
+              "own": {"low": 60, "summary": "Bedroom is cold"}, "settings": {"low": 60, "summary": "Bedroom is cold"},
+              "version": 0, "class": "alarm", "record": "room-cold", "status": "active", "note": "",
+              "conditions": None}  # fmt: skip
+NOTE = {"id": "page:door-opened", "kind": "page", "name": "door-opened", "match": ["ha.*.state.changed"], "when": [{}],
+        "on": True, "to": "on-call", "quiet": True, "can": ["on", "to", "title", "message"], "version": 0, "change": None,
+        "title": "{data[name]} opened", "message": ""}  # fmt: skip
+HEARS = {"id": "trigger:sigint-alarms", "kind": "trigger", "name": "sigint-alarms", "match": ["sigint.*.alert.opened"],
+         "when": [{"data.class": "alarm"}], "on": True, "to": "on-call", "quiet": False, "can": ["on"], "version": 0,
+         "change": None, "title": "{data[summary]}", "message": ""}  # fmt: skip
 
 
 class Owners:
@@ -50,6 +62,8 @@ class Owners:
             ("GET", "sigint/ops/alarms/door-open"): KEPT,
             ("GET", "sigint/ops/readings"): {"entity": "lt-door", "readings": []},
             ("POST", "sigint/ops/alarms/try"): {"times": []},
+            ("GET", "sigint/ops/site-alarms"): [SITE_ALARM],
+            ("GET", "dispatch/api/standing-rules"): [NOTE, HEARS],
             ("GET", "dispatch/api/recipients"): [RULE],
             ("GET", "dispatch/api/recipients/door-open"): RULE,
             ("GET", "dispatch/api/triggers"): [{"name": "sigint-alarms", "to": "on-call"}],

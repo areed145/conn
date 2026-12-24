@@ -29,7 +29,7 @@ async function subscription() {
 }
 const madeFor = (sub, key) => b64url(sub.options.applicationServerKey) === key;  // or for one Relay no longer has
 /* Asks for permission, so it has to be called straight from a tap. Gives the address Relay sends to. */
-async function turnOn(key, afresh) {
+async function turnOnPush(key, afresh) {
   if (await Notification.requestPermission() !== "granted") throw new Error("Notifications weren't allowed, so nothing changed");
   await worker();
   const reg = await navigator.serviceWorker.ready;
