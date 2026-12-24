@@ -197,7 +197,7 @@ async function pieceView(id) {
   if (!v) return;
   const p = (v.pieces || []).find(x => x.id === id);
   if (!p) return gone("This", v, "relay");
-  const now = p.status === "stopped" ? `${(p.problem || "no answer").replace(/^./, c => c.toUpperCase())}, since ${when(p.since)}` : p.status === "up" ? "It works" : "Not known yet";
+  const now = p.status === "up" ? "It works" : p.status === "stopped" || p.problem ? `${(p.problem || "no answer").replace(/^./, c => c.toUpperCase())}, since ${when(p.since)}` : "Not known yet";
   main.innerHTML = `<h1>${esc(p.title)}</h1><p class="meta">${chips(p.on ? "" : "off")}${changedBy(p)}</p>
     ${p.untold ? `<div class="card"><p class="err">${esc(p.untold.replace(/^./, c => c.toUpperCase()))}</p></div>` : ""}${p.pending ? `<div class="card"><p>The change counts once ${esc(p.site)} has heard of it.</p></div>` : ""}
     ${saidCard([["Now", now], ["Goes off when", saysPiece(p)], ["The original", p.change ? saysPiece(p, p.own) : ""], ["Why it matters", p.means.replace(/^./, c => c.toUpperCase())],
