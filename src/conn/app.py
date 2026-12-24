@@ -84,7 +84,8 @@ def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
         # Nobody has said who they are, so it shows things only; and an approved command changes equipment, whatever is set.
         command.append("--no-approvals" if cfg.http.console_act else "--read-only")
     mount(app, piece="conn", command=command, env={"CONN_TOKEN": cfg.http.token} if cfg.http.token else {},
-          token=cfg.http.token, sign_in=cfg.http.console_sign_in, tabs=[HOME, *JOINED, *cfg.panels], limit=cfg.http.consoles)
+          token=cfg.http.token, sign_in=cfg.http.console_sign_in, limit=cfg.http.consoles,
+          tabs=[HOME, *JOINED, *cfg.panels, *(f"{p}-panel" for p in cfg.panels)])
     return True
 
 

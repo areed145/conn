@@ -30,6 +30,8 @@ def key_of(row: Row) -> str:
 
 def title_of(row: Row) -> str:
     """What to call a row in a question about it."""
+    if row.get("case_id") and row.get("case"):  # a step's own title reads the same for every case
+        return f"{row['case']}: {row.get('title')}"
     if row.get("action"):
         found = f" ({row['acts_on']})" if row.get("acts_on") else ""
         return f"{row.get('name') or row.get('target')}{found}: {row['action']}"
@@ -53,6 +55,14 @@ class Line:
         return key_of(self.row)
 
     @property
+    def about(self) -> str:
+        """What the row is about, which stays when its key doesn't: a case that becomes someone's step, a piece that goes down."""
+        r = self.row
+        if self.panel in ("work", "cases"):
+            return f"case/{r.get('case_id') or r.get('id')}"
+        return f"piece/{r['piece']}" if self.panel == "health" else f"{self.panel}/{self.key}"
+
+    @property
     def text(self) -> str:
         """What a filter looks in."""
         return " ".join([C.compact(self.row), *(str(v) for v in self.cells.values() if v)]).lower()
@@ -69,45 +79,48 @@ Rows = Mapping[str, list[Row]]  # by panel
 
 
 def cases(got: Rows, _: bool) -> list[Line]:
-    """Every open case once, the viewer's own steps first, then what is handed over, what nobody accepted yet, and the rest.
-    Last is who is on call."""
+    """Every open case: the viewer's own steps first, a row each, then what is handed over, what nobody accepted yet, and the
+    rest. Last is who is on call. Dispatch's list of cases doesn't say who has their steps; a case in full does."""
     known = {c["id"]: c for panel in ("cases", "triage") for c in got.get(panel, []) if c.get("id")}
+    sites = len({c["site"] for c in known.values() if c.get("site")}) > 1
     out, mine = [], set()
     for t in got.get("work", []):
         case_id = t.get("case_id")
         case: Row = known.get(case_id) or ({"id": case_id, "title": t.get("case") or t.get("title")} if case_id else {})
         mine.add(case_id)
-        says = Text.assemble(
-            ("yours: ", ACCENT), str(t.get("title")), (f"  offered {t['offered']}" if t.get("offered") else "", WARN)
-        )
-        out.append(Line("work", t, {
-            "title": t.get("case") or case.get("title") or t.get("title"), "next": says, "priority": t.get("priority"),
-            "due": t.get("due"), "mark": t.get("mark"), "no_news_since": case.get("no_news_since"),
-        }, (("work", t), *(_case_acts(case) if case else ()))))  # fmt: skip
+        word = "yours" if t.get("assignee") else "to claim"  # one that waits in a queue is anyone's there
+        offer = f"  offered {t['offered']}" if t.get("offered") else ""
+        says = Text.assemble((f"{word}: ", ACCENT), str(t.get("title")), (offer, WARN))
+        cells = {
+            "title": t.get("case") or case.get("title") or t.get("title"), "next": says, "state": Text(word, style=ACCENT),
+            "priority": t.get("priority"), "due": t.get("due"), "mark": t.get("mark"),
+            "site": case.get("site") if sites else None, "no_news_since": case.get("no_news_since"),
+        }  # fmt: skip
+        out.append(Line("work", t, cells, (("work", t), *(_case_acts(case) if case else ()))))
     for h in got.get("handovers", []):
-        out.append(Line("handovers", h, {
+        cells = {
             "title": h.get("summary") or "Handover", "next": Text(f"handover {h.get('offered')}", style=WARN),
-            "due": h.get("due"), "mark": "escalated" if h.get("escalated") else None,
-        }, (("handovers", h),)))  # fmt: skip
-    rest = [c for c in known.values() if c["id"] not in mine]
+            "state": Text("handover", style=WARN), "due": h.get("due"), "mark": "escalated" if h.get("escalated") else None,
+        }  # fmt: skip
+        out.append(Line("handovers", h, cells, (("handovers", h),)))
     waiting = {c.get("id") for c in got.get("triage", [])}
-    for c in sorted(rest, key=lambda c: c["id"] not in waiting):  # known has each panel's own order
-        out.append(Line("cases", c, c | {"next": _next(c, c["id"] in waiting)}, _case_acts(c, c["id"] in waiting)))
+    rest = [(c, c["id"] in waiting or c.get("triage") == "pending") for c in known.values() if c["id"] not in mine]
+    for c, pending in sorted(rest, key=lambda x: not x[1]):  # known has each panel's own order
+        often = f", {n} times" if (n := c.get("occurrences") or 1) > 1 else ""
+        since = f" since {at}" if (at := C.clock(c.get("opened"))) else ""
+        word = "to triage" if pending else "open"
+        style = WARN if pending else ""
+        cells = c | {"next": Text.assemble((word, style), (since + often, DIM)), "state": Text(word, style=style),
+                     "site": c.get("site") if sites else None}  # fmt: skip
+        out.append(Line("cases", c, cells, _case_acts(c, pending)))
     for r in got.get("on_call", []):
         who = ", ".join(map(str, r.get("people") or [])) or "nobody"
         until = f" until {at}" if (at := C.clock(r.get("until"))) else ""
-        says = Text.assemble(
-            (who, "" if r.get("people") else BAD), (until, DIM), (f"  {r['warning']}" if r.get("warning") else "", BAD)
-        )
-        out.append(Line("on_call", r, {"title": Text(f"On call: {r.get('role')}", style=DIM), "next": says}))
+        warning = f"  {r['warning']}" if r.get("warning") else ""
+        says = Text.assemble((who, "" if r.get("people") else BAD), (until, DIM), (warning, BAD))
+        title = Text.assemble((f"On call: {r.get('role')}", DIM))
+        out.append(Line("on_call", r, {"title": title, "next": says, "state": Text(who, style="" if r.get("people") else BAD)}))
     return out
-
-
-def _next(case: Row, waiting: bool) -> Text:
-    if waiting or case.get("triage") == "pending":
-        return Text("to triage", style=WARN)
-    steps = [t for t in case.get("tasks") or [] if t.get("state") in ("ready", "claimed")]
-    return Text(", ".join(f"{t.get('title')} ({C.holder(t)})" for t in steps) or "open", style="" if steps else DIM)
 
 
 def _case_acts(case: Row, waiting: bool = False) -> tuple[tuple[str, Row], ...]:
@@ -194,7 +207,7 @@ class Tab:
 
 JOINED: dict[str, Tab] = {
     "cases": Tab("Cases", ("work", "handovers", "triage", "cases", "on_call"),
-                 ("title", "next", "priority", "due", "mark", "no_news_since"), ("due", "title", "next"), cases),
+                 ("title", "next", "priority", "due", "site", "mark", "no_news_since"), ("due", "state", "title"), cases),
     "alerts": Tab("Alerts", ("alerts",), few=("summary", "state", "time")),
     "places": Tab("Places", ("hierarchy", "state"), ("name", "value", "quality", "age_s"), ("name", "value"), places),
     "approvals": Tab("Approvals", ("commands", "holds"), ("what", "state", "by", "reason", "since"),

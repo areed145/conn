@@ -14,7 +14,7 @@ from textual.widgets import DataTable, Input, Static
 
 from conn import cli
 from conn.app import Conn, create_app
-from conn.console import Server, clean
+from conn.console import Server, Unreachable, clean
 from conn.settings import Config
 from conn.tabs import MOVED
 from conn.tui import HOME, Ask, ConnConsole, Help, _form, _typed
@@ -115,15 +115,15 @@ def keys(app: ConnConsole) -> set[str]:
 
 
 async def test_a_case_is_listed_once_with_yours_first_and_each_row_takes_its_own_keys(console: Any, fake: Fake) -> None:
-    fake.cases = [conftest.FREEZER, CASE, CASE | {"id": "case_3", "title": "Filter is due", "triage": None, "tasks": [step()]}]
+    fake.cases = [conftest.FREEZER, CASE, CASE | {"id": "case_3", "title": "Filter is due", "triage": None, "opened": None}]
     app = console(tab="cases")
     async with app.run_test(size=(140, 45)) as p:
         await settle(app, p)
         assert [r[:2] for r in cells(app, "cases")] == [
-            ["Boiler pressure low", "yours: Check the boiler"],
+            ["Boiler pressure low", "to claim: Check the boiler"],
             ["The freezer is filling with frost", "handover by kate to adam"],
-            ["Chest Freezer is warm", "to triage"],
-            ["Filter is due", "Check the door (kate)"],
+            ["Chest Freezer is warm", ANY],
+            ["Filter is due", "open, 2 times"],
             ["On call: on-call", ANY],
         ]
         found = []
@@ -135,6 +135,68 @@ async def test_a_case_is_listed_once_with_yours_first_and_each_row_takes_its_own
             {"claim", "done", "hand off"}, {"accept", "decline", "withdraw"}, {"accept", "false alarm", "hand off"},
             {"hand off"}, set(),
         ]  # fmt: skip
+
+
+async def test_the_highlight_stays_on_a_case_that_becomes_yours(console: Any, fake: Fake) -> None:
+    fake.cases = [conftest.FREEZER | {"id": f"case_{i}", "title": f"Case {i}"} for i in range(2, 5)] + [CASE]
+    app = console(["cases", "work"], tab="cases")
+    real = app.server.get
+
+    async def nothing_yet(path: str, **kw: Any) -> Any:
+        got = await real(path, **kw)
+        for p in got if path == "/api/overview" else [got]:
+            if isinstance(p, dict) and p.get("name") == "work":
+                p["rows"] = []
+        return got
+
+    app.server.get = nothing_yet
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        table = app.query_one("#cases-rows", DataTable)
+        table.move_cursor(row=[r[0] for r in cells(app, "cases")].index("Boiler pressure low"))
+        await settle(app, p)
+        app.server.get = real
+        await p.press("r")
+        await settle(app, p)
+        assert table.cursor_row == 0 and "claim" in keys(app)
+        await p.press("c")
+        assert "Boiler pressure low: Check the boiler" in str(app.screen.query_one("#what", Static).render())
+
+
+async def test_a_key_while_the_tabs_are_added_does_no_harm(console: Any, monkeypatch: Any) -> None:
+    from textual.widgets import TabbedContent
+
+    app, add = console(), TabbedContent.add_pane
+
+    async def add_and_press(self: Any, *a: Any, **kw: Any) -> None:
+        await add(self, *a, **kw)
+        app.action_tab_at(2)
+        app.refresh_bindings()
+        assert app.check_action("act", ("claim_task",)) is not None
+
+    monkeypatch.setattr(TabbedContent, "add_pane", add_and_press)
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        assert app.info and len(app.tabs) == 7
+
+
+async def test_one_panel_that_cant_be_read_doesnt_hold_up_the_others(console: Any, fake: Fake) -> None:
+    fake.holds = [{"id": "hold_1", "site": "lake", "by": "kate", "reason": ""}]
+    app = console(["commands", "holds"], tab="approvals")
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        real = app.server.get
+
+        async def broken(path: str, **kw: Any) -> Any:
+            if path == "/api/panels/holds":
+                raise Unreachable("boom")
+            got = await real(path, **kw)
+            return got | {"rows": []} if path == "/api/panels/commands" else got
+
+        app.server.get = broken
+        await p.press("r")
+        await settle(app, p)
+        assert [r[0] for r in cells(app, "approvals")] == ["everything at lake"] and "boom" in shown(app, "#status")
 
 
 async def test_system_puts_what_doesnt_work_first(console: Any, fake: Fake) -> None:
@@ -560,4 +622,5 @@ async def test_my_work_names_the_problem_on_a_desk_and_a_phone(console: Any, fak
     app = console(tab="work")
     async with app.run_test(size=(width, 40)) as p:
         await settle(app, p)
-        assert ["Boiler pressure low", "yours: Check the boiler"] in (cells(app, "cases")[0][i:][:2] for i in (0, 1))
+        says = ["Boiler pressure low", "to claim: Check the boiler"] if width == 120 else ["", "to claim", "Boiler pressure low"]
+        assert cells(app, "cases")[0][: len(says)] == says

@@ -384,6 +384,7 @@ class ConnConsole(Switching[None]):
         self.on_call: list[Row] = []  # who holds each role, and whether pages reach them, for Home
         self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its name: a panel's can be anything
         self.filters: dict[str, str] = {}
+        self.about: dict[str, str] = {}  # and what that row is about
         self.shown: dict[str, str] = {}  # the row each detail shows, by its key
         self.opened: set[str] | None = None  # what is open in the hierarchy, by id; None: as Conn opens it
         self.stale: set[str] = set()  # panels Conn says have changed since they were read
@@ -465,11 +466,11 @@ class ConnConsole(Switching[None]):
                 continue
             tabs = self._base("#tabs", TabbedContent)
             self.layout = tabs_for(self.panels)
+            self._sort()  # before the tabs are there: a key can open one while the others are added
             for i, (name, tab) in enumerate(self.layout.items(), 2):
                 tid = "p-" + tid if (tid := re.sub(r"[^\w-]", "-", name)) in self.ids.values() or tid[:1].isdigit() else tid
                 self.ids[name] = tid if tid not in self.ids.values() else f"{tid}-{i}"
                 await tabs.add_pane(pane_for(f"{i} {tab.title}" if i < 10 else tab.title, name, tab, self.ids[name]))
-            self._sort()
             self.info = info
             if self.is_web:  # a page starts without the focus, and the footer would hide the row's keys until a tap
                 self.app_focus = True
@@ -530,9 +531,13 @@ class ConnConsole(Switching[None]):
             self.say(str(e), BAD)
 
     async def _panel(self, name: str) -> Any:
-        if name == "hierarchy" and self.opened is not None:
-            return await self._places()
-        return await self.server.get(f"/api/panels/{name}")
+        """One panel. When Conn can't give it, its last rows and why, so that the tab's other panels go on."""
+        try:
+            if name == "hierarchy" and self.opened is not None:
+                return await self._places()
+            return await self.server.get(f"/api/panels/{name}")
+        except Unreachable as e:
+            return self.panels[name] | {"error": str(e)}
 
     async def _who_is_on_call(self, asked: bool) -> list[Row]:
         """Who holds each role, and whether pages reach them. Nobody when Dispatch can't say: Home shows a Dispatch that is
@@ -583,6 +588,8 @@ class ConnConsole(Switching[None]):
         columns = columns_for(self.layout[name], list(rows.values()), self.size.width < NARROW)
         keys = list(rows)
         held = t.key or self.shown.get(name)
+        if held not in rows:  # its key can change, and a key of the keyboard should still be about the same thing
+            held = next((k for k, x in rows.items() if x.about == self.about.get(name)), held)
         at = keys.index(held) if held in rows else min(t.cursor_row, len(keys) - 1) if held else 0
         top = t.scroll_y
         with self.batch_update(), t.prevent(DataTable.RowHighlighted):
@@ -608,6 +615,7 @@ class ConnConsole(Switching[None]):
             view.update(Text(error, style=BAD) if error else C.dim(empty))
             return
         line = self.lines[name][key]
+        self.about[name] = line.about
         row, whole = line.row, self._whole(line)
         draw = C.place_view if line.panel == "hierarchy" else _every_view if key == VALUES else C.row_view
         if self.shown.get(name) != key:
@@ -657,7 +665,8 @@ class ConnConsole(Switching[None]):
         if error := errors_of(tab, self.panels):
             return self.say(error, WARN)
         words = self.filters.get(name)
-        what = f"{len(self._visible(name)):,} of {len(lines):,} match {words!r}" if words else f"{_count(lines.values()):,}"
+        n = _count(lines.values())
+        what = f"{_count(self._visible(name).values()):,} of {n:,} match {words!r}" if words else f"{n:,}"
         self.say(f"{tab.title.lower()}: {what}")
 
     # -- acting --
@@ -689,7 +698,7 @@ class ConnConsole(Switching[None]):
             return
         action, row = found
         if action.step:
-            self._ask_step(action, panel, str(row["id"]))
+            self._ask_step(action, panel, str(row["id"]), str(row.get("title") or ""))
             return
         fields = [(action.ask, action.hint, action.needed)] if action.ask else []
         form = _form(row) if name == "complete_task" else []
@@ -707,7 +716,7 @@ class ConnConsole(Switching[None]):
         return [t for t in got["case"].get("tasks") or [] if t.get("state") in ("ready", "claimed")], got.get("queues") or []
 
     @work(group="act")
-    async def _ask_step(self, action: Action, panel: str, case_id: str) -> None:
+    async def _ask_step(self, action: Action, panel: str, case_id: str, title: str) -> None:
         """Ask about an open step of a case, whoever has it. The panel has only the case, so its steps are read first."""
         try:
             steps, queues = await self._open_steps(case_id)
@@ -721,7 +730,8 @@ class ConnConsole(Switching[None]):
         hint = ", ".join([*(f"queue:{q}" for q in queues[:4]), "agent:NAME or a person"]) if queues else action.hint
         fields = [("step", f"its number, 1 to {len(steps)}", True)] if many else []
         fields += [("to", hint, True), ("note", "what they should know", False)]
-        about = ", ".join((f"{i} " if many else "") + f"{t.get('title')} ({C.holder(t)})" for i, t in enumerate(steps, 1))
+        steps_say = ", ".join((f"{i} " if many else "") + f"{t.get('title')} ({C.holder(t)})" for i, t in enumerate(steps, 1))
+        about = f"{title}: {steps_say}"
 
         def answered(got: dict[str, str] | None) -> None:
             if got is None:
@@ -878,6 +888,9 @@ class ConnConsole(Switching[None]):
     def _apply(self, words: str) -> None:
         if self.tab in self.layout:
             self.filters[self.tab] = words
+            if self.tab == "places" and self.every_value is not bool(words):  # look through the last values too
+                self.every_value = bool(words)
+                self._sort("places")
             self._draw(self.tab)
             self._summary()
 
@@ -893,19 +906,19 @@ def home_view(
     """What needs a person, each line a way to its tab, then the pieces, then the first rows of every other tab."""
     todo: list[RenderableType] = []
     for panel, says in C.attention(panels, on_call):
-        at = MOVED.get(panel, panel)
+        at = "system" if panel == "on_call" and "system" in tabs else MOVED.get(panel, panel)
         go = Style(meta={"@click": f"app.tab({at!r})"}) if at in tabs else Style.parse(str(says.style))
         todo.append(Text.assemble(("● ", str(says.style)), (says.plain, go)))  # a link has a color of its own
     out: list[RenderableType] = [C.heading("Needs a look"), *(todo or [Text("nothing", style=GOOD)])]
     if (pieces := panels.get("health")) and not pieces["error"]:
         out += [Text(""), C.heading(pieces["title"]), C.pieces_view(pieces["rows"])]
     for name, tab in tabs.items():
-        if name == "system":
-            continue
         rows, error = list(lines[name].values()), errors_of(tab, panels)
+        if name == "system" and "health" in tab.panels and not error:  # its pieces are above, and what is wrong at the top
+            continue
         out += [Text(""), Text.assemble((tab.title, f"bold {ACCENT}"), (f"  {_count(rows)}", DIM))]
         if error:
-            out.append(Text(error, style=BAD if "add " not in error else DIM))
+            out.append(Text(error, style=DIM if all(e.startswith("add ") for e in error.split("; ")) else BAD))
         if not rows:
             out += [] if error else [C.dim("nothing")]
             continue

@@ -10,8 +10,8 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 
 | Tab | Shows | From the [panels](../explanation/panels.md) |
 |---|---|---|
-| **Home** | What needs a person, each line a link to its tab, then every piece with its health, then the first rows of each tab | all of them |
-| **Cases** | Every open case once: the ones with a step of yours first, then handovers, what waits for triage, and the rest. `next` says what has to happen and who has it. Who is on call is at the end | `work`, `handovers`, `triage`, `cases`, `on_call` |
+| **Home** | What needs a person, each line a link to its tab, then every piece with its health, then the first rows of the other tabs | all of them |
+| **Cases** | Every open case: your own steps first, a row each and **to claim** while nobody has it, then handovers, what waits for triage, and the rest. Who is on call is at the end. A case in full says who has its steps | `work`, `handovers`, `triage`, `cases`, `on_call` |
 | **Alerts** | What is in alarm now, then what cleared lately | `alerts` |
 | **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
 | **Approvals** | Commands that wait for a yes, then what people have on hold | `commands`, `holds` |
