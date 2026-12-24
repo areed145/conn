@@ -18,6 +18,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Alarms** on the phone also lists what Relay watches: whether each piece of Ops OS still works, and at a second house whether
+  the first is still heard (areed145/relay#37). Each can be turned off, or told to wait longer. New actions `change_piece` and
+  `restore_piece`, and `pieces` in `GET /api/site-alarms`. It needs a Relay with `/api/pieces`, and says so when it is older.
 - **Alarms** on the phone lists everything that can page a person or open a case, not only the alarms people made: the alarms
   a site came with, from Sigint, and the page rules and triggers of Dispatch, such as a note that a door opened (#71). They are
   in one list by name, wherever each came from (#74). Each can be turned off, given other limits, times, words or people, and put

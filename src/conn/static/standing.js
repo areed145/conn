@@ -42,13 +42,28 @@ const watching = g => !g.on ? "off" : g.status === "paused" ? "paused" : g.statu
 
 /* What its page says, with a gap for each thing that the event fills in. */
 const saysTitle = r => { const x = text(r.title).replace(/\{[^{}]*\}/g, "…"); return /[^…\s]/.test(x) ? `“${x}”` : ""; };
+/* Relay's watches on the pieces of Ops OS. It pages by itself (``to``) for what no case can be opened about, and for the rest
+   one of Dispatch's triggers does. */
+const WAITS = {30: "30 seconds", 60: "1 minute", 120: "2 minutes", 300: "5 minutes", 600: "10 minutes", 900: "15 minutes", 1800: "30 minutes", 3600: "1 hour"};
+const waits = s => WAITS[s] || `${+(s / 60).toFixed(1)} minutes`;
+const saysPiece = (p, s = p) => `${/^Nothing is heard/.test(p.title) ? "Silent" : "Not working"} for ${waits(s.after_s)}`;
+function saysPieceHeard(p, v) {
+  if (!p.on) return "";
+  if (p.to) return `Relay at ${p.site} pages ${p.to.join(", ")} itself`;
+  if (v.errors.dispatch) return "";
+  const through = v.rules.filter(r => r.match.some(m => fitsSubject(m, ["relay", p.site, "piece", "stopped"])));
+  const on = through.filter(r => r.on);
+  return on.length ? on.map(saysHearing).join(". ") : through.length ? "Nobody: what tells people about it is off" : "Nobody: Dispatch has no trigger for it";
+}
+
 /* Every one in one list, by name. Where each came from makes no difference to a person looking for the one that went off. */
 function cards(v) {
   const made = v.alarms.map(a => [titled(a), card("alarm/" + encodeURIComponent(a.id), titled(a), [readable(() => saysWhen(a.alarm, a.unit, a.conditions), UNREAD),
     v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)], saysStage(a))]);
   const site = v.site.map(g => [siteTitle(g), card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g))]);
   const rules = v.rules.map(r => [wordy(r.name), card("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off")]);
-  return [...made, ...site, ...rules].sort(([a], [b]) => a.localeCompare(b, undefined, {numeric: true})).map(([, html]) => html).join("");
+  const pieces = (v.pieces || []).map(p => [p.title, card("piece/" + encodeURIComponent(p.id), p.title, [saysPiece(p), saysPieceHeard(p, v)], p.on ? p.status === "stopped" ? "stopped now" : "" : "off")]);
+  return [...made, ...site, ...rules, ...pieces].sort(([a], [b]) => a.localeCompare(b, undefined, {numeric: true})).map(([, html]) => html).join("");
 }
 
 /* What to send: what was changed before and is in use, with what the form says now and didn't when it was drawn. What no longer
@@ -66,7 +81,7 @@ function wire(what, row, read) {
     button.disabled = true;
     try {
       const got = await send(action, row.id, {version: row.version, ...fields});
-      toast(got.pending ? "Saved. It counts from Sigint's next look" : said);
+      toast(got.pending ? `Saved. It counts ${what === "piece" ? "once that site has heard" : "from Sigint's next look"}` : said);
       if (location.hash === here) route();
     } catch (e) { toast(e.message); button.disabled = false; }
   };
@@ -173,4 +188,18 @@ async function ruleView(id) {
     if ("to" in now && !now.to) delete now.to;
     return now;
   });
+}
+
+async function pieceView(id) {
+  const v = await everything();
+  if (!v) return;
+  const p = (v.pieces || []).find(x => x.id === id);
+  if (!p) return gone("This", v, "relay");
+  const now = p.status === "stopped" ? `${(p.problem || "no answer").replace(/^./, c => c.toUpperCase())}, since ${when(p.since)}` : p.status === "up" ? "It works" : "Not known yet";
+  main.innerHTML = `<h1>${esc(p.title)}</h1><p class="meta">${chips(p.on ? "" : "off")}${changedBy(p)}</p>
+    ${p.untold ? `<div class="card"><p class="err">${esc(p.untold.replace(/^./, c => c.toUpperCase()))}</p></div>` : ""}${p.pending ? `<div class="card"><p>The change counts once ${esc(p.site)} has heard of it.</p></div>` : ""}
+    ${saidCard([["Now", now], ["Goes off when", saysPiece(p)], ["The original", p.change ? saysPiece(p, p.own) : ""], ["Why it matters", p.means.replace(/^./, c => c.toUpperCase())],
+      ["Who hears", p.on ? saysPieceHeard(p, v) : "Nobody: it is off"], ["Comes from", `Relay's config file at ${p.site}`]])}
+    ${errors(v.errors)}${field("Once it has been so for", `<select id="set-after_s">${options({...WAITS, [p.after_s]: waits(p.after_s)}, String(p.after_s))}</select>`)}${buttons(p, true)}`;
+  wire("piece", p, () => ({after_s: +document.getElementById("set-after_s").value}));
 }

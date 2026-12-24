@@ -14,12 +14,20 @@ import pytest
 from fastapi.testclient import TestClient
 
 import conn
+from conn.app import Conn, create_app
+from conn.neighbors import Neighbors
+from conn.settings import Config
 
 from .test_alarms import HEARS, KEPT, NOTE, SITE_ALARM, Owners, c, owners  # noqa: F401  (fixtures)
 
 NODE = shutil.which("node")
 STATIC = Path(conn.__file__).parent / "static"
 needs_node = pytest.mark.skipif(NODE is None, reason="needs node")
+PIECE = {
+    "id": "lake:dispatch", "site": "lake", "piece": "dispatch", "title": "Dispatch stopped", "means": "alarms page nobody",
+    "status": "up", "since": "2026-12-24T12:00:00+00:00", "problem": None, "on": True, "after_s": 120, "to": ["adam"],
+    "untold": None, "own": {"on": True, "after_s": 120}, "change": None, "version": 0, "at": None, "by": None, "pending": False,
+}  # fmt: skip
 
 
 def js(expr: str) -> Any:
@@ -32,7 +40,46 @@ def js(expr: str) -> Any:
 
 
 def test_everything_that_can_reach_a_person_is_listed(c: TestClient) -> None:  # noqa: F811
-    assert c.get("/api/site-alarms").json() == {"site": [SITE_ALARM], "rules": [NOTE, HEARS], "errors": {}}
+    assert c.get("/api/site-alarms").json() == {
+        "site": [SITE_ALARM],
+        "rules": [NOTE, HEARS],
+        "pieces": [],
+        "errors": {},
+    }
+
+
+def test_relays_watches_on_the_pieces_are_listed_and_changed(owners: Owners) -> None:  # noqa: F811
+    cfg = Config.model_validate({"site": "lake", "viewer": "adam", "neighbors": {"relay": {"url": "http://relay"}}})
+    with_relay = TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(owners)))))
+    assert with_relay.get("/api/site-alarms").json()["errors"]["relay"] == "it is too old to list what it watches"
+    owners.answers["GET", "relay/api/pieces"] = httpx.Response(200, json=[PIECE])
+    got = with_relay.get("/api/site-alarms").json()
+    assert got["pieces"] == [PIECE] and "relay" not in got["errors"]
+    body = {"action": "change_piece", "target": "lake:dispatch", "fields": {"version": 0, "change": {"on": False}}}
+    assert with_relay.post("/api/act", json=body).status_code == 200
+    path = "relay/api/pieces/lake%3Adispatch"
+    assert owners.calls[-1] == ("PUT", path, {"version": "0", "by": "adam"}, {"on": False})
+    body = {"action": "restore_piece", "target": "lake:dispatch", "fields": {"version": 1}}
+    assert with_relay.post("/api/act", json=body).status_code == 200
+    assert owners.calls[-1] == ("DELETE", path, {"version": "1", "by": "adam"}, None)
+
+
+@needs_node
+def test_a_watch_on_a_piece_says_when_it_goes_off_and_who_hears() -> None:
+    opens = HEARS | {"id": "trigger:stopped-pieces", "name": "stopped-pieces", "match": ["relay.*.piece.stopped"]}
+    own, sigint = json.dumps(PIECE), json.dumps(PIECE | {"to": None, "piece": "sigint", "title": "Sigint stopped"})
+    v = f"{{rules: {json.dumps([NOTE, HEARS, opens])}, errors: {{}}}}"
+    assert js(f"saysPiece({own})") == "Not working for 2 minutes"
+    assert js(f"saysPiece({own}, {{after_s: 600}})") == "Not working for 10 minutes"
+    assert js(f"saysPieceHeard({own}, {v})") == "Relay at lake pages adam itself"
+    assert js(f"saysPieceHeard({sigint}, {v})") == "Opens a case for on-call"
+    assert js(f"saysPieceHeard({sigint}, {{rules: {json.dumps([HEARS])}, errors: {{}}}})").startswith("Nobody")
+    off = f"{{rules: {json.dumps([opens | {'on': False}])}, errors: {{}}}}"
+    assert js(f"saysPieceHeard({sigint}, {off})") == "Nobody: what tells people about it is off"
+    page = {"alarms": [], "site": [], "rules": [opens], "pieces": [PIECE | {"status": "stopped"}], "errors": {}}
+    html = js(f"cards({json.dumps(page)})")
+    assert re.findall(r"<b>(.*?)</b>", html) == ["Dispatch stopped", "Stopped pieces"]
+    assert "#/piece/lake%3Adispatch" in html and "stopped now" in html
 
 
 def test_what_an_owner_cant_say_is_said_and_the_rest_shows(c: TestClient, owners: Owners) -> None:  # noqa: F811

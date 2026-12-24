@@ -135,7 +135,7 @@
 <script src="/static/reach.js"></script>
 <script src="/static/places.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id> and #/rule/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -385,6 +385,7 @@ async function route() {
     else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));
     else if (kind === "site-alarm" && id) await siteAlarmView(decodeURIComponent(id));
     else if (kind === "rule" && id) await ruleView(decodeURIComponent(id));
+    else if (kind === "piece" && id) await pieceView(decodeURIComponent(id));
     else if (kind === "processes") await processList();
     else if (kind === "process" && id) await (part ? stepView(decodeURIComponent(id), part, place) : processView(decodeURIComponent(id)));
     else if (kind === "make") await makeAlarm(id);
