@@ -219,9 +219,10 @@ async def test_a_look_at_home_opens_the_tab(console: Any) -> None:
         await settle(app, p)
         lines = ["".join(s.text for s in strip) for strip in app.screen._compositor.render_strips()]
         row = next(i for i, line in enumerate(lines) if "waits for approval" in line)
+        app.filters["approvals"] = "no such command"
         await p.click(offset=(lines[row].index("command") + 1, row))
         await settle(app, p)
-        assert app.tab == "approvals"
+        assert app.tab == "approvals" and app._visible("approvals")  # the filter that hid them is gone
 
 
 async def test_every_last_value_is_under_places(console: Any) -> None:

@@ -837,6 +837,11 @@ class ConnConsole(Switching[None]):
         self._base("#tabs", TabbedContent).active = self.ids[name]
         self._focus()
 
+    def action_look(self, name: str) -> None:
+        """Open the tab that has the rows a line on Home is about."""
+        self.filters.pop(name, None)  # it could hide the very rows the line is about
+        self.action_tab(name)
+
     def action_tab_at(self, i: int) -> None:
         if i <= len(self.tabs):
             self.action_tab(self.tabs[i - 1])
@@ -909,7 +914,7 @@ def home_view(
     todo: list[RenderableType] = []
     for panel, says in C.attention(panels, on_call):
         at = "system" if panel == "on_call" and "system" in tabs else MOVED.get(panel, panel)
-        go = Style(meta={"@click": f"app.tab({at!r})"}) if at in tabs else Style.parse(str(says.style))
+        go = Style(meta={"@click": f"app.look({at!r})"}) if at in tabs else Style.parse(str(says.style))
         todo.append(Text.assemble(("● ", str(says.style)), (says.plain, go)))  # a link has a color of its own
     out: list[RenderableType] = [C.heading("Needs a look"), *(todo or [Text("nothing", style=GOOD)])]
     if (pieces := panels.get("health")) and not pieces["error"]:
