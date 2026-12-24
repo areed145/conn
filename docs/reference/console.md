@@ -92,6 +92,10 @@ list by name, with when it goes off and who hears. It doesn't matter where each 
 assets file or a site's setup, or one of Dispatch's page rules and triggers. "Door opened" is one of those, and so is what turns
 Sigint's alarms into cases.
 
+The pieces of Ops OS are in it too: "Sigint stopped" goes off when Sigint hasn't worked for two minutes. Relay
+[watches them](https://areed145.github.io/relay/how-to/operate/#when-a-piece-stops). For most, Dispatch opens a case. Relay pages
+by itself for what no case can be opened about, such as Dispatch.
+
 ![Everything that can page you](../assets/screens/phone-alarms.png){ width="320" }
 
 Tap one to change it: turn it off or on, move a limit, wait longer, word the page differently or send it to someone else. What

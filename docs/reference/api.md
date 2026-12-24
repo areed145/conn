@@ -36,7 +36,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /api/modes` | Each site's operating mode and the names it has: Sigint's answer to `GET /ops/modes`, or none from a Sigint without it |
 | `GET /api/hears?site=` | Who can be told about an alarm at a site (default Conn's own): `{site, triggers, roles}`, Dispatch's triggers that hear it, and every role with who holds it now |
 | `GET /api/alarms` | The alarms people made one at a time: `{alarms, errors}`, from Sigint, each with its recipient `rule` from Dispatch (null when its site's process says who hears). What an owner can't say is empty, and `errors` says why |
-| `GET /api/site-alarms` | What else can reach a person: `{site, rules, errors}`. `site` are the alarms a site came with, from Sigint's `GET /ops/site-alarms`, and `rules` the page rules and triggers, from Dispatch's `GET /api/standing-rules` |
+| `GET /api/site-alarms` | What else can reach a person: `{site, rules, pieces, errors}`. `site` are the alarms a site came with, from Sigint's `GET /ops/site-alarms`, and `rules` the page rules and triggers, from Dispatch's `GET /api/standing-rules`. `pieces` are Relay's watches on the pieces of Ops OS, from its `GET /api/pieces`; empty without Relay |
 | `GET /api/alarms/{id}` | One alarm a person made, with its recipient `rule`: `{alarm, rule, errors}` |
 | `GET /api/alarms/{id}/rule` | The recipient `rule` under an alarm's id, from Dispatch, or null: `{rule}`. Also when Sigint has no such alarm, since a rule can be left behind |
 | `POST /api/alarms/try` | `{alarm, since}`: when an alarm that isn't saved would have gone off (default the past `7D`), from Sigint. Nothing is saved or sent. It can take most of a minute on noisy readings |

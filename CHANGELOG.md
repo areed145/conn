@@ -40,6 +40,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Alarms** on the phone also lists what Relay watches: whether each piece of Ops OS still works, and at a second house whether
+  the first is still heard (areed145/relay#37). Each can be turned off, or told to wait longer. New actions `change_piece` and
+  `restore_piece`, and `pieces` in `GET /api/site-alarms`. It needs a Relay with `/api/pieces`, and says so when it is older.
 - An alarm's page on the phone lists the steps it starts and what they are for, with a way to change them, and a case shows all of its
   steps and which one it is at (#84). **How cases are worked** says which alarm opens each kind of case. Needs a Dispatch with
   areed145/dispatch#72; with an older one the pages are as they were.
