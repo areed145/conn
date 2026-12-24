@@ -26,12 +26,14 @@ const UNREACHED = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><t
 <script>
   document.getElementById("again").onclick = async function () {
     this.disabled = true; this.textContent = "Trying…";
-    try {  // a sign-in may come first, which loses what follows the # in the address; a tapped notification's stays
-      const kept = await caches.open("${LANDING}");
-      if (location.hash && !await kept.match("/m/landing")) await kept.put("/m/landing", new Response(JSON.stringify({hash: location.hash, tap: "", at: Date.now()})));
+    try {  // a sign-in may come first, which loses what follows the # in the address; a tapped notification's stays, however long this took
+      const kept = await caches.open("${LANDING}"), r = await kept.match("/m/landing"), was = r ? await r.json() : null;
+      const to = was && (was.hash === location.hash || Date.now() - was.at < 600000) ? was : {hash: location.hash, tap: ""};
+      if (to.hash) await kept.put("/m/landing", new Response(JSON.stringify({hash: to.hash, tap: to.tap, at: Date.now()})));
     } catch (e) { /* it opens on the first page */ }
     location.reload();
   };
+  navigator.serviceWorker.addEventListener("message", function () { document.getElementById("again").click(); });  // another one was tapped
 </script></body></html>`;
 /* A redirect to a sign-in goes back to the browser as it came, and the browser follows it. */
 async function load(request) {

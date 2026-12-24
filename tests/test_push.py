@@ -271,14 +271,40 @@ def test_a_home_screen_has_the_worker_without_notifications() -> None:
 @needs_node
 @pytest.mark.parametrize("answer", [
     "() => Promise.reject(new TypeError('Failed to fetch'))",
-    "async () => new Response('<html>error 1033', {status: 530, headers: {'Content-Type': 'text/html; charset=UTF-8'}})",
+    "async () => new Response('<html>error 1033', {status: 530})",
+    "async () => new Response('error code: 1033', {status: 530})",
 ])  # fmt: skip
 def test_an_action_says_when_conn_cant_be_reached(answer: str) -> None:
-    found = PHONE[PHONE.index("const UNREACHED") : PHONE.index("function esc(")]
+    found = PHONE[PHONE.index("const unreached") : PHONE.index("function esc(")]
     fakes = f"""const session = Promise.resolve({{}}), signIn = false, token = () => "";
       globalThis.sessionStorage = {{removeItem() {{}}}}; globalThis.fetch = {answer};"""
     got = run(f"{fakes}{found}\n(async () => api('/api/act', {{method: 'POST'}}).catch(e => e.message))()")
-    assert got.startswith("Conn can't be reached")
+    assert got.startswith("Conn can't be reached, so this may not have gone through")
+    owner = "globalThis.fetch = async () => new Response('{\"detail\": \"Dispatch timed out\"}', {status: 502});"
+    assert run(f"{fakes}{found}{owner}\n(async () => api('/api/act').catch(e => [e.message, e.status]))()") == [
+        "Dispatch timed out",
+        502,
+    ]
+
+
+@needs_node
+@pytest.mark.parametrize(("waiting", "leads"), [
+    (None, ["#/case/7", ""]),
+    ('{hash: "#/case/7", tap: "decline", at: Date.now() - 11 * 60000}', ["#/case/7", "decline"]),  # a long outage
+    ('{hash: "#/case/8", tap: "open", at: Date.now()}', ["#/case/8", "open"]),
+    ('{hash: "#/case/8", tap: "open", at: Date.now() - 864e5}', ["#/case/7", ""]),
+])  # fmt: skip
+def test_try_again_leads_back_to_where_it_was(waiting: str | None, leads: list[str]) -> None:
+    script = (STATIC / "sw.js").read_text()
+    script = script[script.index("<script>") + 8 : script.index("</script>")].replace("${LANDING}", "conn-landing")
+    fakes = f"""{BROWSER} const again = {{click() {{ return this.onclick(); }}}};
+      const location = {{hash: "#/case/7", reload: () => out.push("reload")}};
+      const document = {{getElementById: () => again}};
+      const navigator = {{serviceWorker: {{addEventListener: (n, f) => says[n] = f}}}};
+      {f'kept.set("/m/landing", JSON.stringify({waiting}));' if waiting else ""}"""
+    steps = """await again.click(); const {hash, tap, at} = JSON.parse(kept.get("/m/landing"));
+      says.message(); await new Promise(r => setTimeout(r, 5)); return [[hash, tap], Date.now() - at < 5000, out];"""
+    assert run(f"(async () => {{ {fakes}{script} {steps} }})()") == [leads, True, ["reload", "reload"]]
 
 
 @needs_node
