@@ -247,7 +247,9 @@ function offers(rows) {
     <p class="meta"><span>${when(h.offered)}</span>${h.escalated ? `<span class="chip normal">not accepted in time</span>` : ""}</p></a>`).join("");
 }
 async function handoverDraft() {
-  const v = await api("/api/handover"), d = v.draft, mine = v.offers.filter(h => h.by === v.viewer), yours = v.offers.filter(h => h.by !== v.viewer);
+  const here = turn, v = await api("/api/handover");
+  if (here !== turn) return;  // something else was opened meanwhile
+  const d = v.draft, mine = v.offers.filter(h => h.by === v.viewer), yours = v.offers.filter(h => h.by !== v.viewer);
   const shift = mine.find(h => !h.task_id);
   main.innerHTML = (yours.length ? `<h1>Offered to you</h1>${offers(yours)}` : "") + `<h1>Hand over your work</h1>
     <p class="meta">It stays yours until the next person accepts it.</p>${offers(mine)}
@@ -264,7 +266,9 @@ async function handoverDraft() {
     {person: val("to"), note: {summary: val("summary"), watch: val("watch"), unusual: val("unusual")}});
 }
 async function handoverView(id) {
-  const v = await api("/api/handover/" + encodeURIComponent(id)), h = v.handover, n = h.note || {};
+  const here = turn, v = await api("/api/handover/" + encodeURIComponent(id));
+  if (here !== turn) return;
+  const h = v.handover, n = h.note || {};
   const open = h.state === "offered", mine = h.by === v.viewer;
   const facts = [["What to know", n.summary], ["Keep an eye on", n.watch], ["Unusual", n.unusual], ["Why it was declined", h.reason]].filter(([, x]) => x);
   main.innerHTML = `<h1>${esc(h.by)} hands over to ${esc(h.state === "accepted" ? h.settled_by : to(h))}</h1>
@@ -295,7 +299,8 @@ function pieces(rows) {
 }
 
 async function home() {
-  const [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
+  const here = turn, [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
+  if (here !== turn) return;  // a case may have been opened from the list that was here
   const rows = p.rows || [];
   main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
@@ -394,7 +399,8 @@ async function caseView(id) {
 }
 
 async function commandView(id) {
-  const v = await api("/api/command/" + encodeURIComponent(id));
+  const here = turn, v = await api("/api/command/" + encodeURIComponent(id));
+  if (here !== turn) return;
   const c = v.command;
   main.innerHTML = `<h1>${esc(c.action)}</h1>
     <p class="meta"><span class="chip">${esc(c.state)}</span><span>${esc(c.target)}</span>${c.acts_on ? `<span>acts on ${esc(c.acts_on)}</span>` : ""}<span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
