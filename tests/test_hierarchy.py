@@ -254,7 +254,8 @@ def test_the_phone_escapes_names_and_says_what_a_value_is_worth(web: TestClient,
     pieces.spaces["home"]["location"] = {"roots": [node("a", "area", "<b>A", node("temp", "e", "T"), node("x", "e", "X"))]}
     pieces.state = [state("temp", {"t": value("<i>", age=32400.0)})]
     given = json.dumps(list(rows(web).values()))
-    script = f"const hasHelm = true, sessionStorage = {{getItem: () => null}};\n{ESC}\n{PLACES}\nconsole.log({given}.map(placeRow).join(''))"
+    page = "const hasHelm = true, sessionStorage = {getItem: () => null};"
+    script = f"{page}\n{ESC}\n{PLACES}\nconsole.log({given}.map(placeRow).join(''))"
     assert NODE
     said = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
     assert "<b>A" not in said and "&lt;b&gt;A" in said and "<i>" not in said and "&lt;i&gt;" in said

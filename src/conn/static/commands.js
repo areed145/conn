@@ -20,13 +20,14 @@ function askWhy(key, words, needed, send) {  // a button that opens a box for wh
 const whyBox = (key, hint, button) => `<div id="why-${key}" hidden><textarea rows="2" aria-label="${esc(hint)}" placeholder="${esc(hint)}"></textarea>
   <div class="actions"><button class="primary wide">${esc(button)}</button></div></div>`;
 
+const wants = e => `${e.component ? esc(e.component) + " " : ""}<b>${esc(e.value)}</b>`;  // what shows that it worked
 function proof(c) {
   const p = c.confirmation;
   if (!p) return c.state === "succeeded" ? `<div class="card"><p>It was sent. Helm can't see whether it worked.</p></div>` : "";
-  const e = p.expected || {}, want = `${esc(e.component || "value")} ${esc(e.value)}`;
+  const e = p.expected || {}, want = wants(e);
   return `<div class="card" id="proof"><p${p.state === "unconfirmed" ? ` class="err"` : ""}><b>${PROOF[p.state] || esc(p.state)}</b></p>
     <p class="note">${p.state === "waiting" ? `Looking for ${want} until ${when(p.until)}.` : p.state === "confirmed" ? `${want}, seen ${when(p.at)}.`
-      : `${esc(p.why || `Looked for ${e.component || "value"} ${e.value}.`)}`}</p></div>`;
+      : `${esc(p.why || "Nothing showed it in time.")}`}</p></div>`;
 }
 
 async function commandView(id) {
@@ -100,7 +101,7 @@ async function thingView(id) {  // one thing: its last value, what can be asked 
     ${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
   v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
     const box = document.getElementById("sure");
-    box.innerHTML = `<p><b>${esc(says(a.action))}: ${esc(v.name || v.id)}</b></p><p class="note">${takes(a)}${a.expected ? ` Helm then looks for ${esc(a.expected.component || "value")} ${esc(a.expected.value)}.` : ""}</p>
+    box.innerHTML = `<p><b>${esc(says(a.action))}: ${esc(v.name || v.id)}</b></p><p class="note">${takes(a)}${a.expected ? ` Helm then looks for ${wants(a.expected)}.` : ""}</p>
       <input id="for" aria-label="Why" placeholder="Why? You can leave this empty">
       <div class="actions"><button class="primary" id="yes">${esc(alone(a) || !a.approvals_needed ? says(a.action) : "Ask for it")}</button><button id="no">Don't</button></div>`;
     box.hidden = false;

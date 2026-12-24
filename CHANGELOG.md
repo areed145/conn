@@ -9,6 +9,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Withdrawing your own waiting command (#96): **Withdraw** on the phone and the web page, `w` in the terminal console. New action
   `cancel_command`. `GET /api/command/{id}` says who is looking, as `viewer`.
+- Asking for a command (areed145/relay#33). On the phone, a thing under **Where things are** opens a page with its last value and what
+  Helm lets a person ask of it. Before it is sent, the page says whether it runs at once or waits for someone, and what Helm will look
+  for. Where Helm's policy says your own approval is enough, one tap asks and approves, and both are on the record. New action
+  `request_command` and route `GET /api/thing/{id}`. It needs a Helm with `/actions`.
 - Pausing (areed145/relay#69): anyone can put a waiting command, a thing or a whole site on hold, and someone who may approve lifts it
   and says why. New actions `hold` and `lift_hold`, a `holds` panel, **Pause** in every console, and a **Commands** page on the phone
   with what waits, what is on hold, what ran and **Pause everything** at a site. New route `GET /api/commands`. It needs a Helm with
