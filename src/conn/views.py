@@ -164,15 +164,18 @@ async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
 
 async def commands(n: Neighbors) -> dict[str, Any]:
     """What waits for approval, what people have on hold, the latest commands that no longer wait, and the sites that can be
-    put on hold."""
+    put on hold: those Relay hears and Helm's own, or none with a Helm that has no holds yet."""
     errors: dict[str, str] = {}
 
-    async def sites() -> list[str]:
-        try:
-            return sorted(str(s["site"]) for s in await n.get("relay", "/api/sites")) if n.has("relay") else []
-        except NeighborError as e:
-            errors["relay"] = str(e)
-            return []
+    async def sites() -> set[str]:
+        out: set[str] = set()
+        for piece, path in (("helm", "/healthz"), ("relay", "/api/sites")):
+            try:
+                got = await n.get(piece, path) if n.has(piece) else []
+                out |= {str(s["site"]) for s in (got if isinstance(got, list) else [got]) if s.get("site")}
+            except NeighborError as e:
+                errors[piece] = str(e)
+        return out
 
     waiting, last, held, at = await asyncio.gather(
         n.get("helm", "/commands", state="pending"), n.get("helm", "/commands", limit=30), holds(n), sites()
@@ -180,7 +183,8 @@ async def commands(n: Neighbors) -> dict[str, Any]:
     recent = [c for c in last if c.get("state") != "pending"][:10]
     called = await names(n, (c.get("target") for c in [*waiting, *recent]))
     waiting, recent = ([c | {"name": called.get(c.get("target"))} for c in some] for some in (waiting, recent))
-    return {"waiting": waiting, "holds": held, "recent": recent, "sites": at, "errors": errors}
+    return {"waiting": waiting, "holds": held or [], "recent": recent,
+            "sites": [] if held is None else sorted(at), "errors": errors}
 
 
 async def command(n: Neighbors, command_id: str) -> dict[str, Any]:

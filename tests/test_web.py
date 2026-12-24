@@ -24,7 +24,7 @@ def pressed(action: str, answer: str | None) -> list[dict[str, Any]]:
     found = re.search(r"^async function act\(.*?^}$", PAGE, re.M | re.S)
     assert found and NODE
     script = f"""
-      const sent = [], prompt = () => {json.dumps(answer)}, toast = () => {{}}, load = () => {{}};
+      const panels = [], sent = [], prompt = () => {json.dumps(answer)}, toast = () => {{}}, load = () => {{}};
       const api = async (path, opts) => {{ sent.push(JSON.parse(opts.body)); }};
       {found.group()}
       act({json.dumps(action)}, "cmd_1").then(() => console.log(JSON.stringify(sent)));
@@ -84,3 +84,21 @@ def test_the_phone_says_when_the_other_pieces_need_a_vpn(opened: str, url: str, 
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30, check=True).stdout
     assert ("over your VPN" in out) is says
     assert out.count("<a ") == 1  # Relay's; Conn doesn't link to itself
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_the_question_names_what_is_lifted() -> None:
+    page = (STATIC / "console.html").read_text()
+    act = page[page.index("async function act(") : page.index("/* Live updates")]
+    rows = [{"id": "h1", "what": "everything at lake", "by": "kate"},
+            {"id": "c1", "name": "Dock light", "action": "light.turn_on"}]
+    script = f"""
+      const panels = [{{rows: {json.dumps(rows)}}}], asked = [];
+      const prompt = x => {{ asked.push(x); return null; }}, toast = () => {{}};
+      {act}
+      act("lift_hold", "h1").then(() => act("approve_command", "c1")).then(() => console.log(JSON.stringify(asked)));
+    """
+    assert NODE
+    said = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout)
+    assert said == ["Lift everything at lake, on hold by kate. Why is it safe to go on?",
+                    "Approve Dock light: light.turn_on. Note (optional)"]

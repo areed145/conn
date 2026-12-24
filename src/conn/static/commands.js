@@ -41,7 +41,7 @@ async function commandView(id) {
       <div class="actions"><button id="lift-${i}">Lift</button></div>${whyBox("lift-" + i, "Why is it safe to go on?", "Lift the hold")}</div>`).join("")}
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
     ${waits ? `<div class="actions">${holds.length ? "" : `<button class="primary" id="approve">Approve</button>`}<button id="reject">Reject</button>
-      ${holds.some(h => h.command_id) ? "" : `<button id="pause">Pause</button>`}</div>
+      ${c.holds ? `<button id="pause">Pause</button>` : ""}</div>
       ${whyBox("reject", "Why shouldn't it run?", "Reject it")}${whyBox("pause", "Why? You can leave this empty", "Pause this command")}` : ""}
     ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}
     <p class="note">${esc(c.target)}</p>`;
@@ -62,7 +62,7 @@ async function commandsView() {
   const row = c => `<a class="case card" href="#/command/${encodeURIComponent(c.id)}"><p><b>${called(c)}</b></p>
     <p class="meta"><span class="chip">${esc((c.confirmation || {}).state === "unconfirmed" ? "not seen to work" : STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span><span>${esc(c.requested_by)}</span><span>${when(c.created)}</span></p>
     ${(c.holds || []).map(h => `<p class="err">${holdScope(h)}${holdWords(h)}</p>`).join("")}</a>`;
-  const free = v.sites.filter(s => !v.holds.some(h => h.site === s));
+  const free = v.sites;  // also one on hold: each person's hold is their own
   main.innerHTML = `<h1>Commands</h1>
     ${v.holds.length ? `<h2>On hold</h2>` + v.holds.map((h, i) => `<div class="card"><p><b>${esc(h.what)}</b></p>
       <p class="meta"><span>${holdWords(h)}</span><span>${when(h.at)}</span></p>

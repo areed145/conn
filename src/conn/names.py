@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Iterable
-from typing import Any
 from urllib.parse import quote
 
 from .neighbors import NeighborError, Neighbors
+
+WAIT = 1.5  # seconds for all of them: whoever wants to stop a command doesn't wait for its name
 
 
 async def names(n: Neighbors, ids: Iterable[str]) -> dict[str, str]:
@@ -16,15 +18,19 @@ async def names(n: Neighbors, ids: Iterable[str]) -> dict[str, str]:
     want = {i for i in ids if i}
     if not want or not n.has("lattice"):
         return {}
-    try:
-        spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
-    except (NeighborError, KeyError, TypeError):
-        return {}
+    out: dict[str, str] = {}
+    with contextlib.suppress(NeighborError, KeyError, TypeError, TimeoutError):
+        async with asyncio.timeout(WAIT):
+            await _read(n, want, out)
+    return out
 
-    async def one(space: str, i: str) -> tuple[str, Any]:
-        try:
-            return i, (await n.get("lattice", f"/api/ns/{quote(space, safe='')}/entities/{quote(i, safe='')}")).get("name")
-        except (NeighborError, AttributeError):  # not in this namespace
-            return i, None
 
-    return {i: str(name) for i, name in await asyncio.gather(*(one(s, i) for s in spaces for i in want)) if name}
+async def _read(n: Neighbors, want: set[str], out: dict[str, str]) -> None:
+    spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
+
+    async def one(space: str, i: str) -> None:
+        with contextlib.suppress(NeighborError, AttributeError):  # not in this namespace
+            if name := (await n.get("lattice", f"/api/ns/{quote(space, safe='')}/entities/{quote(i, safe='')}")).get("name"):
+                out[i] = str(name)
+
+    await asyncio.gather(*(one(s, i) for s in spaces for i in want))

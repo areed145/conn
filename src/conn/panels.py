@@ -232,16 +232,16 @@ class Holds:
     watches = ["control.*.hold.>", "control.*.command.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        return await holds(n)
+        return await holds(n) or []
 
 
-async def holds(n: Neighbors) -> list[dict[str, Any]]:
-    """Helm's holds, each with ``what`` it is on in words."""
+async def holds(n: Neighbors) -> list[dict[str, Any]] | None:
+    """Helm's holds, each with ``what`` it is on in words. None from a Helm that has no holds yet."""
     try:
         found = await n.get("helm", "/holds")
     except NeighborError as e:
-        if e.status == 404:  # a Helm from before holds
-            return []
+        if e.status == 404:
+            return None
         raise
     waiting = {c["id"]: c for c in await n.get("helm", "/commands", state="pending")} if found else {}
     called = await names(n, [h.get("target") or "" for h in found] + [c.get("target") or "" for c in waiting.values()])

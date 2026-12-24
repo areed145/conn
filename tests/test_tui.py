@@ -191,10 +191,14 @@ async def test_a_task_is_completed_with_what_its_form_asks_for(console: Any, fak
 
 
 async def test_a_console_nobody_signed_in_to_offers_no_approvals(console: Any, fake: Fake) -> None:
-    app = console(tab="commands", approvals=False)
+    fake.holds = [{"id": "hold_1", "site": "lake", "by": "kate", "reason": ""}]
+    app = console(["commands", "holds"], tab="commands", approvals=False)
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
-        await p.press("a", "x")
+        await p.press("a", "x", "p")
+        app.action_tab("holds")
+        await settle(app, p)
+        await p.press("l")
         assert not isinstance(app.screen, Ask) and not [c for c in fake.calls if c[1] == "POST"]
 
 

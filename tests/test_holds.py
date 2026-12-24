@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import httpx
@@ -65,19 +66,32 @@ def test_without_lattice_the_id_is_the_name(phone: TestClient, fake: Fake) -> No
     assert row["name"] == "ent_VALVE" and row["on_hold"] is None
 
 
+def test_a_slow_lattice_holds_nobody_up(phone: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def slow(self: Neighbors, name: str, path: str, **params: Any) -> Any:
+        if name == "lattice":
+            await asyncio.sleep(30)
+        return await get(self, name, path, **params)
+
+    get = Neighbors.get
+    monkeypatch.setattr(Neighbors, "get", slow)
+    monkeypatch.setattr("conn.names.WAIT", 0.05)
+    assert phone.get("/api/panels/commands").json()["rows"][0]["name"] == "ent_VALVE"
+
+
 def test_an_older_helm_has_nothing_on_hold(phone: TestClient, fake: Fake) -> None:
     fake.holds = None  # type: ignore[assignment]
+    assert phone.get("/api/commands").json()["sites"] == []  # so nobody is offered a stop that isn't there
     assert phone.get("/api/panels/holds").json() | {"rows": [], "error": None} == phone.get("/api/panels/holds").json()
 
 
 def test_the_commands_page_has_what_waits_what_is_held_and_what_ran(phone: TestClient, fake: Fake, monkeypatch: Any) -> None:
     fake.holds = [HOLD | {"site": "hewie"}]
     v = phone.get("/api/commands").json()
-    assert [c["name"] for c in v["waiting"]] == ["Main loop valve"] and v["sites"] == ["hewie"] and v["errors"] == {}
+    assert [c["name"] for c in v["waiting"]] == ["Main loop valve"] and v["sites"] == ["hewie", "home"] and v["errors"] == {}
     assert [h["what"] for h in v["holds"]] == ["everything at hewie"]
     fake.down.add("relay")  # which only names the sites
     v = phone.get("/api/commands").json()
-    assert v["sites"] == [] and "relay" in v["errors"] and v["waiting"]
+    assert v["sites"] == ["home"] and "relay" in v["errors"] and v["waiting"]
     fake.down.add("helm")
     assert phone.get("/api/commands").status_code == 502
 
