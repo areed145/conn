@@ -277,7 +277,7 @@ def test_removing_the_only_way_that_works_asks_first(others: list[tuple[str, str
     assert run(f"{script}\n(async () => lastThatWorks({json.dumps(ways)}, 0))()") is asks
 
 
-def case_page(tapped: str, triage: str = "pending", then: str = "") -> Any:
+def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = "") -> Any:
     """The case page at #/case/7, as far as its HTML and the answers over it go."""
     script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function commandView(")]
     route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
@@ -295,7 +295,7 @@ def case_page(tapped: str, triage: str = "pending", then: str = "") -> Any:
       let api = async () => ({{case: {{id: "7", title: "Freezer", state: "open", triage: "{triage}",
         data: {{response: "Look"}}}}}});
     """
-    return run(f"{fakes}{script}{route}\n(async () => {{ await caseView('7'); {then} }})()")
+    return run(f"{fakes}{script}{more}{route}\n(async () => {{ await caseView('7'); {then} }})()")
 
 
 HERE = '{hash: "#/case/7", how: "open"}'
@@ -317,6 +317,28 @@ def test_putting_the_answers_away_forgets_only_their_own_tap() -> None:
     see = 'els.answer.dataset.at = "#/case/7"; els.see.click(); return [tapped, removed];'
     assert case_page(HERE, then=see) == [None, ["gist"]]
     assert case_page(HERE, then='tapped = {hash: "#/case/8"}; ' + see)[0] == {"hash": "#/case/8"}
+
+
+@needs_node
+@pytest.mark.parametrize("left", ["#/", "#/handover", "#/handover/3", "#/command/9"])
+def test_a_page_that_loads_late_isnt_drawn_over_the_case_opened_since(left: str) -> None:
+    views = PHONE[PHONE.index("function to(h)") : PHONE.index("async function caseView(")]
+    command = PHONE[PHONE.index("async function commandView(") : PHONE.index("async function route(")]
+    late = {
+        "/api/panels/triage": {"rows": []},
+        "/api/handovers": {"offers": []},
+        "/api/handover": {"draft": {"note": {}}, "offers": [], "people": []},
+        "/api/handover/3": {"handover": {"role": "on-call"}},
+        "/api/command/9": {"command": {"action": "set"}},
+    }
+    go = f"""
+      const late = {json.dumps(late)}, opened = api, answer = [];
+      api = path => path in late ? new Promise(done => answer.push(() => done(late[path]))) : opened(path);
+      location.hash = {json.dumps(left)}; const leaving = route();
+      location.hash = "#/case/7"; await route(); const html = main.innerHTML;
+      answer.forEach(f => f()); await leaving; return [answer.length > 0, html.includes("Freezer"), main.innerHTML === html];
+    """
+    assert case_page("null", then=go, more='let lastOnCall = "";' + views + command) == [True, True, True]
 
 
 @needs_node
