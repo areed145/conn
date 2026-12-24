@@ -32,6 +32,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A line on the terminal console's Home clears a filter left on the tab it opens, which could hide the rows it is about (#108).
 - The terminal console's Home says when Conn has a link to a piece but doesn't read it. It showed only what the piece
   is for. What happened to a case or a command is in words, such as "command requested", instead of a message's kind (#106).
 - My work names the case each step belongs to (`case`), also on a phone. Every alarm's step read the same (#89).
