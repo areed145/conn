@@ -389,11 +389,18 @@ async function commandView(id) {
   main.innerHTML = `<h1>${esc(c.action)}</h1>
     <p class="meta"><span class="chip">${esc(c.state)}</span><span>${esc(c.target)}</span>${c.acts_on ? `<span>acts on ${esc(c.acts_on)}</span>` : ""}<span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
-    ${c.state === "pending" ? `<div class="actions"><button class="primary" id="approve">Approve</button><button id="reject">Reject</button></div>` : ""}
+    ${c.state === "pending" ? `<div class="actions"><button class="primary" id="approve">Approve</button><button id="reject">Reject</button></div>
+      <div id="why" hidden><textarea id="reason" rows="2" placeholder="Why shouldn't it run?"></textarea>
+      <div class="actions"><button class="primary wide" id="send-reject">Reject it</button></div></div>` : ""}
     ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("approve", () => act("approve_command", c.id));
-  on("reject", () => act("reject_command", c.id));
+  on("reject", () => { document.getElementById("why").hidden = false; document.getElementById("reason").focus(); });
+  on("send-reject", () => {
+    const note = document.getElementById("reason").value.trim();
+    if (!note) return toast("Say why it shouldn't run");
+    act("reject_command", c.id, {note});
+  });
 }
 
 async function route() {
