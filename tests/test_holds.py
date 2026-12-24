@@ -27,7 +27,7 @@ def phone(cfg: Config, fake: Fake) -> TestClient:
     return TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(fake)))))
 
 
-def act(c: TestClient, action: str, target: str, **fields: Any) -> httpx.Response:
+def act(c: TestClient, action: str, target: str, /, **fields: Any) -> httpx.Response:
     return c.post("/api/act", json={"action": action, "target": target, "fields": fields})
 
 
@@ -104,3 +104,23 @@ def test_a_person_withdraws_their_own_command(phone: TestClient, fake: Fake) -> 
     assert phone.get("/api/command/cmd_1").json()["viewer"] == "adam"  # who the page offers it to
     assert act(phone, "cancel_command", "cmd_1").status_code == 200
     assert fake.calls[-1] == ("helm", "POST", "/commands/cmd_1/cancel", {"by": "adam", "note": ""})
+
+
+def test_one_thing_with_what_can_be_asked_of_it(phone: TestClient, fake: Fake) -> None:
+    fake.holds = [HOLD | {"target": "ent_VALVE"}, HOLD | {"target": "ent_X"}, HOLD | {"site": "lake"}]
+    v = phone.get("/api/thing/ent_VALVE").json()
+    assert (v["name"], [a["action"] for a in v["actions"]], len(v["commands"])) == ("Main loop valve", ["valve.open_valve"], 1)
+    assert [h["target"] for h in v["holds"]] == ["ent_VALVE"] and v["errors"] == {}
+    fake.down.add("helm")
+    v = phone.get("/api/thing/ent_VALVE").json()
+    assert v["actions"] == [] and "helm" in v["errors"]
+
+
+def test_a_person_asks_for_a_command(phone: TestClient, fake: Fake) -> None:
+    assert act(phone, "request_command", "ent_VALVE").status_code == 422
+    assert act(phone, "request_command", "", action="valve.open_valve").status_code == 422
+    assert act(phone, "request_command", "ent_VALVE", action="valve.open_valve", params="all").status_code == 422
+    assert not [c for c in fake.calls if c[1] == "POST"]
+    assert act(phone, "request_command", "ent_VALVE", action="valve.open_valve", reason="dry").status_code == 200
+    assert fake.calls[-1] == ("helm", "POST", "/commands", {"target": "ent_VALVE", "action": "valve.open_valve", "params": {},
+                                                            "requested_by": "adam", "reason": "dry"})

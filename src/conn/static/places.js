@@ -13,7 +13,8 @@ function placeRow(r) {
   const notes = [inside && holds(r.counts), r.quality === "none" && "no value yet",
     ...(many ? [] : r.values.map(v => esc(left(v)) + (v.why ? ` · <span class="q-uncertain">${esc(v.why)}</span>` : "")))].filter(Boolean);
   const one = v => `<b class="q-${esc(v.quality)}">${esc(v.value)}</b>`;
-  const head = `<span class="what"><span class="${inside ? "holds" : ""}">${esc(r.name)}</span>${notes.map(x => `<span class="label">${x}</span>`).join("")}</span>
+  const name = !inside && r.id && hasHelm ? `<a href="#/thing/${encodeURIComponent(r.id)}">${esc(r.name)}</a>` : esc(r.name);  // what can be asked of it
+  const head = `<span class="what"><span class="${inside ? "holds" : ""}">${name}</span>${notes.map(x => `<span class="label">${x}</span>`).join("")}</span>
     ${many || !r.values.length ? "" : one(r.values[0])}`;
   const each = many ? r.values.map(v => `<div class="place part" style="--deep:${r.depth + 1}"><span class="what">${esc(v.component)}<span class="label">${esc(left(v))}${v.why ? ` · ${esc(v.why)}` : ""}</span></span>${one(v)}</div>`).join("") : "";
   return (inside ? `<button class="place" style="--deep:${r.depth}" data-id="${esc(r.id)}" aria-expanded="${r.open}"><i class="turn"></i>${head}</button>`
@@ -22,6 +23,7 @@ function placeRow(r) {
 async function placesView() {
   const here = turn;
   const p = await api("/api/hierarchy" + (openPlaces ? "?" + (openPlaces.length ? openPlaces : [""]).map(x => "open=" + encodeURIComponent(x)).join("&") : ""));
+  await helmHere();
   if (here !== turn) return;  // something else was opened meanwhile
   const at = document.activeElement && document.activeElement.dataset.id;
   main.innerHTML = `<h1>Where things are</h1><p class="meta">Each thing with its last value and when it came. Many only send one when it changes.</p>

@@ -1,9 +1,10 @@
-/* Commands on the phone: what waits, what people have paused and what ran (#/commands), and one command (#/command/<id>), with
+/* Commands on the phone: what waits, what people have paused and what ran (#/commands), one command (#/command/<id>), and one thing with what
+   can be asked of it (#/thing/<id>), with
    Approve, Reject, Pause and Lift, and whether it worked. Helm decides about all of it, and its refusals are shown as they are. */
 const STATES = {pending: "waiting for approval", blocked: "blocked", rejected: "rejected", cancelled: "withdrawn", expired: "expired",
   running: "running", succeeded: "ran", failed: "failed"};
 const PROOF = {waiting: "Checking that it worked", confirmed: "It worked", unconfirmed: "Not seen to work"};
-const called = c => esc(c.name || c.target);
+const called = c => c.name || c.target;
 const holdWords = h => `on hold by ${esc(h.by)}${h.reason ? `: ${esc(h.reason)}` : ""}`;
 const holdScope = h => h.site ? `Everything at ${esc(h.site)} is ` : h.target ? "Everything to this thing is " : "This command is ";
 
@@ -32,7 +33,7 @@ async function commandView(id) {
   const here = turn, v = await api("/api/command/" + encodeURIComponent(id));
   if (here !== turn) return;
   const c = v.command, holds = c.holds || [], waits = c.state === "pending", mine = waits && c.owner === v.viewer;
-  main.innerHTML = `<h1>${esc(v.name || c.target)}</h1>
+  main.innerHTML = `<h1><a href="#/thing/${encodeURIComponent(c.target)}">${esc(v.name || c.target)}</a></h1>
     <p class="meta"><span class="chip">${esc(STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span>${c.acts_on ? `<span>acts on ${esc(c.acts_on)}</span>` : ""}<span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
     ${proof(c)}
     ${(c.reasons || []).length && !waits ? `<div class="card">${c.reasons.map(r => `<p class="err">${esc(r)}</p>`).join("")}</div>` : ""}
@@ -57,29 +58,77 @@ async function commandView(id) {
     setTimeout(() => { if (here === turn && !document.hidden && !typing()) route(); }, 2000);
 }
 
+const commandRow = (c, title) => `<a class="case card" href="#/command/${encodeURIComponent(c.id)}"><p><b>${esc(title)}</b></p>
+  <p class="meta"><span class="chip">${esc((c.confirmation || {}).state === "unconfirmed" ? "not seen to work" : STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span><span>${esc(c.requested_by)}</span><span>${when(c.created)}</span></p>
+  ${(c.holds || []).map(h => `<p class="err">${holdScope(h)}${holdWords(h)}</p>`).join("")}</a>`;
+
 async function commandsView() {
   const here = turn, v = await api("/api/commands");
   if (here !== turn) return;
-  const row = c => `<a class="case card" href="#/command/${encodeURIComponent(c.id)}"><p><b>${called(c)}</b></p>
-    <p class="meta"><span class="chip">${esc((c.confirmation || {}).state === "unconfirmed" ? "not seen to work" : STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span><span>${esc(c.requested_by)}</span><span>${when(c.created)}</span></p>
-    ${(c.holds || []).map(h => `<p class="err">${holdScope(h)}${holdWords(h)}</p>`).join("")}</a>`;
   const free = v.sites;  // also one on hold: each person's hold is their own
   main.innerHTML = `<h1>Commands</h1>
     ${v.holds.length ? `<h2>On hold</h2>` + v.holds.map((h, i) => `<div class="card"><p><b>${esc(h.what)}</b></p>
       <p class="meta"><span>${holdWords(h)}</span><span>${when(h.at)}</span></p>
       <div class="actions"><button id="lift-${i}">Lift</button></div>${whyBox("lift-" + i, "Why is it safe to go on?", "Lift the hold")}</div>`).join("") : ""}
-    <h2>Waiting for approval</h2>${v.waiting.map(row).join("") || `<p class="note">Nothing is waiting.</p>`}
+    <h2>Waiting for approval</h2>${v.waiting.map(c => commandRow(c, called(c))).join("") || `<p class="note">Nothing is waiting.</p>`}
     ${free.length ? `<h2>Stop everything</h2>${free.map((s, i) => `<div class="actions"><button class="wide" id="site-${i}">Pause everything at ${esc(s)}</button></div>
       ${whyBox("site-" + i, "Why? You can leave this empty", "Pause it")}`).join("")}<p class="note">No command to anything there runs until an approver lifts it.</p>` : ""}
-    ${v.recent.length ? `<h2>Before</h2>${v.recent.map(row).join("")}` : ""}
+    ${v.recent.length ? `<h2>Before</h2>${v.recent.map(c => commandRow(c, called(c))).join("")}` : ""}
     ${errors(v.errors)}`;
   v.holds.forEach((h, i) => askWhy("lift-" + i, "Say why it is safe to go on", true, reason => act("lift_hold", h.id, {reason})));
   free.forEach((s, i) => askWhy("site-" + i, "", false, reason => act("hold", s, {on: "site", reason})));
 }
 
+const SAYS = {turn_on: "Turn on", turn_off: "Turn off", lock: "Lock", unlock: "Unlock", open_cover: "Open", close_cover: "Close", open_valve: "Open", close_valve: "Close"};
+const says = action => { const x = String(action).split(".").pop(); return SAYS[x] || x.replaceAll("_", " "); };
+// Your own yes is enough when Helm says so for this thing. Helm still checks that you may, when you give it.
+const alone = a => a.own_approval && a.approvals_needed === 1;
+const takes = a => alone(a) ? "It runs when you tap, as asked for and approved by you." : !a.approvals_needed ? "It runs at once."
+  : `It waits for ${a.approvals_needed === 1 ? "someone else's approval" : `${a.approvals_needed} approvals`}.`;
+
+async function thingView(id) {  // one thing: its last value, what can be asked of it, and what was
+  const here = turn, v = await api("/api/thing/" + encodeURIComponent(id));
+  if (here !== turn) return;
+  main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${values(v.state)}
+    ${v.holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h)}${holdWords(h)}</p>
+      <div class="actions"><button id="lift-${i}">Lift</button></div>${whyBox("lift-" + i, "Why is it safe to go on?", "Lift the hold")}</div>`).join("")}
+    ${v.actions.length ? `<h2>Ask for</h2><div class="actions">${v.actions.map((a, i) => `<button id="do-${i}"${a.allowed ? "" : " disabled"}>${esc(says(a.action))}</button>`).join("")}</div>
+      ${[...new Set(v.actions.filter(a => !a.allowed).flatMap(a => a.reasons.map(r => `${says(a.action)}: ${r}`)))].map(r => `<p class="err">${esc(r)}</p>`).join("")}
+      <div id="sure" hidden class="card"></div>` : `<p class="note">There is nothing to ask of it here.</p>`}
+    ${v.holds.length || !v.actions.length ? "" : `<div class="actions"><button id="pause">Pause it</button></div>${whyBox("pause", "Why? You can leave this empty", "Let nothing switch it")}`}
+    ${v.commands.length ? `<h2>Before</h2>${v.commands.map(c => commandRow(c, says(c.action))).join("")}` : ""}
+    ${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
+  v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
+    const box = document.getElementById("sure");
+    box.innerHTML = `<p><b>${esc(says(a.action))}: ${esc(v.name || v.id)}</b></p><p class="note">${takes(a)}${a.expected ? ` Helm then looks for ${esc(a.expected.component || "value")} ${esc(a.expected.value)}.` : ""}</p>
+      <input id="for" aria-label="Why" placeholder="Why? You can leave this empty">
+      <div class="actions"><button class="primary" id="yes">${esc(alone(a) || !a.approvals_needed ? says(a.action) : "Ask for it")}</button><button id="no">Don't</button></div>`;
+    box.hidden = false;
+    box.scrollIntoView({block: "nearest"});
+    document.getElementById("no").onclick = () => { box.hidden = true; box.innerHTML = ""; };
+    document.getElementById("yes").onclick = () => ask(v.id, a, document.getElementById("for").value.trim());
+  });
+  v.holds.forEach((h, i) => askWhy("lift-" + i, "Say why it is safe to go on", true, reason => act("lift_hold", h.id, {reason})));
+  if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", v.id, {on: "thing", reason}));
+}
+async function ask(target, a, reason) {  // asked for, and approved too where your own yes is enough; then its page, with the proof
+  document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
+  const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
+  let c;
+  try { c = await send("request_command", target, {action: a.action, reason}); }
+  catch (e) { toast(e.message); return route(); }
+  try { if (c.state === "pending" && c.own_approval && c.approvals_needed === 1) await send("approve_command", c.id, {}); }
+  catch (e) { toast(e.message); }  // it waits, and its page says so
+  location.hash = "#/command/" + encodeURIComponent(c.id);
+}
+
 let hasHelm = null;  // whether this Conn reads one, asked once
+async function helmHere() {
+  try { hasHelm ??= (await api("/api/info")).neighbors.includes("helm"); } catch (e) {}
+  return !!hasHelm;
+}
 async function commandsLink() {  // on the first page, only where there is a Helm
-  try { hasHelm ??= (await api("/api/info")).neighbors.includes("helm"); } catch (e) { return; }
+  await helmHere();
   const go = document.querySelector("main .pieces.go");
   if (hasHelm && go && !go.querySelector(`[href="#/commands"]`))
     go.children[1].insertAdjacentHTML("afterend", `<a href="#/commands"><span>Commands</span><span class="label">›</span></a>`);

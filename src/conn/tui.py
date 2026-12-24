@@ -145,7 +145,7 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
     ),
     "answers": (Action("a", "ask", "ask Seer", "Ask Seer", "question", "a question about the site", True),),
 }
-APPROVALS = {"approve_command", "reject_command", "cancel_command", "hold", "lift_hold"}
+APPROVALS = {"approve_command", "reject_command", "cancel_command", "request_command", "hold", "lift_hold"}
 
 HELP = f"""[b {ACCENT}]Keys[/]
 

@@ -24,6 +24,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "accept_handover": ("dispatch", "/handovers/{id}/accept"),
     "decline_handover": ("dispatch", "/handovers/{id}/decline"),
     "withdraw_handover": ("dispatch", "/handovers/{id}/withdraw"),
+    "request_command": ("helm", "/commands"),
     "approve_command": ("helm", "/commands/{id}/approve"),
     "reject_command": ("helm", "/commands/{id}/reject"),
     "cancel_command": ("helm", "/commands/{id}/cancel"),
@@ -145,6 +146,13 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=REACH_PATIENCE)
     if action == "draft_alarm":
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=DRAFTING)
+    if action == "request_command":
+        if not target or not fields.get("action"):
+            raise ValueError("request_command needs a target, the Lattice id of a thing, and fields.action: what to do to it")
+        if not isinstance(params := fields.get("params") or {}, dict):
+            raise ValueError("fields.params is a map of names to values")
+        return await n.post(neighbor, path, {"target": target, "action": str(fields["action"]), "params": params,
+                                             "requested_by": viewer, "reason": str(fields.get("reason") or "")})
     if action == "hold":
         scope = HOLDS.get(str(fields.get("on") or "command"))
         if scope is None or not target:

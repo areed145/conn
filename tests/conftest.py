@@ -123,6 +123,8 @@ class Fake:
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
             ("helm", "GET", "/commands"): [COMMAND],
             ("helm", "GET", "/holds"): self.holds,
+            ("helm", "GET", "/actions"): [{"action": "valve.open_valve", "allowed": True, "approvals_needed": 1}],
+            ("helm", "POST", "/commands"): COMMAND | {"state": "pending"},
             ("helm", "POST", "/holds"): {"id": "hold_1"},
             ("helm", "POST", "/holds/hold_1/lift"): {"id": "hold_1"},
             ("lattice", "GET", "/api"): {"namespaces": [{"name": "home"}, {"name": "lake"}]},
