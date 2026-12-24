@@ -23,6 +23,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An alarm's page on the phone lists the steps it starts and what they are for, with a way to change them, and a case shows all of its
+  steps and which one it is at (#84). **How cases are worked** says which alarm opens each kind of case. Needs a Dispatch with
+  areed145/dispatch#72; with an older one the pages are as they were.
 - Tapping a notification about a case nobody answered yet brings up what to do and the choices over it: accept, false alarm or part of
   another (#65). Browsers that show buttons on notifications, which an iPhone doesn't, have **Accept** and **False alarm** there.
 - **Alarms** on the phone lists everything that can page a person or open a case, not only the alarms people made: the alarms

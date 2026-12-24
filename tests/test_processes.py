@@ -135,3 +135,15 @@ def test_seers_marks_last_until_the_step_changes() -> None:
     assert json.loads(out.stdout) == ["|||", "not said|Seer's guess||", "|||", "|||", "|not said||", "not said|Seer's guess||",
                                       ["one", "two"], ["at night"], "Seer", "adam", "|Seer's guess||", "|||", 8,
                                       False]  # fmt: skip
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_process_says_which_alarms_open_it() -> None:
+    script = (Path(conn.__file__).parent / "static" / "processes.js").read_text() + """
+    const says = (...started_by) => opensIt({started_by});
+    console.log(JSON.stringify([says(), says({trigger: "a"}), says({alarms: null}), says({alarms: ["kitchen-cold"]}),
+      says({alarms: ["kitchen-cold", "attic-cold"]}), says({alarms: ["kitchen-cold"]}, {alarms: null})]));"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    usual = "An alarm or event opens the case"
+    assert json.loads(out.stdout) == ["Someone starts the case", usual, usual, "The alarm “Kitchen cold” opens the case",
+                                      "The alarm “Kitchen cold” or “Attic cold” opens the case", usual]  # fmt: skip
