@@ -106,6 +106,75 @@ def test_a_tap_goes_to_the_window_that_is_open() -> None:
     assert got == [[["tell", "landing"]], "#/case/7"]
 
 
+ASKED = """
+globalThis.Notification = {maxActions: MOST};
+globalThis.fetch = async (path, o) => { out.push([o.method || "GET", path, o.body ? JSON.parse(o.body) : null]);
+  return o.redirect !== "manual" ? null : o.method ? ACT : CASE; };
+"""
+WAITING = 'Response.json({case: {state: "open", triage: "pending"}})'
+
+
+def asked(steps: str, most: int = 2, case: str = WAITING, act: str = "Response.json({})") -> Any:
+    fakes = ASKED.replace("MOST", str(most)).replace("CASE", case).replace("ACT", act)
+    press = "const press = action => fire('notificationclick', {action, notification: {...shown[0], close() {}}});"
+    return worker(f"{fakes}{press}await push({PAGE}); {steps}")
+
+
+@needs_node
+@pytest.mark.parametrize(
+    ("how", "has"),
+    [
+        ({}, ["accept", "decline"]),
+        ({"most": 0}, []),  # an iPhone: nothing is asked either
+        ({"case": 'Response.json({case: {state: "open", triage: "accepted"}})'}, []),
+        ({"case": '{type: "opaqueredirect", ok: false}'}, []),  # a sign-in that ran out
+        ({"case": 'Promise.reject(new TypeError("offline"))'}, []),
+    ],
+)
+def test_buttons_only_while_the_case_waits_for_an_answer(how: dict[str, Any], has: list[str]) -> None:
+    [note], calls = asked("return [shown, out];", **how)
+    assert [a["action"] for a in note.get("actions", [])] == has and note["title"] == "Freezer warm"
+    assert calls == ([] if how.get("most") == 0 else [["GET", "/api/case/7", None]])
+
+
+@needs_node
+def test_a_quiet_page_has_no_buttons() -> None:
+    assert asked(f"await push({{...{PAGE}, quiet: true}}); return shown.map(n => n.actions || null);") == [None]
+
+
+@needs_node
+def test_accept_on_the_notification() -> None:
+    out, note = asked('await press("accept"); return [out.slice(1), shown.at(-1)];')
+    assert out == [["POST", "/api/act", {"action": "accept_case", "target": "7", "fields": {}}]]
+    assert (note["title"], note["body"], note["silent"]) == ("Accepted", "Freezer warm", True)
+
+
+@needs_node
+@pytest.mark.parametrize(
+    "act", ['new Response("", {status: 409})', '{type: "opaqueredirect", ok: false}', "Promise.reject(new Error())"]
+)
+def test_an_accept_that_didnt_go_through_opens_the_case(act: str) -> None:
+    out, landing, notes = asked(
+        'await press("accept"); return [out.at(-1), JSON.parse(kept.get("/m/landing")), shown.length];', act=act
+    )
+    assert out == ["open", "/m/#/case/7"] and landing["tap"] == "open" and notes == 1
+
+
+@needs_node
+def test_false_alarm_on_the_notification_opens_the_case_to_say_what_it_was() -> None:
+    out, landing = asked('await press("decline"); return [out.slice(1), JSON.parse(kept.get("/m/landing"))];')
+    assert out == [["open", "/m/#/case/7"]] and (landing["hash"], landing["tap"]) == ("#/case/7", "decline")
+
+
+@needs_node
+def test_the_answers_come_up_only_after_a_tap_and_also_past_a_sign_in() -> None:
+    tap = 'kept.set("/m/landing", JSON.stringify({hash: "#/case/7", tap: "decline", at: Date.now()})); await firstPage(draw);'
+    assert page(f"{tap} return tapped;") == {"hash": "#/case/7", "how": "decline"}
+    again = 'await keepLanding("#/case/7"); tapped = null; await landing(); return tapped;'
+    assert page(f"{tap} {again}") == {"hash": "#/case/7", "how": "decline"}
+    assert page('await keepLanding("#/case/7"); await firstPage(draw); return tapped;') is None
+
+
 @needs_node
 def test_after_a_sign_in_the_page_goes_where_the_notification_led_once() -> None:
     assert page('await keepLanding("#/case/7"); await firstPage(draw); return [location.hash, out, kept.size];') == [

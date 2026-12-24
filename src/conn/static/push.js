@@ -41,11 +41,12 @@ async function turnOnPush(key, afresh) {
 
 /* Where a tapped notification leads, once, or where the page was when a sign-in ran out. */
 let leaving = false;  // on the way to a sign-in, so nothing reads the landing before the page is back
+let tapped = null;  // the notification that led here, until this leaves: what to answer comes up over the case
 async function keepLanding(hash) {
   try {
     const kept = await caches.open(LANDING), r = await kept.match("/m/landing");
     if (r && Date.now() - (await r.json()).at < LANDING_MS) return;  // a tap says where to, and this page hasn't gone there yet
-    await kept.put("/m/landing", new Response(JSON.stringify({hash, at: Date.now()})));
+    await kept.put("/m/landing", new Response(JSON.stringify({hash, tap: tapped && tapped.hash === hash ? tapped.how : "", at: Date.now()})));
   } catch (e) { /* it opens on the first page */ }
 }
 async function landing() {
@@ -53,8 +54,10 @@ async function landing() {
     const kept = await caches.open(LANDING), r = await kept.match("/m/landing");
     if (!r) return "";
     await kept.delete("/m/landing");
-    const {hash, at} = await r.json();
-    return Date.now() - at < LANDING_MS && hash.startsWith("#/") ? hash : "";
+    const {hash, tap, at} = await r.json();
+    if (Date.now() - at >= LANDING_MS || !hash.startsWith("#/")) return "";
+    tapped = tap ? {hash, how: tap} : null;
+    return hash;
   } catch (e) { return ""; }  // not on https, where there are no notifications either
 }
 /* A page goes there when it is loaded, whatever its address says, and when it is shown again. */

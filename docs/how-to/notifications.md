@@ -17,6 +17,15 @@ and keeps where to send them. Conn keeps nothing.
 3. Tap **Send a test** on its card. When it arrives, tap it. Conn then says pages reach you there.
 4. Your other ways still get every page. Remove one once you trust this.
 
+## Answer one
+
+Tap it. Conn opens on the case, and while nobody has answered it, what to do comes up over it with the choices: **Accept**, **False alarm** or
+**Part of another**. **See the case first** puts them back in their place on the page.
+
+Chrome and Edge on a computer or Android also show **Accept** and **False alarm** on the notification. Accept is done there and then. False alarm
+opens Conn, to say what it was. iPhones and iPads show no buttons on these notifications. There are none either when Conn can't be asked
+if the case still waits: the sign-in ran out, or a `CONN_TOKEN` is set.
+
 ## What to expect
 
 - **A new page about the same case takes the place of the one before.** One that only says more, or that it cleared, makes no sound.

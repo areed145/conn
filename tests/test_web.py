@@ -58,7 +58,7 @@ def test_a_priority_says_that_it_is_one(given: str, color: str) -> None:
 
 
 def test_no_page_on_the_phone_shows_a_bare_priority() -> None:
-    assert PHONE.count("${priority(c)}") == 3 and "esc(c.priority)" not in PHONE
+    assert PHONE.count("${priority(c)}") == 4 and "esc(c.priority)" not in PHONE
 
 
 @pytest.mark.skipif(NODE is None, reason="needs node")
