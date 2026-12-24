@@ -18,6 +18,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Tapping a notification about a case nobody answered yet brings up what to do and the choices over it: accept, false alarm or part of
+  another (#65). Browsers that show buttons on notifications, which an iPhone doesn't, have **Accept** and **False alarm** there.
 - **Alarms** on the phone lists everything that can page a person or open a case, not only the alarms people made: the alarms
   a site came with, from Sigint, and the page rules and triggers of Dispatch, such as a note that a door opened (#71). They are
   in one list by name, wherever each came from (#74). Each can be turned off, given other limits, times, words or people, and put
