@@ -87,6 +87,12 @@ def test_an_alarm_says_when_it_goes_off_and_who_hears() -> None:
     assert js(f"saysHeard({{...{row}, class: 'event'}}, {v})") == "Kept, and nobody is told"
     off = f"{{rules: {json.dumps([NOTE, HEARS | {'on': False}])}, errors: {{}}}}"
     assert js(f"saysHeard({row}, {off})") == "Nobody: what tells people about it is off"
+    for when in ({"data.severity": "major"}, {"data.class": "alarm", "data.reading.entity": "lt-1"}):  # the alert will say
+        unsure = f"{{rules: {json.dumps([HEARS | {'when': [when]}])}, errors: {{}}}}"
+        assert js(f"saysHeard({row}, {unsure})") == "It may reach people through Sigint alarms"
+    here = HEARS | {"match": ["sigint.lake.alert.opened"]}
+    assert js(f"[hears({row}, {json.dumps(here)}), hears({{...{row}, site: null}}, {json.dumps(here)})]") == [True, None]
+    assert js(f"hears({{...{row}, site: 'hewie'}}, {json.dumps(here)})") is False
     silent = {"monitor": "silent:temperature", "settings": {"silent_after": "6h", "summary": ""}, "name": "Bedroom"}
     assert js(f"saysSite({json.dumps(silent)})") == "No reading for 6 hours"
     door = SITE_ALARM | {"holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": ""}}
@@ -96,7 +102,7 @@ def test_an_alarm_says_when_it_goes_off_and_who_hears() -> None:
 
 @needs_node
 def test_what_was_changed_before_goes_with_a_new_change() -> None:
-    row = {"change": {"on": False, "low": 55, "to": None}}
+    row = {"change": {"on": False, "low": 55, "to": None, "high": 40}, "settings": {"low": 55, "high": 80}}  # 40 isn't in use
     got = js(f"changeOf({json.dumps(row)}, {{low: 55, summary: 'Cold'}}, {{low: 55, summary: ''}})")
     assert got == {"low": 55, "summary": "Cold"}
 

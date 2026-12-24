@@ -175,7 +175,8 @@ const UNREAD = "Sigint has it, but this page can't read it";
 function readable(f, otherwise) { try { return String(f()); } catch (e) { return otherwise; } }
 
 async function alarmList() {
-  const v = await api("/api/alarms");
+  const v = await everything();
+  if (!v) return;
   main.innerHTML = `<h1>Alarms</h1><p class="meta">Everything that can page you or open a case. Tap one to change it.</p>
     <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}<h2>Alarms you made</h2>` +
     (v.alarms.length ? v.alarms.map(a => { a.says = readable(() => saysWhen(a.alarm, a.unit, a.conditions), UNREAD); return `<a class="case card" href="#/alarm/${encodeURIComponent(a.id)}"><p><b>${esc(titled(a))}</b></p>
