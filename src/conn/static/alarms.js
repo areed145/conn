@@ -17,7 +17,11 @@ const bare = s => String(s || "").split("/").slice(-1)[0];
 const TRIAL = 7;  // days
 const LONGEST = 31;  // days, Sigint's
 const WEEK = from => new Date(Math.min(Math.max(Date.now(), +new Date(from || 0)) + TRIAL * 864e5, Date.now() + LONGEST * 864e5 - 6e4)).toISOString();
-const lasts = s => TIMES[s] || s || "";
+/* A time as a person says it. A site's own files can hold others than the form offers, such as 2min or 1d. */
+function lasts(s) {
+  const m = /^(\d+)\s*(s|min|m|h|d)$/i.exec(s || "");
+  return TIMES[s] || (m ? `${m[1]} ${{s: "second", m: "minute", h: "hour", d: "day"}[m[2][0].toLowerCase()]}${m[1] === "1" ? "" : "s"}` : s || "");
+}
 
 /* What a reading's limit is, as Sigint takes it. */
 function limitOf(d) {
@@ -275,7 +279,7 @@ async function takeAway(id, alarm, rule, call = send) {
 const readings = (entity, space) => api(`/api/readings?entity=${encodeURIComponent(entity)}` + (space ? `&namespace=${encodeURIComponent(space)}` : ""));
 const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
 const options = (map, now, first) => (first ? `<option value="">${first}</option>` : "") + [...new Set([...Object.keys(map), ...(now ? [now] : [])])]
-  .map(k => `<option value="${esc(k)}" ${k === now ? "selected" : ""}>${esc(map[k] || k)}</option>`).join("");
+  .map(k => `<option value="${esc(k)}" ${k === now ? "selected" : ""}>${esc(map[k] || lasts(k))}</option>`).join("");
 const only = (...keys) => Object.fromEntries(keys.map(k => [k, TIMES[k]]));
 /* Sigint looks every so often, so a page can come that much after the time a person sets. */
 async function showPace(newest) {
@@ -284,7 +288,7 @@ async function showPace(newest) {
   const box = document.getElementById("pace");
   if (every && box && newest()) { box.textContent = saysPace(every); box.hidden = false; }
 }
-const saysPace = every => { const m = /^(\d+)\s*(?:min|m)$/.exec(every), t = m ? `${m[1]} minute${m[1] === "1" ? "" : "s"}` : lasts(every); return `The page can come up to ${t} later than this, because readings are checked every ${t}.`; };
+const saysPace = every => { const t = lasts(every); return `The page can come up to ${t} later than this, because readings are checked every ${t}.`; };
 /* Which modes an alarm applies in, of those its site has: none pressed is all of them. */
 async function showModes(d, newest) {
   let site = null;
@@ -687,6 +691,7 @@ async function settle(d, call, look) {
     d.version = version; d.wasRule = landed.rule || (now ? now.rule : null);
     d.tries.forEach(t => { t.open = false; });  // no other one can arrive: each was for the version before
   }
+  if ((now ? now.version : null) !== (d.ruleVersion ?? null)) d.back = false;  // it came, or can't any more
   d.ruleVersion = now ? now.version : null;
   return now;
 }
@@ -697,6 +702,7 @@ async function putBack(d, e, call, look) {
     const now = await settle(d, call, look), was = d.wasRule;
     if (!sameRule(now && now.rule, was)) {
       d.back = true;  // until its answer comes, what was there before can be this form's doing
+      if (draft === d) keep();
       if (was) d.ruleVersion = (await call("save_recipient", d.id, {rule: was, version: d.ruleVersion})).version;
       else { await call("remove_recipient", d.id, {version: d.ruleVersion}); d.ruleVersion = null; }
       d.back = false;

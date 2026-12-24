@@ -870,6 +870,21 @@ def test_what_somebody_else_does_after_a_save_that_arrived_isnt_undone() -> None
 
 
 @needs_node
+def test_a_page_reloaded_while_who_hears_is_put_back_knows_of_it() -> None:
+    then = f"""{OLD} let stored = null, n = 0;
+      globalThis.sessionStorage = {{setItem: (k, v) => stored = v}}; draft = d; const real = call;
+      const page = {{}}, gone = new Promise(ok => page.gone = ok);
+      const cut = async (a, id, f) => {{
+        const got = await real(a, id, f);
+        if (a !== "save_recipient" || f.dry_run || ++n !== 2) return got;
+        page.gone(); return new Promise(() => {{}});
+      }};
+      refuse.push("save_alarm"); turnOn(d, cut, "on", look); await gone;
+      const before = hears("cold"); return [before, await go(JSON.parse(stored)), hears("cold")];"""
+    assert saving(then) == ["ben", "cold", "owner"]
+
+
+@needs_node
 def test_a_new_name_never_touches_who_hears_about_another_alarm() -> None:
     then = """put("alarm", "warm", "alarm", {alarm: {summary: "Warm"}}); put("rule", "warm", "rule", {rule: {to: "ben"}});
       refuse.push("save_alarm", "remove_recipient"); const first = await go(d);

@@ -21,6 +21,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   saved, an alarm started while another is being saved stays, a draft that names nobody no longer takes the name of an alarm whose
   recipient rule was left behind (new route `/api/alarms/{id}/rule`), and a draft keeps **Falling toward** or **Rising toward** before it
   has a limit.
+- Two alarms of one thing that no alarm record words had the same name in the **Alarms** list. Each says when it goes off now, and a time
+  such as `1d` from a site's own files reads as "1 day" (#81).
 - On the phone, a list, a handover or a command that loads slowly is no longer drawn over the case opened since (#34).
 - Saving an alarm on the phone called the function that turns notifications on, so nothing was saved (#72).
 
