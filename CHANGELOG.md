@@ -14,6 +14,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On the phone, a list, a handover or a command that loads slowly is no longer drawn over the case opened since (#34).
 - Saving an alarm on the phone called the function that turns notifications on, so nothing was saved (#72).
 
 ### Added
