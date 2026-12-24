@@ -61,16 +61,16 @@ async function commandsView() {
   if (here !== turn) return;
   const row = c => `<a class="case card" href="#/command/${encodeURIComponent(c.id)}"><p><b>${called(c)}</b></p>
     <p class="meta"><span class="chip">${esc((c.confirmation || {}).state === "unconfirmed" ? "not seen to work" : STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span><span>${esc(c.requested_by)}</span><span>${when(c.requested_at)}</span></p>
-    ${(c.holds || []).map(h => `<p class="err">${holdWords(h)}</p>`).join("")}</a>`;
+    ${(c.holds || []).map(h => `<p class="err">${holdScope(h)}${holdWords(h)}</p>`).join("")}</a>`;
   const free = v.sites.filter(s => !v.holds.some(h => h.site === s));
   main.innerHTML = `<h1>Commands</h1>
     ${v.holds.length ? `<h2>On hold</h2>` + v.holds.map((h, i) => `<div class="card"><p><b>${esc(h.what)}</b></p>
       <p class="meta"><span>${holdWords(h)}</span><span>${when(h.at)}</span></p>
       <div class="actions"><button id="lift-${i}">Lift</button></div>${whyBox("lift-" + i, "Why is it safe to go on?", "Lift the hold")}</div>`).join("") : ""}
     <h2>Waiting for approval</h2>${v.waiting.map(row).join("") || `<p class="note">Nothing is waiting.</p>`}
-    ${v.recent.length ? `<h2>Before</h2>${v.recent.map(row).join("")}` : ""}
     ${free.length ? `<h2>Stop everything</h2>${free.map((s, i) => `<div class="actions"><button class="wide" id="site-${i}">Pause everything at ${esc(s)}</button></div>
       ${whyBox("site-" + i, "Why? You can leave this empty", "Pause it")}`).join("")}<p class="note">No command to anything there runs until an approver lifts it.</p>` : ""}
+    ${v.recent.length ? `<h2>Before</h2>${v.recent.map(row).join("")}` : ""}
     ${errors(v.errors)}`;
   v.holds.forEach((h, i) => askWhy("lift-" + i, "Say why it is safe to go on", true, reason => act("lift_hold", h.id, {reason})));
   free.forEach((s, i) => askWhy("site-" + i, "", false, reason => act("hold", s, {on: "site", reason})));

@@ -11,6 +11,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   and says why. New actions `hold` and `lift_hold`, a `holds` panel, **Pause** in every console, and a **Commands** page on the phone
   with what waits, what is on hold, what ran and **Pause everything** at a site. New route `GET /api/commands`. It needs a Helm with
   `/holds`; with an older one nothing is on hold.
+- A command is shown by the name Lattice has for its thing, on every screen, with the id in the details (#90). Without Lattice it is
+  the id, as before.
 - A command says whether it worked, where Helm looks for that: checking, seen, or not seen and why.
 
 ### Changed
@@ -24,6 +26,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On the phone, a list, a handover or a command that loads slowly is no longer drawn over the case opened since (#34).
 - Saving an alarm on the phone called the function that turns notifications on, so nothing was saved (#72).
 
 ### Added
