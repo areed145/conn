@@ -41,7 +41,7 @@ def test_what_an_owner_cant_say_is_said_and_the_rest_shows(c: TestClient, owners
     assert [a["id"] for a in c.get("/api/alarms").json()["alarms"]] == [KEPT["id"], "other"]
     got = c.get("/api/site-alarms").json()
     assert got["site"] == got["rules"] == []
-    assert got["errors"]["sigint"] == "it is too old to list the alarms a site came with" and "dispatch" in got["errors"]
+    assert got["errors"]["sigint"] == "it is too old to list all of its alarms" and "dispatch" in got["errors"]
     owners.answers["GET", "sigint/ops/alarms"] = httpx.Response(500)
     owners.answers.pop(("GET", "dispatch/api/standing-rules"))
     got = c.get("/api/alarms").json()
@@ -99,6 +99,19 @@ def test_an_alarm_says_when_it_goes_off_and_who_hears() -> None:
     door = SITE_ALARM | {"holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": ""}}
     assert js(f"saysSite({json.dumps(door)})") == "On or open for 10 minutes"
     assert js(f"saysTitle({json.dumps(NOTE)})") == "“… opened”" and js(f"saysTitle({json.dumps(HEARS)})") == ""
+
+
+@needs_node
+def test_every_alarm_is_in_one_list_by_name() -> None:
+    """Whoever made it, and with no word on where it came from (areed145/conn#74)."""
+    made = KEPT | {"alarm": KEPT["alarm"] | {"summary": "Cellar is damp"}, "rule": None}
+    changed = SITE_ALARM | {"change": {"low": 60}}
+    v = {"alarms": [made], "site": [changed], "rules": [NOTE, HEARS], "errors": {}}
+    html = js(f"cards({json.dumps(v)})")
+    assert re.findall(r"<b>(.*?)</b>", html) == ["Bedroom is cold", "Cellar is damp", "Door opened", "Sigint alarms"]
+    assert re.findall(r'href="#/([\w-]+)/', html) == ["site-alarm", "alarm", "rule", "rule"]
+    assert "<h2" not in html and "changed" not in html
+    assert js("cards({alarms: [], site: [], rules: [], errors: {}})") == ""
 
 
 @needs_node

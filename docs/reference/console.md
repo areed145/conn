@@ -86,23 +86,20 @@ from a page's link. Both list the pieces with their health and a link to each.
 
 ### Alarms on the phone
 
-**Alarms**, first in the list under the phone's triage queue (`/m/#/alarms`), lists everything that can page you or open a case:
-
-- **Alarms you made**, one at a time, on this page.
-- **Alarms the site came with**, from Sigint: each limit, silence, forecast and set of conditions in its assets file or a site's
-  setup, with when it goes off and who hears.
-- **Other notes and cases**, from Dispatch: the page rules and triggers of its config file or a site's setup. "A door opened"
-  is one of these, and so is what turns Sigint's alarms into cases.
+**Alarms**, first in the list under the phone's triage queue (`/m/#/alarms`), lists everything that can page you or open a case, in one
+list by name, with when it goes off and who hears. It doesn't matter where each came from: made on this page, set in Sigint's
+assets file or a site's setup, or one of Dispatch's page rules and triggers. "Door opened" is one of those, and so is what turns
+Sigint's alarms into cases.
 
 ![Everything that can page you](../assets/screens/phone-alarms.png){ width="320" }
 
 Tap one to change it: turn it off or on, move a limit, wait longer, word the page differently or send it to someone else. What
 can change depends on the alarm. A door or a switch has no number to set, and a trigger can only be on or off. **Turn it off** asks once
-more, and says what else goes quiet with it. **Put it back as the site has it** takes your change away. The site's own setup is
+more, and says what else goes quiet with it. **Go back to the original** takes your change away. The site's own setup is
 never written over, so sending it again keeps your change. The owner of each keeps the change, and refuses one that nobody would hear
 or that somebody else changed first.
 
-![An alarm the site came with, changed](../assets/screens/phone-site-alarm.png){ width="320" }
+![An alarm that somebody changed](../assets/screens/phone-site-alarm.png){ width="320" }
 
 What reaches you some other way isn't here, such as a notification that Home Assistant sends by itself.
 

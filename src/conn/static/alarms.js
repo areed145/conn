@@ -178,11 +178,8 @@ async function alarmList() {
   const v = await everything();
   if (!v) return;
   main.innerHTML = `<h1>Alarms</h1><p class="meta">Everything that can page you or open a case. Tap one to change it.</p>
-    <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}<h2>Alarms you made</h2>` +
-    (v.alarms.length ? v.alarms.map(a => { a.says = readable(() => saysWhen(a.alarm, a.unit, a.conditions), UNREAD); return `<a class="case card" href="#/alarm/${encodeURIComponent(a.id)}"><p><b>${esc(titled(a))}</b></p>
-      <p class="meta">${[a.says, v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("")}
-      ${saysStage(a) ? `<span class="chip normal">${saysStage(a)}</span>` : ""}</p></a>`; }).join("")
-      : `<p class="note">${v.errors.sigint ? "Sigint can't say." : "None yet."}</p>`) + siteList(v) + ruleList(v);
+    <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}` +
+    (cards(v) || (Object.keys(v.errors).length ? "" : `<p class="note">None yet.</p>`));
   document.getElementById("new").onclick = () => { draft = {kind: null, severity: "major", summary: "", consequence: "", response: "", within: "2h", quiet: false}; keep(); location.hash = "#/make/thing"; };
 }
 

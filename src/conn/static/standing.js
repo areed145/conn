@@ -40,17 +40,15 @@ const chips = (...said) => said.filter(Boolean).map(x => `<span class="chip norm
 const card = (to, title, meta, ...said) => `<a class="case card" href="#/${to}"><p><b>${esc(title)}</b></p><p class="meta">${meta.filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("")}${chips(...said)}</p></a>`;
 const watching = g => !g.on ? "off" : g.status === "paused" ? "paused" : g.status === "review" ? "not watching" : "";
 
-function siteList(v) {
-  const rows = [...v.site].sort((a, b) => siteTitle(a).localeCompare(siteTitle(b)));
-  if (!rows.length) return v.errors.sigint ? "" : `<h2>Alarms the site came with</h2><p class="note">None.</p>`;
-  return `<h2>Alarms the site came with</h2>` + rows.map(g => card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g), g.on && g.change ? "changed" : "")).join("");
-}
 /* What its page says, with a gap for each thing that the event fills in. */
 const saysTitle = r => { const x = text(r.title).replace(/\{[^{}]*\}/g, "…"); return /[^…\s]/.test(x) ? `“${x}”` : ""; };
-function ruleList(v) {
-  if (!v.rules.length) return "";
-  return `<h2>Other notes and cases</h2><p class="meta">What people are told about anything that happens, not only alarms.</p>` +
-    v.rules.map(r => card("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off", r.on && r.change ? "changed" : "")).join("");
+/* Every one in one list, by name. Where each came from makes no difference to a person looking for the one that went off. */
+function cards(v) {
+  const made = v.alarms.map(a => [titled(a), card("alarm/" + encodeURIComponent(a.id), titled(a), [readable(() => saysWhen(a.alarm, a.unit, a.conditions), UNREAD),
+    v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)], saysStage(a))]);
+  const site = v.site.map(g => [siteTitle(g), card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g))]);
+  const rules = v.rules.map(r => [wordy(r.name), card("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off")]);
+  return [...made, ...site, ...rules].sort(([a], [b]) => a.localeCompare(b, undefined, {numeric: true})).map(([, html]) => html).join("");
 }
 
 /* What to send: what was changed before and is in use, with what the form says now and didn't when it was drawn. What no longer
@@ -76,7 +74,7 @@ function wire(what, row, read) {
   const tried = f => e => { try { f(e); } catch (err) { toast(err.message); } };
   on("save-change", tried(e => go(e.target, "change_" + what, formed(row.on), "Saved")));
   on("turn-on", tried(e => go(e.target, "change_" + what, formed(true), "It's on")));
-  on("restore", e => go(e.target, "restore_" + what, {}, "It's as the site has it"));
+  on("restore", e => go(e.target, "restore_" + what, {}, "It's back to the original"));
   let sure = false;
   on("turn-off", async e => {
     const b = e.target;
@@ -95,7 +93,7 @@ function wire(what, row, read) {
 }
 const buttons = (row, form) => `<div id="mind"></div><div class="actions">${form ? `<button class="${row.on ? "primary " : ""}wide" id="save-change">Save the change</button>` : ""}
   <button class="${row.on ? "" : "primary "}wide" id="${row.on ? "turn-off" : "turn-on"}">${row.on ? "Turn it off" : "Turn it on"}</button>
-  ${row.change || row.unread ? `<button class="wide" id="restore">Put it back as the site has it</button>` : ""}</div><p class="note"><a href="#/alarms">All alarms</a></p>`;
+  ${row.change || row.unread ? `<button class="wide" id="restore">Go back to the original</button>` : ""}</div><p class="note"><a href="#/alarms">All alarms</a></p>`;
 const saidCard = facts => `<div class="card">${facts.filter(([, x]) => text(x)).map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>`;
 const changedBy = row => row.change ? `<span>changed ${when(row.at)}${row.by ? " by " + esc(row.by) : ""}</span>` : "";
 const input = (id, value, more = "") => `<input id="set-${id}" value="${esc(value)}" ${more}>`;
@@ -126,7 +124,7 @@ async function siteAlarmView(id) {
   add("summary", "What the page says", input("summary", s.summary || "", `maxlength="200"`) + (shown.includes("low") || shown.includes("high") ? `<p class="note">If it names a limit that you change, change it here too.</p>` : ""));
   main.innerHTML = `<h1>${esc(siteTitle(g))}</h1><p class="meta">${priority(g)}${chips(watching(g))}${changedBy(g)}</p>
     ${g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}${g.pending ? `<div class="card"><p>The change counts from Sigint's next look.</p></div>` : ""}
-    ${saidCard([["Goes off when", saysSite(g)], ["As the site has it", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
+    ${saidCard([["Goes off when", saysSite(g)], ["The original", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
       ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
     ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) : ""}${errors(v.errors)}${fields.join("")}${buttons(g, true)}`;
   wire("alarm", g, () => {
@@ -165,8 +163,8 @@ async function ruleView(id) {
   main.innerHTML = `<h1>${esc(wordy(r.name))}</h1><p class="meta">${chips(r.on ? "" : "off")}${changedBy(r)}</p>
     ${r.note ? `<div class="card"><p class="err">${esc(r.note.replace(/^./, c => c.toUpperCase()))}</p></div>` : ""}
     ${saidCard([["What it does", r.on ? saysHearing(r) : "Nothing: it is off"], ["When it hears", r.match.map((m, i) => [m, saysFields(r.when[i] || {})].filter(Boolean).join("\n")).join("\nor ")], ["How the case is worked", r.process ? wordy(r.process) : ""],
-      ["As the site has it", r.change ? [saysHearing({...r, ...r.own}), text(r.own.title) && `“${r.own.title}”`].filter(Boolean).join("\n") : ""], ["Comes from", r.site ? `${r.site}'s setup` : "Dispatch's config file"]])}
-    ${heard.length ? `<p class="note">${heard.length} of the alarms the site came with ${heard.length === 1 ? "tells" : "tell"} people through this${r.kind === "trigger" ? ", and so do the ones you made that open a case" : ""}.</p>` : ""}
+      ["The original", r.change ? [saysHearing({...r, ...r.own}), text(r.own.title) && `“${r.own.title}”`].filter(Boolean).join("\n") : ""], ["Comes from", r.site ? `${r.site}'s setup` : "Dispatch's config file"]])}
+    ${heard.length ? `<p class="note">${r.kind === "trigger" ? "At least " : ""}${heard.length} alarm${heard.length === 1 ? " tells" : "s tell"} people through this.</p>` : ""}
     ${errors(v.errors)}${fields.join("")}${r.can.length ? buttons(r, fields.length > 0) : `<p class="note">A plug-in decides what this hears, so it can't be changed here.</p>`}`;
   wire("rule", r, () => {
     const now = {};
