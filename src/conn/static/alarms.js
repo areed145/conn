@@ -605,7 +605,7 @@ async function save(d, stage, newest) {
    hears stays as it should be then, and the next save first finds out what came of it. A draft and a trial keep who would hear
    too: nothing is sent for either, so the rule waits until the alarm is on. */
 async function turnOn(d, call = send, stage = "on", look = (...x) => api(...x)) {
-  if (d.tried) await settle(d, look, call);
+  if (d.tries) await settle(d, call, look);
   reword(d);
   const alarm = alarmOf(d), v = d.version ?? null, w = d.ruleVersion ?? null, draft = stage === "draft";
   let rule = draft && !(d.to && d.trigger) ? null : ruleOf(d);
@@ -614,55 +614,86 @@ async function turnOn(d, call = send, stage = "on", look = (...x) => api(...x)) 
   if (draft && rule) rule.quiet = !!d.quiet;  // it has nothing to do yet, which doesn't mean it is to be quiet
   let lost = "";
   if (stage === "trial") alarm.trial_until = d.until = new Date(d.until || 0) > Date.now() + (TRIAL - 1) * 864e5 ? d.until : WEEK();  // the same for a retry
-  let id = d.id;
-  const putBack = async e => {
-    if (d.ruled) try {
-      if (d.wasRule) d.ruleVersion = (await call("save_recipient", id, {rule: d.wasRule, version: d.ruleVersion})).version;
-      else { await call("remove_recipient", id, {version: d.ruleVersion}); d.ruleVersion = null; }
-      d.ruled = false;
-    } catch (_) { e.message += ". Who hears about it couldn't be put back: check it before you leave"; }
-    return e;
+  const no = async e => {
+    await putBack(d, e, call, look);
+    if (e.status === 409 && (d.version ?? null) !== v) return turnOn(d, call, stage, look);  // an earlier try arrived after all
+    throw e;
   };
+  let id = d.id;
   for (let n = 1; ; n++) {
     if (!d.id) id = idOf(alarm.summary || d.name || "", n);
     try {
       if (rule) try { await call("save_recipient", id, {rule, version: w, dry_run: true}); } catch (e) { if (draft && [403, 422].includes(e.status)) { rule = null; lost = e.message; } else throw e; }
       await call("save_alarm", id, {alarm, version: v, dry_run: true});
       if (d.id || rule || n >= 20 || !await leftRule(id, look)) break;  // it would be told to whoever an alarm that is gone was told to
-    } catch (e) { if (d.id || e.status !== 409 || n >= 20) throw refused(e) ? await putBack(e) : e; }  // another alarm has that id
+    } catch (e) {
+      if (!d.id && e.status === 409 && n < 20) continue;  // another alarm has that id
+      if (d.tries && refused(e)) return no(e);
+      throw e;
+    }
   }
-  const unknown = who => { Object.assign(d, {id, tried: {alarm, rule}}); return noAnswer(who); };
-  if (rule) try {
-    const told = await call("save_recipient", id, {rule, version: w});
-    d.ruleVersion = told.version ?? w; d.ruled = d.ruled || !!told.changed;
-  } catch (e) { throw refused(e) ? await putBack(e) : unknown("Dispatch"); }
-  try { return {id, lost, saved: await call("save_alarm", id, {alarm, version: v}) || {}}; }
-  catch (e) {
-    throw refused(e) ? await putBack(e) : unknown("Sigint");
+  const one = {alarm, rule, open: false}, note = () => { if (draft === d) keep(); };
+  Object.assign(d, {id, tries: [...(d.tries || []), one]}); note();  // before anything is sent, so a reload knows of it too
+  if (rule) try { d.ruleVersion = (await call("save_recipient", id, {rule, version: w})).version ?? w; } catch (e) { if (refused(e)) return no(e); throw noAnswer("Dispatch"); }
+  one.open = true; note();
+  try {
+    const saved = await call("save_alarm", id, {alarm, version: v}) || {};
+    d.tries = null;
+    return {id, lost, saved};
+  } catch (e) {
+    if (!refused(e)) throw noAnswer("Sigint");
+    one.open = false;
+    return no(e);
   }
 }
 const refused = e => e.status >= 400 && e.status < 500;
 const noAnswer = who => Object.assign(new Error(`${who} didn't answer, so this may be saved only in part. Save it again: that does no harm if it was.`), {unknown: true});
+const alarmAt = id => "/api/alarms/" + encodeURIComponent(id);
 /* Whether Dispatch still says who hears about an alarm of that name. Not known, when it can't be asked: a draft is kept anyway. */
-const leftRule = async (id, look) => { try { return !!(await look(`/api/alarms/${encodeURIComponent(id)}/rule`, {stay: true})).rule; } catch (e) { return false; } };
-/* What came of a save that got no answer, before the next one: the versions that are there now, and whether who hears was changed
-   for an alarm that wasn't. A version that moved is this form's only if what it sent is what is there. */
-async function settle(d, look, call) {
-  const {alarm, rule} = d.tried, at = "/api/alarms/" + encodeURIComponent(d.id), ask = (path, who) => look(path, {stay: true}).catch(e => { throw refused(e) ? e : noAnswer(who); });
-  const got = await ask(at, "Sigint").then(v => v.alarm, e => { if (e.status === 404) return null; throw e; });
-  const now = (await ask(at + "/rule", "Dispatch")).rule;
+const leftRule = async (id, look) => { try { return !!(await look(alarmAt(id) + "/rule", {stay: true})).rule; } catch (e) { return false; } };
+const sameRule = (a, b) => a && b ? ["trigger", "to", "quiet"].every(k => a[k] === b[k]) : !a === !b;
+
+/* What came of the tries so far: the versions that are there now, and as ``wasRule`` who hears about the alarm that is there.
+   ``open`` is a try that Sigint didn't answer, which can still arrive. Checking it again waits for one that Sigint is at, and
+   changes nothing if that one is there. A version that moved is this form's only if it holds what the form sent. Returns the
+   rule that is there. */
+async function settle(d, call, look) {
+  const ask = (path, who) => look(path, {stay: true}).catch(e => { throw refused(e) ? e : noAnswer(who); });
   const moved = Object.assign(new Error("Someone else changed this alarm since. Look at it under Alarms before you save it again"), {unknown: true});
-  const saved = !!got && got.version !== (d.version ?? null);
-  if (saved) {
-    const same = await call("save_alarm", d.id, {alarm, version: d.version ?? null, dry_run: true}).catch(e => { throw e.status === 409 ? moved : refused(e) ? e : noAnswer("Sigint"); });
-    if (same.changed) throw moved;
+  const open = d.tries.filter(t => t.open).reverse();
+  const there = () => ask(alarmAt(d.id), "Sigint").then(v => v.alarm.version, e => { if (e.status === 404) return null; throw e; });
+  let landed = null, sure = !open.length;
+  for (const t of open) {
+    let same;
+    try { same = await call("save_alarm", d.id, {alarm: t.alarm, version: d.version ?? null, dry_run: true}); }
+    catch (e) { if (refused(e)) continue; throw noAnswer("Sigint"); }
+    if (!same.changed) landed = t;
+    sure = true; break;
   }
+  if (!sure && await there() !== (d.version ?? null)) throw moved;
+  const now = (await ask(alarmAt(d.id) + "/rule", "Dispatch")).rule, rules = d.tries.map(t => t.rule).filter(Boolean);
   if ((now ? now.version : null) !== (d.ruleVersion ?? null)) {
-    if (!now || !rule || ["trigger", "to", "quiet"].some(k => now.rule[k] !== rule[k])) throw moved;
-    d.ruleVersion = now.version; d.ruled = true;
+    const ours = now ? [d.wasRule, ...rules].some(r => r && sameRule(r, now.rule)) || !d.wasRule && !rules.length : !d.wasRule;
+    if (!ours) throw moved;
   }
-  // Who hears goes with the alarm that is there. Until it is, the save can still arrive late, so what was tried is kept.
-  if (saved) Object.assign(d, {version: got.version, wasRule: now ? now.rule : null, ruled: false, tried: null});
+  if (landed) {
+    d.version = await there(); d.wasRule = landed.rule || (now ? now.rule : null);
+    d.tries.forEach(t => { t.open = false; });  // no other one can arrive: each was for the version before
+  }
+  d.ruleVersion = now ? now.version : null;
+  return now;
+}
+/* After a refusal: who hears is again who heard about the alarm that is there. When that can't be known, it is left alone. */
+async function putBack(d, e, call, look) {
+  if (!d.tries) return;
+  try {
+    const now = await settle(d, call, look), was = d.wasRule;
+    if (!sameRule(now && now.rule, was)) {
+      if (was) d.ruleVersion = (await call("save_recipient", d.id, {rule: was, version: d.ruleVersion})).version;
+      else { await call("remove_recipient", d.id, {version: d.ruleVersion}); d.ruleVersion = null; }
+    }
+    if (!d.tries.some(t => t.open)) { d.tries = null; if (d.version == null) d.id = null; }  // nothing is left of them
+  } catch (_) { e.message += ". Who hears about it couldn't be put back: check it before you leave"; }
 }
 
 /* The week's readings as one line, with the stretches it would have been going off behind it. */
