@@ -83,7 +83,8 @@ FEW: dict[str, tuple[str, ...]] = {
     "handovers": ("offered", "due"),
     "on_call": ("role", "people", "warning"),
     "cases": ("title", "priority", "due"),
-    "commands": ("action", "target"),
+    "commands": ("action", "name", "on_hold"),
+    "holds": ("what", "by"),
     "answers": ("question", "at"),
     "state": ("name", "value"),
     "hierarchy": ("name", "value"),
@@ -134,10 +135,16 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
         Action("a", "approve_command", "approve", "Approve this command? Helm checks it again, then runs it.", "note",
                "a note, if any"),
         Action("x", "reject_command", "reject", "Reject this command?", "note", "why it shouldn't run", True),
+        Action("p", "hold", "pause", "Pause this command? It can't run until someone who may approve it lifts that.", "reason",
+               "why, if you like"),
+    ),
+    "holds": (
+        Action("l", "lift_hold", "lift", "Lift this hold? A command still needs its approvals.", "reason",
+               "why it is safe to go on", True),
     ),
     "answers": (Action("a", "ask", "ask Seer", "Ask Seer", "question", "a question about the site", True),),
 }
-APPROVALS = {"approve_command", "reject_command"}
+APPROVALS = {"approve_command", "reject_command", "hold", "lift_hold"}
 
 HELP = f"""[b {ACCENT}]Keys[/]
 
@@ -162,7 +169,9 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]Handovers[/]
        [b]a[/] accept, [b]x[/] decline, [b]w[/] withdraw
 [b]Waiting for approval[/]
-       [b]a[/] approve, [b]x[/] reject
+       [b]a[/] approve, [b]x[/] reject, [b]p[/] pause
+[b]On hold[/]
+       [b]l[/] lift, and say why
 [b]Seer's latest answers[/]
        [b]a[/] ask
 [b]Pieces[/]
@@ -206,7 +215,9 @@ def title_of(row: Row) -> str:
     """What to call a row in a question about it."""
     if row.get("action"):
         found = f" ({row['acts_on']})" if row.get("acts_on") else ""
-        return f"{row['action']} on {row.get('target')}{found}"
+        return f"{row.get('name') or row.get('target')}{found}: {row['action']}"
+    if row.get("what") and row.get("by"):
+        return f"{row['what']}, on hold by {row['by']}" + (f": {row['reason']}" if row.get("reason") else "")
     return str(row.get("title") or row.get("question") or row.get("offered") or key_of(row))
 
 

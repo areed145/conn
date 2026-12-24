@@ -391,6 +391,13 @@ def case_view(v: Row) -> RenderableType:
     return Group(*out, *_now(v.get("state") or []), *_happened(v.get("timeline") or []), *_errors(v.get("errors") or {}))
 
 
+def took_effect(c: Row) -> Text | None:
+    """Whether Helm saw that a command worked, once it ran. None when it isn't looking."""
+    says = {"waiting": ("checking that it worked", DIM), "confirmed": ("it worked: seen by its last value", GOOD),
+            "unconfirmed": ("not seen to work", BAD)}.get(str(c.get("state")))  # fmt: skip
+    return Text(f"{says[0]}{': ' + str(c['why']) if c.get('why') else ''}", style=says[1]) if says else None
+
+
 def command_view(v: Row) -> RenderableType:
     c = v["command"]
     rows: list[tuple[str, RenderableType]] = [
@@ -403,7 +410,14 @@ def command_view(v: Row) -> RenderableType:
     ]
     if c.get("acts_on"):  # what Helm found the target to be, such as a Home Assistant entity
         rows.insert(1, ("acts on", str(c["acts_on"])))
-    out: list[RenderableType] = [Text(str(c.get("action")), style=f"bold {INK}"), Text(""), grid(*rows)]
+    out: list[RenderableType] = [Text(f"{v.get('name') or c.get('target')}: {c.get('action')}", style=f"bold {INK}")]
+    out += [Text(str(r), style=WARN) for r in c.get("reasons") or []]
+    if said := took_effect(c.get("confirmation") or {}):
+        out.append(said)
+    for h in c.get("holds") or []:
+        on = "" if h.get("command_id") else " with everything " + (f"at {h['site']}" if h.get("site") else "to this thing")
+        out.append(Text(f"on hold{on} by {h['by']}" + (f": {h['reason']}" if h.get("reason") else ""), style=WARN))
+    out += [Text(""), grid(*rows)]
     if c.get("params"):
         out += [Text(""), heading("With"), as_json(c["params"])]
     return Group(*out, *_now(v.get("state") or []), *_happened(v.get("timeline") or []), *_errors(v.get("errors") or {}))
@@ -432,6 +446,8 @@ def attention(panels: dict[str, Row], on_call: list[Row]) -> list[tuple[str, Tex
         out.append(("triage", Text(many(n, "case waits for triage", "cases wait for triage"), style=WARN)))
     if n := len(rows("commands")):
         out.append(("commands", Text(many(n, "command waits for approval", "commands wait for approval"), style=WARN)))
+    if n := len(rows("holds")):
+        out.append(("holds", Text(many(n, "thing is on hold", "things are on hold"), style=WARN)))
     if n := len(rows("work")):
         late = sum(1 for t in rows("work") if (m := moment(t.get("due"))) and m < datetime.now(UTC))
         out.append(("work", Text(many(n, "task for you", "tasks for you") + (f", {late} late" if late else ""), style=WARN)))

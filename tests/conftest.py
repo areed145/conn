@@ -76,6 +76,7 @@ class Fake:
         self.sites: list[dict[str, Any]] = SITES
         self.reach: list[dict[str, Any]] = []
         self.cases: list[dict[str, Any]] = [CASE]
+        self.holds: list[dict[str, Any]] = []  # Helm's
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
@@ -123,11 +124,16 @@ class Fake:
             ("dispatch", "GET", "/cases"): self.cases,
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
             ("helm", "GET", "/commands"): [COMMAND],
+            ("helm", "GET", "/holds"): self.holds,
+            ("helm", "POST", "/holds"): {"id": "hold_1"},
+            ("helm", "POST", "/holds/hold_1/lift"): {"id": "hold_1"},
+            ("lattice", "GET", "/api"): {"namespaces": [{"name": "home"}, {"name": "lake"}]},
+            ("lattice", "GET", "/api/ns/lake/entities/ent_VALVE"): {"id": "ent_VALVE", "name": "Main loop valve"},
             ("helm", "POST", "/commands/cmd_1/approve"): COMMAND | {"state": "running"},
             ("seer", "GET", "/answers"): [ANSWER],
         }
         key = (host, req.method, req.url.path)
-        if key in routes:
+        if routes.get(key) is not None:  # None: this one is too old to have it
             return httpx.Response(200, json=routes[key])
         if key == ("helm", "POST", "/commands/cmd_2/approve"):
             return httpx.Response(409, json={"detail": "a requester can't approve their own command"})

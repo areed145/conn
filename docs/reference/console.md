@@ -31,7 +31,8 @@ command it is the same from Helm.
 | `o` | On an open case: hand off its step, whoever has it. To `queue:NAME` or `agent:NAME` it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person |
 | `c`, `d` | On a task: claim it, or complete it with what its form asks for |
 | `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
-| `a`, `x` | On a command: approve it, or reject it and say why |
+| `a`, `x`, `p` | On a command: approve it, reject it and say why, or pause it |
+| `l` | On something on hold: lift that, and say why |
 | `a` | On Seer's answers: ask a question |
 | `→`, `←`, `enter` | On a thing in [Where things are](#where-things-are): open it, close it, or whichever it isn't |
 | `o`, `enter` | On a piece: open its console |
@@ -67,8 +68,8 @@ close the tab.
 - **Sign-in.** When Conn has a `CONN_TOKEN`, the page asks for it once and stays signed in for 30 days.
 - **Open to anyone.** `http.console_sign_in: false` skips that, for a network where everyone may look, and so does
   having no token at all. Such a console only shows things. With `http.console_act: true` whoever opens it can also
-  accept, decline, merge, claim, complete, hand off, answer handovers and ask, all as Conn's `viewer`. It never offers to approve
-  or reject commands: for those use the web page, the phone's page, or `conn` in a shell.
+  accept, decline, merge, claim, complete, hand off, answer handovers and ask, all as Conn's `viewer`. It never offers to approve,
+  reject, pause or lift: for those use the web page, the phone's page, or `conn` in a shell.
 - **Where people [sign in](../how-to/sign-in.md) with a provider,** the terminal console only reads, because the token it uses may
   only read there. People act from the web page and the phone's page. With no `CONN_TOKEN` it can't read either, so it isn't
   served and `/` goes to the web page.

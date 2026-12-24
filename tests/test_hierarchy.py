@@ -184,7 +184,7 @@ def test_home_shows_the_things_and_why_they_have_no_values() -> None:
              "rows": [{"place": "a", "name": "Lake House", "depth": 0, "open": True, "value": "", "quality": None}]}  # fmt: skip
     con = Console(width=100)
     with con.capture() as said:
-        con.print(home_view(100, {}, {"hierarchy": panel}, [], {}))
+        con.print(home_view(100, {}, {"hierarchy": panel}, {}))
     assert "Lake House" in said.get() and "relay did not answer" in said.get()
 
 
@@ -222,7 +222,7 @@ async def test_the_console_opens_and_closes_a_place(pieces: Pieces) -> None:
 
         for _ in range(100):
             await p.pause(0.05)
-            if app.query("#hierarchy-rows") and app.query_one("#hierarchy-rows", DataTable).row_count:
+            if app.info and app.tab == "hierarchy" and app.query_one("#hierarchy-rows", DataTable).row_count:
                 break
         assert await press() == ["▾ Hewie", "Attic", "▾ Lake House", "▸ Garage"]
         assert (await press("down", "down", "down", "right"))[3:] == ["▾ Garage", "Temperature", "▸ AC/DC Freezer", "Shelf"]
