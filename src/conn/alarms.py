@@ -1,8 +1,10 @@
-"""Making an alarm on a screen (areed145/relay#200): what a person can pick from, and the alarms they made.
+"""Every alarm on a screen: what a person can pick from to make one (areed145/relay#200), the alarms they made, and those a
+site came with (areed145/conn#71).
 
 Conn keeps none of it, not even a half-made one. What there is to watch comes from Lattice (which things) and Sigint (which
 readings), who can hear from Dispatch, and the alarm that comes of it is two things with two owners: Sigint has the alarm, and
-Dispatch the recipient rule that says who hears about it. Both go by the alarm's id.
+Dispatch the recipient rule that says who hears about it. Both go by the alarm's id. The alarms a site came with are Sigint's
+too, and the page rules and triggers that tell people, or open a case, are Dispatch's standing rules.
 """
 
 from __future__ import annotations
@@ -101,20 +103,36 @@ async def hears(n: Neighbors, site: str) -> dict[str, Any]:
     return {"site": site, "triggers": triggers, "roles": roles}
 
 
+async def ask(n: Neighbors, errors: dict[str, str], owner: str, path: str, what: str) -> list[dict[str, Any]]:
+    """A list from its owner, or none, and why in ``errors``, so nobody takes a short list for a whole one."""
+    try:
+        got: list[dict[str, Any]] = await n.get(owner, path)
+        return got
+    except NeighborError as e:
+        errors.setdefault(owner, f"it is too old to list {what}" if e.status == 404 else str(e))
+        return []
+
+
 async def listing(n: Neighbors) -> dict[str, Any]:
-    """Every alarm made one at a time, each with its recipient rule (null: its trigger's process says who hears). Without
-    Dispatch they still show, and ``errors`` says why nobody is named."""
+    """Every alarm made one at a time, each with its recipient rule (null: its trigger's process says who hears). What one
+    owner can't say is empty."""
     errors: dict[str, str] = {}
-
-    async def rules() -> dict[str, Any]:
-        try:
-            return {r["alarm"]: r for r in await n.get("dispatch", "/api/recipients")}
-        except NeighborError as e:
-            errors["dispatch"] = str(e)
-            return {}
-
-    alarms, by_alarm = await asyncio.gather(n.get("sigint", "/ops/alarms"), rules())
+    alarms, told = await asyncio.gather(
+        ask(n, errors, "sigint", "/ops/alarms", "alarms"),
+        ask(n, errors, "dispatch", "/api/recipients", "who hears about an alarm"),
+    )
+    by_alarm = {r["alarm"]: r for r in told}
     return {"alarms": [{**a, "rule": by_alarm.get(a["id"])} for a in alarms], "errors": errors}
+
+
+async def came_with(n: Neighbors) -> dict[str, Any]:
+    """What else can reach a person: the alarms a site came with (``site``), and Dispatch's standing rules (``rules``)."""
+    errors: dict[str, str] = {}
+    site, rules = await asyncio.gather(
+        ask(n, errors, "sigint", "/ops/site-alarms", "the alarms a site came with"),
+        ask(n, errors, "dispatch", "/api/standing-rules", "its page rules and triggers"),
+    )
+    return {"site": site, "rules": rules, "errors": errors}
 
 
 async def one(n: Neighbors, alarm_id: str) -> dict[str, Any]:

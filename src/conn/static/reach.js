@@ -79,7 +79,7 @@ async function reachView() {
       document.getElementById("where").innerHTML = no ? `<p class="note" id="no-push">${no}</p>`
         : `${old < 0 ? timing : ""}<div class="actions"><button class="primary wide" id="save-way">Turn on notifications ${old < 0 ? "" : "again "}on this device</button></div>`;
       if (!no) document.getElementById("save-way").onclick = () => {
-        const on = turnOn(c.key, old >= 0), w = old < 0 ? chosen() : keep[old].when;  // at once: a browser lets a page ask only while it answers a tap
+        const on = turnOnPush(c.key, old >= 0), w = old < 0 ? chosen() : keep[old].when;  // at once: a browser lets a page ask only while it answers a tap
         attempt(async () => {
           const way = {channel: c.name, address: await on, when: w};
           await keepWays(old < 0 ? [...keep, way] : keep.map((x, n) => n === old ? way : x), "They are on. Now send a test");

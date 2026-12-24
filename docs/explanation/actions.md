@@ -25,6 +25,10 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `remove_alarm` | Sigint `DELETE /ops/alarms/{id}` | `fields.version` in the query |
 | `save_recipient` | Dispatch `PUT /api/recipients/{id}` | `fields.rule`, with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `remove_recipient` | Dispatch `DELETE /api/recipients/{id}` | `fields.version` and `by=viewer` in the query |
+| `change_alarm` | Sigint `PUT /ops/site-alarms/{id}` | `fields.change`: what a person changes about an alarm the site came with (`{"on", "low", "high", "on_delay", "silent_after", "horizon", "summary"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
+| `restore_alarm` | Sigint `DELETE /ops/site-alarms/{id}` | `fields.version` and `by=viewer` in the query: it is as the site has it |
+| `change_rule` | Dispatch `PUT /api/standing-rules/{id}` | `fields.change`: what a person changes about a page rule or trigger (`{"on", "to", "quiet", "title", "message"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
+| `restore_rule` | Dispatch `DELETE /api/standing-rules/{id}` | `fields.version` and `by=viewer` in the query |
 | `draft_process` | Seer `POST /drafts/process` | `{"process": target, "text": fields.text}`: a sentence as a [draft change to a process](https://areed145.github.io/seer/explanation/drafts/#how-cases-are-worked), which Seer keeps in Dispatch and can't turn on |
 | `save_process` | Dispatch `PUT /api/processes/{target}` | `fields.process` (`{"steps": [...], "stage": "draft" \| "on"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `restore_process` | Dispatch `DELETE /api/processes/{target}` | `fields.version`, `fields.draft` (drop only the draft) and `by=viewer` in the query |

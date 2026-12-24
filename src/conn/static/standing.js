@@ -1,0 +1,178 @@
+/* The alarms a site came with (Sigint's site alarms), and the notes and cases that Dispatch's page rules and triggers make of
+   events (its standing rules): what each says, and a person's change to it (areed145/conn#71). Loaded after alarms.js, whose
+   words and fields it uses. A change is laid over the site's own by its owner, and taking it back is one tap. */
+const wordy = name => roleSays(String(name || "").replace(/-/g, " "));
+
+/* A site alarm as alarms.js reads one. */
+function shapeOf(g, s = g.settings) {
+  const kind = String(g.monitor).split(":")[0], {summary, ...set} = s;
+  return kind === "silent" ? {silent_after: set.silent_after} : kind === "forecast" ? {forecast: set}
+    : kind === "conditions" ? {conditions: g.conditions} : {limit: {...set, holds: g.holds}};
+}
+const saysSite = (g, s) => readable(() => saysWhen(shapeOf(g, s), g.unit), "Sigint has it, but this page can't read it");
+const siteTitle = g => text(g.settings.summary) || [bare(g.name), g.role && roleSays(g.role).toLowerCase()].filter(Boolean).join(" ");
+
+/* Which rules an alert of this alarm starts, as far as the alarm's own fields tell: true, false, or null when a rule asks for
+   something that only the alert itself will say. Dispatch decides it when one comes. */
+const all3 = xs => xs.includes(false) ? false : xs.includes(null) ? null : true;
+function fitsSubject(pattern, subject) {
+  const p = pattern.split("."), many = p[p.length - 1] === ">";
+  if (many ? subject.length < p.length : subject.length !== p.length) return false;
+  return all3(p.map((x, i) => x === "*" || x === ">" ? true : subject[i] == null ? null : x === subject[i]));
+}
+function hears(g, r) {
+  const said = {kind: "sigint.alert.opened", service: "sigint"};
+  for (const k of ["class", "record", "asset", "monitor", "priority", "entity", "cause", "consequence", "response"]) if (k in g) said["data." + k] = g[k];
+  if (g.site) said.site = g.site;
+  const fits = when => all3(Object.entries(when).map(([k, want]) => k in said ? [].concat(want).includes(said[k]) : null));
+  const each = r.match.map((m, i) => all3([fitsSubject(m, ["sigint", g.site || null, "alert", "opened"]), fits(r.when[i] || {})]));
+  return each.includes(true) ? true : each.includes(null) ? null : false;
+}
+const saysHearing = r => r.kind === "trigger" ? `Opens a case for ${r.person || r.to || "whoever its process says"}` : `${r.quiet ? "One quiet page to" : "Pages"} ${r.to || "whoever has the case"}`;
+function saysHeard(g, v) {
+  if (v.errors.dispatch) return "";
+  const sure = v.rules.filter(r => hears(g, r)), maybe = v.rules.filter(r => r.on && hears(g, r) === null), on = sure.filter(r => r.on);
+  const may = maybe.length ? `It may reach people through ${maybe.map(r => wordy(r.name)).join(", ")} too` : "";
+  if (on.length) return [...on.map(saysHearing), may].filter(Boolean).join(". ");
+  return may ? may.replace(" too", "") : sure.length ? "Nobody: what tells people about it is off" : "Kept, and nobody is told";
+}
+const chips = (...said) => said.filter(Boolean).map(x => `<span class="chip normal">${esc(x)}</span>`).join("");
+const card = (to, title, meta, ...said) => `<a class="case card" href="#/${to}"><p><b>${esc(title)}</b></p><p class="meta">${meta.filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("")}${chips(...said)}</p></a>`;
+const watching = g => !g.on ? "off" : g.status === "paused" ? "paused" : g.status === "review" ? "not watching" : "";
+
+function siteList(v) {
+  const rows = [...v.site].sort((a, b) => siteTitle(a).localeCompare(siteTitle(b)));
+  if (!rows.length) return v.errors.sigint ? "" : `<h2>Alarms the site came with</h2><p class="note">None.</p>`;
+  return `<h2>Alarms the site came with</h2>` + rows.map(g => card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g), g.on && g.change ? "changed" : "")).join("");
+}
+/* What its page says, with a gap for each thing that the event fills in. */
+const saysTitle = r => { const x = text(r.title).replace(/\{[^{}]*\}/g, "…"); return /[^…\s]/.test(x) ? `“${x}”` : ""; };
+function ruleList(v) {
+  if (!v.rules.length) return "";
+  return `<h2>Other notes and cases</h2><p class="meta">What people are told about anything that happens, not only alarms.</p>` +
+    v.rules.map(r => card("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off", r.on && r.change ? "changed" : "")).join("");
+}
+
+/* What to send: what was changed before and is in use, with what the form says now and didn't when it was drawn. What no longer
+   fits isn't in use, and the form doesn't show it, so it goes. The owner leaves out what is as the site has it. */
+function changeOf(row, now, seen) {
+  const used = row.settings || row, out = Object.fromEntries(Object.entries(row.change || {}).filter(([k, x]) => x != null && k !== "on" && String(used[k]) === String(x)));
+  for (const k in now) if (String(now[k]) !== String(seen[k])) out[k] = now[k];
+  return out;
+}
+/* The buttons under a form. ``what`` is the action's name: alarm or rule. */
+function wire(what, row, read) {
+  const seen = read();  // as the page has it: a field may show a text a little differently than it was sent
+  const on = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; }, here = location.hash;
+  const go = async (button, action, fields, said) => {
+    button.disabled = true;
+    try {
+      const got = await send(action, row.id, {version: row.version, ...fields});
+      toast(got.pending ? "Saved. It counts from Sigint's next look" : said);
+      if (location.hash === here) route();
+    } catch (e) { toast(e.message); button.disabled = false; }
+  };
+  const formed = turnedOn => { const now = read(); return {change: {...changeOf(row, now, seen), on: turnedOn}}; };
+  const tried = f => e => { try { f(e); } catch (err) { toast(err.message); } };
+  on("save-change", tried(e => go(e.target, "change_" + what, formed(row.on), "Saved")));
+  on("turn-on", tried(e => go(e.target, "change_" + what, formed(true), "It's on")));
+  on("restore", e => go(e.target, "restore_" + what, {}, "It's as the site has it"));
+  let sure = false;
+  on("turn-off", async e => {
+    const b = e.target;
+    let off;
+    try { off = formed(false); } catch (err) { return toast(err.message); }
+    if (sure) return go(b, "change_" + what, off, "It's off");
+    b.disabled = true;
+    try {
+      const mind = (await send("change_" + what, row.id, {version: row.version, ...off, dry_run: true})).warnings || [];
+      if (!b.isConnected) return;  // the person has moved on
+      document.getElementById("mind").innerHTML = mind.map(x => `<p class="err">${esc(x.replace(/^./, c => c.toUpperCase()))}.</p>`).join("");
+      sure = true; b.textContent = "Turn it off: nobody is told any more";
+    } catch (err) { toast(err.message); }
+    b.disabled = false;
+  });
+}
+const buttons = (row, form) => `<div id="mind"></div><div class="actions">${form ? `<button class="${row.on ? "primary " : ""}wide" id="save-change">Save the change</button>` : ""}
+  <button class="${row.on ? "" : "primary "}wide" id="${row.on ? "turn-off" : "turn-on"}">${row.on ? "Turn it off" : "Turn it on"}</button>
+  ${row.change || row.unread ? `<button class="wide" id="restore">Put it back as the site has it</button>` : ""}</div><p class="note"><a href="#/alarms">All alarms</a></p>`;
+const saidCard = facts => `<div class="card">${facts.filter(([, x]) => text(x)).map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>`;
+const changedBy = row => row.change ? `<span>changed ${when(row.at)}${row.by ? " by " + esc(row.by) : ""}</span>` : "";
+const input = (id, value, more = "") => `<input id="set-${id}" value="${esc(value)}" ${more}>`;
+
+async function everything() {
+  const mine = turn, [made, came] = await Promise.all([api("/api/alarms"), api("/api/site-alarms")]);
+  return mine === turn ? {...made, ...came, errors: {...made.errors, ...came.errors}} : null;  // else the person has moved on
+}
+const gone = (what, v, owner) => { main.innerHTML = `<p class="err">${v.errors[owner] ? `${esc(what)} can't be read: ${esc(v.errors[owner])}` : `${esc(what)} isn't there any more.`}</p><p><a href="#/alarms">All alarms</a></p>`; };
+
+async function siteAlarmView(id) {
+  const v = await everything();
+  if (!v) return;
+  const g = v.site.find(x => x.id === id);
+  if (!g) return gone("This alarm", v, "sigint");
+  const s = g.settings, shown = [], fields = [], has = k => k in s && k !== "summary";
+  const add = (k, label, html) => { shown.push(k); fields.push(field(label, html)); };
+  const unit = g.unit ? ` (${esc(g.unit)})` : "", number = `type="number" step="any" inputmode="text"`;
+  if (!g.holds) {  // a door or a switch is open or not: there is no number to set
+    if (has("low")) add("low", "Goes off below" + unit, input("low", s.low, number));
+    if (has("high")) add("high", "Goes off above" + unit, input("high", s.high, number));
+  }
+  const choose = (k, times, now) => `<select id="set-${k}">${options(times, now)}</select>`;
+  if (/^(limits|forecast):/.test(g.monitor)) { s.on_delay = s.on_delay || "0min"; add("on_delay", "Once it has been so for", choose("on_delay", TIMES, s.on_delay)); }
+  const {"0min": _, ...some} = TIMES;
+  if (has("silent_after")) add("silent_after", "No reading for", choose("silent_after", some, s.silent_after));
+  if (has("horizon")) add("horizon", "Looks ahead", choose("horizon", some, s.horizon));
+  add("summary", "What the page says", input("summary", s.summary || "", `maxlength="200"`) + (shown.includes("low") || shown.includes("high") ? `<p class="note">If it names a limit that you change, change it here too.</p>` : ""));
+  main.innerHTML = `<h1>${esc(siteTitle(g))}</h1><p class="meta">${priority(g)}${chips(watching(g))}${changedBy(g)}</p>
+    ${g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}${g.pending ? `<div class="card"><p>The change counts from Sigint's next look.</p></div>` : ""}
+    ${saidCard([["Goes off when", saysSite(g)], ["As the site has it", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
+      ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
+    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) : ""}${errors(v.errors)}${fields.join("")}${buttons(g, true)}`;
+  wire("alarm", g, () => {
+    const now = {};
+    for (const k of shown) {
+      const x = document.getElementById("set-" + k).value.trim();
+      if ((k === "low" || k === "high") && (x === "" || !isFinite(+x))) throw new Error("Give the limit as a number.");
+      now[k] = k === "low" || k === "high" ? +x : x;
+    }
+    return now;
+  });
+}
+const heardLinks = rules => rules.length ? `<p class="note">Told through ${rules.map(r => `<a href="#/rule/${encodeURIComponent(r.id)}">${esc(wordy(r.name))}</a>`).join(", ")}</p>` : "";
+
+/* The fields an event must have, as a person can read them. */
+const saysFields = when => Object.entries(when).map(([k, x]) => `${k.replace(/^data\./, "")} is ${[].concat(x).join(" or ")}`).join("\n");
+
+async function ruleView(id) {
+  const v = await everything();
+  if (!v) return;
+  const r = v.rules.find(x => x.id === id);
+  if (!r) return gone("This", v, "dispatch");
+  const can = k => r.can.includes(k), shown = [], mine = turn, fields = [];
+  let roles = [];
+  if (can("to")) try { roles = (await api("/api/hears" + (r.site ? "?site=" + encodeURIComponent(r.site) : ""))).roles; } catch (e) { v.errors.dispatch = e.message; }
+  if (mine !== turn) return;  // the person has moved on
+  if (can("to")) {
+    const held = Object.fromEntries(roles.map(x => [x.role, x.people.length ? `${x.role}, now ${x.people.join(", ")}` : `${x.role}, nobody at this hour`]));
+    shown.push("to");
+    fields.push(field("Who hears", `<select id="set-to">${options(held, r.to, r.to ? "" : "Whoever has the case")}</select>`));
+  }
+  if (can("quiet")) { shown.push("quiet"); fields.push(field("How", `<select id="set-quiet"><option value="false" ${r.quiet ? "" : "selected"}>With a sound</option><option value="true" ${r.quiet ? "selected" : ""}>Without a sound</option></select>`)); }
+  if (can("title")) { shown.push("title"); fields.push(field("What the page says", input("title", r.title))); }
+  if (can("message")) { shown.push("message"); fields.push(field("Under it", `<textarea id="set-message" rows="2">\n${esc(r.message)}</textarea>` + `<p class="note">What is in { } is filled in from the event.</p>`)); }
+  const heard = r.on ? v.site.filter(g => g.on && hears(g, r)) : [];
+  main.innerHTML = `<h1>${esc(wordy(r.name))}</h1><p class="meta">${chips(r.on ? "" : "off")}${changedBy(r)}</p>
+    ${r.note ? `<div class="card"><p class="err">${esc(r.note.replace(/^./, c => c.toUpperCase()))}</p></div>` : ""}
+    ${saidCard([["What it does", r.on ? saysHearing(r) : "Nothing: it is off"], ["When it hears", r.match.map((m, i) => [m, saysFields(r.when[i] || {})].filter(Boolean).join("\n")).join("\nor ")], ["How the case is worked", r.process ? wordy(r.process) : ""],
+      ["As the site has it", r.change ? [saysHearing({...r, ...r.own}), text(r.own.title) && `“${r.own.title}”`].filter(Boolean).join("\n") : ""], ["Comes from", r.site ? `${r.site}'s setup` : "Dispatch's config file"]])}
+    ${heard.length ? `<p class="note">${heard.length} of the alarms the site came with ${heard.length === 1 ? "tells" : "tell"} people through this${r.kind === "trigger" ? ", and so do the ones you made that open a case" : ""}.</p>` : ""}
+    ${errors(v.errors)}${fields.join("")}${r.can.length ? buttons(r, fields.length > 0) : `<p class="note">A plug-in decides what this hears, so it can't be changed here.</p>`}`;
+  wire("rule", r, () => {
+    const now = {};
+    for (const k of shown) { const x = document.getElementById("set-" + k).value; now[k] = k === "quiet" ? x === "true" : k === "message" ? x : x.trim(); }
+    if ("title" in now && !now.title && r.title) throw new Error("Say what the page says.");
+    if ("to" in now && !now.to) delete now.to;
+    return now;
+  });
+}

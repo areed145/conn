@@ -1,0 +1,118 @@
+"""The alarms a site came with and Dispatch's page rules and triggers, on the phone's Alarms page (areed145/conn#71)."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+import conn
+
+from .test_alarms import HEARS, KEPT, NOTE, SITE_ALARM, Owners, c, owners  # noqa: F401  (fixtures)
+
+NODE = shutil.which("node")
+STATIC = Path(conn.__file__).parent / "static"
+needs_node = pytest.mark.skipif(NODE is None, reason="needs node")
+
+
+def js(expr: str) -> Any:
+    assert NODE
+    script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js"))
+    script += f"\nconst esc = x => String(x ?? '');\nconsole.log(JSON.stringify({expr}))"
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def test_everything_that_can_reach_a_person_is_listed(c: TestClient) -> None:  # noqa: F811
+    assert c.get("/api/site-alarms").json() == {"site": [SITE_ALARM], "rules": [NOTE, HEARS], "errors": {}}
+
+
+def test_what_an_owner_cant_say_is_said_and_the_rest_shows(c: TestClient, owners: Owners) -> None:  # noqa: F811
+    owners.answers["GET", "sigint/ops/site-alarms"] = httpx.Response(404, json={"detail": "Not Found"})
+    owners.answers["GET", "dispatch/api/standing-rules"] = httpx.Response(500)
+    assert [a["id"] for a in c.get("/api/alarms").json()["alarms"]] == [KEPT["id"], "other"]
+    got = c.get("/api/site-alarms").json()
+    assert got["site"] == got["rules"] == []
+    assert got["errors"]["sigint"] == "it is too old to list the alarms a site came with" and "dispatch" in got["errors"]
+    owners.answers["GET", "sigint/ops/alarms"] = httpx.Response(500)
+    owners.answers.pop(("GET", "dispatch/api/standing-rules"))
+    got = c.get("/api/alarms").json()
+    assert got["alarms"] == [] and "sigint" in got["errors"]
+    assert c.get("/api/site-alarms").json()["rules"] == [NOTE, HEARS]
+
+
+@pytest.mark.parametrize(
+    ("what", "target", "path"),
+    [
+        ("alarm", "bedroom:limits:temperature", "sigint/ops/site-alarms/bedroom%3Alimits%3Atemperature"),
+        ("rule", "page:door-opened", "dispatch/api/standing-rules/page%3Adoor-opened"),
+    ],
+)
+def test_a_change_goes_to_its_owner_with_the_version_and_who(
+    c: TestClient,  # noqa: F811
+    owners: Owners,  # noqa: F811
+    what: str,
+    target: str,
+    path: str,
+) -> None:
+    def act(action: str, **fields: Any) -> httpx.Response:
+        return c.post("/api/act", json={"action": action, "target": target, "fields": fields})
+
+    assert act(f"change_{what}", version=0, change={"on": False}).status_code == 200
+    assert owners.calls[-1] == ("PUT", path, {"version": "0", "by": "adam"}, {"on": False})
+    assert act(f"restore_{what}", version=1).status_code == 200
+    assert owners.calls[-1] == ("DELETE", path, {"version": "1", "by": "adam"}, None)
+    asked = len(owners.calls)
+    assert act(f"change_{what}", version=0).status_code == 422 and act(f"restore_{what}").status_code == 422
+    assert len(owners.calls) == asked
+    owners.answers["PUT", path] = httpx.Response(409, json={"detail": "it was changed since"})
+    r = act(f"change_{what}", version=0, change={"on": True})
+    assert (r.status_code, r.json()["detail"]) == (409, "it was changed since")
+
+
+@needs_node
+def test_an_alarm_says_when_it_goes_off_and_who_hears() -> None:
+    row, rules = json.dumps(SITE_ALARM), json.dumps([NOTE, HEARS])
+    assert js(f"saysSite({row})") == "Below 60 °F"
+    assert js(f"saysSite({row}, {{low: 55, on_delay: '30min'}})") == "Below 55 °F for 30 minutes"
+    v = f"{{rules: {rules}, errors: {{}}}}"
+    assert js(f"saysHeard({row}, {v})") == "Opens a case for on-call"
+    assert js(f"saysHeard({{...{row}, class: 'event'}}, {v})") == "Kept, and nobody is told"
+    off = f"{{rules: {json.dumps([NOTE, HEARS | {'on': False}])}, errors: {{}}}}"
+    assert js(f"saysHeard({row}, {off})") == "Nobody: what tells people about it is off"
+    for when in ({"data.severity": "major"}, {"data.class": "alarm", "data.reading.entity": "lt-1"}):  # the alert will say
+        unsure = f"{{rules: {json.dumps([HEARS | {'when': [when]}])}, errors: {{}}}}"
+        assert js(f"saysHeard({row}, {unsure})") == "It may reach people through Sigint alarms"
+    here = HEARS | {"match": ["sigint.lake.alert.opened"]}
+    assert js(f"[hears({row}, {json.dumps(here)}), hears({{...{row}, site: null}}, {json.dumps(here)})]") == [True, None]
+    assert js(f"hears({{...{row}, site: 'hewie'}}, {json.dumps(here)})") is False
+    silent = {"monitor": "silent:temperature", "settings": {"silent_after": "6h", "summary": ""}, "name": "Bedroom"}
+    assert js(f"saysSite({json.dumps(silent)})") == "No reading for 6 hours"
+    door = SITE_ALARM | {"holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": ""}}
+    assert js(f"saysSite({json.dumps(door)})") == "On or open for 10 minutes"
+    assert js(f"saysTitle({json.dumps(NOTE)})") == "“… opened”" and js(f"saysTitle({json.dumps(HEARS)})") == ""
+
+
+@needs_node
+def test_what_was_changed_before_goes_with_a_new_change() -> None:
+    row = {"change": {"on": False, "low": 55, "to": None, "high": 40}, "settings": {"low": 55, "high": 80}}  # 40 isn't in use
+    got = js(f"changeOf({json.dumps(row)}, {{low: 55, summary: 'Cold'}}, {{low: 55, summary: ''}})")
+    assert got == {"low": 55, "summary": "Cold"}
+
+
+def test_the_pages_scripts_dont_take_each_others_names() -> None:
+    """They share one page, where a later function of the same name replaces the first, and a later const stops its file."""
+    page = (STATIC / "mobile.html").read_text()
+    files = [(STATIC / f).read_text() for f in re.findall(r'<script src="/static/([\w.-]+)"', page)]
+    files.append(page.rsplit("<script>", 1)[1])
+    names = [set(re.findall(r"^(?:async )?(?:const|let|function)\s+(\w+)", f, re.M)) for f in files]
+    twice = {n for i, x in enumerate(names) for y in names[i + 1 :] for n in x & y}
+    assert len(files) > 5 and twice == set()
