@@ -179,7 +179,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     @app.get("/api/thing/{target}")
     async def thing(who: Looking, target: str) -> dict[str, Any]:
         """One thing in Lattice: its values, what can be asked of it, and its latest commands."""
-        return await one(views.thing(c.neighbors.as_person(who.token), target))
+        viewer = who.name or ("" if cfg.sign_in else cfg.viewer)  # where people sign in, nobody is looking until they do
+        return await one(views.thing(c.neighbors.as_person(who.token), target, viewer))
 
     @app.get("/api/commands")
     async def commands(who: Looking) -> dict[str, Any]:

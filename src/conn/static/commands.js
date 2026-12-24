@@ -1,6 +1,6 @@
-/* Commands on the phone: what waits, what people have paused and what ran (#/commands), one command (#/command/<id>), and one thing with what
-   can be asked of it (#/thing/<id>), with
-   Approve, Reject, Pause and Lift, and whether it worked. Helm decides about all of it, and its refusals are shown as they are. */
+/* Commands on the phone: what waits, what people have paused and what ran (#/commands), one command with whether it worked
+   (#/command/<id>), and one thing with what can be asked of it (#/thing/<id>). Helm decides about all of it, and its refusals are
+   shown as they are. */
 const STATES = {pending: "waiting for approval", blocked: "blocked", rejected: "rejected", cancelled: "withdrawn", expired: "expired",
   running: "running", succeeded: "ran", failed: "failed"};
 const PROOF = {waiting: "Checking that it worked", confirmed: "It worked", unconfirmed: "Not seen to work"};
@@ -82,7 +82,7 @@ async function commandsView() {
 
 const SAYS = {turn_on: "Turn on", turn_off: "Turn off", lock: "Lock", unlock: "Unlock", open_cover: "Open", close_cover: "Close", open_valve: "Open", close_valve: "Close"};
 const says = action => { const x = String(action).split(".").pop(); return SAYS[x] || x.replaceAll("_", " "); };
-// Your own yes is enough when Helm says so for this thing. Helm still checks that you may, when you give it.
+// Your own yes is enough when Helm says so for you and this thing. Helm checks it again when you give it.
 const alone = a => a.own_approval && a.approvals_needed === 1;
 const takes = a => alone(a) ? "It runs when you tap, as asked for and approved by you." : !a.approvals_needed ? "It runs at once."
   : `It waits for ${a.approvals_needed === 1 ? "someone else's approval" : `${a.approvals_needed} approvals`}.`;
@@ -112,13 +112,15 @@ async function thingView(id) {  // one thing: its last value, what can be asked 
   v.holds.forEach((h, i) => askWhy("lift-" + i, "Say why it is safe to go on", true, reason => act("lift_hold", h.id, {reason})));
   if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", v.id, {on: "thing", reason}));
 }
-async function ask(target, a, reason) {  // asked for, and approved too where your own yes is enough; then its page, with the proof
+// Asked for, and approved too where your own yes is enough: only if the page said so before the tap, and Helm still says it. Then its
+// page, with the proof.
+async function ask(target, a, reason) {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
   const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
   let c;
   try { c = await send("request_command", target, {action: a.action, reason}); }
   catch (e) { toast(e.message); return route(); }
-  try { if (c.state === "pending" && c.own_approval && c.approvals_needed === 1) await send("approve_command", c.id, {}); }
+  try { if (alone(a) && c.state === "pending" && alone(c)) await send("approve_command", c.id, {}); }
   catch (e) { toast(e.message); }  // it waits, and its page says so
   location.hash = "#/command/" + encodeURIComponent(c.id);
 }

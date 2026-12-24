@@ -162,7 +162,7 @@ async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
     return {**open_now, "draft": draft, "people": list(people), "roles": roles, "errors": errors}
 
 
-async def thing(n: Neighbors, target: str) -> dict[str, Any]:
+async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
     """One thing: its name, its live values, what a person can ask of it now as Helm answers that, what holds it, and its
     latest commands."""
     errors: dict[str, str] = {}
@@ -176,7 +176,7 @@ async def thing(n: Neighbors, target: str) -> dict[str, Any]:
             return []
 
     called, state, actions, last, held = await asyncio.gather(
-        names(n, [target]), live(n, [target], errors), helm("/actions", target=target),
+        names(n, [target]), live(n, [target], errors), helm("/actions", target=target, **({"by": viewer} if viewer else {})),
         helm("/commands", target=target, limit=5), helm("/holds")
     )  # fmt: skip
     return {"id": target, "name": called.get(target), "state": state, "actions": actions, "commands": last,
