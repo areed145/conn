@@ -60,7 +60,7 @@ async function commandsView() {
   const here = turn, v = await api("/api/commands");
   if (here !== turn) return;
   const row = c => `<a class="case card" href="#/command/${encodeURIComponent(c.id)}"><p><b>${called(c)}</b></p>
-    <p class="meta"><span class="chip">${esc((c.confirmation || {}).state === "unconfirmed" ? "not seen to work" : STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span><span>${esc(c.requested_by)}</span><span>${when(c.requested_at)}</span></p>
+    <p class="meta"><span class="chip">${esc((c.confirmation || {}).state === "unconfirmed" ? "not seen to work" : STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span><span>${esc(c.requested_by)}</span><span>${when(c.created)}</span></p>
     ${(c.holds || []).map(h => `<p class="err">${holdScope(h)}${holdWords(h)}</p>`).join("")}</a>`;
   const free = v.sites.filter(s => !v.holds.some(h => h.site === s));
   main.innerHTML = `<h1>Commands</h1>
