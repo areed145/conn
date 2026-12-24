@@ -135,6 +135,7 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
         Action("a", "approve_command", "approve", "Approve this command? Helm checks it again, then runs it.", "note",
                "a note, if any"),
         Action("x", "reject_command", "reject", "Reject this command?", "note", "why it shouldn't run", True),
+        Action("w", "cancel_command", "withdraw", "Withdraw your own command?", "note", "a note, if you like"),
         Action("p", "hold", "pause", "Pause this command? It can't run until someone who may approve it lifts that.", "reason",
                "why, if you like"),
     ),
@@ -144,7 +145,7 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
     ),
     "answers": (Action("a", "ask", "ask Seer", "Ask Seer", "question", "a question about the site", True),),
 }
-APPROVALS = {"approve_command", "reject_command", "hold", "lift_hold"}
+APPROVALS = {"approve_command", "reject_command", "cancel_command", "hold", "lift_hold"}
 
 HELP = f"""[b {ACCENT}]Keys[/]
 
@@ -169,7 +170,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]Handovers[/]
        [b]a[/] accept, [b]x[/] decline, [b]w[/] withdraw
 [b]Waiting for approval[/]
-       [b]a[/] approve, [b]x[/] reject, [b]p[/] pause
+       [b]a[/] approve, [b]x[/] reject, [b]p[/] pause,
+       [b]w[/] withdraw your own
 [b]On hold[/]
        [b]l[/] lift, and say why
 [b]Seer's latest answers[/]

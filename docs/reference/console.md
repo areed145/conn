@@ -31,7 +31,7 @@ command it is the same from Helm.
 | `o` | On an open case: hand off its step, whoever has it. To `queue:NAME` or `agent:NAME` it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person |
 | `c`, `d` | On a task: claim it, or complete it with what its form asks for |
 | `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
-| `a`, `x`, `p` | On a command: approve it, reject it and say why, or pause it |
+| `a`, `x`, `p`, `w` | On a command: approve it, reject it and say why, pause it, or withdraw your own |
 | `l` | On something on hold: lift that, and say why |
 | `a` | On Seer's answers: ask a question |
 | `→`, `←`, `enter` | On a thing in [Where things are](#where-things-are): open it, close it, or whichever it isn't |
@@ -91,6 +91,10 @@ from a page's link. Both list the pieces with their health and a link to each.
 list by name, with when it goes off and who hears. It doesn't matter where each came from: made on this page, set in Sigint's
 assets file or a site's setup, or one of Dispatch's page rules and triggers. "Door opened" is one of those, and so is what turns
 Sigint's alarms into cases.
+
+The pieces of Ops OS are in it too: "Sigint stopped" goes off when Sigint hasn't worked for two minutes. Relay
+[watches them](https://areed145.github.io/relay/how-to/operate/#when-a-piece-stops). For most, Dispatch opens a case. Relay pages
+by itself for what no case can be opened about, such as Dispatch.
 
 ![Everything that can page you](../assets/screens/phone-alarms.png){ width="320" }
 

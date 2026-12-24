@@ -98,3 +98,9 @@ def test_the_commands_page_has_what_waits_what_is_held_and_what_ran(phone: TestC
 
 def test_one_command_has_its_things_name(phone: TestClient) -> None:
     assert phone.get("/api/command/cmd_1").json()["name"] == "Main loop valve"
+
+
+def test_a_person_withdraws_their_own_command(phone: TestClient, fake: Fake) -> None:
+    assert phone.get("/api/command/cmd_1").json()["viewer"] == "adam"  # who the page offers it to
+    assert act(phone, "cancel_command", "cmd_1").status_code == 200
+    assert fake.calls[-1] == ("helm", "POST", "/commands/cmd_1/cancel", {"by": "adam", "note": ""})

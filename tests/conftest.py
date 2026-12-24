@@ -129,6 +129,7 @@ class Fake:
             ("helm", "POST", "/holds/hold_1/lift"): {"id": "hold_1"},
             ("lattice", "GET", "/api"): {"namespaces": [{"name": "home"}, {"name": "lake"}]},
             ("lattice", "GET", "/api/ns/lake/entities/ent_VALVE"): {"id": "ent_VALVE", "name": "Main loop valve"},
+            ("helm", "POST", "/commands/cmd_1/cancel"): COMMAND | {"state": "cancelled"},
             ("helm", "POST", "/commands/cmd_1/approve"): COMMAND | {"state": "running"},
             ("seer", "GET", "/answers"): [ANSWER],
         }

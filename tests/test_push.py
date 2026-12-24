@@ -238,6 +238,75 @@ def test_why_notifications_cant_be_turned_on(at: dict[str, Any], says: str) -> N
     assert says in got if says else got == ""
 
 
+LOAD = """
+  const load = async (url, answer, mode = "navigate") => {
+    globalThis.fetch = answer; let got = "left alone";
+    says.fetch({request: {url: "https://conn.example" + url, mode, method: "GET"}, respondWith: r => got = r});
+    got = await got; return got.status === 503 ? await got.text() : got;
+  };
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("answer", ["async () => { throw new TypeError('Load failed'); }", "async () => ({status: 530})"])
+def test_a_page_says_when_conn_cant_be_reached(answer: str) -> None:
+    got = worker(f"{LOAD} return load('/m/', {answer});")
+    assert "Conn can't be reached" in got and "Try again" in got
+
+
+@needs_node
+def test_nothing_else_comes_between_the_browser_and_a_sign_in() -> None:
+    steps = f"""{LOAD} const sign = {{type: "opaqueredirect", status: 0}}, down = async () => {{ throw new Error("down"); }};
+      return [await load("/m/", async () => sign), await load("/api/cases", down, "cors"),
+        await load("/m/sw.js", down, "cors")];"""
+    assert worker(steps) == [{"type": "opaqueredirect", "status": 0}, "left alone", "left alone"]
+
+
+@needs_node
+def test_a_home_screen_has_the_worker_without_notifications() -> None:
+    steps = "navigator.serviceWorker.register = async at => { out.push(at); }; await firstPage(() => {}); return out;"
+    assert page(steps, standalone=True) == ["/m/sw.js"] and page(steps) == []
+
+
+@needs_node
+@pytest.mark.parametrize("answer", [
+    "() => Promise.reject(new TypeError('Failed to fetch'))",
+    "async () => new Response('<html>error 1033', {status: 530})",
+    "async () => new Response('error code: 1033', {status: 530})",
+])  # fmt: skip
+def test_an_action_says_when_conn_cant_be_reached(answer: str) -> None:
+    found = PHONE[PHONE.index("const unreached") : PHONE.index("function esc(")]
+    fakes = f"""const session = Promise.resolve({{}}), signIn = false, token = () => "";
+      globalThis.sessionStorage = {{removeItem() {{}}}}; globalThis.fetch = {answer};"""
+    got = run(f"{fakes}{found}\n(async () => api('/api/act', {{method: 'POST'}}).catch(e => e.message))()")
+    assert got.startswith("Conn can't be reached, so this may not have gone through")
+    owner = "globalThis.fetch = async () => new Response('{\"detail\": \"Dispatch timed out\"}', {status: 502});"
+    assert run(f"{fakes}{found}{owner}\n(async () => api('/api/act').catch(e => [e.message, e.status]))()") == [
+        "Dispatch timed out",
+        502,
+    ]
+
+
+@needs_node
+@pytest.mark.parametrize(("waiting", "leads"), [
+    (None, ["#/case/7", ""]),
+    ('{hash: "#/case/7", tap: "decline", at: Date.now() - 11 * 60000}', ["#/case/7", "decline"]),  # a long outage
+    ('{hash: "#/case/8", tap: "open", at: Date.now()}', ["#/case/8", "open"]),
+    ('{hash: "#/case/8", tap: "open", at: Date.now() - 864e5}', ["#/case/7", ""]),
+])  # fmt: skip
+def test_try_again_leads_back_to_where_it_was(waiting: str | None, leads: list[str]) -> None:
+    script = (STATIC / "sw.js").read_text()
+    script = script[script.index("<script>") + 8 : script.index("</script>")].replace("${LANDING}", "conn-landing")
+    fakes = f"""{BROWSER} const again = {{click() {{ return this.onclick(); }}}};
+      const location = {{hash: "#/case/7", reload: () => out.push("reload")}};
+      const document = {{getElementById: () => again}};
+      const navigator = {{serviceWorker: {{addEventListener: (n, f) => says[n] = f}}}};
+      {f'kept.set("/m/landing", JSON.stringify({waiting}));' if waiting else ""}"""
+    steps = """await again.click(); const {hash, tap, at} = JSON.parse(kept.get("/m/landing"));
+      says.message(); await new Promise(r => setTimeout(r, 5)); return [[hash, tap], Date.now() - at < 5000, out];"""
+    assert run(f"(async () => {{ {fakes}{script} {steps} }})()") == [leads, True, ["reload", "reload"]]
+
+
 @needs_node
 def test_a_sign_in_that_ran_out() -> None:
     """Something in front of Conn answers with its sign-in, which the page sees as a redirect."""

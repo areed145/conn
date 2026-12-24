@@ -4,7 +4,8 @@ site came with (areed145/conn#71).
 Conn keeps none of it, not even a half-made one. What there is to watch comes from Lattice (which things) and Sigint (which
 readings), who can hear from Dispatch, and the alarm that comes of it is two things with two owners: Sigint has the alarm, and
 Dispatch the recipient rule that says who hears about it. Both go by the alarm's id. The alarms a site came with are Sigint's
-too, and the page rules and triggers that tell people, or open a case, are Dispatch's standing rules.
+too, and the page rules and triggers that tell people, or open a case, are Dispatch's standing rules. Whether the pieces of
+Ops OS still run is Relay's to watch.
 """
 
 from __future__ import annotations
@@ -126,13 +127,19 @@ async def listing(n: Neighbors) -> dict[str, Any]:
 
 
 async def came_with(n: Neighbors) -> dict[str, Any]:
-    """What else can reach a person: the alarms a site came with (``site``), and Dispatch's standing rules (``rules``)."""
+    """What else can reach a person: the alarms a site came with (``site``), Dispatch's standing rules (``rules``), and Relay's
+    watches on the pieces themselves (``pieces``)."""
     errors: dict[str, str] = {}
-    site, rules = await asyncio.gather(
+
+    async def watches() -> list[dict[str, Any]]:
+        return await ask(n, errors, "relay", "/api/pieces", "what it watches") if n.has("relay") else []
+
+    site, rules, pieces = await asyncio.gather(
         ask(n, errors, "sigint", "/ops/site-alarms", "all of its alarms"),
         ask(n, errors, "dispatch", "/api/standing-rules", "its page rules and triggers"),
+        watches(),
     )
-    return {"site": site, "rules": rules, "errors": errors}
+    return {"site": site, "rules": rules, "pieces": pieces, "errors": errors}
 
 
 async def one(n: Neighbors, alarm_id: str) -> dict[str, Any]:
