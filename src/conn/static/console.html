@@ -117,7 +117,8 @@ const ROW_ACTIONS = {
   work: [["claim_task", "Claim"], ["complete_task", "Done"]],
   handovers: [["open_handover", "Open"]],
   hierarchy: [["open_places", "Open"]],
-  commands: [["approve_command", "Approve"], ["reject_command", "Reject"]],
+  commands: [["approve_command", "Approve"], ["reject_command", "Reject"], ["hold", "Pause"]],
+  holds: [["lift_hold", "Lift"]],
 };
 let panels = [], focus = 0, sel = -1;
 let live = false, watched = new Set(), tick = 0, flushing = null;
@@ -183,12 +184,20 @@ async function act(action, target) {
   if (action === "open_case") { location.href = "/m/#/case/" + encodeURIComponent(target); return; }
   if (action === "open_handover") { location.href = "/m/#/handover/" + encodeURIComponent(target); return; }
   const fields = {};
+  const row = panels.flatMap(p => p.rows).find(r => r.id === target) || {};  // named in the question: rows move under a click
+  const it = row.what ? `${row.what}, on hold by ${row.by}` : row.name ? `${row.name}: ${row.action}` : target;
   if (action === "decline_case") { const why = prompt("Why is it a false alarm?"); if (why === null) return; fields.reason = why; }
   if (action === "approve_command" || action === "reject_command") {
     const no = action === "reject_command";
-    const note = prompt(no ? "Why shouldn't it run?" : "Note (optional)"); if (note === null) return;  // Cancel: the command keeps waiting
+    const note = prompt(no ? `Reject ${it}. Why shouldn't it run?` : `Approve ${it}. Note (optional)`); if (note === null) return;  // Cancel: the command keeps waiting
     if (no && !note.trim()) return toast("Not rejected: say why");
     fields.note = note;
+  }
+  if (action === "hold") { const why = prompt(`Pause ${it}? Say why, if you like.`); if (why === null) return; fields.reason = why; }
+  if (action === "lift_hold") {
+    const why = prompt(`Lift ${it}. Why is it safe to go on?`); if (why === null) return;
+    if (!why.trim()) return toast("Not lifted: say why");
+    fields.reason = why;
   }
   try { await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(action.replace("_", " ") + ": done"); }
   catch (e) { toast(e.message); }
