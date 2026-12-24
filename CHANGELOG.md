@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Withdrawing your own waiting command (#96): **Withdraw** on the phone and the web page, `w` in the terminal console. New action
+  `cancel_command`. `GET /api/command/{id}` says who is looking, as `viewer`.
 - Pausing (areed145/relay#69): anyone can put a waiting command, a thing or a whole site on hold, and someone who may approve lifts it
   and says why. New actions `hold` and `lift_hold`, a `holds` panel, **Pause** in every console, and a **Commands** page on the phone
   with what waits, what is on hold, what ran and **Pause everything** at a site. New route `GET /api/commands`. It needs a Helm with

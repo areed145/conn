@@ -12,7 +12,7 @@ the data, so every row is the owner's own.
 | `handovers` | Dispatch `GET /handovers?state=offered&for=<viewer>` | [Handovers](https://areed145.github.io/dispatch/explanation/handover/) the viewer offered, or that are offered to them, with **Open** (the phone's handover page) |
 | `on_call` | Dispatch `GET /api/on-call` | Who holds each role now, until when, and who is next. `warning` names whoever a page might not reach, as Relay (`GET /api/reach`) knows it: nothing works, no test page arrived yet, or Relay can't say |
 | `cases` | Dispatch `GET /cases?state=open` | Open cases. While the site a case came from is quiet (Relay `GET /api/sites`), `no news since` says when it was last heard |
-| `commands` | Helm `GET /commands?state=pending` | Commands waiting for approval, with **Approve**, **Reject** and **Pause**. `name` is what Lattice calls the target, and `on hold` says who paused it |
+| `commands` | Helm `GET /commands?state=pending` | Commands waiting for approval, with **Approve**, **Reject**, **Pause** and **Withdraw** for your own. `name` is what Lattice calls the target, and `on hold` says who paused it |
 | `holds` | Helm `GET /holds` | [What people have on hold](https://areed145.github.io/helm/explanation/holds/): one command, everything to one thing or everything at a site, with **Lift**. Not shown by default: add it under `panels` |
 | `state` | Relay `GET /api/state` | Last values, one row per component, with the quality and age Relay judged |
 | `hierarchy` | Lattice `GET /api/ns/<ns>/hierarchies/<name>/tree`, Relay `GET /api/state` | Where things are, opened a level at a time, each with its [last value](../reference/console.md#where-things-are) and how old it is, and how many values a closed place holds |

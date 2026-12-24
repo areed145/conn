@@ -184,7 +184,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     @app.get("/api/command/{command_id}")
     async def command(who: Looking, command_id: str) -> dict[str, Any]:
         """One command from Helm, with its chain of messages on Relay and the live values of its target."""
-        return await one(views.command(c.neighbors.as_person(who.token), command_id))
+        v = await one(views.command(c.neighbors.as_person(who.token), command_id))
+        return v | {"viewer": who.name or cfg.viewer}
 
     @app.get("/api/handover")
     async def draft(who: Looking, viewer: str | None = None) -> dict[str, Any]:

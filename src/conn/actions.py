@@ -26,6 +26,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "withdraw_handover": ("dispatch", "/handovers/{id}/withdraw"),
     "approve_command": ("helm", "/commands/{id}/approve"),
     "reject_command": ("helm", "/commands/{id}/reject"),
+    "cancel_command": ("helm", "/commands/{id}/cancel"),
     "hold": ("helm", "/holds"),
     "lift_hold": ("helm", "/holds/{id}/lift"),
     "ask": ("seer", "/ask"),
@@ -83,7 +84,7 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {"by": viewer, "note": fields.get("note") or {}} | to | ({"scope": fields["scope"]} if fields.get("scope") else {})
     if action == "reject_command" and not str(fields.get("note") or "").strip():
         raise ValueError("reject_command needs fields.note: why it shouldn't run")
-    if action in ("approve_command", "reject_command"):
+    if action in ("approve_command", "reject_command", "cancel_command"):
         return {"by": viewer, "note": fields.get("note", "")}
     if action == "lift_hold":
         if not str(fields.get("reason") or "").strip():
