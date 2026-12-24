@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Rejecting a command asks why on every screen, and isn't sent without it. The phone's page rejected at the first tap and sent no
+  reason (areed145/helm#16).
 - The alarm form on the phone is easier (#63). With `watch` in the config, a search lists each thing once with what it has, so a device
   and its entities are no longer separate rows, and rooms are left out. A lamp or switch that said nothing yet offers **On or open** at once.
   A thing with one reading goes straight on. The form says how much later a page can come than the time you set (new route `/api/pace`).

@@ -47,6 +47,12 @@ def test_ok_sends_the_note_even_an_empty_one(note: str) -> None:
 
 
 @pytest.mark.skipif(NODE is None, reason="needs node")
+@pytest.mark.parametrize(("why", "sent"), [("", []), ("  ", []), ("stuck", [{"note": "stuck"}])])
+def test_a_rejection_is_sent_only_with_its_reason(why: str, sent: list[dict[str, str]]) -> None:
+    assert [s["fields"] for s in pressed("reject_command", why)] == sent
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
 @pytest.mark.parametrize(("given", "color"), [("low", ""), ("normal", ""), ("high", "high"), ("urgent", "urgent"), ("<b>", "")])
 def test_a_priority_says_that_it_is_one(given: str, color: str) -> None:
     script = "\n".join(line for line in PHONE.splitlines() if line.startswith(("function esc(", "function priority(")))
