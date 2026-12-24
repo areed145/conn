@@ -113,6 +113,8 @@
   .place .turn { width: 12px; flex: none; color: var(--accent); font-style: normal; } button.place .turn::before { content: "▸"; }
   button.place[aria-expanded="true"] .turn::before { content: "▾"; } .place.part { min-height: 40px; padding-left: calc(30px + var(--deep) * 14px); border-top-style: dashed; }
   .q-stale { color: var(--muted); }
+  ol.steps { margin: 0 0 8px; padding-left: 22px; } ol.steps li { padding: 4px 0; } ol.steps li.done, ol.steps li.not-done { color: var(--muted); }
+  ol.steps li.now { font-weight: 600; }
   .note { color: var(--muted); padding: 16px 0; }
   .err { color: var(--warn); font-size: 14px; }
   #toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
@@ -199,6 +201,14 @@ function alerts(rows) {  // the alarms that joined this case: knock-ons Sigint m
   const open = more.filter(a => a.state === "open").length;
   return `<h2>Set off with it (${more.length}${open ? `, ${open} still open` : ", all cleared"})</h2><div class="card alerts">` +
     more.map(a => `<div><span>${esc(a.title || a.id)}</span><span class="chip ${a.state === "open" ? "normal" : ""}">${esc(a.state)}</span></div>`).join("") + `</div>`;
+}
+/* Every step the case goes through, and where it is: a person sees what is coming before they get to it. */
+function steps(c) {
+  if ((c.steps || []).length < 3) return "";  // accept it and do it: the card above and the button say that
+  const latest = Object.fromEntries((c.tasks || []).map(t => [t.step, t]));
+  const says = s => { const t = latest[s.name]; return !t ? "" : t.state === "done" ? "done" : t.state === "cancelled" ? "not done" : "now"; };
+  return `<h2>Steps</h2><div class="card">${c.about ? `<p><span class="label">Aim</span>${esc(c.about)}</p>` : ""}<ol class="steps">${c.steps.map(s =>
+    `<li class="${says(s).replace(" ", "-")}">${esc(titleOf(s))}${says(s) ? ` <span class="chip ${says(s) === "now" ? "normal" : ""}">${says(s)}</span>` : ""}</li>`).join("")}</ol></div>`;
 }
 function impact(rows) {
   if (!(rows || []).length) return "";
@@ -325,7 +335,7 @@ async function caseView(id) {
         <datalist id="queues">${(v.queues || []).map(q => `<option value="${esc(q)}">`).join("")}</datalist>
         <textarea id="told" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
-    ${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });

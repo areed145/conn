@@ -24,7 +24,7 @@ needs_node = pytest.mark.skipif(NODE is None, reason="needs node")
 
 def js(expr: str) -> Any:
     assert NODE
-    script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js"))
+    script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js", "processes.js"))
     script += f"\nconst esc = x => String(x ?? '');\nconsole.log(JSON.stringify({expr}))"
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
@@ -129,3 +129,19 @@ def test_the_pages_scripts_dont_take_each_others_names() -> None:
     names = [set(re.findall(r"^(?:async )?(?:const|let|function)\s+(\w+)", f, re.M)) for f in files]
     twice = {n for i, x in enumerate(names) for y in names[i + 1 :] for n in x & y}
     assert len(files) > 5 and twice == set()
+
+
+@needs_node
+def test_an_alarm_with_steps_of_its_own_says_whose_they_are_and_shows_them() -> None:
+    own = {"room-cold": {"process": "cold", "to": "ops", "person": None}}
+    rule = HEARS | {"process": "alarm", "alarms": own}
+    usual = {"name": "alarm", "description": "", "steps": [{"name": "triage", "title": "Accept it"}]}
+    cold = {"name": "cold", "description": "Keep the pipes from freezing", "steps": [{"name": "heat", "title": "Check the heat"}]}
+    row, v, both = json.dumps(SITE_ALARM), json.dumps({"rules": [rule], "errors": {}}), json.dumps([usual, cold])
+    assert js(f"saysHeard({row}, {v})") == "Opens a case for ops"
+    assert js(f"saysHeard({{...{row}, record: 'other'}}, {v})") == "Opens a case for on-call"
+    shown = js(f"stepsFor({row}, {v}, {both})")
+    assert "Keep the pipes from freezing" in shown and "Check the heat" in shown and "#/process/cold" in shown
+    assert "Accept it" not in shown and "Accept it" in js(f"stepsFor({{...{row}, record: 'other'}}, {v}, {both})")
+    before = json.dumps({"rules": [HEARS], "errors": {}})
+    assert js(f"stepsFor({row}, {before}, {both})") == "", "a Dispatch that doesn't say which process it starts"

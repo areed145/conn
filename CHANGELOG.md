@@ -18,6 +18,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An alarm's page on the phone lists the steps it starts and what they are for, with a way to change them, and a case shows all of its
+  steps and which one it is at (#84). **How cases are worked** says which alarm opens each kind of case. Needs a Dispatch with
+  areed145/dispatch#72; with an older one the pages are as they were.
 - **Alarms** on the phone lists everything that can page a person or open a case, not only the alarms people made: the alarms
   a site came with, from Sigint, and the page rules and triggers of Dispatch, such as a note that a door opened (#71). They are
   in one list by name, wherever each came from (#74). Each can be turned off, given other limits, times, words or people, and put

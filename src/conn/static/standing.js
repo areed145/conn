@@ -28,12 +28,14 @@ function hears(g, r) {
   const each = r.match.map((m, i) => all3([fitsSubject(m, ["sigint", g.site || null, "alert", "opened"]), fits(r.when[i] || {})]));
   return each.includes(true) ? true : each.includes(null) ? null : false;
 }
-const saysHearing = r => r.kind === "trigger" ? `Opens a case for ${r.person || r.to || "whoever its process says"}` : `${r.quiet ? "One quiet page to" : "Pages"} ${r.to || "whoever has the case"}`;
+/* What a trigger starts for an alarm: the alarm's own process, or the one for every alarm without its own. */
+const startsFor = (g, r) => g && r.alarms && Object.hasOwn(r.alarms, g.record) ? r.alarms[g.record] : r;
+const saysHearing = (r, g) => r.kind === "trigger" ? `Opens a case for ${startsFor(g, r).person || startsFor(g, r).to || "whoever its process says"}` : `${r.quiet ? "One quiet page to" : "Pages"} ${r.to || "whoever has the case"}`;
 function saysHeard(g, v) {
   if (v.errors.dispatch) return "";
   const sure = v.rules.filter(r => hears(g, r)), maybe = v.rules.filter(r => r.on && hears(g, r) === null), on = sure.filter(r => r.on);
   const may = maybe.length ? `It may reach people through ${maybe.map(r => wordy(r.name)).join(", ")} too` : "";
-  if (on.length) return [...on.map(saysHearing), may].filter(Boolean).join(". ");
+  if (on.length) return [...on.map(r => saysHearing(r, g)), may].filter(Boolean).join(". ");
   return may ? may.replace(" too", "") : sure.length ? "Nobody: what tells people about it is off" : "Kept, and nobody is told";
 }
 const chips = (...said) => said.filter(Boolean).map(x => `<span class="chip normal">${esc(x)}</span>`).join("");
@@ -104,8 +106,16 @@ async function everything() {
 }
 const gone = (what, v, owner) => { main.innerHTML = `<p class="err">${v.errors[owner] ? `${esc(what)} can't be read: ${esc(v.errors[owner])}` : `${esc(what)} isn't there any more.`}</p><p><a href="#/alarms">All alarms</a></p>`; };
 
+/* The steps of the case that an alarm opens, and the way to change them. */
+function stepsFor(g, v, processes) {
+  const names = [...new Set(v.rules.filter(r => r.kind === "trigger" && r.on && hears(g, r)).map(r => startsFor(g, r).process))];
+  return processes.filter(p => names.includes(p.name)).map(p => `<h2>Steps when it goes off</h2><div class="card">
+    ${p.description ? `<p><span class="label">Aim</span>${esc(p.description)}</p>` : ""}<ol class="steps">${p.steps.map(s => `<li>${esc(titleOf(s))}</li>`).join("")}</ol>
+    <p><a href="${processLink(p.name)}">Change the steps</a></p></div>`).join("");
+}
+
 async function siteAlarmView(id) {
-  const v = await everything();
+  const [v, processes] = await Promise.all([everything(), api("/api/processes").catch(() => [])]);  // without them the alarm still shows
   if (!v) return;
   const g = v.site.find(x => x.id === id);
   if (!g) return gone("This alarm", v, "sigint");
@@ -126,7 +136,7 @@ async function siteAlarmView(id) {
     ${g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}${g.pending ? `<div class="card"><p>The change counts from Sigint's next look.</p></div>` : ""}
     ${saidCard([["Goes off when", saysSite(g)], ["The original", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
       ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
-    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) : ""}${errors(v.errors)}${fields.join("")}${buttons(g, true)}`;
+    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) + stepsFor(g, v, processes) : ""}${errors(v.errors)}${fields.join("")}${buttons(g, true)}`;
   wire("alarm", g, () => {
     const now = {};
     for (const k of shown) {
@@ -162,8 +172,9 @@ async function ruleView(id) {
   const heard = r.on ? v.site.filter(g => g.on && hears(g, r)) : [];
   main.innerHTML = `<h1>${esc(wordy(r.name))}</h1><p class="meta">${chips(r.on ? "" : "off")}${changedBy(r)}</p>
     ${r.note ? `<div class="card"><p class="err">${esc(r.note.replace(/^./, c => c.toUpperCase()))}</p></div>` : ""}
-    ${saidCard([["What it does", r.on ? saysHearing(r) : "Nothing: it is off"], ["When it hears", r.match.map((m, i) => [m, saysFields(r.when[i] || {})].filter(Boolean).join("\n")).join("\nor ")], ["How the case is worked", r.process ? wordy(r.process) : ""],
+    ${saidCard([["What it does", r.on ? saysHearing(r) : "Nothing: it is off"], ["When it hears", r.match.map((m, i) => [m, saysFields(r.when[i] || {})].filter(Boolean).join("\n")).join("\nor ")], ["How the case is worked", r.process ? wordy(r.process) : ""], ["With steps of their own", Object.keys(r.alarms || {}).map(wordy).join(", ")],
       ["The original", r.change ? [saysHearing({...r, ...r.own}), text(r.own.title) && `“${r.own.title}”`].filter(Boolean).join("\n") : ""], ["Comes from", r.site ? `${r.site}'s setup` : "Dispatch's config file"]])}
+    ${r.process ? `<p class="note"><a href="${processLink(r.process)}">See or change the steps</a></p>` : ""}
     ${heard.length ? `<p class="note">${r.kind === "trigger" ? "At least " : ""}${heard.length} alarm${heard.length === 1 ? " tells" : "s tell"} people through this.</p>` : ""}
     ${errors(v.errors)}${fields.join("")}${r.can.length ? buttons(r, fields.length > 0) : `<p class="note">A plug-in decides what this hears, so it can't be changed here.</p>`}`;
   wire("rule", r, () => {
