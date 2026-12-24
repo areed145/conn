@@ -26,6 +26,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Turning notifications on again on a device replaces its old entry under **How to reach me**, also when the first try couldn't be
+  saved or the browser had dropped it by itself (#68).
 - Saving an alarm on the phone that gets no answer can be saved again, also after changing it: the form reads what is there now (#40).
   When Sigint then refuses it, who hears goes back to what it was before the first try. The alarm's own page shows the change once it is
   saved, an alarm started while another is being saved stays, a draft that names nobody no longer takes the name of an alarm whose
