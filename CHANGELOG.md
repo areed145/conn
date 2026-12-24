@@ -28,6 +28,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Turning notifications on again on a device replaces its old entry under **How to reach me**, also when the first try couldn't be
+  saved or the browser had dropped it by itself (#68).
 - On the phone, what you type for an answer stays until the answer went through: the reason for a false alarm, a declined handover or
   a rejected command, the other case's id, a note to hand a step on, and a sentence for Seer on a process. A sign-in on the way keeps it too (#67).
 - When Conn can't be reached, the phone's page says so and offers to try again, instead of the browser's own error (#76). This holds

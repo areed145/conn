@@ -346,6 +346,73 @@ def test_removing_the_only_way_that_works_asks_first(others: list[tuple[str, str
     assert run(f"{script}\n(async () => lastThatWorks({json.dumps(ways)}, 0))()") is asks
 
 
+def again(steps: str) -> Any:
+    """How to reach me on a device whose browser gives a new address each time, and a Relay that keeps the ways."""
+    fakes = """
+      let n = 0, sub = null, refuse = null, saved = [], els = {}, add = null;
+      const key = "AAAA", browser = {
+        getSubscription: async () => sub,
+        subscribe: async () => sub = {endpoint: "https://push/" + ++n, options: {applicationServerKey: fromB64url(key)},
+          getKey: () => new Uint8Array(3), unsubscribe: async () => { sub = null; }},
+      };
+      const store = {}, localStorage = {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }};
+      globalThis.localStorage = localStorage;
+      Object.defineProperty(globalThis, "navigator", {value: {userAgent: "Chrome", serviceWorker: {register: async () => {},
+        getRegistration: async () => ({pushManager: browser}), ready: Promise.resolve({pushManager: browser})}}});
+      globalThis.window = globalThis; globalThis.isSecureContext = true; globalThis.PushManager = class {};
+      globalThis.matchMedia = () => ({matches: false});
+      globalThis.Notification = {permission: "granted", requestPermission: async () => "granted"};
+      const esc = String, when = String, toast = m => out.push(m), location = {hash: "#/reach"}, route = () => reachView();
+      const el = id => els[id] ||= {dataset: {}, setAttribute() {}};
+      const document = {getElementById: id => el(id)};
+      const main = {set innerHTML(h) { els = {}; add = el("conn"); add.dataset.to = "conn"; },
+        querySelectorAll: q => q.startsWith("[data-set") ? [add] : []};
+      const api = async (path, o) => {
+        if (!o) return {person: "adam", set_by: "self", version: 1,
+          channels: [{name: "conn", type: "webpush", key, addresses: []}],
+          ways: saved.map(w => ({...w}))};
+        if (refuse) { const e = refuse; refuse = null; throw e; }
+        saved = JSON.parse(o.body).fields.reach.ways.map(w => ({state: "confirmed", ...w})); return {};
+      };
+      const tapOn = async () => {
+        await reachView(); add.onclick(); const b = els["save-way"];
+        if (!b) return els.where.innerHTML; b.onclick(); await new Promise(r => setTimeout(r, 10));
+      };
+      const ways = () => saved.map(w => w.address.split("#")[0]);
+    """
+    scripts = "".join((STATIC / f"{name}.js").read_text() for name in ("alarms", "push", "reach"))
+    return run(f"{BROWSER}(async () => {{ {fakes}{scripts}\n{steps} }})()")
+
+
+@needs_node
+@pytest.mark.parametrize("refused", ["", "refuse = Object.assign(new Error('No'), {status: 409}); await tapOn();"])
+@pytest.mark.parametrize("stopped", ["saved[1].state = 'failing';", "sub = null;"])  # by Relay, or the browser
+def test_turning_notifications_on_again_replaces_the_old_way(refused: str, stopped: str) -> None:
+    steps = f"""saved = [{{channel: "ha", address: "phone", when: "always", state: "confirmed"}}];
+      await tapOn();
+      const first = ways(); {stopped} {refused} await tapOn(); return [first, ways(), sub.endpoint, await tapOn()];"""
+    first, then, at, last = again(steps)
+    assert first == ["phone", "https://push/1"] and then == ["phone", at] and at != "https://push/1"
+    assert "gets them already" in last
+
+
+@needs_node
+def test_two_people_on_one_device_keep_each_others_notifications() -> None:
+    steps = """await tapOn(); const adam = saved; saved = []; await tapOn(); const beth = saved;
+      sub = null; saved = adam; await tapOn(); const now = ways(); saved = beth; await tapOn();
+      return [now, ways(), sub.endpoint];"""
+    assert again(steps) == [["https://push/2"], ["https://push/2"], "https://push/2"]
+
+
+@needs_node
+def test_a_way_from_before_addresses_were_noted_is_known_and_the_current_ones_settings_stay() -> None:
+    steps = """await tapOn(); const old = saved[0]; delete store["push-had"]; await reachView(); sub = null;
+      saved = [{channel: "ha", address: "phone", when: "always"}, {...old, when: "unanswered"}];
+      await browser.subscribe(); saved.push({...old, address: sub.endpoint + "#", when: "failed", state: "failing"});
+      await tapOn(); return saved.map(w => [w.address.split("#")[0], w.when]);"""
+    assert again(steps) == [["phone", "always"], ["https://push/3", "failed"]]
+
+
 def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = "") -> Any:
     """The case page at #/case/7, as far as its HTML and the answers over it go."""
     script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
