@@ -129,7 +129,7 @@ async def came_with(n: Neighbors) -> dict[str, Any]:
     """What else can reach a person: the alarms a site came with (``site``), and Dispatch's standing rules (``rules``)."""
     errors: dict[str, str] = {}
     site, rules = await asyncio.gather(
-        ask(n, errors, "sigint", "/ops/site-alarms", "the alarms a site came with"),
+        ask(n, errors, "sigint", "/ops/site-alarms", "all of its alarms"),
         ask(n, errors, "dispatch", "/api/standing-rules", "its page rules and triggers"),
     )
     return {"site": site, "rules": rules, "errors": errors}
