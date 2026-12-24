@@ -32,20 +32,21 @@ def js(expr: str) -> Any:
 
 
 def test_everything_that_can_reach_a_person_is_listed(c: TestClient) -> None:  # noqa: F811
-    got = c.get("/api/alarms").json()
-    assert (got["site"], got["rules"], got["errors"]) == ([SITE_ALARM], [NOTE, HEARS], {})
+    assert c.get("/api/site-alarms").json() == {"site": [SITE_ALARM], "rules": [NOTE, HEARS], "errors": {}}
 
 
 def test_what_an_owner_cant_say_is_said_and_the_rest_shows(c: TestClient, owners: Owners) -> None:  # noqa: F811
     owners.answers["GET", "sigint/ops/site-alarms"] = httpx.Response(404, json={"detail": "Not Found"})
     owners.answers["GET", "dispatch/api/standing-rules"] = httpx.Response(500)
-    got = c.get("/api/alarms").json()
-    assert [a["id"] for a in got["alarms"]] == [KEPT["id"], "other"] and got["site"] == got["rules"] == []
+    assert [a["id"] for a in c.get("/api/alarms").json()["alarms"]] == [KEPT["id"], "other"]
+    got = c.get("/api/site-alarms").json()
+    assert got["site"] == got["rules"] == []
     assert got["errors"]["sigint"] == "it is too old to list the alarms a site came with" and "dispatch" in got["errors"]
     owners.answers["GET", "sigint/ops/alarms"] = httpx.Response(500)
     owners.answers.pop(("GET", "dispatch/api/standing-rules"))
     got = c.get("/api/alarms").json()
-    assert got["alarms"] == [] and got["rules"] == [NOTE, HEARS] and "sigint" in got["errors"]
+    assert got["alarms"] == [] and "sigint" in got["errors"]
+    assert c.get("/api/site-alarms").json()["rules"] == [NOTE, HEARS]
 
 
 @pytest.mark.parametrize(

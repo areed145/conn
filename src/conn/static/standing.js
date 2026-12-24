@@ -101,8 +101,8 @@ const changedBy = row => row.change ? `<span>changed ${when(row.at)}${row.by ? "
 const input = (id, value, more = "") => `<input id="set-${id}" value="${esc(value)}" ${more}>`;
 
 async function everything() {
-  const mine = turn, v = await api("/api/alarms");
-  return mine === turn ? v : null;  // else the person has moved on
+  const mine = turn, [made, came] = await Promise.all([api("/api/alarms"), api("/api/site-alarms")]);
+  return mine === turn ? {...made, ...came, errors: {...made.errors, ...came.errors}} : null;  // else the person has moved on
 }
 const gone = (what, v, owner) => { main.innerHTML = `<p class="err">${v.errors[owner] ? `${esc(what)} can't be read: ${esc(v.errors[owner])}` : `${esc(what)} isn't there any more.`}</p><p><a href="#/alarms">All alarms</a></p>`; };
 

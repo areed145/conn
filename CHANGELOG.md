@@ -21,7 +21,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Alarms** on the phone lists everything that can page a person or open a case, not only the alarms people made: the alarms
   a site came with, from Sigint, and the page rules and triggers of Dispatch, such as a note that a door opened (#71). Each can be
   turned off, given other limits, times, words or people, and put back as the site has it. New actions `change_alarm`,
-  `restore_alarm`, `change_rule` and `restore_rule`, and `GET /api/alarms` answers `site` and `rules` too. It needs a Sigint
+  `restore_alarm`, `change_rule` and `restore_rule`, and a new route, `GET /api/site-alarms`. It needs a Sigint
   with `/ops/site-alarms` and a Dispatch with `/api/standing-rules`, and says so when one is older.
 - The phone's page can be added to the Home Screen and [get notifications itself](docs/how-to/notifications.md) (#59). Under **How to reach
   me**, a person turns them on for the device in their hand, and tapping one opens its case. It needs a Relay with the `webpush` channel

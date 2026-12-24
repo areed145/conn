@@ -103,28 +103,36 @@ async def hears(n: Neighbors, site: str) -> dict[str, Any]:
     return {"site": site, "triggers": triggers, "roles": roles}
 
 
+async def ask(n: Neighbors, errors: dict[str, str], owner: str, path: str, what: str) -> list[dict[str, Any]]:
+    """A list from its owner, or none, and why in ``errors``, so nobody takes a short list for a whole one."""
+    try:
+        got: list[dict[str, Any]] = await n.get(owner, path)
+        return got
+    except NeighborError as e:
+        errors.setdefault(owner, f"it is too old to list {what}" if e.status == 404 else str(e))
+        return []
+
+
 async def listing(n: Neighbors) -> dict[str, Any]:
-    """Everything that can reach a person: the alarms made one at a time, each with its recipient rule (null: its trigger's
-    process says who hears), the alarms a site came with (``site``), and Dispatch's standing rules (``rules``). What one
-    owner can't say is empty, and ``errors`` says why, so nobody takes a short list for a whole one."""
+    """Every alarm made one at a time, each with its recipient rule (null: its trigger's process says who hears). What one
+    owner can't say is empty."""
     errors: dict[str, str] = {}
-
-    async def ask(owner: str, path: str, what: str) -> list[dict[str, Any]]:
-        try:
-            got: list[dict[str, Any]] = await n.get(owner, path)
-            return got
-        except NeighborError as e:
-            errors.setdefault(owner, f"it is too old to list {what}" if e.status == 404 else str(e))
-            return []
-
-    alarms, site, told, rules = await asyncio.gather(
-        ask("sigint", "/ops/alarms", "alarms"),
-        ask("sigint", "/ops/site-alarms", "the alarms a site came with"),
-        ask("dispatch", "/api/recipients", "who hears about an alarm"),
-        ask("dispatch", "/api/standing-rules", "its page rules and triggers"),
+    alarms, told = await asyncio.gather(
+        ask(n, errors, "sigint", "/ops/alarms", "alarms"),
+        ask(n, errors, "dispatch", "/api/recipients", "who hears about an alarm"),
     )
     by_alarm = {r["alarm"]: r for r in told}
-    return {"alarms": [{**a, "rule": by_alarm.get(a["id"])} for a in alarms], "site": site, "rules": rules, "errors": errors}
+    return {"alarms": [{**a, "rule": by_alarm.get(a["id"])} for a in alarms], "errors": errors}
+
+
+async def came_with(n: Neighbors) -> dict[str, Any]:
+    """What else can reach a person: the alarms a site came with (``site``), and Dispatch's standing rules (``rules``)."""
+    errors: dict[str, str] = {}
+    site, rules = await asyncio.gather(
+        ask(n, errors, "sigint", "/ops/site-alarms", "the alarms a site came with"),
+        ask(n, errors, "dispatch", "/api/standing-rules", "its page rules and triggers"),
+    )
+    return {"site": site, "rules": rules, "errors": errors}
 
 
 async def one(n: Neighbors, alarm_id: str) -> dict[str, Any]:

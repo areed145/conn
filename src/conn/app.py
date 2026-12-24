@@ -244,9 +244,13 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
 
     @app.get("/api/alarms")
     async def made(who: Looking) -> Any:
-        """Everything that can reach a person: the alarms people made, each with who hears about it, those a site came
-        with, and Dispatch's page rules and triggers."""
+        """The alarms people made one at a time, from Sigint, each with who hears about it, from Dispatch."""
         return await asked(alarms.listing(c.neighbors.as_person(who.token)))
+
+    @app.get("/api/site-alarms")
+    async def came_with(who: Looking) -> Any:
+        """What else can reach a person: the alarms a site came with, from Sigint, and Dispatch's page rules and triggers."""
+        return await asked(alarms.came_with(c.neighbors.as_person(who.token)))
 
     @app.post("/api/alarms/try")
     async def attempt(who: Looking, body: TryIn) -> Any:
