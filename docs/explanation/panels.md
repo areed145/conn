@@ -6,7 +6,7 @@ the data, so every row is the owner's own.
 | Panel | Asks | Shows |
 |---|---|---|
 | `health` | every neighbor's `/healthz`, JSON or a plain `ok` | Which pieces are up and well, why not (`detail`), their site, and where to open each (`url`, from `OPS_OS_LINKS`). A piece with a link that isn't a neighbor has `ok` null: Conn doesn't ask it |
-| `alerts` | Relay `GET /api/messages?subject=sigint.*.alert.>` | Sigint's latest alerts, newest first |
+| `alerts` | Relay `GET /api/messages?subject=sigint.*.alert.>` | One row an alert: what is in alarm now (`open`), newest first, then the last 20 that cleared (`closed`) and when they `ended`. It reads the last 500 messages; one that opened before those shows only once Sigint says something about it again |
 | `triage` | Dispatch `GET /cases?state=open&triage=pending` | Alarm cases waiting for someone to accept, decline or merge them, with **Accept**, **Decline** and **Open** (the phone's case page). `no news since` as in `cases` |
 | `work` | Dispatch `GET /work?for=<viewer>` | Tasks waiting on the viewer, with **Claim** and **Done**. `offered` says a step is on its way to someone who hasn't accepted it; claiming one offered to the viewer accepts it. `mark` is something Dispatch put on the step, such as a command that wasn't approved in time |
 | `handovers` | Dispatch `GET /handovers?state=offered&for=<viewer>` | [Handovers](https://areed145.github.io/dispatch/explanation/handover/) the viewer offered, or that are offered to them, with **Open** (the phone's handover page) |
