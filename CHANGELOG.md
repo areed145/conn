@@ -18,6 +18,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Home says in red when pages don't reach someone on call, and why, with or without the On call panel (#87). It said nothing needed
   them. `GET /api/on-call` has `unreached`, by person.
+- Two alarms of one thing that no alarm record words had the same name in the **Alarms** list. Each says when it goes off now, and a time
+  such as `1d` from a site's own files reads as "1 day" (#81).
+- On the phone, a list, a handover or a command that loads slowly is no longer drawn over the case opened since (#34).
 - Saving an alarm on the phone called the function that turns notifications on, so nothing was saved (#72).
 
 ### Added
