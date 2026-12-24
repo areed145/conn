@@ -190,11 +190,33 @@ function toast(msg) { const t = document.getElementById("toast"); t.textContent 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", handoff_task: "Offered", offer_handover: "Offered",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back"};
+/* What was typed for an answer (a field with data-hold) stays in this tab until that answer went through: over a redraw, a sign-in
+   and a look at another page. */
+const HELD = "held ";
+const heldAt = at => { try { return JSON.parse(sessionStorage.getItem(HELD + at)) || {}; } catch (e) { return {}; } };
+const letGo = at => { try { sessionStorage.removeItem(HELD + at); } catch (e) {} };
+function hold(field) {
+  if (!field.dataset || field.dataset.hold === undefined) return;
+  try { sessionStorage.setItem(HELD + location.hash, JSON.stringify({...heldAt(location.hash), [field.id]: field.value, last: field.id})); } catch (e) {}
+}
+main.addEventListener("input", e => hold(e.target));
+/* Once a page is drawn: what was typed there, and the box that was open for it. */
+function putHeld() {
+  const {last, ...typed} = heldAt(location.hash);
+  for (const [id, value] of Object.entries(typed)) {
+    const field = document.getElementById(id);
+    if (!field || !value) continue;
+    field.value = value;
+    if (id === last) field.closest("[hidden]")?.removeAttribute("hidden");
+  }
+}
 async function act(action, target, fields = {}) {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
+  const at = location.hash, typed = Object.keys(heldAt(at)).length > 0;
   let got = null;
   try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
-  catch (e) { toast(e.message); if (e.status === 401 || location.hash === "#/handover" || action === "handoff_task" || fields.result) { document.querySelectorAll(".actions button").forEach(b => b.disabled = b.id === "done" && !!fields.result); return; } }  // keep what was typed
+  catch (e) { toast(e.message); if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "handoff_task" || fields.result) { document.querySelectorAll(".actions button").forEach(b => b.disabled = b.id === "done" && !!fields.result); return; } }  // keep what was typed
+  if (got) letGo(at);
   if (got && action === "offer_handover") location.hash = "#/handover/" + encodeURIComponent(got.id);  // draws it
   else route();
 }
@@ -276,7 +298,7 @@ async function handoverView(id) {
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
     ${scope(h)}
     ${open && !mine ? `<div class="actions"><button class="primary wide" id="take">Accept: it's mine now</button><button class="wide" id="no">Decline</button></div>
-      <div id="why" hidden><textarea id="reason" rows="2" placeholder="Why not? (${esc(h.by)} is told)"></textarea>
+      <div id="why" hidden><textarea id="reason" data-hold rows="2" placeholder="Why not? (${esc(h.by)} is told)"></textarea>
       <div class="actions"><button class="primary wide" id="send-no">Decline</button></div></div>` : ""}
     ${open && mine ? `<div class="actions"><button class="wide" id="back">Take it back</button></div>` : ""}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
@@ -284,6 +306,7 @@ async function handoverView(id) {
   on("no", () => { document.getElementById("why").hidden = false; });
   on("send-no", () => act("decline_handover", h.id, {reason: document.getElementById("reason").value}));
   on("back", () => act("withdraw_handover", h.id));
+  putHeld();
 }
 
 /* The way to the other pieces: each with its health, and a link to its own console. A bare port is on the host this page is open at. */
@@ -334,9 +357,9 @@ async function caseView(id) {
         <div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>
         <button id="decline">False alarm</button><button id="merge">Part of another</button></div>
-        <div id="why" hidden><textarea id="reason" rows="2" placeholder="What was it? (Sigint learns from this)"></textarea>
+        <div id="why" hidden><textarea id="reason" data-hold rows="2" placeholder="What was it? (Sigint learns from this)"></textarea>
         <div class="actions"><button class="primary wide" id="send-decline">Decline</button></div></div>
-        <div id="into" hidden><input id="into-id" placeholder="The other case's id">
+        <div id="into" hidden><input id="into-id" data-hold placeholder="The other case's id">
         <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div></div>
         ${up ? `<div class="actions"><button class="wide" id="see">See the case first</button></div>` : ""}</div></div>` : ""}
     ${open && !pending && step ? `${step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
@@ -345,13 +368,13 @@ async function caseView(id) {
         ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button></div>
       <div id="fill" hidden>${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
-      <div id="whom" hidden><input id="person" autocapitalize="off" placeholder="Who takes it?">
-        <textarea id="brief" rows="2" placeholder="What should they know?"></textarea>
+      <div id="whom" hidden><input id="person" data-hold autocapitalize="off" placeholder="Who takes it?">
+        <textarea id="brief" data-hold rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-give">Offer it</button></div></div>
       <div id="where" hidden><p class="meta">${step.assignee ? `${esc(step.assignee)} has it now. ` : ""}Whoever is in the queue can take it at once.</p>
-        <input id="queue" list="queues" autocapitalize="off" autocomplete="off" placeholder="Which queue?">
+        <input id="queue" data-hold list="queues" autocapitalize="off" autocomplete="off" placeholder="Which queue?">
         <datalist id="queues">${(v.queues || []).map(q => `<option value="${esc(q)}">`).join("")}</datalist>
-        <textarea id="told" rows="2" placeholder="What should they know?"></textarea>
+        <textarea id="told" data-hold rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
     ${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
@@ -366,6 +389,7 @@ async function caseView(id) {
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
   on("merge", () => { document.getElementById("into").hidden = false; document.getElementById("why").hidden = true; });
+  putHeld();
   if (up && tapped.how === "decline") document.getElementById("decline").click();
   on("send-decline", () => act("decline_case", c.id, {reason: document.getElementById("reason").value}));
   on("send-merge", () => act("merge_case", c.id, {into: document.getElementById("into-id").value.trim()}));
@@ -406,7 +430,7 @@ async function commandView(id) {
     <p class="meta"><span class="chip">${esc(c.state)}</span><span>${esc(c.target)}</span>${c.acts_on ? `<span>acts on ${esc(c.acts_on)}</span>` : ""}<span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
     ${c.state === "pending" ? `<div class="actions"><button class="primary" id="approve">Approve</button><button id="reject">Reject</button></div>
-      <div id="why" hidden><textarea id="reason" rows="2" placeholder="Why shouldn't it run?"></textarea>
+      <div id="why" hidden><textarea id="reason" data-hold rows="2" placeholder="Why shouldn't it run?"></textarea>
       <div class="actions"><button class="primary wide" id="send-reject">Reject it</button></div></div>` : ""}
     ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
@@ -417,6 +441,7 @@ async function commandView(id) {
     if (!note) return toast("Say why it shouldn't run");
     act("reject_command", c.id, {note});
   });
+  putHeld();
 }
 
 async function route() {

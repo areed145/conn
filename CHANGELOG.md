@@ -16,6 +16,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On the phone, what you type for an answer stays until the answer went through: the reason for a false alarm, a declined handover or
+  a rejected command, the other case's id, a hand-off, and a sentence for Seer on a process. A sign-in on the way keeps it too (#67).
 - Saving an alarm on the phone that gets no answer can be saved again, also after changing it: the form reads what is there now (#40).
   When Sigint then refuses it, who hears goes back to what it was before the first try. The alarm's own page shows the change once it is
   saved, an alarm started while another is being saved stays, a draft that names nobody no longer takes the name of an alarm whose

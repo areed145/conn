@@ -282,7 +282,7 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
     script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function commandView(")]
     route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
     fakes = f"""
-      const acts = [], removed = [], els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
+      const acts = [], removed = [], putHeld = () => {{}}, els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
       let turn = 0, tapped = {tapped}, over = null;
       const el = id => els[id] ||= {{hidden: true, dataset: {{}}, className: "over",
         firstElementChild: {{removeAttribute() {{}}}},
@@ -340,6 +340,56 @@ def test_a_page_that_loads_late_isnt_drawn_over_the_case_opened_since(left: str)
       answer.forEach(f => f()); await leaving; return [answer.length > 0, html.includes("Freezer"), main.innerHTML === html];
     """
     assert case_page("null", then=go, more='let lastOnCall = "";' + views + command) == [True, True, True]
+
+
+def answering(hash: str, view: str, steps: str) -> Any:
+    """The page's own act() and what it holds, over a page with one box to type in."""
+    script = PHONE[PHONE.index("const HELD") : PHONE.index("function values(")]
+    fakes = f"""
+      const store = {{}}, said = [], main = {{addEventListener: (n, f) => main.typed = f}};
+      const location = {{hash: "{hash}"}}, DONE = {{}};
+      globalThis.sessionStorage = {{getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v,
+        removeItem: k => delete store[k]}};
+      let box, field, button, answer = null, drawn = 0;
+      const draw = () => {{  // as the page is drawn: the box is shut and empty
+        box = {{hidden: true, removeAttribute() {{ this.hidden = false; }}}}; button = {{id: "send", disabled: false}}; drawn++;
+        field = {{id: "{view}", value: "", dataset: {{hold: ""}}, closest: () => box.hidden ? box : null}}; putHeld();
+      }};
+      const document = {{querySelectorAll: () => [button], getElementById: id => id === field.id ? field : null}};
+      const toast = m => said.push(m), route = draw, api = async () => {{ if (answer) throw answer; return {{}}; }};
+      const type = text => {{ box.hidden = false; field.value = text; main.typed({{target: field}}); }};
+      const send = () => act("decline_case", "7", {{reason: field.value}});
+      const no = (m, status) => Object.assign(new Error(m), {{status}});
+    """
+    return run(f"{fakes}{script}\n(async () => {{ draw(); {steps} }})()")
+
+
+@needs_node
+@pytest.mark.parametrize(("hash", "field"), [("#/case/7", "reason"), ("#/case/7", "into-id"), ("#/handover/3", "reason")])
+def test_what_was_typed_stays_until_the_answer_went_through(hash: str, field: str) -> None:
+    assert f'id="{field}" data-hold' in PHONE
+    now = "[field.value, box.hidden, button.disabled, drawn]"
+    lost = f"type('the door was open'); answer = no('Conn cannot be reached'); await send(); return {now};"
+    assert answering(hash, field, lost) == ["the door was open", False, False, 1]  # not even drawn again
+    for status, times in ((502, 1), (401, 1), (409, 2)):  # refused: something changed, so the page shows what
+        got = answering(hash, field, f"type('the door was open'); answer = no('No', {status}); await send(); return {now};")
+        assert got == ["the door was open", False, False, times]
+    away = f"""type('x'); location.hash = '#/'; draw(); const there = field.value;
+      location.hash = '{hash}'; draw(); return [there, field.value];"""
+    assert answering(hash, field, away) == ["", "x"]
+    done = f"type('x'); await send(); return [{now}, Object.keys(store)];"
+    assert answering(hash, field, done) == [["", True, False, 2], []]
+
+
+@needs_node
+def test_a_sentence_for_seer_stays_over_a_sign_in() -> None:
+    script = (STATIC / "processes.js").read_text()
+    script = script[script.index("const seers") : script.index("\n}\n", script.index("function setUnsent(")) + 3]
+    fakes = "const store = {}; globalThis.sessionStorage = {getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v};"
+    page = f"(() => {{ {script} return {{unsent, setUnsent}}; }})()"  # each time as the page is loaded
+    steps = f"""{page}.setUnsent("alarm", "Ask ops first"); const after = {page}, kept = after.unsent.alarm;
+      after.setUnsent("alarm", ""); return [kept, Object.keys({page}.unsent)];"""
+    assert run(f"{fakes}(async () => {{ {steps} }})()") == ["Ask ops first", []]
 
 
 @needs_node
