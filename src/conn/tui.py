@@ -381,6 +381,7 @@ class ConnConsole(Switching[None]):
         self.lines: dict[str, dict[str, Line]] = {}  # each tab's rows, by key
         self.allowed: set[str] = set()  # the actions offered here
         self.every_value = False  # whether the last values under Places are open
+        self.were_open = False  # and whether they were before a filter opened them
         self.on_call: list[Row] = []  # who holds each role, and whether pages reach them, for Home
         self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its name: a panel's can be anything
         self.filters: dict[str, str] = {}
@@ -887,9 +888,10 @@ class ConnConsole(Switching[None]):
 
     def _apply(self, words: str) -> None:
         if self.tab in self.layout:
+            had = self.filters.get(self.tab, "")
             self.filters[self.tab] = words
-            if self.tab == "places" and self.every_value is not bool(words):  # look through the last values too
-                self.every_value = bool(words)
+            if self.tab == "places" and bool(words) is not bool(had):  # look through the last values too, then as it was
+                self.were_open, self.every_value = self.every_value, bool(words) or self.were_open
                 self._sort("places")
             self._draw(self.tab)
             self._summary()

@@ -96,9 +96,9 @@ def web(pieces: Pieces) -> TestClient:
     return TestClient(start(pieces))
 
 
-def start(pieces: Pieces, hierarchies: list[str] | None = None, **http: Any) -> Any:
+def start(pieces: Pieces, hierarchies: list[str] | None = None, panels: tuple[str, ...] = ("hierarchy",), **http: Any) -> Any:
     urls = {"relay": {"url": "http://relay"}, "lattice": {"url": "http://lattice"}}
-    cfg = Config.model_validate({"viewer": "adam", "panels": ["hierarchy"], "neighbors": urls, "live": {"enabled": False},
+    cfg = Config.model_validate({"viewer": "adam", "panels": list(panels), "neighbors": urls, "live": {"enabled": False},
                                  "hierarchies": hierarchies or [],
                                  "http": {"console": False} | http})  # fmt: skip
     return create_app(cfg, Conn(cfg, Neighbors(cfg, httpx.MockTransport(pieces))))
@@ -250,6 +250,26 @@ async def test_the_console_opens_and_closes_a_place(pieces: Pieces) -> None:
             if any(r["value"] == "99" for r in app.panels["hierarchy"]["rows"]):
                 break
         assert "99" in [r["value"] for r in app.panels["hierarchy"]["rows"]]
+
+
+async def test_a_filter_in_places_finds_a_value_lattice_doesnt_know_and_leaves_the_rest_as_it_was(pieces: Pieces) -> None:
+    server = Server("http://conn", None, None, httpx.ASGITransport(app=start(pieces, panels=("hierarchy", "state"))))
+    app = ConnConsole(server, splash=False, tab="places")
+    async with app.run_test(size=(120, 50)) as p:
+        for _ in range(100):
+            await p.pause(0.05)
+            if app.info and app.tab == "places":
+                break
+        for opened in (False, True):
+            app.every_value = opened
+            app._sort("places")
+            before = list(app._visible("places"))
+            await p.press("escape")  # with no filter it changes nothing
+            assert list(app._visible("places")) == before
+            await p.press("slash", *"somewhere", "enter")
+            assert [x.row["name"] for x in app._visible("places").values()] == ["sensor.somewhere else"]
+            await p.press("escape")
+            assert list(app._visible("places")) == before and app.every_value is opened
 
 
 @pytest.mark.skipif(NODE is None, reason="needs node")
