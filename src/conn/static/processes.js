@@ -27,7 +27,14 @@ function lateSays(p, s) {
 /* What Seer said of the drafts it made while this page is open, by process: the sentences, what no step can say, and for each step
    what the person didn't say and what Seer chose. A step's marks go once a person saves it. ``version`` is the draft they are about:
    another one that isn't an agent's is somebody else's work. */
-const seers = Object.create(null), unsent = Object.create(null);  // unsent: a sentence that was typed and hasn't become a draft
+const seers = Object.create(null);
+/* A sentence for Seer that was typed and hasn't become a draft, by process. It is in this tab's storage, so a sign-in on the way
+   doesn't lose it. */
+const unsent = Object.assign(Object.create(null), (() => { try { return JSON.parse(sessionStorage.getItem("unsent")); } catch (e) { return null; } })());
+function setUnsent(name, text) {
+  if (text) unsent[name] = text; else delete unsent[name];
+  try { sessionStorage.setItem("unsent", JSON.stringify(unsent)); } catch (e) {}
+}
 const ASKED = {who: "Who does it", minutes: "How long", late: "When time runs out", place: "Where it goes"};
 const SAID_IN = {who: ["role", "person", "agent"], minutes: ["sla"], late: ["escalate_to"], place: []};
 function seerOf(name, s) {
@@ -118,7 +125,7 @@ async function processView(name) {
   };
   const sure = (words, f) => { let asked = false; return e => { if (asked) return f(e.target); asked = true; e.target.textContent = words; }; };
   on("describe", () => describeSteps(name, p.version));
-  if (describes) document.getElementById("said").oninput = e => { unsent[name] = e.target.value; };
+  if (describes) document.getElementById("said").oninput = e => setUnsent(name, e.target.value);
   on("turn-on", e => send_(e.target, "save_process", {process: {steps, stage: "on"}}, "It's on. The next case follows it"));
   on("drop", sure("Drop it: what was changed is lost", b => send_(b, "restore_process", {draft: true}, "Dropped")));
   on("restore", sure("Go back, from the next case on", b => send_(b, "restore_process", {}, "The next case follows the site's own steps")));
@@ -139,7 +146,7 @@ async function describeSteps(name, version) {
       try { p = (await api("/api/processes/" + encodeURIComponent(name))).process; } catch (err) {}
       if (p && p.draft && p.version !== version && p.draft.by.startsWith("agent:")) {
         noteSeer(name, {text, steps: [], changes: [], version: p.version, left_out: ""}); seers[name].lost = true;
-        if ((unsent[name] || "").trim() === text) delete unsent[name];
+        if ((unsent[name] || "").trim() === text) setUnsent(name, "");
         if (location.hash === processLink(name)) route(); else toast(`Seer's draft is in “${spoken(name)}”`);
         return;
       }
@@ -148,7 +155,7 @@ async function describeSteps(name, version) {
   }
   if (v && v.saved) {
     noteSeer(name, v);
-    if ((unsent[name] || "").trim() === text) delete unsent[name];
+    if ((unsent[name] || "").trim() === text) setUnsent(name, "");
     if (location.hash === processLink(name)) route(); else toast(`Seer's draft is in “${spoken(name)}”`);
     return;
   }
