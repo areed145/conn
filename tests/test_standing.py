@@ -122,8 +122,12 @@ def test_two_alarms_of_one_thing_dont_look_the_same() -> None:
     quiet = door | {"id": "d:silent:door", "monitor": "silent:door", "settings": {"silent_after": "1d", "summary": ""}}
     html = js(f"cards({json.dumps({'alarms': [], 'site': [left, quiet], 'rules': [], 'errors': {}})})")
     assert re.findall(r"<b>(.*?)</b>", html) == ["Front Door: no reading for 1 day", "Front Door: on or open for 10 minutes"]
-    assert js("['2min', '1d', '1D', '1h', '1min', '1W'].map(lasts)") == [
-        "2 minutes", "1 day", "1 day", "1 hour", "1 minute", "1W"]  # fmt: skip
+    assert js("['2min', '1d', '1D', '1h', '1min', '30s'].map(lasts)") == [
+        "2 minutes", "1 day", "1 day", "1 hour", "1 minute", "30 seconds"]  # fmt: skip
+    assert '<option value="2min" selected>2 minutes</option>' in js("options(only('10min'), '2min')")
+    both = {"all": [{"place": "UPS", "role": "battery", "low": 25}]}
+    joined = SITE_ALARM | {"monitor": "conditions:a", "role": None, "conditions": both, "settings": {"summary": ""}}
+    assert js(f"siteTitle({json.dumps(joined)})") == "Bedroom: UPS below 25"
     assert js("timesWith({'1h': '1 hour', '1D': '1 day'}, '1d')") == {"1h": "1 hour", "1d": "1 day"}
     assert html.lower().count("no reading for") == 1  # the title says it, so the line below doesn't
 

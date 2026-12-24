@@ -19,8 +19,8 @@ const LONGEST = 31;  // days, Sigint's
 const WEEK = from => new Date(Math.min(Math.max(Date.now(), +new Date(from || 0)) + TRIAL * 864e5, Date.now() + LONGEST * 864e5 - 6e4)).toISOString();
 /* A time as a person says it. A site's own files can hold others than the form offers, such as 2min or 1d. */
 function lasts(s) {
-  const m = /^(\d+)\s*(min|m|h|d)$/i.exec(s || "");
-  return TIMES[s] || (m ? `${m[1]} ${{m: "minute", h: "hour", d: "day"}[m[2][0].toLowerCase()]}${m[1] === "1" ? "" : "s"}` : s || "");
+  const m = /^(\d+)\s*(s|min|m|h|d)$/i.exec(s || "");
+  return TIMES[s] || (m ? `${m[1]} ${{s: "second", m: "minute", h: "hour", d: "day"}[m[2][0].toLowerCase()]}${m[1] === "1" ? "" : "s"}` : s || "");
 }
 
 /* What a reading's limit is, as Sigint takes it. */
@@ -278,7 +278,7 @@ async function takeAway(id, alarm, rule, call = send) {
 const readings = (entity, space) => api(`/api/readings?entity=${encodeURIComponent(entity)}` + (space ? `&namespace=${encodeURIComponent(space)}` : ""));
 const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
 const options = (map, now, first) => (first ? `<option value="">${first}</option>` : "") + [...new Set([...Object.keys(map), ...(now ? [now] : [])])]
-  .map(k => `<option value="${esc(k)}" ${k === now ? "selected" : ""}>${esc(map[k] || k)}</option>`).join("");
+  .map(k => `<option value="${esc(k)}" ${k === now ? "selected" : ""}>${esc(map[k] || lasts(k))}</option>`).join("");
 const only = (...keys) => Object.fromEntries(keys.map(k => [k, TIMES[k]]));
 /* Sigint looks every so often, so a page can come that much after the time a person sets. */
 async function showPace(newest) {

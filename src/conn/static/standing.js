@@ -9,9 +9,10 @@ function shapeOf(g, s = g.settings) {
   return kind === "silent" ? {silent_after: set.silent_after} : kind === "forecast" ? {forecast: set}
     : kind === "conditions" ? {conditions: g.conditions} : {limit: {...set, holds: g.holds}};
 }
-const saysSite = (g, s) => readable(() => saysWhen(shapeOf(g, s), g.unit), "Sigint has it, but this page can't read it");
+const saysSite = (g, s) => readable(() => saysWhen(shapeOf(g, s), g.unit), UNREAD);
+const unworded = (g, says = saysSite(g)) => g.conditions || says === UNREAD ? says : says.replace(/^./, c => c.toLowerCase());  // conditions start with a name
 /* One that no alarm record words is named by when it goes off too: a thing can have one for its limit and one for its silence. */
-const siteTitle = g => text(g.settings.summary) || `${nameOf({name: bare(g.name), role: g.role})}: ${saysSite(g).replace(/^./, c => c.toLowerCase())}`;
+const siteTitle = g => text(g.settings.summary) || `${nameOf({name: bare(g.name), role: g.role})}: ${unworded(g)}`;
 
 /* Which rules an alert of this alarm starts, as far as the alarm's own fields tell: true, false, or null when a rule asks for
    something that only the alert itself will say. Dispatch decides it when one comes. */
