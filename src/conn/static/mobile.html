@@ -225,7 +225,7 @@ async function act(action, target, fields = {}) {
   const buttons = [...document.querySelectorAll(".actions button")].filter(b => !b.disabled);
   buttons.forEach(b => b.disabled = true);
   let got = null;
-  acting = true;
+  acting = true; turn++;  // nor does a redraw that is already on its way
   try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
   catch (e) {
     toast(e.message);
@@ -431,7 +431,7 @@ async function caseView(id) {
     const queue = document.getElementById("queue").value.trim(), note = document.getElementById("told").value;
     if (!queue) return toast("Which queue?");
     const b = document.getElementById("send-free"), here = location.hash;
-    b.disabled = true;  // a second tap would send it twice
+    b.disabled = true; turn++;  // a second tap would send it twice
     try {  // someone may have claimed it since this page was drawn, and it is theirs then
       const now = ((await api("/api/case/" + encodeURIComponent(c.id), {stay: true})).case.tasks || []).find(t => t.id === step.id) || {};
       if (["state", "assignee", "queue"].some(k => now[k] !== step[k])) { toast("It changed since this page was drawn. Look again."); return location.hash === here && route(); }

@@ -426,6 +426,16 @@ def test_a_page_with_what_was_typed_still_refreshes() -> None:
 
 
 @needs_node
+def test_a_button_is_tapped_once_while_its_answer_is_on_its_way() -> None:
+    steps = """await go("#/case/8"); type("queue", "ops"); type("told", "x"); el("off").disabled = true;
+      el("off").onclick = () => {};
+      const late = caseView("8"); drawn = 0; answer = no(502); const sending = el("send-free").click();
+      await late; const during = drawn; await sending; await tick();
+      return [during, sent.length, el("send-free").disabled, el("off").disabled, shown("told")];"""
+    assert answering(steps) == [0, 1, False, True, ["x", False]]
+
+
+@needs_node
 def test_signing_out_leaves_nothing_that_was_typed() -> None:
     assert answering("type('reason', 'x'); store.unsent = '{}'; store.other = '1'; says.submit(); return store;") == {
         "other": "1"
