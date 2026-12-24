@@ -137,12 +137,13 @@
 <script src="/static/alarms.js"></script>
 <script src="/static/standing.js"></script>
 <script src="/static/forms.js"></script>
+<script src="/static/commands.js"></script>
 <script src="/static/processes.js"></script>
 <script src="/static/push.js"></script>
 <script src="/static/reach.js"></script>
 <script src="/static/places.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/commands (what waits, is on hold or ran, commands.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -188,7 +189,7 @@ function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 4000); }
 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", claim_task: "It's yours",
-  approve_command: "Approved", reject_command: "Rejected", handoff_task: "Offered", offer_handover: "Offered",
+  approve_command: "Approved", reject_command: "Rejected", hold: "Paused", lift_hold: "Lifted", handoff_task: "Offered", offer_handover: "Offered",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back"};
 async function act(action, target, fields = {}) {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
@@ -308,7 +309,7 @@ async function home() {
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + `<nav class="card pieces go">${[["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
-  onCallWarning();
+  onCallWarning(); commandsLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
     .catch(() => {});  // a Conn without that panel has no list
@@ -398,27 +399,6 @@ async function caseView(id) {
   on("send-give", () => act("handoff_task", step.id, {person: document.getElementById("person").value.trim(), note: document.getElementById("brief").value}));
 }
 
-async function commandView(id) {
-  const here = turn, v = await api("/api/command/" + encodeURIComponent(id));
-  if (here !== turn) return;
-  const c = v.command;
-  main.innerHTML = `<h1>${esc(c.action)}</h1>
-    <p class="meta"><span class="chip">${esc(c.state)}</span><span>${esc(c.target)}</span>${c.acts_on ? `<span>acts on ${esc(c.acts_on)}</span>` : ""}<span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
-    ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
-    ${c.state === "pending" ? `<div class="actions"><button class="primary" id="approve">Approve</button><button id="reject">Reject</button></div>
-      <div id="why" hidden><textarea id="reason" rows="2" placeholder="Why shouldn't it run?"></textarea>
-      <div class="actions"><button class="primary wide" id="send-reject">Reject it</button></div></div>` : ""}
-    ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
-  const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
-  on("approve", () => act("approve_command", c.id));
-  on("reject", () => { document.getElementById("why").hidden = false; document.getElementById("reason").focus(); });
-  on("send-reject", () => {
-    const note = document.getElementById("reason").value.trim();
-    if (!note) return toast("Say why it shouldn't run");
-    act("reject_command", c.id, {note});
-  });
-}
-
 async function route() {
   if (tapped && tapped.hash !== location.hash) tapped = null;
   const over = document.querySelector(".over");  // another case's answers must not wait here to be tapped while this one loads
@@ -428,6 +408,7 @@ async function route() {
   try {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
+    else if (kind === "commands") await commandsView();
     else if (kind === "places") await placesView();
     else if (kind === "alarms") await alarmList();
     else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));

@@ -279,7 +279,7 @@ def test_removing_the_only_way_that_works_asks_first(others: list[tuple[str, str
 
 def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = "") -> Any:
     """The case page at #/case/7, as far as its HTML and the answers over it go."""
-    script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function commandView(")]
+    script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
     route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
     fakes = f"""
       const acts = [], removed = [], els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
@@ -324,7 +324,7 @@ def test_putting_the_answers_away_forgets_only_their_own_tap() -> None:
 @pytest.mark.parametrize("left", ["#/", "#/handover", "#/handover/3", "#/command/9"])
 def test_a_page_that_loads_late_isnt_drawn_over_the_case_opened_since(left: str) -> None:
     views = PHONE[PHONE.index("function to(h)") : PHONE.index("async function caseView(")]
-    command = PHONE[PHONE.index("async function commandView(") : PHONE.index("async function route(")]
+    command = (STATIC / "commands.js").read_text()
     late = {
         "/api/panels/triage": {"rows": []},
         "/api/handovers": {"offers": []},
