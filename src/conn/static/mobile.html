@@ -168,14 +168,17 @@ async function signInAgain(stay) {
   location.reload();
   return new Promise(() => {});
 }
+const UNREACHED = "Conn can't be reached. Check your connection, then try again";
 async function api(path, opts = {}) {
   await session;
   const headers = Object.assign({"Content-Type": "application/json"}, token() ? {Authorization: "Bearer " + token()} : {});
-  const r = await fetch(path, Object.assign({headers, redirect: "manual"}, opts));
+  const r = await fetch(path, Object.assign({headers, redirect: "manual"}, opts)).catch(() => { throw new Error(UNREACHED); });
   if (r.type === "opaqueredirect") return signInAgain(opts.stay || (opts.method || "GET") !== "GET");
   sessionStorage.removeItem("signed-out");
   if (r.status === 401 && signIn) return login();
   if (r.status === 401) { const t = prompt("Conn token"); if (t) { localStorage.setItem("conn-token", t); return api(path, opts); } }
+  // Conn answers in JSON: a page is from what stands before it, and says nothing a person can use.
+  if (r.status >= 500 && /html/.test(r.headers.get("Content-Type") || "")) throw Object.assign(new Error(UNREACHED), {status: r.status});
   if (!r.ok) { let d = await r.text(); try { d = JSON.parse(d).detail || d; } catch (e) {} throw Object.assign(new Error(typeof d === "string" ? d : d.map ? d.map(x => String(x.msg).replace(/^Value error, /, "")).join("; ") : JSON.stringify(d)), {status: r.status}); }
   return r.json();
 }
