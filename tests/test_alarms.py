@@ -320,7 +320,7 @@ def turned_on(draft: dict[str, Any], refuse: dict[str, int], stage: str = "on") 
     """What turning a draft on sends, when the calls named in ``refuse`` are refused."""
     got = js(f"""(async () => {{
       const sent = [], refuse = {json.dumps(refuse)}; let rule = null;
-      const look = async () => ({{rule: rule && {{rule, version: 7}}}});
+      const look = async path => ({{alarm: {{version: {json.dumps(draft.get("version"))}}}, rule: rule && {{rule, version: 7}}}});
       const call = async (action, id, f) => {{
         const what = `${{f.dry_run ? "check " : ""}}${{action}} ${{id}}${{f.version == null ? "" : " @" + f.version}}`;
         sent.push(what);
@@ -811,6 +811,39 @@ def test_a_put_back_whose_answer_was_lost_can_be_saved_again(first: str, before:
 
 
 @needs_node
+@pytest.mark.parametrize("before", ["", OLD])
+@pytest.mark.parametrize("cut", ["late.never = ['save_recipient'];", "refuse.push('save_alarm'); lose.push('remove_recipient');"])
+def test_who_hears_about_an_alarm_that_somebody_else_made_or_changed_is_left_alone(before: str, cut: str) -> None:
+    # it even says the same about who hears
+    then = f"""{before} d.to = "kate"; {cut} await go(d); const now = kept.rule.cold, was = kept.alarm.cold;
+      put("alarm", "cold", "alarm", {{alarm: {{summary: "Theirs"}}, version: was && was.version}});
+      put("rule", "cold", "rule", {{rule: {{trigger: "t", to: "kate", quiet: false}}, version: now && now.version}});
+      d.limit = "40"; const next = await go(d);
+      return [next, hears("cold"), kept.alarm.cold.alarm.summary, await go(d)];"""
+    refused, again = ("unknown", "say which version"), "cold-2"  # a new one gets a name of its own, once the person knows
+    got = saving(then)
+    assert got[0] in refused and got[1:3] == ["kate", "Theirs"] and (got[3] in refused if before else got[3] == again)
+
+
+@needs_node
+@pytest.mark.parametrize("before", ["", OLD])
+@pytest.mark.parametrize("arrived", [True, False])
+@pytest.mark.parametrize("at", ["save_recipient", "save_alarm"])
+def test_a_page_reloaded_during_a_save_knows_of_it(before: str, arrived: bool, at: str) -> None:
+    then = f"""{before} let stored = null;
+      globalThis.sessionStorage = {{setItem: (k, v) => stored = v}}; draft = d; const real = call;
+      const cut = async (a, id, f) => {{  // the page goes while this one waits
+        if (a !== "{at}" || f.dry_run) return real(a, id, f);
+        if ({json.dumps(arrived)}) await real(a, id, f);
+        throw new Error("reloaded");
+      }};
+      try {{ await turnOn(d, cut, "on", look); }} catch (e) {{}}
+      const again = JSON.parse(stored); again.limit = "40"; again.to = "kate";
+      return [await go(again), kept.alarm.cold.alarm.limit.low, hears("cold"), Object.keys(kept.alarm)];"""
+    assert saving(then) == ["cold", 40, "kate", ["cold"]]
+
+
+@needs_node
 def test_a_new_name_never_touches_who_hears_about_another_alarm() -> None:
     then = """put("alarm", "warm", "alarm", {alarm: {summary: "Warm"}}); put("rule", "warm", "rule", {rule: {to: "ben"}});
       refuse.push("save_alarm", "remove_recipient"); const first = await go(d);
@@ -843,7 +876,7 @@ def saved_while(then: str) -> Any:
       Object.assign(globalThis, {{location: {{hash: "#/make/try"}}, route: () => did.push("route " + location.hash),
         toast: m => did.push(m), main: {{querySelectorAll: () => []}}, document: {{getElementById: () => null}},
         sessionStorage: {{setItem: (k, v) => store[k] = v, removeItem: k => delete store[k]}}}});
-      globalThis.api = path => path.endsWith("/rule") ? Promise.resolve({{rule: null}})
+      globalThis.api = path => path !== "/api/act" ? Promise.resolve({{rule: null, alarm: {{version: 1}}}})
         : new Promise((ok, no) => end = {{ok, no}});
       const d = draft = {json.dumps(DRAFT | {"kind": "below", "id": "cold", "version": 1, "to": None})};
       const tick = () => new Promise(r => setTimeout(r, 2));

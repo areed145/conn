@@ -607,11 +607,11 @@ async function save(d, stage, newest) {
 async function turnOn(d, call = send, stage = "on", look = (...x) => api(...x)) {
   if (d.tries) await settle(d, call, look);
   reword(d);
-  const alarm = alarmOf(d), v = d.version ?? null, w = d.ruleVersion ?? null, draft = stage === "draft";
-  let rule = draft && !(d.to && d.trigger) ? null : ruleOf(d);
+  const alarm = alarmOf(d), v = d.version ?? null, w = d.ruleVersion ?? null, half = stage === "draft";
+  let rule = half && !(d.to && d.trigger) ? null : ruleOf(d);
   if (stage !== "on") alarm.stage = stage;
-  if (draft && !alarm.summary) alarm.summary = d.name || "";  // its text was cleared: a list still has to call it something
-  if (draft && rule) rule.quiet = !!d.quiet;  // it has nothing to do yet, which doesn't mean it is to be quiet
+  if (half && !alarm.summary) alarm.summary = d.name || "";  // its text was cleared: a list still has to call it something
+  if (half && rule) rule.quiet = !!d.quiet;  // it has nothing to do yet, which doesn't mean it is to be quiet
   let lost = "";
   if (stage === "trial") alarm.trial_until = d.until = new Date(d.until || 0) > Date.now() + (TRIAL - 1) * 864e5 ? d.until : WEEK();  // the same for a retry
   const no = async e => {
@@ -623,7 +623,7 @@ async function turnOn(d, call = send, stage = "on", look = (...x) => api(...x)) 
   for (let n = 1; ; n++) {
     if (!d.id) id = idOf(alarm.summary || d.name || "", n);
     try {
-      if (rule) try { await call("save_recipient", id, {rule, version: w, dry_run: true}); } catch (e) { if (draft && [403, 422].includes(e.status)) { rule = null; lost = e.message; } else throw e; }
+      if (rule) try { await call("save_recipient", id, {rule, version: w, dry_run: true}); } catch (e) { if (half && [403, 422].includes(e.status)) { rule = null; lost = e.message; } else throw e; }
       await call("save_alarm", id, {alarm, version: v, dry_run: true});
       if (d.id || rule || n >= 20 || !await leftRule(id, look)) break;  // it would be told to whoever an alarm that is gone was told to
     } catch (e) {
@@ -659,22 +659,25 @@ const sameRule = (a, b) => a && b ? ["trigger", "to", "quiet"].every(k => a[k] =
    rule that is there. */
 async function settle(d, call, look) {
   const ask = (path, who) => look(path, {stay: true}).catch(e => { throw refused(e) ? e : noAnswer(who); });
-  const moved = Object.assign(new Error("Someone else changed this alarm since. Look at it under Alarms before you save it again"), {unknown: true});
+  const moved = () => {
+    if (d.version == null) Object.assign(d, {id: null, tries: null, ruleVersion: null});  // theirs has that name: this one gets another
+    return Object.assign(new Error("Someone else changed this alarm since. Look at it under Alarms before you save it again"), {unknown: true, moved: true});
+  };
   const open = d.tries.filter(t => t.open).reverse();
   const there = () => ask(alarmAt(d.id), "Sigint").then(v => v.alarm.version, e => { if (e.status === 404) return null; throw e; });
-  let landed = null, sure = !open.length;
+  let landed = null;
   for (const t of open) {
     let same;
     try { same = await call("save_alarm", d.id, {alarm: t.alarm, version: d.version ?? null, dry_run: true}); }
     catch (e) { if (refused(e)) continue; throw noAnswer("Sigint"); }
     if (!same.changed) landed = t;
-    sure = true; break;
+    break;
   }
-  if (!sure && await there() !== (d.version ?? null)) throw moved;
+  if (!landed && await there() !== (d.version ?? null)) throw moved();
   const now = (await ask(alarmAt(d.id) + "/rule", "Dispatch")).rule, rules = d.tries.map(t => t.rule).filter(Boolean);
   if ((now ? now.version : null) !== (d.ruleVersion ?? null)) {
     const ours = now ? [d.wasRule, ...rules].some(r => r && sameRule(r, now.rule)) || !d.wasRule && !rules.length : !d.wasRule;
-    if (!ours) throw moved;
+    if (!ours) throw moved();
   }
   if (landed) {
     d.version = await there(); d.wasRule = landed.rule || (now ? now.rule : null);
@@ -693,7 +696,7 @@ async function putBack(d, e, call, look) {
       else { await call("remove_recipient", d.id, {version: d.ruleVersion}); d.ruleVersion = null; }
     }
     if (!d.tries.some(t => t.open)) { d.tries = null; if (d.version == null) d.id = null; }  // nothing is left of them
-  } catch (_) { e.message += ". Who hears about it couldn't be put back: check it before you leave"; }
+  } catch (x) { e.message += x.moved ? `. ${x.message}` : ". Who hears about it couldn't be put back: check it before you leave"; }
 }
 
 /* The week's readings as one line, with the stretches it would have been going off behind it. */
