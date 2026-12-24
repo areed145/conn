@@ -115,8 +115,9 @@
   .q-stale { color: var(--muted); }
   .over { position: fixed; inset: 0; z-index: 2; display: grid; align-items: end; background: rgba(0,0,0,.45); }
   .sheet { background: var(--bg); border-radius: 18px 18px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); width: 100%; max-width: 640px;
-           margin: 0 auto; max-height: 85vh; overflow-y: auto; } .sheet h2 { font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--fg); margin: 0 0 4px; }
+           margin: 0 auto; max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; } .sheet textarea, .sheet input { font-size: 16px; } .sheet h2 { font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--fg); margin: 0 0 4px; }
   .sheet .actions { margin: 12px 0 0; }
+  body:has(.over) #toast { bottom: auto; top: calc(16px + env(safe-area-inset-top)); }
   .note { color: var(--muted); padding: 16px 0; }
   .err { color: var(--warn); font-size: 14px; }
   #toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
@@ -148,7 +149,11 @@ const session = fetch("/api/session").then(r => r.json()).catch(() => ({}));
 let signIn = false;
 session.then(s => { signIn = !!s.sign_in; if (s.name) { document.getElementById("me").hidden = false; document.getElementById("me-name").textContent = s.name; } });
 const token = () => signIn ? "" : localStorage.getItem("conn-token") || "";
-function login() { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash); return new Promise(() => {}); }
+async function login() {
+  if (tapped && !leaving) { leaving = true; await keepLanding(location.hash); }  // so the answers are up again after it
+  location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash);
+  return new Promise(() => {});
+}
 /* Conn's API never redirects: something that signs people in before Conn does, once its sign-in ran out. Loading the page goes
    through it, and back to where this was. An action isn't sent again by itself, and what was typed for it stays. */
 async function signInAgain(stay) {
@@ -309,8 +314,8 @@ async function caseView(id) {
     ${v.no_news ? `<div class="card"><p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}: the site is quiet, so this may have changed.</p></div>` : ""}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
-    ${open && pending ? `<div id="answer"${up ? ` class="over"` : ""}><div${up ? ` class="sheet" role="dialog" aria-modal="true" aria-label="Answer it"` : ""}>
-        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2><p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}</div>` : ""}
+    ${open && pending ? `<div id="answer"${up ? ` class="over" data-at="${esc(location.hash)}"` : ""}><div${up ? ` class="sheet" role="dialog" aria-modal="true" aria-label="Answer it"` : ""}>
+        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${v.no_news ? `<p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}, so this may have changed.</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}</div>` : ""}
         <div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>
         <button id="decline">False alarm</button><button id="merge">Part of another</button></div>
@@ -337,12 +342,12 @@ async function caseView(id) {
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer");
   const see = () => {  // what was typed stays, in its place on the page
-    tapped = null;
+    if (tapped && tapped.hash === answer.dataset.at) tapped = null;
     answer.removeAttribute("class");
     ["class", "role", "aria-modal", "aria-label"].forEach(a => answer.firstElementChild.removeAttribute(a));
     document.getElementById("gist").remove(); document.getElementById("see").parentElement.remove();
   };
-  if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && tapped) see(); }; }
+  if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
   on("merge", () => { document.getElementById("into").hidden = false; document.getElementById("why").hidden = true; });
@@ -393,6 +398,8 @@ async function commandView(id) {
 
 async function route() {
   if (tapped && tapped.hash !== location.hash) tapped = null;
+  const over = document.querySelector(".over");  // another case's answers must not wait here to be tapped while this one loads
+  if (over && over.dataset.at !== location.hash) over.remove();
   const mine = ++turn;  // an answer the alarm form still waits for draws nothing on another page
   const [, kind, id, part, place] = (location.hash || "#/").split("/");
   try {

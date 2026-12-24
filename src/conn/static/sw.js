@@ -34,10 +34,12 @@ async function show(page) {
     icon: "/static/icon-192.png", data: {hash, title}, ...(actions.length ? {actions} : {}),
   });
 }
+let showing = Promise.resolve();
 self.addEventListener("push", e => {
   let page = {};
   try { page = e.data.json() || {}; } catch (err) { /* shown without its words */ }
-  e.waitUntil(show(page));
+  showing = showing.then(() => show(page));  // in the order they came: a page that waits for its buttons isn't shown over a newer one
+  e.waitUntil(showing);
 });
 
 /* Where to go is also kept for the page to read: a sign-in on the way there loses what follows the # in an address. */
@@ -55,11 +57,12 @@ async function open(hash, tap) {
 async function accept(hash, title, tag) {
   let ok = false;
   try {
-    ok = (await fetch("/api/act", {method: "POST", redirect: "manual", signal: AbortSignal.timeout(8000), headers: {"Content-Type": "application/json"},
+    ok = (await fetch("/api/act", {method: "POST", redirect: "manual", signal: AbortSignal.timeout(5000), headers: {"Content-Type": "application/json"},
       body: JSON.stringify({action: "accept_case", target: caseOf(hash), fields: {}})})).ok;
   } catch (e) { /* not sent, or not answered: the case shows which */ }
-  if (!ok) return open(hash, "open");
-  await self.registration.showNotification("Accepted", {body: title, tag: tag || "", silent: true, icon: "/static/icon-192.png", data: {hash, title}});
+  const say = (words, silent) => self.registration.showNotification(words, {body: title, tag: tag || "", silent, icon: "/static/icon-192.png", data: {hash, title}});
+  if (ok) return say("Accepted", true);
+  try { await open(hash, "open"); } catch (e) { await say("Not accepted yet. Tap to open it", false); }  // a browser lets a page open only so long after a tap
 }
 self.addEventListener("notificationclick", e => {
   const {hash = "", title = ""} = e.notification.data || {};

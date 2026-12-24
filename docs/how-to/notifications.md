@@ -23,7 +23,7 @@ Tap it. Conn opens on the case, and while nobody has answered it, what to do com
 **Part of another**. **See the case first** puts them back in their place on the page.
 
 Chrome and Edge on a computer or Android also show **Accept** and **False alarm** on the notification. Accept is done there and then. False alarm
-opens Conn, to say what it was. iPhones and iPads show no buttons on these notifications. There are none either when Conn can't be asked
+opens Conn, to say what it was. iPhones and iPads show no buttons on these notifications. There are none on a quiet one, nor when Conn can't be asked
 if the case still waits: the sign-in ran out, or a `CONN_TOKEN` is set.
 
 ## What to expect

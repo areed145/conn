@@ -161,6 +161,21 @@ def test_an_accept_that_didnt_go_through_opens_the_case(act: str) -> None:
 
 
 @needs_node
+def test_an_accept_that_didnt_go_through_never_leaves_nothing() -> None:
+    steps = 'self.clients.openWindow = async () => { throw 0; }; await press("accept"); return shown.at(-1).title;'
+    assert asked(steps, act='new Response("", {status: 409})') == "Not accepted yet. Tap to open it"
+
+
+@needs_node
+def test_a_page_that_waits_for_its_buttons_isnt_shown_over_a_newer_one() -> None:
+    slow = f"new Promise(r => setTimeout(() => r({WAITING}), 40))"
+    steps = (
+        f'shown.length = 0; await Promise.all([push({PAGE}), push({{...{PAGE}, title: "Cleared", quiet: true}})]); return shown;'
+    )
+    assert [n["title"] for n in asked(steps, case=slow)] == ["Cleared"]
+
+
+@needs_node
 def test_false_alarm_on_the_notification_opens_the_case_to_say_what_it_was() -> None:
     out, landing = asked('await press("decline"); return [out.slice(1), JSON.parse(kept.get("/m/landing"))];')
     assert out == [["open", "/m/#/case/7"]] and (landing["hash"], landing["tap"]) == ("#/case/7", "decline")
@@ -253,6 +268,58 @@ def test_removing_the_only_way_that_works_asks_first(others: list[tuple[str, str
     ]
     script = (STATIC / "reach.js").read_text()
     assert run(f"{script}\n(async () => lastThatWorks({json.dumps(ways)}, 0))()") is asks
+
+
+def case_page(tapped: str, triage: str = "pending", then: str = "") -> Any:
+    """The case page at #/case/7, as far as its HTML and the answers over it go."""
+    script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function commandView(")]
+    route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
+    fakes = f"""
+      const acts = [], removed = [], els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
+      let turn = 0, tapped = {tapped}, over = null;
+      const el = id => els[id] ||= {{hidden: true, dataset: {{}}, className: "over",
+        firstElementChild: {{removeAttribute() {{}}}},
+        parentElement: {{remove() {{}}}}, remove() {{ removed.push(id); }},
+        removeAttribute() {{ this.className = ""; }}, click() {{ this.onclick(); }}}};
+      const document = {{getElementById: id => main.innerHTML.includes(`id="${{id}}"`) ? el(id) : null,
+        querySelector: () => over}};
+      const esc = x => String(x ?? ""), when = esc, mins = esc, toast = () => {{}}, act = (...a) => acts.push(a);
+      const priority = () => "", impact = priority, alerts = priority, values = priority, timeline = priority, errors = priority;
+      let api = async () => ({{case: {{id: "7", title: "Freezer", state: "open", triage: "{triage}",
+        data: {{response: "Look"}}}}}});
+    """
+    return run(f"{fakes}{script}{route}\n(async () => {{ await caseView('7'); {then} }})()")
+
+
+HERE = '{hash: "#/case/7", how: "open"}'
+
+
+@needs_node
+def test_the_answers_come_up_over_a_case_that_waits_and_was_tapped() -> None:
+    html = "return main.innerHTML;"
+    assert 'class="sheet"' in case_page(HERE, then=html) and "See the case first" in case_page(HERE, then=html)
+    for tapped, triage in (("null", "pending"), ('{hash: "#/case/8", how: "open"}', "pending"), (HERE, "accepted")):
+        got = case_page(tapped, triage, html)
+        assert "sheet" not in got and ('id="accept"' in got) is (triage == "pending")
+    asks = 'return [els.why.hidden, main.innerHTML.includes("sheet")];'
+    assert case_page(HERE.replace("open", "decline"), then=asks) == [False, True]
+
+
+@needs_node
+def test_putting_the_answers_away_forgets_only_their_own_tap() -> None:
+    see = 'els.answer.dataset.at = "#/case/7"; els.see.click(); return [tapped, removed];'
+    assert case_page(HERE, then=see) == [None, ["gist"]]
+    assert case_page(HERE, then='tapped = {hash: "#/case/8"}; ' + see)[0] == {"hash": "#/case/8"}
+
+
+@needs_node
+def test_another_cases_answers_go_before_the_next_case_has_loaded() -> None:
+    go = """
+      const gone = []; over = {dataset: {at: "#/case/7"}, remove() { gone.push(location.hash); }};
+      api = () => new Promise(() => {});
+      route(); location.hash = "#/case/8"; tapped = {hash: "#/case/8", how: "open"}; route(); return [gone, tapped.hash];
+    """
+    assert case_page(HERE, then=go) == [["#/case/8"], "#/case/8"]
 
 
 def test_what_a_home_screen_needs_is_served() -> None:
