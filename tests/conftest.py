@@ -75,6 +75,7 @@ class Fake:
         self.answer: httpx.Response | None = None  # what every POST gets instead of the route's own answer
         self.sites: list[dict[str, Any]] = SITES
         self.reach: list[dict[str, Any]] = []
+        self.alerts: list[dict[str, Any]] = [ALERT]
         self.cases: list[dict[str, Any]] = [CASE]
         self.holds: list[dict[str, Any]] = []  # Helm's
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
@@ -97,7 +98,7 @@ class Fake:
         if req.url.path == "/healthz":
             return httpx.Response(200, json={"ok": True, "site": "home"} | self.health.get(host, {}))
         routes: dict[tuple[str, str, str], Any] = {
-            ("relay", "GET", "/api/messages"): CHAIN if req.url.params.get("correlation") else [ALERT],
+            ("relay", "GET", "/api/messages"): CHAIN if req.url.params.get("correlation") else self.alerts,
             ("relay", "GET", "/api/state"): STATE,
             ("relay", "GET", "/api/state/lt-538b57c98d"): STATE,
             ("relay", "GET", "/api/sources"): SOURCES,

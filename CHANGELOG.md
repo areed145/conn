@@ -28,6 +28,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The Alerts panel has one row an alert, the open ones first, each with its own title. It had a row for each message, and a
+  cleared alert went by its monitor. `kind` is gone from its rows; `state`, `ended` and `priority` are new (#88).
 - Home says in red when pages don't reach someone on call, and why, with or without the On call panel (#87). It said nothing needed
   them. `GET /api/on-call` has `unreached`, by person.
 - Turning notifications on again on a device replaces its old entry under **How to reach me**, also when the first try couldn't be

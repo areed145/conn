@@ -130,3 +130,73 @@ async def test_every_piece_has_its_health_and_where_to_open_it(conn: Conn, fake:
         ("conn", True, ":8110"), ("relay", True, ":8096"), ("sigint", None, ":8098"),  # linked, and not a neighbor
         ("helm", False, "https://helm.example.net"), ("dispatch", True, None), ("seer", True, None),
     ]  # fmt: skip
+
+
+async def test_alerts_are_one_row_each_and_what_is_wrong_now_comes_first(conn: Conn, fake: Fake) -> None:
+    def said(minute: int, what: str, alert: str, **data: str) -> dict[str, object]:
+        return {"id": f"m{minute}", "kind": f"sigint.alert.{what}", "time": f"2026-12-20T08:{minute:02}:00Z",
+                "source": {"service": "sigint", "site": "lake"}, "entities": ["ent_1"],
+                "data": {"alert_id": alert, "monitor": "limits:temperature"} | data}  # fmt: skip
+
+    fake.alerts = [
+        said(0, "closed", "old", ended="2026-12-20T07:59:00Z"),  # it opened before the messages Relay gave
+        said(1, "opened", "freezer", summary="Freezer is warm", priority="normal"),
+        said(2, "opened", "door", summary="Front door is open"),
+        said(3, "updated", "freezer", summary="Freezer is very warm", priority="high"),
+        said(5, "opened", "attic", summary="Attic is hot"),
+        said(6, "closed", "attic", ended="2026-12-20T08:05:30Z"),
+        said(7, "opened", "leak", summary="Leak under the sink"),
+        said(4, "closed", "door", ended="2026-12-20T08:03:30Z"),  # heard late
+        said(3, "opened", "leak", summary="Boiler is off") | {"source": {"service": "sigint", "site": "hewie"}},
+    ]
+    rows = (await conn.panel("alerts"))["rows"]
+    assert [(r["summary"], r["state"]) for r in rows] == [
+        ("Leak under the sink", "open"),
+        ("Boiler is off", "open"),
+        ("Freezer is very warm", "open"),
+        ("Attic is hot", "closed"),
+        ("Front door is open", "closed"),
+        ("limits:temperature", "closed"),
+    ]
+    assert rows[2]["time"] == "2026-12-20T08:01:00Z" and rows[2]["priority"] == "high" and rows[2]["ended"] is None
+    assert rows[4]["ended"] == "2026-12-20T08:03:30Z" and rows[4]["entities"] == ["ent_1"]
+
+
+async def test_alerts_know_when_they_opened_and_leave_out_a_sink_test(conn: Conn, fake: Fake) -> None:
+    def said(sent: str, what: str, alert: str, monitor: str = "limits:temperature", **data: str) -> dict[str, object]:
+        return {"id": sent, "kind": f"sigint.alert.{what}", "time": f"2026-12-20T{sent}:00Z",
+                "source": {"service": "sigint", "site": "lake"},
+                "data": {"alert_id": alert, "monitor": monitor} | data}  # fmt: skip
+
+    fake.alerts = [
+        said("01:00", "opened", "a", summary="Again", started="2026-12-20T01:00:00Z"),
+        said("02:00", "closed", "a", ended="2026-12-20T02:00:00Z"),
+        said("03:00", "opened", "b", summary="Between", started="2026-12-20T03:00:00Z"),
+        said("04:00", "opened", "a", summary="Again", started="2026-12-20T04:00:00Z"),  # Sigint opens the same one again
+        said("11:15", "opened", "c", summary="Found late", started="2026-12-20T08:01:00Z"),
+        said("11:15", "closed", "c", ended="2026-12-20T08:05:00Z"),
+        said("12:00", "opened", "test-1a2b3c4d", "test", summary="Test alert. No action needed."),
+        said("23:10", "closed", "d", ended="2026-12-20 23:00:00+00:00"),  # as pandas writes it
+    ]
+    rows = (await conn.panel("alerts"))["rows"]
+    assert [r["summary"] for r in rows] == ["Again", "Between", "limits:temperature", "Found late"]
+    assert rows[0]["time"] == "2026-12-20T04:00:00Z" and rows[0]["state"] == "open" and rows[0]["ended"] is None
+    assert (rows[3]["time"], rows[3]["ended"]) == ("2026-12-20T08:01:00Z", "2026-12-20T08:05:00Z")
+
+
+async def test_an_alert_stays_closed_on_later_news_and_the_last_to_clear_is_kept(conn: Conn, fake: Fake) -> None:
+    def said(day: int, sent: str, what: str, alert: str, **data: str) -> dict[str, object]:
+        return {"id": f"{alert}{what}", "kind": f"sigint.alert.{what}", "time": f"2026-12-{day}T{sent}:00Z",
+                "source": {"service": "sigint", "site": "lake"},
+                "data": {"alert_id": alert, "monitor": "limits:temperature"} | data}  # fmt: skip
+
+    fake.alerts = [said(19, "08:00", "opened", "long", summary="Long"), said(20, "09:00", "closed", "long")]
+    for i in range(10, 30):
+        fake.alerts += [said(20, f"01:{i}", "opened", f"s{i}"), said(20, f"02:{i}", "closed", f"s{i}")]
+    rows = (await conn.panel("alerts"))["rows"]
+    assert len(rows) == 20 and rows[0]["summary"] == "Long"
+    # Sigint says a cleared one was worse than it thought, after it closed it: nothing closes it a second time
+    fake.alerts.append(said(20, "09:10", "updated", "long", summary="Longer", priority="high"))
+    row = (await conn.panel("alerts"))["rows"][0]
+    assert (row["summary"], row["priority"]) == ("Longer", "high")
+    assert (row["state"], row["ended"]) == ("closed", "2026-12-20T09:00:00Z")

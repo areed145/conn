@@ -77,7 +77,7 @@ HOME = "home"
 # The columns a narrow screen shows, in order. A panel that isn't here, such as another package's, shows its first three.
 FEW: dict[str, tuple[str, ...]] = {
     "health": ("piece", "ok", "detail"),
-    "alerts": ("time", "summary"),
+    "alerts": ("summary", "state", "time"),
     "triage": ("title", "priority"),
     "work": ("title", "due", "state"),
     "handovers": ("offered", "due"),

@@ -7,6 +7,7 @@ A panel returns rows and the columns to show. Conn adds nothing to the data: eve
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from .links import links
@@ -54,15 +55,55 @@ class Health:
 
 
 class Alerts:
+    """What is in alarm now, then what cleared lately: one row an alert, however many messages Sigint sent about it."""
+
     name, title, needs = "alerts", "Alerts", "relay"
-    columns = ["time", "site", "kind", "summary", "entities"]
+    columns = ["summary", "state", "time", "ended", "site", "entities"]
     watches = ["sigint.*.alert.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        msgs = await n.get("relay", "/api/messages", subject="sigint.*.alert.>", limit=50)
-        return [{"time": m.get("time"), "site": (m.get("source") or {}).get("site"), "kind": m.get("kind"),
-                 "summary": (m.get("data") or {}).get("summary") or (m.get("data") or {}).get("monitor"),
-                 "entities": m.get("entities", []), "id": m.get("id")} for m in reversed(msgs)]
+        rows = alerts(await n.get("relay", "/api/messages", subject="sigint.*.alert.>", limit=500))
+        cleared = sorted((r for r in rows if r["state"] == "closed"), key=lambda r: when(r["ended"]), reverse=True)
+        return [r for r in rows if r["state"] == "open"] + cleared[:20]
+
+
+def alerts(msgs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sigint's alerts from its messages: the latest to open comes first. They are read by when each was sent, because a site
+    that was cut off is heard late. Only an opening has the alert's own title, so an alert whose opening isn't among the
+    messages goes by its monitor. A test of Sigint's sinks opens an alert that nothing closes, and isn't one."""
+    got: dict[str, dict[str, Any]] = {}
+    for m in sorted(msgs, key=lambda m: when(m.get("time"))):
+        d = m.get("data") or {}
+        if d.get("monitor") == "test" and str(d.get("alert_id")).startswith("test-"):
+            continue
+        site = (m.get("source") or {}).get("site")
+        key = f"{site}/{d.get('alert_id') or m.get('id')}"  # each site has a Sigint of its own
+        was = got.pop(key, {})
+        kind = str(m.get("kind"))
+        ends = kind.endswith(".closed")
+        closed = ends or (was.get("state") == "closed" and not kind.endswith(".opened"))  # news of a cleared one is just news
+        began = d.get("started") or (None if ends else m.get("time"))
+        opened = began if kind.endswith(".opened") else was.get("time") or began
+        got[key] = {
+            "id": key,
+            "summary": d.get("summary") or was.get("summary") or d.get("monitor"),
+            "state": "closed" if closed else "open",
+            "time": opened,
+            "ended": d.get("ended") or (m.get("time") if ends else was.get("ended")) if closed else None,
+            "priority": d.get("priority") or was.get("priority"),
+            "site": site,
+            "entities": m.get("entities") or was.get("entities") or [],
+        }
+    return sorted(got.values(), key=lambda r: when(r["time"] or r["ended"]), reverse=True)
+
+
+def when(at: Any) -> datetime:
+    """A time in any of the ways the pieces write one, to put in order; the earliest there is when it isn't one."""
+    try:
+        t = datetime.fromisoformat(str(at))
+    except ValueError:
+        return datetime.min.replace(tzinfo=UTC)
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 
 class Work:

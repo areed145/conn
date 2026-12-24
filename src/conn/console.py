@@ -33,7 +33,7 @@ GOOD, WARN, BAD = "#4ade80", "#fbbf24", "#f87171"
 STATE = {
     "online": GOOD, "good": GOOD, "yes": GOOD, "accepted": GOOD, "done": GOOD, "succeeded": GOOD,
     "quiet": BAD, "offline": BAD, "bad": BAD, "stale": BAD, "no": BAD, "urgent": BAD, "failed": BAD, "blocked": BAD,
-    "high": WARN, "uncertain": WARN, "unknown": WARN, "pending": WARN,
+    "high": WARN, "uncertain": WARN, "unknown": WARN, "pending": WARN, "open": WARN,
 }  # fmt: skip
 NARROW = 70  # columns: below this the tables drop what the detail below them repeats
 
@@ -211,7 +211,7 @@ def compact(data: Any) -> str:
     return json.dumps(data, default=str, ensure_ascii=False, separators=(", ", ": "))
 
 
-TIMES = {"time", "at", "opened", "closed", "since", "last_seen", "until", "created", "updated", "accepted"}
+TIMES = {"time", "at", "opened", "closed", "ended", "since", "last_seen", "until", "created", "updated", "accepted"}
 
 
 def cell(column: str, v: Any) -> Text:
