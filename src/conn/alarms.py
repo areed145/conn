@@ -148,6 +148,16 @@ async def one(n: Neighbors, alarm_id: str) -> dict[str, Any]:
     return {"alarm": got, "rule": rule, "errors": errors}
 
 
+async def rule_of(n: Neighbors, alarm_id: str) -> dict[str, Any]:
+    """The recipient rule under an alarm's id, whether or not Sigint has that alarm: one can be left behind."""
+    try:
+        return {"rule": await n.get("dispatch", f"/api/recipients/{quote(alarm_id, safe='')}")}
+    except NeighborError as e:
+        if e.status != 404:
+            raise
+        return {"rule": None}
+
+
 async def attempt(n: Neighbors, alarm: dict[str, Any], since: str) -> Any:
     """When an alarm that isn't saved would have gone off, as Sigint works it out. Nothing is saved or sent."""
     return await n.call("sigint", "POST", "/ops/alarms/try", params={"since": since}, json=alarm, timeout=PATIENCE)

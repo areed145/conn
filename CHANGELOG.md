@@ -26,11 +26,21 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Saving an alarm on the phone that gets no answer can be saved again, also after changing it: the form reads what is there now (#40).
+  When Sigint then refuses it, who hears goes back to what it was before the first try. The alarm's own page shows the change once it is
+  saved, an alarm started while another is being saved stays, a draft that names nobody no longer takes the name of an alarm whose
+  recipient rule was left behind (new route `/api/alarms/{id}/rule`), and a draft keeps **Falling toward** or **Rising toward** before it
+  has a limit.
+- Two alarms of one thing that no alarm record words had the same name in the **Alarms** list. Each says when it goes off now, and a time
+  such as `1d` from a site's own files reads as "1 day" (#81).
 - On the phone, a list, a handover or a command that loads slowly is no longer drawn over the case opened since (#34).
 - Saving an alarm on the phone called the function that turns notifications on, so nothing was saved (#72).
 
 ### Added
 
+- An alarm's page on the phone lists the steps it starts and what they are for, with a way to change them, and a case shows all of its
+  steps and which one it is at (#84). **How cases are worked** says which alarm opens each kind of case. Needs a Dispatch with
+  areed145/dispatch#72; with an older one the pages are as they were.
 - Tapping a notification about a case nobody answered yet brings up what to do and the choices over it: accept, false alarm or part of
   another (#65). Browsers that show buttons on notifications, which an iPhone doesn't, have **Accept** and **False alarm** there.
 - **Alarms** on the phone lists everything that can page a person or open a case, not only the alarms people made: the alarms

@@ -38,6 +38,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /api/alarms` | The alarms people made one at a time: `{alarms, errors}`, from Sigint, each with its recipient `rule` from Dispatch (null when its site's process says who hears). What an owner can't say is empty, and `errors` says why |
 | `GET /api/site-alarms` | What else can reach a person: `{site, rules, errors}`. `site` are the alarms a site came with, from Sigint's `GET /ops/site-alarms`, and `rules` the page rules and triggers, from Dispatch's `GET /api/standing-rules` |
 | `GET /api/alarms/{id}` | One alarm a person made, with its recipient `rule`: `{alarm, rule, errors}` |
+| `GET /api/alarms/{id}/rule` | The recipient `rule` under an alarm's id, from Dispatch, or null: `{rule}`. Also when Sigint has no such alarm, since a rule can be left behind |
 | `POST /api/alarms/try` | `{alarm, since}`: when an alarm that isn't saved would have gone off (default the past `7D`), from Sigint. Nothing is saved or sent. It can take most of a minute on noisy readings |
 | `POST /api/act` | `{action, target, fields, viewer}`: forward an [action](../explanation/actions.md). A signed-in person's action is theirs; `403` for a `viewer` who isn't them, or for the shared token where people sign in. `404` for an unknown action, `422` for a missing target or field. An owner's refusal comes back unchanged, with its own status and message, such as Helm's `409` "the requester can't approve their own command". `502` only if the owner doesn't answer, fails, or won't take Conn's token. |
 

@@ -24,7 +24,7 @@ needs_node = pytest.mark.skipif(NODE is None, reason="needs node")
 
 def js(expr: str) -> Any:
     assert NODE
-    script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js"))
+    script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js", "processes.js"))
     script += f"\nconst esc = x => String(x ?? '');\nconsole.log(JSON.stringify({expr}))"
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
@@ -115,6 +115,24 @@ def test_every_alarm_is_in_one_list_by_name() -> None:
 
 
 @needs_node
+def test_two_alarms_of_one_thing_dont_look_the_same() -> None:
+    """Without an alarm record's words, each is named by when it goes off (areed145/conn#81)."""
+    door = SITE_ALARM | {"id": "d:limits:door", "monitor": "limits:door", "role": "door", "name": "lake/Front Door"}
+    left = door | {"holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": ""}}
+    quiet = door | {"id": "d:silent:door", "monitor": "silent:door", "settings": {"silent_after": "1d", "summary": ""}}
+    html = js(f"cards({json.dumps({'alarms': [], 'site': [left, quiet], 'rules': [], 'errors': {}})})")
+    assert re.findall(r"<b>(.*?)</b>", html) == ["Front Door: no reading for 1 day", "Front Door: on or open for 10 minutes"]
+    assert js("['2min', '1d', '1D', '1h', '1min', '30s'].map(lasts)") == [
+        "2 minutes", "1 day", "1 day", "1 hour", "1 minute", "30 seconds"]  # fmt: skip
+    assert '<option value="2min" selected>2 minutes</option>' in js("options(only('10min'), '2min')")
+    both = {"all": [{"place": "UPS", "role": "battery", "low": 25}]}
+    joined = SITE_ALARM | {"monitor": "conditions:a", "role": None, "conditions": both, "settings": {"summary": ""}}
+    assert js(f"siteTitle({json.dumps(joined)})") == "Bedroom: UPS below 25"
+    assert js("timesWith({'1h': '1 hour', '1D': '1 day'}, '1d')") == {"1h": "1 hour", "1d": "1 day"}
+    assert html.lower().count("no reading for") == 1  # the title says it, so the line below doesn't
+
+
+@needs_node
 def test_what_was_changed_before_goes_with_a_new_change() -> None:
     row = {"change": {"on": False, "low": 55, "to": None, "high": 40}, "settings": {"low": 55, "high": 80}}  # 40 isn't in use
     got = js(f"changeOf({json.dumps(row)}, {{low: 55, summary: 'Cold'}}, {{low: 55, summary: ''}})")
@@ -129,3 +147,44 @@ def test_the_pages_scripts_dont_take_each_others_names() -> None:
     names = [set(re.findall(r"^(?:async )?(?:const|let|function)\s+(\w+)", f, re.M)) for f in files]
     twice = {n for i, x in enumerate(names) for y in names[i + 1 :] for n in x & y}
     assert len(files) > 5 and twice == set()
+
+
+@needs_node
+def test_an_alarm_with_steps_of_its_own_says_whose_they_are_and_shows_them() -> None:
+    own = {"room-cold": {"process": "cold", "to": "ops", "person": None}}
+    rule = HEARS | {"process": "alarm", "alarms": own}
+    usual = {"name": "alarm", "description": "", "steps": [{"name": "triage", "title": "Accept it"}]}
+    cold = {"name": "cold", "description": "Keep the pipes from freezing", "steps": [{"name": "heat", "title": "Check the heat"}]}
+    row, v, both = json.dumps(SITE_ALARM), json.dumps({"rules": [rule], "errors": {}}), json.dumps([usual, cold])
+    assert js(f"saysHeard({row}, {v})") == "Opens a case for ops"
+    assert js(f"saysHeard({{...{row}, record: 'other'}}, {v})") == "Opens a case for on-call"
+    shown = js(f"stepsFor({row}, {v}, {both})")
+    assert "Keep the pipes from freezing" in shown and "Check the heat" in shown and "#/process/cold" in shown
+    assert "Accept it" not in shown and "Accept it" in js(f"stepsFor({{...{row}, record: 'other'}}, {v}, {both})")
+    before = json.dumps({"rules": [HEARS], "errors": {}})
+    assert js(f"stepsFor({row}, {before}, {both})") == "", "a Dispatch that doesn't say which process it starts"
+
+
+@needs_node
+@pytest.mark.parametrize("view", ["siteAlarmView('bedroom:limits:temperature')", "ruleView('trigger:sigint-alarms')"])
+@pytest.mark.parametrize("left", [True, False])
+def test_a_late_answer_is_not_drawn_over_the_page_a_person_went_to(view: str, left: bool) -> None:
+    script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js", "processes.js")) + f"""
+    let answer;
+    const main = {{innerHTML: "the case"}}, esc = String, errors = () => "", priority = () => "", when = String;
+    const location = {{hash: ""}};
+    const document = {{getElementById: () => ({{value: "1"}})}};
+    const api = path => path === "/api/processes"
+      ? new Promise(done => answer = () => done([]))
+      : Promise.resolve({{alarms: [], site: [{json.dumps(SITE_ALARM)}], rules: [{json.dumps(HEARS)}],
+      errors: {{}},
+    }});
+    const drawn = {view};
+    setTimeout(async () => {{
+      if ({json.dumps(left)}) turn++;
+      answer(); await drawn;
+      console.log(main.innerHTML === "the case");
+    }}, 10);"""
+    assert NODE
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.stdout.strip() == json.dumps(left), out.stderr

@@ -58,6 +58,13 @@ function savedOver(name, step, version, from) {
 const seerSays = name => !seers[name] ? "" : `<div class="card"><p><b>Seer made these changes.</b> Check each step before you turn it on.</p>
   ${seers[name].text.map(t => `<p class="meta">“${esc(t)}”</p>`).join("")}${seers[name].left_out.length ? `<p class="err">Not in the steps: ${esc(seers[name].left_out.join("; "))}</p>` : ""}${seers[name].lost ? `<p class="err">Seer's answer was lost on the way, so what you didn't say and what Seer guessed isn't all marked. Look at every step.</p>` : ""}</div>`;
 
+/* Which alarms open its cases: the only ones it is for, or any without steps of its own. */
+function opensIt(p) {
+  if (!p.started_by.length) return "Someone starts the case";
+  const only = p.started_by.every(t => t.alarms) ? p.started_by.flatMap(t => t.alarms) : [];
+  return only.length ? `The alarm ${only.map(a => `“${spoken(a)}”`).join(" or ")} opens the case` : "An alarm or event opens the case";
+}
+
 function stepCard(p, s, i, fresh) {
   const late = lateSays(p, s), m = seerOf(p.name, s), marks = Object.keys(ASKED).filter(k => stepMark(m, k));
   return `<a class="case card step" href="${processLink(p.name, "/" + i)}"><p class="top"><b>${i + 1} · ${esc(titleOf(s))}</b>${fresh ? `<span class="chip normal">${fresh}</span>` : ""}</p>
@@ -87,10 +94,11 @@ async function processView(name) {
   const add = i => `<div class="flow"><a class="add" href="${processLink(name, "/new/" + i)}" aria-label="Add a step ${i ? "after " + esc(titleOf(steps[i - 1])) : "first"}">+</a></div>`;
   const moved = (d || p.changed || {}).site_moved_on;
   main.innerHTML = `<h1>${esc(spoken(p.name))}</h1><p class="meta">${d ? `<span class="chip normal">draft</span><span>${when(d.at)} by ${esc(byWhom(d.by))}</span>`
-      : p.changed ? `<span>changed ${when(p.changed.at)} by ${esc(p.changed.by)}</span>` : esc(p.description)}</p>
+      : p.changed ? `<span>changed ${when(p.changed.at)} by ${esc(p.changed.by)}</span>` : ""}</p>
+    ${p.description ? `<p>${esc(p.description)}</p>` : ""}
     ${d ? `<div class="card"><p><b>Nothing follows this yet.</b> Turn it on and the next case does. Cases that are open keep the steps they have.</p></div>${seerSays(name)}` : ""}
     ${moved ? `<div class="card"><p class="err">The site's setup has brought other steps since. These go before them.</p></div>` : ""}
-    <div class="end">${p.started_by.length ? "An alarm or event opens the case" : "Someone starts the case"}</div>
+    <div class="end">${esc(opensIt(p))}</div>
     ${add(0)}${steps.map((s, i) => stepCard(p, s, i, fresh(s)) + add(i + 1)).join("")}
     <div class="end">The case closes</div>
     ${p.close_on.includes("cleared") ? `<p class="note">It also closes by itself when what opened it clears.</p>` : ""}

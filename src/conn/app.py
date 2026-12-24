@@ -267,6 +267,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One alarm from Sigint, with who hears about it, from Dispatch."""
         return await asked(alarms.one(c.neighbors.as_person(who.token), alarm_id))
 
+    @app.get("/api/alarms/{alarm_id}/rule")
+    async def rule_of(who: Looking, alarm_id: str) -> Any:
+        """The recipient rule under an alarm's id, from Dispatch, also when Sigint has no such alarm."""
+        return await asked(alarms.rule_of(c.neighbors.as_person(who.token), alarm_id))
+
     @app.get("/api/processes")
     async def worked(who: Looking) -> Any:
         """How each kind of case is worked: the processes a person may change, from Dispatch, each with any draft."""
