@@ -122,7 +122,8 @@ class Fake:
             ("dispatch", "GET", "/api/on-call"): [
                 {"role": "on-call", "people": ["adam"], "source": "rota", "until": "2026-12-28T15:00:00Z", "next": ["kate"]}
             ],
-            ("dispatch", "GET", "/cases"): self.cases,
+            ("dispatch", "GET", "/cases"): [
+                c for c in self.cases if req.url.params.get("triage") in (None, c.get("triage", "pending"))],
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
             ("helm", "GET", "/commands"): [COMMAND],
             ("helm", "GET", "/holds"): self.holds,

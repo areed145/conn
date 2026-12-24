@@ -46,6 +46,8 @@ panels: [health, alerts, work, entities]
 conn -c conn.yaml check       # the panel should be listed, with its neighbor
 ```
 
+On the web page it is where `panels:` puts it. In the terminal console it has a tab of its own, after Conn's.
+
 A panel whose neighbor isn't configured says so on screen; one whose neighbor doesn't answer shows the error. The
 other panels keep working either way. To change which subjects a panel watches without changing its code, use
 `live.watch` ([Configuration](../reference/configuration.md)).

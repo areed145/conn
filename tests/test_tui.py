@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any
+from unittest.mock import ANY
 
 import httpx
 import pytest
@@ -15,7 +16,8 @@ from conn import cli
 from conn.app import Conn, create_app
 from conn.console import Server, clean
 from conn.settings import Config
-from conn.tui import FEW, HOME, Ask, ConnConsole, Help, _form, _typed
+from conn.tabs import MOVED
+from conn.tui import HOME, Ask, ConnConsole, Help, _form, _typed
 
 from . import conftest
 from .conftest import CASE, Fake
@@ -84,33 +86,117 @@ async def test_home_says_when_pages_dont_reach_who_is_on_call(console: Any, fake
         assert "pages don't reach" not in shown(app, "#home-view")
 
 
+TABS = ["cases", "alerts", "places", "approvals", "system", "answers"]
+
+
 @pytest.mark.parametrize("size", [(140, 45), (48, 34)])
-async def test_every_panel_has_a_tab_with_its_rows_and_the_first_in_full(console: Any, size: tuple[int, int]) -> None:
+async def test_every_tab_has_its_rows_and_the_first_in_full(console: Any, size: tuple[int, int]) -> None:
     app = console()
     async with app.run_test(size=size) as p:
         await settle(app, p)
-        assert app.tabs == [HOME, *ALL]
-        for i, name in enumerate(ALL, 2):
-            await (p.press(str(i)) if i < 10 else p.pause(app.action_tab(name)))
+        assert app.tabs == [HOME, *TABS]
+        for i, name in enumerate(TABS, 2):
+            await p.press(str(i))
             await settle(app, p)
             table = app.query_one(f"#{name}-rows", DataTable)
-            assert app.tab == name and table.row_count == len(app.panels[name]["rows"]) > 0, name
-            assert len(table.columns) == (len(FEW[name]) if size[0] < 70 else len(app.panels[name]["columns"])), name
-            assert table.max_scroll_x == 0 or size[0] < 70 or name in ("answers", "health"), name
+            assert app.tab == name and table.row_count == len(app.lines[name]) > 0, name
+            assert table.max_scroll_x == 0 or size[0] < 70 or name == "answers", name
             assert len(shown(app, f"#{name}-detail")) > 40, name
 
 
-async def test_a_case_shows_what_every_piece_knows_about_it(console: Any) -> None:
-    app = console(tab="triage")
+def cells(app: ConnConsole, name: str) -> list[list[str]]:
+    table = app.query_one(f"#{name}-rows", DataTable)
+    return [[str(c) for c in table.get_row_at(i)] for i in range(table.row_count)]
+
+
+def keys(app: ConnConsole) -> set[str]:
+    """What the footer offers for the highlighted row."""
+    return {b.binding.description for b in app.screen.active_bindings.values() if b.binding.show}
+
+
+async def test_a_case_is_listed_once_with_yours_first_and_each_row_takes_its_own_keys(console: Any, fake: Fake) -> None:
+    fake.cases = [conftest.FREEZER, CASE, CASE | {"id": "case_3", "title": "Filter is due", "triage": None, "tasks": [step()]}]
+    app = console(tab="cases")
+    async with app.run_test(size=(140, 45)) as p:
+        await settle(app, p)
+        assert [r[:2] for r in cells(app, "cases")] == [
+            ["Boiler pressure low", "yours: Check the boiler"],
+            ["The freezer is filling with frost", "handover by kate to adam"],
+            ["Chest Freezer is warm", "to triage"],
+            ["Filter is due", "Check the door (kate)"],
+            ["On call: on-call", ANY],
+        ]
+        found = []
+        for _ in range(5):
+            found.append(keys(app) & {"claim", "done", "accept", "false alarm", "decline", "withdraw", "hand off"})
+            await p.press("down")
+            await settle(app, p)
+        assert found == [
+            {"claim", "done", "hand off"}, {"accept", "decline", "withdraw"}, {"accept", "false alarm", "hand off"},
+            {"hand off"}, set(),
+        ]  # fmt: skip
+
+
+async def test_system_puts_what_doesnt_work_first(console: Any, fake: Fake) -> None:
+    fake.sites = [conftest.SITES[0], conftest.SITES[0] | {"site": "barn", "status": "quiet", "reason": "no heartbeat"}]
+    fake.reach = [{"person": "adam", "reached": "failing", "problem": "ntfy can't be reached"}]
+    fake.down = {"seer"}
+    app = console(tab="system")
+    async with app.run_test(size=(140, 45)) as p:
+        await settle(app, p)
+        got = cells(app, "system")
+        first = [["pages", "adam", "don't arrive"], ["site", "barn", "quiet"], ["piece", "seer", "down"]]
+        assert [r[:3] for r in got[:3]] == first
+        assert ["source", "homeassistant", "online"] in [r[:3] for r in got] and "open" not in keys(app)
+
+
+async def test_a_look_at_home_opens_the_tab(console: Any) -> None:
+    app = console()
     async with app.run_test(size=(120, 50)) as p:
         await settle(app, p)
-        detail = shown(app, "#triage-detail")
+        lines = ["".join(s.text for s in strip) for strip in app.screen._compositor.render_strips()]
+        row = next(i for i, line in enumerate(lines) if "waits for approval" in line)
+        await p.click(offset=(lines[row].index("command") + 1, row))
+        await settle(app, p)
+        assert app.tab == "approvals"
+
+
+async def test_every_last_value_is_under_places(console: Any) -> None:
+    app = console(["state"], tab="state")  # with no hierarchy they are the whole tab
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        assert app.tab == "places" and cells(app, "places")[0][0].startswith("sensor.chest_freezer_temperature")
+
+
+@pytest.mark.parametrize("panel", ALL)
+async def test_a_panels_name_opens_the_tab_that_has_it(console: Any, panel: str) -> None:
+    app = console(tab=panel)
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        assert app.tab == MOVED[panel]
+
+
+async def test_help_names_only_the_keys_that_work_here(console: Any) -> None:
+    for read_only in (True, False):
+        app = console(read_only=read_only)
+        async with app.run_test(size=(120, 60)) as p:
+            await settle(app, p)
+            await p.press("question_mark")
+            says = str(app.screen.query_one(Static).render())
+            assert ("approve" not in says) is read_only and "open its own console" in says
+
+
+async def test_a_case_shows_what_every_piece_knows_about_it(console: Any) -> None:
+    app = console(["triage"], tab="triage")
+    async with app.run_test(size=(120, 50)) as p:
+        await settle(app, p)
+        detail = shown(app, "#cases-detail")
         for words in ("Check the door", "The food spoils", "2 h", "-4.5 °C", "sigint.alert.opened", "What happened"):
             assert words in detail, words
 
 
 async def test_an_action_asks_first_and_goes_to_the_owner(console: Any, fake: Fake) -> None:
-    app = console(tab="triage")
+    app = console(["triage"], tab="triage")
     async with app.run_test(size=(48, 34)) as p:
         await settle(app, p)
         posts = lambda: [c for c in fake.calls if c[1] == "POST"]  # noqa: E731
@@ -136,7 +222,7 @@ def step(**kw: Any) -> dict[str, Any]:
 
 async def test_a_step_someone_else_has_is_freed_from_its_case(console: Any, fake: Fake) -> None:
     fake.cases = [conftest.FREEZER | {"tasks": [step(id="tsk_0", state="done"), step()]}]
-    app = console(tab="cases")
+    app = console(["cases"], tab="cases")
     async with app.run_test(size=(120, 40), notifications=True) as p:
         await settle(app, p)
         posts = lambda: [c for c in fake.calls if c[1] == "POST"]  # noqa: E731
@@ -211,7 +297,7 @@ async def test_a_console_nobody_signed_in_to_offers_no_approvals(console: Any, f
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
         await p.press("a", "x", "p", "w")
-        app.action_tab("holds")
+        await p.press("down")
         await settle(app, p)
         await p.press("l")
         assert not isinstance(app.screen, Ask) and not [c for c in fake.calls if c[1] == "POST"]
@@ -248,27 +334,27 @@ async def test_a_read_only_console_offers_no_actions(console: Any, fake: Fake) -
 
 async def test_the_selection_stays_while_rows_change_and_the_screen_turns(console: Any, fake: Fake) -> None:
     fake.cases = [conftest.FREEZER | {"id": f"case_{i}", "title": f"Case {i}"} for i in range(6)]
-    app = console(tab="triage")
+    app = console(["triage"], tab="triage")
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
         await p.press("down", "down")
-        assert app.shown["triage"] == "case_2"
+        assert app.shown["cases"] == "case_2"
         fake.cases = [conftest.FREEZER | {"id": "new", "title": "New"}, *fake.cases]
         await p.press("r")
         await settle(app, p)
-        table = app.query_one("#triage-rows", DataTable)
-        assert app.shown["triage"] == "case_2" and table.cursor_row == 3
+        table = app.query_one("#cases-rows", DataTable)
+        assert app.shown["cases"] == "case_2" and table.cursor_row == 3
         await p.resize_terminal(48, 34)
         await settle(app, p)
-        assert len(table.columns) == 2 and app.shown["triage"] == "case_2" and table.cursor_row == 3
+        assert len(table.columns) == 2 and app.shown["cases"] == "case_2" and table.cursor_row == 3
         await p.press("slash", *"case 4", "enter")
-        assert table.row_count == 1 and app.shown["triage"] == "case_4"
+        assert table.row_count == 1 and app.shown["cases"] == "case_4"
         await p.press("escape")
         assert table.row_count == 7
 
 
 async def test_a_second_key_waiting_behind_the_first_does_no_harm(console: Any, fake: Fake) -> None:
-    app = console(tab="triage")
+    app = console(["triage"], tab="triage")
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
         for opened, twice in (("x", "enter"), ("a", "escape"), ("question_mark", "j")):
@@ -282,19 +368,19 @@ async def test_a_second_key_waiting_behind_the_first_does_no_harm(console: Any, 
 
 async def test_an_action_is_about_the_highlighted_row_even_mid_move(console: Any, fake: Fake) -> None:
     fake.cases = [conftest.FREEZER | {"id": f"case_{i}", "title": f"Case {i}"} for i in range(4)]
-    app = console(tab="triage")
+    app = console(["triage"], tab="triage")
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
-        table = app.query_one("#triage-rows", DataTable)
+        table = app.query_one("#cases-rows", DataTable)
         table.move_cursor(row=2)
         app.action_act("accept_case")  # before the message that the row moved
         await p.pause(0.1)
         assert "Case 2" in str(app.screen.query_one("#what", Static).render())
         await p.press("escape")
         table.move_cursor(row=3)
-        app._draw("triage")
+        app._draw("cases")
         await p.pause(0.1)
-        assert table.cursor_row == 3 and app.shown["triage"] == "case_3"
+        assert table.cursor_row == 3 and app.shown["cases"] == "case_3"
         fake.down = {"dispatch"}  # and it is still there after its owner was away
         await p.press("r")
         await settle(app, p)
@@ -338,10 +424,10 @@ async def test_panels_may_have_any_name_and_can_go_away(console: Any, conn: Conn
     app = console(["home", "my.panel", "sites", "sites"], tab="my.panel")
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
-        assert app.tabs == [HOME, "my.panel", "sites"] and app.tab == "my.panel"
+        assert app.tabs == [HOME, "system", "my.panel"] and app.tab == "my.panel"
         assert app.query_one("#my-panel-rows", DataTable).row_count == 1
-        await p.press("right_square_bracket")
-        assert app.tab == "sites" and app.focused is app.query_one("#sites-rows")
+        await p.press("left_square_bracket")
+        assert app.tab == "system" and app.focused is app.query_one("#system-rows")
         await p.press("1")
         real = app.server.get
 
@@ -352,8 +438,8 @@ async def test_panels_may_have_any_name_and_can_go_away(console: Any, conn: Conn
         monkeypatch.setattr(app.server, "get", fewer)
         await p.press("r")
         await settle(app, p)
-        await p.press("3")
-        assert app.tab == "sites"
+        await p.press("2")
+        assert app.tab == "system"
 
 
 @pytest.mark.parametrize("answer", [
@@ -376,10 +462,10 @@ def test_form_values_take_the_type_the_form_names() -> None:
 async def test_brackets_in_other_peoples_text_are_only_text(console: Any, fake: Fake) -> None:
     odd = "[/x] pump [red]"
     fake.cases = [conftest.FREEZER | {"title": odd, "data": {"response": odd}}]
-    app = console(tab="triage")
+    app = console(["triage"], tab="triage")
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
-        assert odd in shown(app, "#triage-detail")
+        assert odd in shown(app, "#cases-detail")
         await p.press("a")
         assert odd in str(app.screen.query_one("#what", Static).render())
 
@@ -435,10 +521,13 @@ async def test_home_opens_every_piece(console: Any, fake: Fake, monkeypatch: pyt
         await p.press("0", "4")
         await p.pause()
         assert opened[1:] == ["http://conn:8104"]
-        app.action_tab("health")
+        app.action_tab("system")
         await settle(app, p)
-        await p.press("o")  # Conn itself
-        await p.press("down", "o", "enter")
+        table = app.query_one("#system-rows", DataTable)
+        for piece in ("conn", "relay"):
+            table.move_cursor(row=[x.row.get("piece") for x in app.lines["system"].values()].index(piece))
+            await settle(app, p)
+            await p.press("o", "enter")
         await p.pause()
         assert opened[2:] == ["http://conn:8096"] * 2
 
@@ -454,6 +543,9 @@ async def test_a_command_is_paused_and_the_hold_lifted_with_why(console: Any, fa
     app = console(["commands", "holds"], tab="holds", viewer="sam")
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
+        assert "lift" not in keys(app)  # that is for the hold, under the command
+        await p.press("down")
+        await settle(app, p)
         await p.press("l", "enter")
         await settle(app, p)
         assert isinstance(app.screen, Ask)  # it needs a reason
@@ -468,5 +560,4 @@ async def test_my_work_names_the_problem_on_a_desk_and_a_phone(console: Any, fak
     app = console(tab="work")
     async with app.run_test(size=(width, 40)) as p:
         await settle(app, p)
-        table = app.query_one("#work-rows", DataTable)
-        assert [str(c) for c in table.get_row_at(0)][:2] == ["Boiler pressure low", "Check the boiler"]
+        assert ["Boiler pressure low", "yours: Check the boiler"] in (cells(app, "cases")[0][i:][:2] for i in (0, 1))

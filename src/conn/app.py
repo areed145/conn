@@ -72,6 +72,7 @@ def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
     if not cfg.http.console or (cfg.sign_in and not cfg.http.token):  # it reads with the token, and there is none
         return False
     try:
+        from .tabs import JOINED
         from .terminal import mount
         from .tui import HOME
     except ImportError as e:
@@ -83,7 +84,7 @@ def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
         # Nobody has said who they are, so it shows things only; and an approved command changes equipment, whatever is set.
         command.append("--no-approvals" if cfg.http.console_act else "--read-only")
     mount(app, piece="conn", command=command, env={"CONN_TOKEN": cfg.http.token} if cfg.http.token else {},
-          token=cfg.http.token, sign_in=cfg.http.console_sign_in, tabs=[HOME, *cfg.panels], limit=cfg.http.consoles)
+          token=cfg.http.token, sign_in=cfg.http.console_sign_in, tabs=[HOME, *JOINED, *cfg.panels], limit=cfg.http.consoles)
     return True
 
 

@@ -14,7 +14,7 @@ two houses and in an oil and gas operations center alike:
 - **Actions** that go to the owner: claim or complete a task, approve or reject a command, ask Seer. The owner
   decides; Conn shows its answer or its refusal.
 - **An overview for agents** over HTTP and MCP, so one call shows the whole picture.
-- **A terminal console**, also in the browser and on a phone, with a tab per panel and the same actions.
+- **A terminal console**, also in the browser and on a phone, with a tab for each question a person asks and the same actions.
 
 Conn keeps no data. Every row on the screen belongs to the piece that shows it, and a piece that is down or not
 configured empties only its own panels.

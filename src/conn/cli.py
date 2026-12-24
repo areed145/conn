@@ -72,7 +72,9 @@ def main(argv: list[str] | None = None) -> None:
     c = p.add_argument_group("console (the default)")
     c.add_argument("--url", help="the Conn to open (default $CONN_URL, else this machine's)")
     c.add_argument("--viewer", help="whose work to show and who is acting (default: that Conn's own viewer)")
-    c.add_argument("--tab", default="home", help="the panel to open on, such as triage or work")
+    c.add_argument(
+        "--tab", default="home", help="the tab to open on, such as cases or system; a panel's name opens the tab that has it"
+    )
     c.add_argument("--read-only", action="store_true", help="only show things: offer no actions")
     c.add_argument("--no-approvals", action="store_true", help="don't offer to approve, reject or pause commands, or lift a hold")
     c.add_argument("--no-splash", action="store_true", help="skip the banner")

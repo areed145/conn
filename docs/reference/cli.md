@@ -1,7 +1,7 @@
 # Command line
 
 ```
-conn [-c CONFIG] [--url URL] [--viewer NAME] [--tab PANEL] [--no-splash]   # the terminal console
+conn [-c CONFIG] [--url URL] [--viewer NAME] [--tab NAME] [--no-splash]   # the terminal console
 conn [-c CONFIG] serve | mcp | overview | check
 ```
 
@@ -11,7 +11,7 @@ machine's port in the config), with `CONN_TOKEN` as its token. It needs the `tui
 | Option | Means |
 |---|---|
 | `--viewer sam` | Whose work to show and who is acting. The default is that Conn's own `viewer`. |
-| `--tab triage` | Open on that panel |
+| `--tab cases` | Open on that [tab](console.md): `cases`, `alerts`, `places`, `approvals`, `system` or `answers`. A panel's name opens the tab that has it |
 | `--read-only` | Only show things: offer no actions |
 | `--no-approvals` | Don't offer to approve, reject or pause commands, or to lift a hold |
 | `--no-splash` | Skip the banner |
