@@ -13,10 +13,11 @@ from rich.console import Console
 from textual.widgets import DataTable, Static
 
 from conn.app import Conn, create_app
-from conn.console import Server, home_view
+from conn.console import Server
 from conn.neighbors import Neighbors
 from conn.settings import Config
-from conn.tui import ConnConsole
+from conn.tabs import lines_of, tabs_for
+from conn.tui import ConnConsole, home_view, keyed
 
 from .test_web import NODE, PHONE, STATIC
 
@@ -95,9 +96,9 @@ def web(pieces: Pieces) -> TestClient:
     return TestClient(start(pieces))
 
 
-def start(pieces: Pieces, hierarchies: list[str] | None = None, **http: Any) -> Any:
+def start(pieces: Pieces, hierarchies: list[str] | None = None, panels: tuple[str, ...] = ("hierarchy",), **http: Any) -> Any:
     urls = {"relay": {"url": "http://relay"}, "lattice": {"url": "http://lattice"}}
-    cfg = Config.model_validate({"viewer": "adam", "panels": ["hierarchy"], "neighbors": urls, "live": {"enabled": False},
+    cfg = Config.model_validate({"viewer": "adam", "panels": list(panels), "neighbors": urls, "live": {"enabled": False},
                                  "hierarchies": hierarchies or [],
                                  "http": {"console": False} | http})  # fmt: skip
     return create_app(cfg, Conn(cfg, Neighbors(cfg, httpx.MockTransport(pieces))))
@@ -184,7 +185,9 @@ def test_home_shows_the_things_and_why_they_have_no_values() -> None:
              "rows": [{"place": "a", "name": "Lake House", "depth": 0, "open": True, "value": "", "quality": None}]}  # fmt: skip
     con = Console(width=100)
     with con.capture() as said:
-        con.print(home_view(100, {}, {"hierarchy": panel}, [], {}))
+        tabs = tabs_for({"hierarchy": panel})
+        lines = {name: keyed(lines_of(t, {"hierarchy": panel})) for name, t in tabs.items()}
+        con.print(home_view(100, tabs, lines, {"hierarchy": panel}, []))
     assert "Lake House" in said.get() and "relay did not answer" in said.get()
 
 
@@ -217,12 +220,12 @@ async def test_the_console_opens_and_closes_a_place(pieces: Pieces) -> None:
             for k in keys:
                 await p.press(k)
                 await p.pause(0.3)
-            table = app.query_one("#hierarchy-rows", DataTable)
+            table = app.query_one("#places-rows", DataTable)
             return [str(table.get_cell_at((i, 0))).strip() for i in range(table.row_count)]
 
         for _ in range(100):
             await p.pause(0.05)
-            if app.info and app.tab == "hierarchy" and app.query_one("#hierarchy-rows", DataTable).row_count:
+            if app.info and app.tab == "places" and app.query_one("#places-rows", DataTable).row_count:
                 break
         assert await press() == ["▾ Hewie", "Attic", "▾ Lake House", "▸ Garage"]
         assert (await press("down", "down", "down", "right"))[3:] == ["▾ Garage", "Temperature", "▸ AC/DC Freezer", "Shelf"]
@@ -231,10 +234,10 @@ async def test_the_console_opens_and_closes_a_place(pieces: Pieces) -> None:
         assert "Door" in await press("down", "down")  # still open once it is read again
         con = Console(width=100)
         with con.capture() as said:
-            con.print(app.query_one("#hierarchy-detail", Static).content)
+            con.print(app.query_one("#places-detail", Static).content)
         assert "closed" in said.get() and "no news since then, 25 h ago" in said.get()
         assert (await press("left", "left"))[5] == "▸ AC/DC Freezer"  # to its parent, then closes that
-        table = app.query_one("#hierarchy-rows", DataTable)
+        table = app.query_one("#places-rows", DataTable)
         table.post_message(DataTable.RowSelected(table, 0, table.ordered_rows[0].key))  # Enter, and the cursor is elsewhere
         assert (await press("r"))[0] == "▸ Hewie"
         await press("right", "right")  # the second before the first is read, or after: open either way
@@ -247,6 +250,26 @@ async def test_the_console_opens_and_closes_a_place(pieces: Pieces) -> None:
             if any(r["value"] == "99" for r in app.panels["hierarchy"]["rows"]):
                 break
         assert "99" in [r["value"] for r in app.panels["hierarchy"]["rows"]]
+
+
+async def test_a_filter_in_places_finds_a_value_lattice_doesnt_know_and_leaves_the_rest_as_it_was(pieces: Pieces) -> None:
+    server = Server("http://conn", None, None, httpx.ASGITransport(app=start(pieces, panels=("hierarchy", "state"))))
+    app = ConnConsole(server, splash=False, tab="places")
+    async with app.run_test(size=(120, 50)) as p:
+        for _ in range(100):
+            await p.pause(0.05)
+            if app.info and app.tab == "places":
+                break
+        for opened in (False, True):
+            app.every_value = opened
+            app._sort("places")
+            before = list(app._visible("places"))
+            await p.press("escape")  # with no filter it changes nothing
+            assert list(app._visible("places")) == before
+            await p.press("slash", *"somewhere", "enter")
+            assert [x.row["name"] for x in app._visible("places").values()] == ["sensor.somewhere else"]
+            await p.press("escape")
+            assert list(app._visible("places")) == before and app.every_value is opened
 
 
 @pytest.mark.skipif(NODE is None, reason="needs node")

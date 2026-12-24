@@ -19,6 +19,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The terminal console has a tab for each question instead of one for each panel: Home, Cases, Alerts, Places, Approvals and System, and
+  Seer's answers when that panel is on. Cases lists what is open in one place, with yours first, and System puts what doesn't work at the top. The
+  footer has only the keys the highlighted row takes, a line under **Needs a look** opens its tab, and empty columns are gone. A
+  panel's name still works for `--tab` and in addresses. The panels, the API and the web page are as they were (#104).
 - Rejecting a command asks why on every screen, and isn't sent without it. The phone's page rejected at the first tap and sent no
   reason (#79).
 - The alarm form on the phone is easier (#63). With `watch` in the config, a search lists each thing once with what it has, so a device

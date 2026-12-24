@@ -20,7 +20,8 @@ the data, so every row is the owner's own.
 | `sites` | Relay `GET /api/sites` | Which sites the hub hears, since when, and when a quiet one was last heard |
 | `answers` | Seer `GET /answers` | Seer's latest answers and the lessons they cite |
 
-Choose which show, and in what order, with `panels:` in the config.
+Choose which show with `panels:` in the config. The web page shows them in that order. The
+[terminal console](../reference/console.md) joins them into tabs, so it asks for fewer places to look.
 
 ## When a piece is down
 

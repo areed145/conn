@@ -467,32 +467,3 @@ def pieces_view(rows: list[Row]) -> RenderableType:
         t.add_row(Text.assemble(dot, (name.capitalize(), Style() if name == "conn" else link)),
                   Text(str(r.get("detail") or "not ok"), style=BAD) if ok is False else dim(says))
     return t
-
-
-def home_view(
-    width: int, info: Row, panels: dict[str, Row], on_call: list[Row], narrow: dict[str, tuple[str, ...]]
-) -> RenderableType:
-    todo: list[RenderableType] = [Text.assemble(("• ", DIM), t) for _, t in attention(panels, on_call)]
-    top: list[RenderableType] = [] if width < NARROW else [banner(width), Text("")]  # a phone saw it at the start
-    out: list[RenderableType] = [*top, heading("Needs a look"), *(todo or [Text("nothing", style=GOOD)])]
-    if (pieces := panels.get("health")) and not pieces["error"]:
-        out += [Text(""), heading(pieces["title"]), pieces_view(pieces["rows"])]
-    for p in panels.values():
-        if p["name"] == "health" and not p["error"]:
-            continue
-        out += [Text(""), Text.assemble((p["title"], f"bold {ACCENT}"), (f"  {len(p['rows'])}", DIM))]
-        if p["error"]:
-            out.append(Text(str(p["error"]), style=BAD if "add " not in p["error"] else DIM))
-        if not p["rows"] and p["error"]:
-            continue
-        if not p["rows"]:
-            out.append(dim("nothing"))
-        else:
-            columns = narrow.get(p["name"], tuple(p["columns"][:3])) if width < NARROW else tuple(p["columns"])
-            t = table(*columns)
-            for r in p["rows"][:5]:
-                t.add_row(*(place_cell(c, r) if "place" in r else cell(c, r.get(c)) for c in columns))
-            out.append(t)
-            if len(p["rows"]) > 5:
-                out.append(dim(f"and {len(p['rows']) - 5} more"))
-    return Group(*out)

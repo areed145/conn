@@ -4,21 +4,32 @@
 same console opens in a shell with `conn` (see [Command line](cli.md)). It reads Conn's own HTTP API, and sends each
 [action](../explanation/actions.md) to the piece that owns it.
 
-![Cases to triage, with the highlighted one in full](../assets/screens/terminal-triage.png)
+![Cases, with the highlighted one in full](../assets/screens/terminal-cases.png)
 
-![Home, with every piece, its health and a link](../assets/screens/terminal-home.png)
+![Home, with what needs a look, every piece and the first cases](../assets/screens/terminal-home.png)
 
-**Home** is the front door to Ops OS: it lists every piece with its health, and a click or tap on a name goes to that piece's
+| Tab | Shows | From the [panels](../explanation/panels.md) |
+|---|---|---|
+| **Home** | What needs a person, each line a link to its tab, then every piece with its health, then the first rows of the other tabs | all of them |
+| **Cases** | Every open case: your own steps first, a row each and **to claim** while nobody has it, then handovers, what waits for triage, and the rest. Who is on call is at the end. A case in full says who has its steps | `work`, `handovers`, `triage`, `cases`, `on_call` |
+| **Alerts** | What is in alarm now, then what cleared lately | `alerts` |
+| **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
+| **Approvals** | Commands that wait for a yes, then what people have on hold | `commands`, `holds` |
+| **System** | Whether everything works, with what doesn't at the top: people whom pages don't reach, sites, pieces and sources | `health`, `sites`, `sources` |
+| **Seer's answers** | Seer's latest answers | `answers` |
+
+A tab is there when the config has at least one of its panels. A panel from another package has a tab of its own, after these. A
+column with nothing in it isn't shown.
+
+**Home** is the front door to Ops OS: a click or tap on a piece's name goes to that piece's
 own console. The links come from [`OPS_OS_LINKS`](configuration.md), and `0` lists them from any tab, here and in every
 other piece's console. A hollow dot is a piece Conn has a link to and doesn't read.
 
-Home also says what needs a person (someone on call whom pages don't reach, quiet sites, pieces that are down, sources that are offline, cases to triage, commands
-to approve, tasks for you), then shows the first rows of each panel. After it comes a tab for each [panel](../explanation/panels.md)
-in the config, in that order.
-
-The highlighted row is shown in full below its table. For a case or a task that is the whole case: what to do and why
+The highlighted row is shown in full below its table. For a case or a step that is the whole case: what to do and why
 it matters, the step it is on, what set off with it, the live values of what it is about, and what happened, from Relay. For a
 command it is the same from Helm.
+
+The keys at the bottom are the ones the highlighted row takes.
 
 | Key | Does |
 |---|---|
@@ -27,14 +38,14 @@ command it is the same from Helm.
 | `/`, `esc` | Show only rows with these words; clear that |
 | `0` | Go to another piece |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
-| `a`, `x`, `m` | On a case: accept it, decline it as a false alarm, or merge it into another |
+| `a`, `x`, `m` | On a case to triage: accept it, decline it as a false alarm, or merge it into another |
 | `o` | On an open case: hand off its step, whoever has it. To `queue:NAME` or `agent:NAME` it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person |
-| `c`, `d` | On a task: claim it, or complete it with what its form asks for |
+| `c`, `d` | On a step of yours: claim it, or complete it with what its form asks for |
 | `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
 | `a`, `x`, `p`, `w` | On a command: approve it, reject it and say why, pause it, or withdraw your own |
 | `l` | On something on hold: lift that, and say why |
 | `a` | On Seer's answers: ask a question |
-| `→`, `←`, `enter` | On a thing in [Where things are](#where-things-are): open it, close it, or whichever it isn't |
+| `→`, `←`, `enter` | On a thing in [Places](#where-things-are): open it, close it, or whichever it isn't |
 | `o`, `enter` | On a piece: open its console |
 
 Each action asks before it is sent. The owner's refusal is shown in its own words, and an owner that doesn't
@@ -61,7 +72,8 @@ close the tab.
 
 ## In the browser
 
-- **Addresses.** Each tab has its own (`/#triage`, `/#work`), for bookmarks and links. A reload comes back to it.
+- **Addresses.** Each tab has its own (`/#cases`, `/#system`), for bookmarks and links. A reload comes back to it. A panel's name
+  works too: `/#triage` opens Cases.
 - **Times** are in the browser's time zone.
 - **On a phone,** tap a tab, a row or a key in the footer, and swipe to scroll. The bar at the bottom has the keys a phone
   lacks. `?fontsize=11` in the address fits more on the screen.

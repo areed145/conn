@@ -1,7 +1,8 @@
 """The terminal console: Conn's main interface for a person, opened by ``conn`` with no command and served in the
 browser at ``/`` by ``conn serve`` (:mod:`conn.terminal`).
 
-It has a tab for each panel this Conn is configured with, after a Home that says what needs a person. The highlighted
+After a Home that says what needs a person it has a tab for each question a person asks, which joins the panels this Conn
+is configured with (:mod:`conn.tabs`). The highlighted
 row is shown in full below its table: a case or a command with what every piece knows about it. The keys act on that row,
 and each action goes to the piece that owns it, whose answer or refusal is shown as it is. Built on `Textual
 <https://textual.textualize.io>`_, and laid out for a phone as well as a wide terminal.
@@ -13,11 +14,12 @@ import asyncio
 import contextlib
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from rich.console import RenderableType
+from rich.console import Group, RenderableType
+from rich.style import Style
 from rich.text import Text
 from textual import on, work
 from textual.app import ComposeResult
@@ -48,6 +50,7 @@ from .console import (
     Unreachable,
 )
 from .switcher import Switching
+from .tabs import MOVED, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
 
 THEME = Theme(
     name="areed145-dark",
@@ -74,26 +77,6 @@ THEME = Theme(
 W = TypeVar("W", bound=Widget)
 HOME = "home"
 
-# The columns a narrow screen shows, in order. A panel that isn't here, such as another package's, shows its first three.
-FEW: dict[str, tuple[str, ...]] = {
-    "health": ("piece", "ok", "detail"),
-    "alerts": ("summary", "state", "time"),
-    "triage": ("title", "priority"),
-    "work": ("case", "title", "due"),
-    "handovers": ("offered", "due"),
-    "on_call": ("role", "people", "warning"),
-    "cases": ("title", "priority", "due"),
-    "commands": ("action", "name", "on_hold"),
-    "holds": ("what", "by"),
-    "answers": ("question", "at"),
-    "state": ("name", "value"),
-    "hierarchy": ("name", "value"),
-    "sources": ("source", "status", "since"),
-    "sites": ("site", "status", "last_seen"),
-}
-# What identifies a row that has no id of its own.
-PARTS = ("piece", "site", "entity", "component", "source", "role")
-
 
 @dataclass(frozen=True)
 class Action:
@@ -118,7 +101,6 @@ TRIAGE = (
 ACTIONS: dict[str, tuple[Action, ...]] = {
     "triage": TRIAGE,
     "cases": (
-        *TRIAGE,
         Action("o", "handoff_task", "hand off", "Hand this case's step to whom?", "to",
                "a person, queue:NAME or agent:NAME", True, step=True),
     ),
@@ -147,6 +129,26 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
 }
 APPROVALS = {"approve_command", "reject_command", "cancel_command", "hold", "lift_hold"}
 
+
+def help_for(tabs: list[str], actions: Callable[[str], list[Action]]) -> str:
+    """The keys, and under each tab only the ones this console offers there."""
+    where = {
+        "triage": ("Cases", "a case to triage"), "cases": ("Cases", "any case"), "work": ("Cases", "a step of yours"),
+        "handovers": ("Cases", "a handover"), "commands": ("Approvals", "a command"), "holds": ("Approvals", "something on hold"),
+        "answers": ("Seer's answers", "ask, any time"),
+    }  # fmt: skip
+    out: list[str] = []
+    for panel, (tab, what) in where.items():
+        if MOVED[panel] in tabs and (offered := actions(panel)):
+            keys = ", ".join(f"[b]{a.key}[/] {a.says}" for a in offered)
+            out.append(f"[b]{tab}[/], {what}\n       {keys}")
+    if "places" in tabs:
+        out.append("[b]Places[/]\n       [b]→[/] open, [b]←[/] close, or [b]enter[/]")
+    if "system" in tabs:
+        out.append("[b]System[/], a piece\n       [b]o[/] open its own console")
+    return HELP.replace("ROWS", "\n".join(out))
+
+
 HELP = f"""[b {ACCENT}]Keys[/]
 
 [b]1-9[/]    a tab, by its number
@@ -160,26 +162,7 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]q[/]      quit
 
 [b {ACCENT}]On the highlighted row[/]
-[b]To triage, Open cases[/]
-       [b]a[/] accept, [b]x[/] false alarm,
-       [b]m[/] part of another case
-[b]Open cases[/]
-       [b]o[/] hand off its step, whoever has it
-[b]My work[/]
-       [b]c[/] claim, [b]d[/] done
-[b]Handovers[/]
-       [b]a[/] accept, [b]x[/] decline, [b]w[/] withdraw
-[b]Waiting for approval[/]
-       [b]a[/] approve, [b]x[/] reject, [b]p[/] pause,
-       [b]w[/] withdraw your own
-[b]On hold[/]
-       [b]l[/] lift, and say why
-[b]Seer's latest answers[/]
-       [b]a[/] ask
-[b]Pieces[/]
-       [b]o[/] open its own console
-[b]Where things are[/]
-       [b]→[/] open, [b]←[/] close, or [b]enter[/]
+ROWS
 
 [b {ACCENT}]Alarms[/]
 See, make and change them on Conn's
@@ -194,33 +177,17 @@ and swipe to scroll.
 [dim]any key closes this[/]"""
 
 
-def key_of(row: Row) -> str:
-    if row.get("place"):  # a thing with two parents is in the hierarchy twice, with one id
-        return str(row["place"])
-    return str(row["id"]) if row.get("id") else "/".join(str(row[k]) for k in PARTS if row.get(k)) or C.compact(row)
-
-
-def keyed(rows: list[Row]) -> dict[str, Row]:
+def keyed(lines: list[Line]) -> dict[str, Line]:
     """The rows by a key each, in order. Two rows a panel can't tell apart still both show."""
-    out: dict[str, Row] = {}
-    for r in rows:
-        k = key = key_of(r)
+    out: dict[str, Line] = {}
+    for line in lines:
+        k = key = line.key
         n = 1
         while key in out:
             n += 1
             key = f"{k} ({n})"
-        out[key] = r
+        out[key] = line
     return out
-
-
-def title_of(row: Row) -> str:
-    """What to call a row in a question about it."""
-    if row.get("action"):
-        found = f" ({row['acts_on']})" if row.get("acts_on") else ""
-        return f"{row.get('name') or row.get('target')}{found}: {row['action']}"
-    if row.get("what") and row.get("by"):
-        return f"{row['what']}, on hold by {row['by']}" + (f": {row['reason']}" if row.get("reason") else "")
-    return str(row.get("title") or row.get("question") or row.get("offered") or key_of(row))
 
 
 class Splash(ModalScreen[None]):
@@ -254,8 +221,12 @@ class Help(ModalScreen[None]):
                              border: round {ACCENT}; }}
     """
 
+    def __init__(self, says: str) -> None:
+        super().__init__()
+        self.says = says
+
     def compose(self) -> ComposeResult:
-        yield VerticalScroll(Static(HELP))
+        yield VerticalScroll(Static(self.says))
 
     def close(self) -> None:
         if self.is_current:  # a second key can be waiting behind the one that closed it
@@ -344,15 +315,17 @@ class PlaceRows(Rows):
     ]
 
 
-def pane_for(title: str, panel: str, tid: str, allowed: set[str]) -> TabPane:
-    """The panel's tab: its table over the highlighted row in full. Its actions are keys in both, and come first in the
-    footer, because a phone's footer shows only a few."""
-    keys = [Binding(a.key, f"app.act('{a.name}')", a.says) for a in ACTIONS.get(panel, ()) if a.name in allowed]
-    if panel == "health":
+def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
+    """The tab: its table over the highlighted row in full. Its actions are keys in both, and come first in the
+    footer, because a phone's footer shows only a few. Only those the highlighted row takes show (``check_action``)."""
+    acts = [a for panel in ("work", "triage", "cases", *tab.panels) for a in ACTIONS.get(panel, ())
+            if MOVED.get(panel, panel) == MOVED.get(tab.panels[0], tab.panels[0])]  # fmt: skip
+    keys = [Binding(a.key, f"app.act('{a.name}')", a.says) for a in dict.fromkeys(acts)]
+    if "health" in tab.panels:
         keys.append(Binding("o", "app.open_piece", "open"))
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
     kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
-    rows = PlaceRows if panel == "hierarchy" else Rows
+    rows = PlaceRows if name == "places" else Rows
     table = rows(id=f"{tid}-rows", cursor_type="row", cursor_foreground_priority="renderable")
     return kind(Content(title), Vertical(table, VerticalScroll(Static(id=f"{tid}-detail"), classes="page")), id=tid)
 
@@ -404,9 +377,15 @@ class ConnConsole(Switching[None]):
         self.where = self.switch_base = server.url
         self.info: Row = {}
         self.panels: dict[str, Row] = {}  # as Conn last gave them, in the order it is configured with
+        self.layout: dict[str, Tab] = {}  # the tabs after Home, by name
+        self.lines: dict[str, dict[str, Line]] = {}  # each tab's rows, by key
+        self.allowed: set[str] = set()  # the actions offered here
+        self.every_value = False  # whether the last values under Places are open
+        self.were_open = False  # and whether they were before a filter opened them
         self.on_call: list[Row] = []  # who holds each role, and whether pages reach them, for Home
-        self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its panel: a panel's name can be anything
+        self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its name: a panel's can be anything
         self.filters: dict[str, str] = {}
+        self.about: dict[str, str] = {}  # and what that row is about
         self.shown: dict[str, str] = {}  # the row each detail shows, by its key
         self.opened: set[str] | None = None  # what is open in the hierarchy, by id; None: as Conn opens it
         self.stale: set[str] = set()  # panels Conn says have changed since they were read
@@ -460,7 +439,7 @@ class ConnConsole(Switching[None]):
     def _redraw(self) -> None:
         if self.tab == HOME:
             self._draw_home()
-        elif self.tab in self.panels:
+        elif self.tab in self.layout:
             self._draw(self.tab)
 
     # -- reading --
@@ -478,7 +457,7 @@ class ConnConsole(Switching[None]):
                 await asyncio.sleep(3)
                 continue
             try:
-                allowed = {a for a in info["actions"] if not self.read_only and (self.approvals or a not in APPROVALS)}
+                self.allowed = {a for a in info["actions"] if not self.read_only and (self.approvals or a not in APPROVALS)}
                 self.panels = {p["name"]: p for p in overview if p["name"] != HOME}  # the first tab has that name
                 viewer, site = self.server.viewer or info["viewer"], info["site"]
                 viewer += " (read only)" if self.read_only else ""
@@ -487,22 +466,24 @@ class ConnConsole(Switching[None]):
                 await asyncio.sleep(3)
                 continue
             tabs = self._base("#tabs", TabbedContent)
-            for i, p in enumerate(self.panels.values(), 2):
-                name = p["name"]
+            self.layout = tabs_for(self.panels)
+            self._sort()  # before the tabs are there: a key can open one while the others are added
+            for i, (name, tab) in enumerate(self.layout.items(), 2):
                 tid = "p-" + tid if (tid := re.sub(r"[^\w-]", "-", name)) in self.ids.values() or tid[:1].isdigit() else tid
                 self.ids[name] = tid if tid not in self.ids.values() else f"{tid}-{i}"
-                await tabs.add_pane(pane_for(f"{i} {p['title']}" if i < 10 else p["title"], name, self.ids[name], allowed))
+                await tabs.add_pane(pane_for(f"{i} {tab.title}" if i < 10 else tab.title, name, tab, self.ids[name]))
             self.info = info
             if self.is_web:  # a page starts without the focus, and the footer would hide the row's keys until a tap
                 self.app_focus = True
             self.where = self.sub_title = f"{site} · {viewer}"
         self._draw_home()
         self._summary()
-        if self.first_tab in self.panels:
-            self.action_tab(self.first_tab)
+        first = self.first_tab if self.first_tab in self.layout else MOVED.get(self.first_tab, self.first_tab)
+        if first in self.layout:
+            self.action_tab(first)
         else:
-            if self.first_tab != HOME:
-                self.notify(f"no panel {self.first_tab!r} here", severity="warning", markup=False)
+            if first != HOME:
+                self.notify(f"no tab {self.first_tab!r} here", severity="warning", markup=False)
             self._focus()
         self.poll()
         self.follow()
@@ -516,7 +497,7 @@ class ConnConsole(Switching[None]):
             now = True
             for _ in range(int(self.every)):
                 await asyncio.sleep(1)
-                if self.stale and (self.tab == HOME or self.tab in self.stale):
+                if self.stale and (self.tab == HOME or self.stale & set(self.layout[self.tab].panels)):
                     break
 
     async def _read(self, name: str) -> None:
@@ -531,19 +512,33 @@ class ConnConsole(Switching[None]):
                     got["hierarchy"] = await self._places()
                 gone = {"rows": [], "error": "this Conn no longer has this panel"}
                 self.panels = {name: got.get(name, p | gone) for name, p in self.panels.items()}
+                self._sort()
                 self._draw_home()
             else:
-                self.stale.discard(name)
+                panels = self.layout[name].panels
+                self.stale.difference_update(panels)
                 asked = self.opened
-                places = name == "hierarchy" and asked is not None
-                got = await (self._places() if places else self.server.get(f"/api/panels/{name}"))
-                if name == "hierarchy" and asked != self.opened:  # something was opened meanwhile, and that is being read
-                    return
-                self.panels[name] = got
+                read = await asyncio.gather(*(self._panel(p) for p in panels))
+                if name == "system":
+                    self.on_call = await self._who_is_on_call("dispatch" in self.info.get("neighbors", ()))
+                fresh: dict[str, Row] = dict(zip(panels, read, strict=True))
+                if asked != self.opened:  # something was opened meanwhile, and that is being read
+                    fresh.pop("hierarchy", None)
+                self.panels |= fresh
+                self._sort(name)
                 self._draw(name)
             self._summary()
         except Unreachable as e:
             self.say(str(e), BAD)
+
+    async def _panel(self, name: str) -> Any:
+        """One panel. When Conn can't give it, its last rows and why, so that the tab's other panels go on."""
+        try:
+            if name == "hierarchy" and self.opened is not None:
+                return await self._places()
+            return await self.server.get(f"/api/panels/{name}")
+        except Unreachable as e:
+            return self.panels[name] | {"error": str(e)}
 
     async def _who_is_on_call(self, asked: bool) -> list[Row]:
         """Who holds each role, and whether pages reach them. Nobody when Dispatch can't say: Home shows a Dispatch that is
@@ -568,30 +563,41 @@ class ConnConsole(Switching[None]):
             await asyncio.sleep(5)
 
     # -- drawing --
+    def _sort(self, *names: str) -> None:
+        """Put the panels' rows on the tabs that show them."""
+        for name in names or self.layout:
+            self.lines[name] = keyed(lines_of(self.layout[name], self.panels, self.on_call, self.every_value))
+
     def _draw_home(self) -> None:
         if self.info:
-            view = C.home_view(self.size.width - 4, self.info, self.panels, self.on_call, FEW)
+            view = home_view(self.size.width - 4, self.layout, self.lines, self.panels, self.on_call)
             self._base("#home-view", Static).update(view)
 
-    def _visible(self, name: str) -> dict[str, Row]:
-        rows = keyed(self.panels[name]["rows"])
+    def _visible(self, name: str) -> dict[str, Line]:
         want = self.filters.get(name, "").lower().split()
-        return {k: r for k, r in rows.items() if all(w in C.compact(r).lower() for w in want)} if want else rows
+        lines = self.lines[name]
+        return {k: x for k, x in lines.items() if all(w in x.text for w in want)} if want else lines
+
+    def _line(self) -> Line | None:
+        """The highlighted row of the tab on the screen."""
+        return self._visible(self.tab).get(self._table(self.tab).key or "") if self.tab in self.layout else None
 
     def _draw(self, name: str) -> None:
-        """Fill the panel's table, staying on the selected row, and show that row in full."""
-        panel, rows = self.panels[name], self._visible(name)
+        """Fill the tab's table, staying on the selected row, and show that row in full."""
+        rows = self._visible(name)
         t = self._table(name)
-        columns = FEW.get(name, tuple(panel["columns"][:3])) if self.size.width < NARROW else panel["columns"]
+        columns = columns_for(self.layout[name], list(rows.values()), self.size.width < NARROW)
         keys = list(rows)
         held = t.key or self.shown.get(name)
+        if held not in rows:  # its key can change, and a key of the keyboard should still be about the same thing
+            held = next((k for k, x in rows.items() if x.about == self.about.get(name)), held)
         at = keys.index(held) if held in rows else min(t.cursor_row, len(keys) - 1) if held else 0
         top = t.scroll_y
         with self.batch_update(), t.prevent(DataTable.RowHighlighted):
             t.clear(columns=True)
             t.add_columns(*(C.label(c) for c in columns))
             for k, r in rows.items():
-                t.add_row(*(C.place_cell(c, r) if "place" in r else C.cell(c, r.get(c)) for c in columns), key=k)
+                t.add_row(*(drawn(c, r) for c in columns), key=k)
             if rows:
                 t.move_cursor(row=at, animate=False, scroll=False)
                 t.scroll_to(y=top if at else 0, animate=False)
@@ -600,17 +606,19 @@ class ConnConsole(Switching[None]):
     def _detail(self, name: str, key: str | None) -> None:
         """Show a row in full: the row itself at once, then the case or command it is, from its owner."""
         view = self._base(f"#{self.ids[name]}-detail", Static)
-        panel = self.panels[name]
+        self.refresh_bindings()  # which keys show depends on the row
+        error = errors_of(self.layout[name], self.panels)
         if key is None:
-            if not panel["error"]:  # back on the same row when its owner answers again
+            if not error:  # back on the same row when its owner answers again
                 self.shown.pop(name, None)
             self.workers.cancel_group(self, "detail")
             empty = "nothing matches the filter" if self.filters.get(name) else "nothing here"
-            view.update(Text(str(panel["error"]), style=BAD) if panel["error"] else C.dim(empty))
+            view.update(Text(error, style=BAD) if error else C.dim(empty))
             return
-        row = keyed(panel["rows"])[key]
-        whole = self._whole(name, row)
-        draw = C.place_view if "place" in row else C.row_view
+        line = self.lines[name][key]
+        self.about[name] = line.about
+        row, whole = line.row, self._whole(line)
+        draw = C.place_view if line.panel == "hierarchy" else _every_view if key == VALUES else C.row_view
         if self.shown.get(name) != key:
             self.shown[name] = key
             view.update(draw(row))
@@ -621,8 +629,9 @@ class ConnConsole(Switching[None]):
         if whole:
             self._fetch(name, key, *whole)
 
-    def _whole(self, name: str, row: Row) -> tuple[str, Callable[[Row], RenderableType]] | None:
-        if name in ("triage", "cases") and row.get("id"):
+    def _whole(self, line: Line) -> tuple[str, Callable[[Row], RenderableType]] | None:
+        name, row = line.panel, line.row
+        if name == "cases" and row.get("id"):
             return f"/api/case/{row['id']}", C.case_view
         if name == "work" and row.get("case_id"):
             return f"/api/case/{row['case_id']}", C.case_view
@@ -653,27 +662,44 @@ class ConnConsole(Switching[None]):
         if name == HOME:
             n = len(C.attention(self.panels, self.on_call))
             return self.say(f"{n} thing{'s' if n > 1 else ''} to look at" if n else "nothing needs you")
-        panel = self.panels[name]
-        if panel["error"]:
-            return self.say(str(panel["error"]), WARN)
-        total, words = len(panel["rows"]), self.filters.get(name)
-        what = f"{len(self._visible(name)):,} of {total:,} match {words!r}" if words else f"{total:,}"
-        self.say(f"{panel['title'].lower()}: {what}")
+        tab, lines = self.layout[name], self.lines[name]
+        if error := errors_of(tab, self.panels):
+            return self.say(error, WARN)
+        words = self.filters.get(name)
+        n = _count(lines.values())
+        what = f"{_count(self._visible(name).values()):,} of {n:,} match {words!r}" if words else f"{n:,}"
+        self.say(f"{tab.title.lower()}: {what}")
 
     # -- acting --
+    def _offered(self, panel: str) -> list[Action]:
+        """What this console may do to a row of this panel."""
+        return [a for a in ACTIONS.get(panel, ()) if a.name in self.allowed]
+
+    def _act_on(self, name: str) -> tuple[Action, Row] | None:
+        """The action, and what of the highlighted row it is about; None when that row doesn't take it."""
+        if name == "ask" and self.tab == "answers":  # it needs no row
+            return next(((a, {"title": "Seer answers from what the other pieces know."}) for a in self._offered("answers")), None)
+        line = self._line()
+        return (
+            next(((a, row) for panel, row in line.acts for a in self._offered(panel) if a.name == name), None) if line else None
+        )
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Show and take only the keys that do something to the highlighted row."""
+        if action == "act" and self.tab in self.layout:
+            return self._act_on(str(parameters[0])) is not None
+        if action == "open_piece" and not parameters and self.tab in self.layout:
+            return (line := self._line()) is not None and line.panel == "health"
+        return super().check_action(action, parameters)
+
     def action_act(self, name: str) -> None:
         """Ask before sending: which row, and what its owner needs to know."""
-        panel = self.tab
-        action = next((a for a in ACTIONS.get(panel, ()) if a.name == name), None)
-        if action is None or self.read_only:
+        panel, found = self.tab, self._act_on(name)
+        if found is None:
             return
-        row = self._visible(panel).get(self._table(panel).key or "")
-        if name == "ask":
-            row = {"title": "Seer answers from what the other pieces know."}
-        if row is None:
-            return self.notify("no row to act on", severity="warning")
+        action, row = found
         if action.step:
-            self._ask_step(action, panel, str(row["id"]))
+            self._ask_step(action, panel, str(row["id"]), str(row.get("title") or ""))
             return
         fields = [(action.ask, action.hint, action.needed)] if action.ask else []
         form = _form(row) if name == "complete_task" else []
@@ -691,7 +717,7 @@ class ConnConsole(Switching[None]):
         return [t for t in got["case"].get("tasks") or [] if t.get("state") in ("ready", "claimed")], got.get("queues") or []
 
     @work(group="act")
-    async def _ask_step(self, action: Action, panel: str, case_id: str) -> None:
+    async def _ask_step(self, action: Action, panel: str, case_id: str, title: str) -> None:
         """Ask about an open step of a case, whoever has it. The panel has only the case, so its steps are read first."""
         try:
             steps, queues = await self._open_steps(case_id)
@@ -705,7 +731,8 @@ class ConnConsole(Switching[None]):
         hint = ", ".join([*(f"queue:{q}" for q in queues[:4]), "agent:NAME or a person"]) if queues else action.hint
         fields = [("step", f"its number, 1 to {len(steps)}", True)] if many else []
         fields += [("to", hint, True), ("note", "what they should know", False)]
-        about = ", ".join((f"{i} " if many else "") + f"{t.get('title')} ({C.holder(t)})" for i, t in enumerate(steps, 1))
+        steps_say = ", ".join((f"{i} " if many else "") + f"{t.get('title')} ({C.holder(t)})" for i, t in enumerate(steps, 1))
+        about = f"{title}: {steps_say}"
 
         def answered(got: dict[str, str] | None) -> None:
             if got is None:
@@ -751,7 +778,7 @@ class ConnConsole(Switching[None]):
         if name:
             row = next((r for r in self.panels["health"]["rows"] if r["piece"] == name), {})
         else:
-            row = self._visible("health").get(self._table("health").key or "", {})
+            row = line.row if (line := self._line()) and line.panel == "health" else {}
         if row.get("piece") == "conn":
             self.notify("you are here")
         elif row.get("url"):
@@ -759,18 +786,27 @@ class ConnConsole(Switching[None]):
         else:
             self.notify("no link to it: OPS_OS_LINKS says where the pieces are", severity="warning")
 
-    @on(DataTable.RowSelected, "#health-rows")
+    @on(DataTable.RowSelected, "#system-rows")
     def _open(self) -> None:
-        self.action_open_piece()
+        if self.tab == "system" and (line := self._line()) and line.panel == "health":
+            self.action_open_piece()
 
     # -- the hierarchy --
     def action_open_place(self, want: bool | None = None, key: str = "") -> None:
         """Open or close the highlighted thing; None does whichever it isn't. Closing one that is shut goes to its parent."""
-        table, rows = self._table("hierarchy"), self._visible("hierarchy")
+        table, rows = self._table("places"), self._visible("places")
         key = key or table.key or ""
-        row = rows.get(key)
-        if row is None:
+        if (line := rows.get(key)) is None:
             return
+        if line.panel == "state":  # these are all here already
+            if key == VALUES and self.every_value is not want:
+                self.every_value = not self.every_value
+                self._sort("places")
+                self._draw("places")
+            elif want is False and VALUES in rows:
+                table.move_cursor(row=list(rows).index(VALUES))
+            return
+        row = line.row
         is_open = row.get("open")
         if is_open is not None and self.opened is not None:  # what was asked for last, which may still be on its way
             is_open = str(row["id"]) in self.opened
@@ -789,7 +825,7 @@ class ConnConsole(Switching[None]):
         self.opened = self.opened ^ {str(row["id"])}
         self.poll(now=True)
 
-    @on(DataTable.RowSelected, "#hierarchy-rows")
+    @on(DataTable.RowSelected, "#places-rows")
     def _toggle_place(self, ev: DataTable.RowSelected) -> None:
         self.action_open_place(key=ev.row_key.value or "")  # the cursor may have moved on
 
@@ -828,7 +864,7 @@ class ConnConsole(Switching[None]):
             self.start()
 
     def action_help(self) -> None:
-        self.push_screen(Help())
+        self.push_screen(Help(help_for(self.tabs, self._offered)))
 
     def action_filter(self) -> None:
         box = self._base("#filter", Input)
@@ -851,8 +887,12 @@ class ConnConsole(Switching[None]):
         self._apply("")
 
     def _apply(self, words: str) -> None:
-        if self.tab in self.panels:
+        if self.tab in self.layout:
+            had = self.filters.get(self.tab, "")
             self.filters[self.tab] = words
+            if self.tab == "places" and bool(words) is not bool(had):  # look through the last values too, then as it was
+                self.were_open, self.every_value = self.every_value, bool(words) or self.were_open
+                self._sort("places")
             self._draw(self.tab)
             self._summary()
 
@@ -860,6 +900,47 @@ class ConnConsole(Switching[None]):
         if event.key == "escape" and self._base("#filter", Input).has_class("open"):
             event.stop()
             self._close_filter()
+
+
+def home_view(
+    width: int, tabs: dict[str, Tab], lines: dict[str, dict[str, Line]], panels: dict[str, Row], on_call: list[Row]
+) -> RenderableType:
+    """What needs a person, each line a way to its tab, then the pieces, then the first rows of every other tab."""
+    todo: list[RenderableType] = []
+    for panel, says in C.attention(panels, on_call):
+        at = "system" if panel == "on_call" and "system" in tabs else MOVED.get(panel, panel)
+        go = Style(meta={"@click": f"app.tab({at!r})"}) if at in tabs else Style.parse(str(says.style))
+        todo.append(Text.assemble(("● ", str(says.style)), (says.plain, go)))  # a link has a color of its own
+    out: list[RenderableType] = [C.heading("Needs a look"), *(todo or [Text("nothing", style=GOOD)])]
+    if (pieces := panels.get("health")) and not pieces["error"]:
+        out += [Text(""), C.heading(pieces["title"]), C.pieces_view(pieces["rows"])]
+    for name, tab in tabs.items():
+        rows, error = list(lines[name].values()), errors_of(tab, panels)
+        if name == "system" and "health" in tab.panels and not error:  # its pieces are above, and what is wrong at the top
+            continue
+        out += [Text(""), Text.assemble((tab.title, f"bold {ACCENT}"), (f"  {_count(rows)}", DIM))]
+        if error:
+            out.append(Text(error, style=DIM if all(e.startswith("add ") for e in error.split("; ")) else BAD))
+        if not rows:
+            out += [] if error else [C.dim("nothing")]
+            continue
+        columns = columns_for(tab, rows[:5], width < NARROW)
+        t = C.table(*columns)
+        for line in rows[:5]:
+            t.add_row(*(drawn(c, line) for c in columns))
+        out.append(t)
+        if len(rows) > 5:
+            out.append(C.dim(f"and {len(rows) - 5} more"))
+    return Group(*out)
+
+
+def _count(lines: Iterable[Line]) -> int:
+    """How many there are. Who is on call isn't a case, and the row that opens the last values isn't a place."""
+    return sum(1 for x in lines if not (x.panel == "on_call" and "role" in x.row) and x.key != VALUES)
+
+
+def _every_view(row: Row) -> RenderableType:
+    return C.dim("Relay's last value of every sensor, by the name its source gives it, whether or not Lattice knows where it is.")
 
 
 def _to(got: dict[str, str]) -> Row:
