@@ -197,11 +197,50 @@ function toast(msg) { const t = document.getElementById("toast"); t.textContent 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", handoff_task: "Offered", offer_handover: "Offered",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back"};
+/* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
+   page. A field says in data-typed what it is for, so a note about one step never turns up under the next. */
+const TYPED = "typed ";
+const typedAt = at => { try { return JSON.parse(sessionStorage.getItem(TYPED + at)) || {}; } catch (e) { return {}; } };
+function keepTyped(at, all) {
+  try { if (Object.keys(all).length) sessionStorage.setItem(TYPED + at, JSON.stringify(all)); else sessionStorage.removeItem(TYPED + at); } catch (e) {}
+}
+main.addEventListener("input", e => {
+  const what = (e.target.dataset || {}).typed;
+  if (!what) return;
+  const {[what]: _, ...others} = typedAt(location.hash);
+  keepTyped(location.hash, e.target.value ? {...others, [what]: e.target.value} : others);  // the newest is the last one
+});
+/* Once a page is drawn: what was typed there, and the box that was open for the newest. */
+function putTyped() {
+  const all = typedAt(location.hash);
+  let newest = null;
+  for (const field of main.querySelectorAll("[data-typed]")) {
+    const what = field.dataset.typed;
+    if (!all[what]) continue;
+    field.value = all[what];
+    if (!newest || Object.keys(all).indexOf(what) > Object.keys(all).indexOf(newest.dataset.typed)) newest = field;
+  }
+  if (newest) newest.closest("[hidden]")?.removeAttribute("hidden");
+}
+document.getElementById("me").addEventListener("submit", () => {  // the next person to sign in here starts with nothing
+  try { Object.keys(sessionStorage).filter(k => k.startsWith(TYPED) || k === "unsent" || k === "alarm-draft").forEach(k => sessionStorage.removeItem(k)); } catch (e) {}
+});
+let acting = false;  // an answer is on its way, so no timer draws its buttons again
 async function act(action, target, fields = {}) {
-  document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
+  const at = location.hash, typed = Object.keys(typedAt(at)).length > 0;
+  const buttons = [...document.querySelectorAll(".actions button")].filter(b => !b.disabled);
+  buttons.forEach(b => b.disabled = true);
   let got = null;
+  acting = true; turn++;  // nor does a redraw that is already on its way
   try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
-  catch (e) { toast(e.message); if (e.status === 401 || location.hash === "#/handover" || action === "handoff_task" || fields.result) { document.querySelectorAll(".actions button").forEach(b => b.disabled = b.id === "done" && !!fields.result); return; } }  // keep what was typed
+  catch (e) {
+    toast(e.message);
+    if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "handoff_task" || fields.result) {
+      buttons.forEach(b => b.disabled = false);  // keep what was typed
+      return;
+    }
+  } finally { acting = false; }
+  if (got) keepTyped(at, {});
   if (got && action === "offer_handover") location.hash = "#/handover/" + encodeURIComponent(got.id);  // draws it
   else route();
 }
@@ -283,7 +322,7 @@ async function handoverView(id) {
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
     ${scope(h)}
     ${open && !mine ? `<div class="actions"><button class="primary wide" id="take">Accept: it's mine now</button><button class="wide" id="no">Decline</button></div>
-      <div id="why" hidden><textarea id="reason" rows="2" placeholder="Why not? (${esc(h.by)} is told)"></textarea>
+      <div id="why" hidden><textarea id="reason" data-typed="reason" rows="2" placeholder="Why not? (${esc(h.by)} is told)"></textarea>
       <div class="actions"><button class="primary wide" id="send-no">Decline</button></div></div>` : ""}
     ${open && mine ? `<div class="actions"><button class="wide" id="back">Take it back</button></div>` : ""}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
@@ -291,6 +330,7 @@ async function handoverView(id) {
   on("no", () => { document.getElementById("why").hidden = false; });
   on("send-no", () => act("decline_handover", h.id, {reason: document.getElementById("reason").value}));
   on("back", () => act("withdraw_handover", h.id));
+  putTyped();
 }
 
 /* The way to the other pieces: each with its health, and a link to its own console. A bare port is on the host this page is open at. */
@@ -330,6 +370,8 @@ async function caseView(id) {
                  ["Respond within", mins(d.respond_within_s)]].filter(([, x]) => x);
   const up = open && pending && !!tapped && tapped.hash === location.hash;  // come from its notification: the answers over the case
   const step = (c.tasks || []).find(t => !["done", "cancelled"].includes(t.state));
+  // Who has the step now: a note to hand it on is for this moment, and isn't put back once it changed hands.
+  const now = step ? esc([step.id, step.state, step.assignee, step.queue, step.offer && step.offer.handover_id].map(x => x || "-").join(" ")) : "";
   main.innerHTML = `<h1>${esc(c.title)}</h1>
     <p class="meta">${priority(c)}<span>${esc(c.state)}${c.triage ? " · " + esc(c.triage) : ""}</span>
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
@@ -341,9 +383,9 @@ async function caseView(id) {
         <div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>
         <button id="decline">False alarm</button><button id="merge">Part of another</button></div>
-        <div id="why" hidden><textarea id="reason" rows="2" placeholder="What was it? (Sigint learns from this)"></textarea>
+        <div id="why" hidden><textarea id="reason" data-typed="reason" rows="2" placeholder="What was it? (Sigint learns from this)"></textarea>
         <div class="actions"><button class="primary wide" id="send-decline">Decline</button></div></div>
-        <div id="into" hidden><input id="into-id" placeholder="The other case's id">
+        <div id="into" hidden><input id="into-id" data-typed="into" placeholder="The other case's id">
         <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div></div>
         ${up ? `<div class="actions"><button class="wide" id="see">See the case first</button></div>` : ""}</div></div>` : ""}
     ${open && !pending && step ? `${step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
@@ -352,13 +394,13 @@ async function caseView(id) {
         ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button></div>
       <div id="fill" hidden>${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
-      <div id="whom" hidden><input id="person" autocapitalize="off" placeholder="Who takes it?">
-        <textarea id="brief" rows="2" placeholder="What should they know?"></textarea>
+      <div id="whom" hidden><input id="person" data-typed="person ${now}" autocapitalize="off" placeholder="Who takes it?">
+        <textarea id="brief" data-typed="brief ${now}" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-give">Offer it</button></div></div>
       <div id="where" hidden><p class="meta">${step.assignee ? `${esc(step.assignee)} has it now. ` : ""}Whoever is in the queue can take it at once.</p>
-        <input id="queue" list="queues" autocapitalize="off" autocomplete="off" placeholder="Which queue?">
+        <input id="queue" data-typed="queue ${now}" list="queues" autocapitalize="off" autocomplete="off" placeholder="Which queue?">
         <datalist id="queues">${(v.queues || []).map(q => `<option value="${esc(q)}">`).join("")}</datalist>
-        <textarea id="told" rows="2" placeholder="What should they know?"></textarea>
+        <textarea id="told" data-typed="told ${now}" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
     ${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
@@ -373,6 +415,7 @@ async function caseView(id) {
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
   on("merge", () => { document.getElementById("into").hidden = false; document.getElementById("why").hidden = true; });
+  putTyped();
   if (up && tapped.how === "decline") document.getElementById("decline").click();
   on("send-decline", () => act("decline_case", c.id, {reason: document.getElementById("reason").value}));
   on("send-merge", () => act("merge_case", c.id, {into: document.getElementById("into-id").value.trim()}));
@@ -394,12 +437,13 @@ async function caseView(id) {
     const queue = document.getElementById("queue").value.trim(), note = document.getElementById("told").value;
     if (!queue) return toast("Which queue?");
     const b = document.getElementById("send-free"), here = location.hash;
-    b.disabled = true;  // a second tap would send it twice
+    b.disabled = true; turn++;  // a second tap would send it twice
     try {  // someone may have claimed it since this page was drawn, and it is theirs then
       const now = ((await api("/api/case/" + encodeURIComponent(c.id), {stay: true})).case.tasks || []).find(t => t.id === step.id) || {};
       if (["state", "assignee", "queue"].some(k => now[k] !== step[k])) { toast("It changed since this page was drawn. Look again."); return location.hash === here && route(); }
     } catch (e) { b.disabled = false; return toast(e.message); }
     if (location.hash !== here) return toast("Not sent: you left the case.");
+    b.disabled = false;
     act("handoff_task", step.id, {queue, note});
   });
   on("send-give", () => act("handoff_task", step.id, {person: document.getElementById("person").value.trim(), note: document.getElementById("brief").value}));
@@ -432,7 +476,8 @@ async function route() {
 window.addEventListener("hashchange", route);
 fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").textContent = h.site || "").catch(() => {});
 firstPage(route);
-const typing = () => [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || x.value !== x.defaultValue);
+/* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
+const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
 setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden])") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
 </script>
 </body>
