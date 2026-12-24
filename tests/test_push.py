@@ -176,6 +176,13 @@ def test_a_page_that_waits_for_its_buttons_isnt_shown_over_a_newer_one() -> None
 
 
 @needs_node
+def test_a_page_that_couldnt_be_shown_doesnt_stop_the_next() -> None:
+    fails = """const as = self.registration.showNotification; shown.length = 0;
+      self.registration.showNotification = async () => { self.registration.showNotification = as; throw new Error("no"); };"""
+    assert len(asked(f"{fails} await push({PAGE}).catch(() => {{}}); await push({PAGE}); return shown;")) == 1
+
+
+@needs_node
 def test_false_alarm_on_the_notification_opens_the_case_to_say_what_it_was() -> None:
     out, landing = asked('await press("decline"); return [out.slice(1), JSON.parse(kept.get("/m/landing"))];')
     assert out == [["open", "/m/#/case/7"]] and (landing["hash"], landing["tap"]) == ("#/case/7", "decline")

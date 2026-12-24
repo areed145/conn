@@ -22,9 +22,9 @@ async function buttons(hash) {
   } catch (e) { return []; }
 }
 
-async function show(page) {
+async function show(page, asked) {
   const tag = page.tag || "", hash = where(page.link || ""), title = page.title || "Something needs a look";
-  const actions = page.quiet ? [] : await buttons(hash);
+  const actions = await asked;
   if (tag) {  // not every browser replaces a notification that has the same tag
     try { (await self.registration.getNotifications({tag})).forEach(n => n.close()); } catch (e) { /* it shows as one more */ }
   }
@@ -38,7 +38,10 @@ let showing = Promise.resolve();
 self.addEventListener("push", e => {
   let page = {};
   try { page = e.data.json() || {}; } catch (err) { /* shown without its words */ }
-  showing = showing.then(() => show(page));  // in the order they came: a page that waits for its buttons isn't shown over a newer one
+  // In the order they came: a page that waits for its buttons isn't shown over a newer one. They are all asked for at once, and
+  // one that couldn't be shown doesn't hold up the next.
+  const asked = page.quiet ? [] : buttons(where(page.link || ""));
+  showing = showing.catch(() => {}).then(() => show(page, asked));
   e.waitUntil(showing);
 });
 
