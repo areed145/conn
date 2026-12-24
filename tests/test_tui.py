@@ -69,6 +69,21 @@ async def test_home_says_what_needs_a_person(console: Any, fake: Fake) -> None:
             assert words in home, words
 
 
+@pytest.mark.parametrize("panels", [ALL, ["triage"]])
+async def test_home_says_when_pages_dont_reach_who_is_on_call(console: Any, fake: Fake, panels: list[str]) -> None:
+    fake.cases = []
+    fake.reach = [{"person": "adam", "reached": "failing", "problem": "ntfy can't be reached; email didn't take it"}]
+    app = console(panels)
+    async with app.run_test(size=(120, 50)) as p:
+        await settle(app, p)
+        assert "pages don't reach adam: ntfy can't be reached; email didn't take it" in shown(app, "#home-view")
+        assert "nothing needs you" not in shown(app, "#status")
+        fake.reach = [{"person": "adam", "reached": "untested", "problem": None}]
+        await p.press("r")
+        await settle(app, p)
+        assert "pages don't reach" not in shown(app, "#home-view")
+
+
 @pytest.mark.parametrize("size", [(140, 45), (48, 34)])
 async def test_every_panel_has_a_tab_with_its_rows_and_the_first_in_full(console: Any, size: tuple[int, int]) -> None:
     app = console()

@@ -12,7 +12,7 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 own console. The links come from [`OPS_OS_LINKS`](configuration.md), and `0` lists them from any tab, here and in every
 other piece's console. A hollow dot is a piece Conn has a link to and doesn't read.
 
-Home also says what needs a person (quiet sites, pieces that are down, sources that are offline, cases to triage, commands
+Home also says what needs a person (someone on call whom pages don't reach, quiet sites, pieces that are down, sources that are offline, cases to triage, commands
 to approve, tasks for you), then shows the first rows of each panel. After it comes a tab for each [panel](../explanation/panels.md)
 in the config, in that order.
 

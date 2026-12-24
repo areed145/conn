@@ -404,6 +404,7 @@ class ConnConsole(Switching[None]):
         self.where = self.switch_base = server.url
         self.info: Row = {}
         self.panels: dict[str, Row] = {}  # as Conn last gave them, in the order it is configured with
+        self.on_call: list[Row] = []  # who holds each role, and whether pages reach them, for Home
         self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its panel: a panel's name can be anything
         self.filters: dict[str, str] = {}
         self.shown: dict[str, str] = {}  # the row each detail shows, by its key
@@ -469,7 +470,9 @@ class ConnConsole(Switching[None]):
         while not self.info:
             try:
                 info = await self.server.get("/api/info")
-                overview = await self.server.get("/api/overview")
+                overview, self.on_call = await asyncio.gather(
+                    self.server.get("/api/overview"), self._who_is_on_call("dispatch" in info.get("neighbors", ()))
+                )
             except Unreachable as e:
                 self.say(str(e), BAD)
                 await asyncio.sleep(3)
@@ -520,7 +523,10 @@ class ConnConsole(Switching[None]):
         try:
             if name == HOME:
                 self.stale.clear()
-                got = {p["name"]: p for p in await self.server.get("/api/overview")}
+                overview, self.on_call = await asyncio.gather(
+                    self.server.get("/api/overview"), self._who_is_on_call("dispatch" in self.info.get("neighbors", ()))
+                )
+                got = {p["name"]: p for p in overview}
                 if self.opened is not None and "hierarchy" in got:  # the overview doesn't know what is open there
                     got["hierarchy"] = await self._places()
                 gone = {"rows": [], "error": "this Conn no longer has this panel"}
@@ -539,6 +545,14 @@ class ConnConsole(Switching[None]):
         except Unreachable as e:
             self.say(str(e), BAD)
 
+    async def _who_is_on_call(self, asked: bool) -> list[Row]:
+        """Who holds each role, and whether pages reach them. Nobody when Dispatch can't say: Home shows a Dispatch that is
+        down."""
+        with contextlib.suppress(Unreachable):
+            if asked:
+                return list(await self.server.get("/api/on-call"))
+        return []
+
     async def _places(self) -> Any:
         """The hierarchy with what is open here."""
         return await self.server.get("/api/hierarchy", open=sorted(self.opened or ()) or [""])
@@ -556,7 +570,7 @@ class ConnConsole(Switching[None]):
     # -- drawing --
     def _draw_home(self) -> None:
         if self.info:
-            view = C.home_view(self.size.width - 4, self.info, self.panels, FEW)
+            view = C.home_view(self.size.width - 4, self.info, self.panels, self.on_call, FEW)
             self._base("#home-view", Static).update(view)
 
     def _visible(self, name: str) -> dict[str, Row]:
@@ -637,7 +651,7 @@ class ConnConsole(Switching[None]):
     def _summary(self) -> None:
         name = self.tab
         if name == HOME:
-            n = len(C.attention(self.panels))
+            n = len(C.attention(self.panels, self.on_call))
             return self.say(f"{n} thing{'s' if n > 1 else ''} to look at" if n else "nothing needs you")
         panel = self.panels[name]
         if panel["error"]:

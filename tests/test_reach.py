@@ -93,6 +93,7 @@ def test_a_role_nobody_may_be_reached_for_has_a_warning() -> None:
     c = start(p)
     rows = c.get("/api/on-call").json()
     assert [r["warning"] for r in rows] == ["kate: no way to be reached", "kate: no way to be reached", None]
+    assert [r["unreached"] for r in rows] == [{"kate": "no way to be reached"}, {"kate": "no way to be reached"}, {}]
     assert p.calls[-1] == ("GET", "relay/api/reach", [("person", "adam"), ("person", "kate")], None)
     assert p.timeout["relay/api/reach"] < 5  # who is on call doesn't wait long for it
     assert c.get("/api/panels/on_call").json()["rows"] == rows
@@ -103,6 +104,7 @@ def test_a_way_nobody_tested_is_a_warning_too() -> None:
     p.relay = httpx.Response(200, json=[ADAM | {"reached": "untested"}, KATE | {"reached": "confirmed", "problem": None}])
     rows = start(p).get("/api/on-call").json()
     assert [r["warning"] for r in rows] == ["adam: no test page has arrived yet", None, None]
+    assert not any(r["unreached"] for r in rows)  # it may well arrive
 
 
 @pytest.mark.parametrize("status", [500, 503, 401])

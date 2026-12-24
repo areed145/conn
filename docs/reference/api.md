@@ -31,7 +31,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /api/processes` | The [processes](https://areed145.github.io/dispatch/explanation/processes/#changing-one-on-a-screen) a person may change, from Dispatch, each with any draft |
 | `GET /api/processes/{name}` | `process`, from Dispatch, and `roles`: every role a step can go to, with who holds it now |
 | `GET /api/reach?viewer=` | How the viewer is [reached](https://areed145.github.io/relay/how-to/page-people/#let-people-choose), from Relay: their ways, how each is doing, and the channels to choose from. A signed-in person sees only their own |
-| `GET /api/on-call` | Who holds each role now, from Dispatch, each with a `warning` when a page might not reach them: nothing works, no test page arrived yet, or Relay can't say |
+| `GET /api/on-call` | Who holds each role now, from Dispatch, each with a `warning` when a page might not reach them: nothing works, no test page arrived yet, or Relay can't say; `unreached` has why, by person, for those pages are known not to reach |
 | `GET /api/pace` | How often Sigint looks at its alarms: `{every}`, such as `5min`, from its `GET /ops/scheduler`. Null when it isn't looking |
 | `GET /api/modes` | Each site's operating mode and the names it has: Sigint's answer to `GET /ops/modes`, or none from a Sigint without it |
 | `GET /api/hears?site=` | Who can be told about an alarm at a site (default Conn's own): `{site, triggers, roles}`, Dispatch's triggers that hear it, and every role with who holds it now |

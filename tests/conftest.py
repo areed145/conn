@@ -74,6 +74,7 @@ class Fake:
         self.text: dict[tuple[str, str], str] = {}  # (host, path) -> a 200 whose body is this text, not JSON
         self.answer: httpx.Response | None = None  # what every POST gets instead of the route's own answer
         self.sites: list[dict[str, Any]] = SITES
+        self.reach: list[dict[str, Any]] = []
         self.cases: list[dict[str, Any]] = [CASE]
         self.holds: list[dict[str, Any]] = []  # Helm's
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
@@ -101,6 +102,7 @@ class Fake:
             ("relay", "GET", "/api/state/lt-538b57c98d"): STATE,
             ("relay", "GET", "/api/sources"): SOURCES,
             ("relay", "GET", "/api/sites"): self.sites,
+            ("relay", "GET", "/api/reach"): self.reach,
             ("dispatch", "GET", "/cases/case_9"): next((c for c in self.cases if c["id"] == "case_9"), FREEZER),
             ("dispatch", "POST", "/cases/case_9/accept"): FREEZER | {"triage": "accepted"},
             ("dispatch", "POST", "/cases/case_9/decline"): FREEZER | {"triage": "declined", "state": "closed"},

@@ -28,6 +28,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Home says in red when pages don't reach someone on call, and why, with or without the On call panel (#87). It said nothing needed
+  them. `GET /api/on-call` has `unreached`, by person.
 - Turning notifications on again on a device replaces its old entry under **How to reach me**, also when the first try couldn't be
   saved or the browser had dropped it by itself (#68).
 - On the phone, what you type for an answer stays until the answer went through: the reason for a false alarm, a declined handover or
