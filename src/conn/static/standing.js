@@ -115,8 +115,8 @@ function stepsFor(g, v, processes) {
 }
 
 async function siteAlarmView(id) {
-  const [v, processes] = await Promise.all([everything(), api("/api/processes").catch(() => [])]);  // without them the alarm still shows
-  if (!v) return;
+  const mine = turn, [v, processes] = await Promise.all([everything(), api("/api/processes").catch(() => [])]);  // without them the alarm still shows
+  if (!v || mine !== turn) return;
   const g = v.site.find(x => x.id === id);
   if (!g) return gone("This alarm", v, "sigint");
   const s = g.settings, shown = [], fields = [], has = k => k in s && k !== "summary";
@@ -153,11 +153,11 @@ const heardLinks = rules => rules.length ? `<p class="note">Told through ${rules
 const saysFields = when => Object.entries(when).map(([k, x]) => `${k.replace(/^data\./, "")} is ${[].concat(x).join(" or ")}`).join("\n");
 
 async function ruleView(id) {
-  const v = await everything();
-  if (!v) return;
+  const mine = turn, [v, processes] = await Promise.all([everything(), api("/api/processes").catch(() => [])]);
+  if (!v || mine !== turn) return;
   const r = v.rules.find(x => x.id === id);
   if (!r) return gone("This", v, "dispatch");
-  const can = k => r.can.includes(k), shown = [], mine = turn, fields = [];
+  const can = k => r.can.includes(k), shown = [], fields = [];
   let roles = [];
   if (can("to")) try { roles = (await api("/api/hears" + (r.site ? "?site=" + encodeURIComponent(r.site) : ""))).roles; } catch (e) { v.errors.dispatch = e.message; }
   if (mine !== turn) return;  // the person has moved on
@@ -174,7 +174,7 @@ async function ruleView(id) {
     ${r.note ? `<div class="card"><p class="err">${esc(r.note.replace(/^./, c => c.toUpperCase()))}</p></div>` : ""}
     ${saidCard([["What it does", r.on ? saysHearing(r) : "Nothing: it is off"], ["When it hears", r.match.map((m, i) => [m, saysFields(r.when[i] || {})].filter(Boolean).join("\n")).join("\nor ")], ["How the case is worked", r.process ? wordy(r.process) : ""], ["With steps of their own", Object.keys(r.alarms || {}).map(wordy).join(", ")],
       ["The original", r.change ? [saysHearing({...r, ...r.own}), text(r.own.title) && `“${r.own.title}”`].filter(Boolean).join("\n") : ""], ["Comes from", r.site ? `${r.site}'s setup` : "Dispatch's config file"]])}
-    ${r.process ? `<p class="note"><a href="${processLink(r.process)}">See or change the steps</a></p>` : ""}
+    ${processes.some(p => p.name === r.process) ? `<p class="note"><a href="${processLink(r.process)}">See or change the steps</a></p>` : ""}
     ${heard.length ? `<p class="note">${r.kind === "trigger" ? "At least " : ""}${heard.length} alarm${heard.length === 1 ? " tells" : "s tell"} people through this.</p>` : ""}
     ${errors(v.errors)}${fields.join("")}${r.can.length ? buttons(r, fields.length > 0) : `<p class="note">A plug-in decides what this hears, so it can't be changed here.</p>`}`;
   wire("rule", r, () => {

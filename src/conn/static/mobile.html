@@ -213,9 +213,9 @@ function alerts(rows) {  // the alarms that joined this case: knock-ons Sigint m
 }
 /* Every step the case goes through, and where it is: a person sees what is coming before they get to it. */
 function steps(c) {
-  if ((c.steps || []).length < 3) return "";  // accept it and do it: the card above and the button say that
-  const latest = Object.fromEntries((c.tasks || []).map(t => [t.step, t]));
-  const says = s => { const t = latest[s.name]; return !t ? "" : t.state === "done" ? "done" : t.state === "cancelled" ? "not done" : "now"; };
+  if (!c.steps || (c.steps.length < 3 && !c.about)) return "";  // accept it and do it: the card above and the button say that
+  const latest = new Map((c.tasks || []).map(t => [t.step, t]));
+  const says = s => { const t = latest.get(s.name); return !t ? "" : t.state === "done" ? "done" : t.state === "cancelled" ? "not done" : "now"; };
   return `<h2>Steps</h2><div class="card">${c.about ? `<p><span class="label">Aim</span>${esc(c.about)}</p>` : ""}<ol class="steps">${c.steps.map(s =>
     `<li class="${says(s).replace(" ", "-")}">${esc(titleOf(s))}${says(s) ? ` <span class="chip ${says(s) === "now" ? "normal" : ""}">${says(s)}</span>` : ""}</li>`).join("")}</ol></div>`;
 }

@@ -90,12 +90,12 @@ def test_the_phone_says_when_the_other_pieces_need_a_vpn(opened: str, url: str, 
 def test_a_case_shows_every_step_and_which_one_it_is_at() -> None:
     found = re.search(r"^function steps\(.*?^}$", PHONE, re.M | re.S)
     assert found and NODE
-    names = ["triage", "heat", "send"]
+    names = ["triage", "heat", "constructor"]
     case = {"about": "Keep the pipes from freezing", "steps": [{"name": n, "title": n.upper()} for n in names],
             "tasks": [{"step": "triage", "state": "done"}, {"step": "heat", "state": "claimed"}]}  # fmt: skip
     script = f"const esc = String, titleOf = s => s.title;\n{found.group()}\n"
     script += f"const c = {json.dumps(case)};\nconsole.log(JSON.stringify([steps(c), steps({{...c, steps: undefined}})]))"
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30)
     shown, older = json.loads(out.stdout)
-    assert [re.sub("<[^>]*>", "", x) for x in re.findall("<li.*?</li>", shown)] == ["TRIAGE done", "HEAT now", "SEND"]
+    assert [re.sub("<[^>]*>", "", x) for x in re.findall("<li.*?</li>", shown)] == ["TRIAGE done", "HEAT now", "CONSTRUCTOR"]
     assert "Keep the pipes from freezing" in shown and older == ""

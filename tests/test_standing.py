@@ -145,3 +145,28 @@ def test_an_alarm_with_steps_of_its_own_says_whose_they_are_and_shows_them() -> 
     assert "Accept it" not in shown and "Accept it" in js(f"stepsFor({{...{row}, record: 'other'}}, {v}, {both})")
     before = json.dumps({"rules": [HEARS], "errors": {}})
     assert js(f"stepsFor({row}, {before}, {both})") == "", "a Dispatch that doesn't say which process it starts"
+
+
+@needs_node
+@pytest.mark.parametrize("view", ["siteAlarmView('bedroom:limits:temperature')", "ruleView('trigger:sigint-alarms')"])
+@pytest.mark.parametrize("left", [True, False])
+def test_a_late_answer_is_not_drawn_over_the_page_a_person_went_to(view: str, left: bool) -> None:
+    script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js", "processes.js")) + f"""
+    let answer;
+    const main = {{innerHTML: "the case"}}, esc = String, errors = () => "", priority = () => "", when = String;
+    const location = {{hash: ""}};
+    const document = {{getElementById: () => ({{value: "1"}})}};
+    const api = path => path === "/api/processes"
+      ? new Promise(done => answer = () => done([]))
+      : Promise.resolve({{alarms: [], site: [{json.dumps(SITE_ALARM)}], rules: [{json.dumps(HEARS)}],
+      errors: {{}},
+    }});
+    const drawn = {view};
+    setTimeout(async () => {{
+      if ({json.dumps(left)}) turn++;
+      answer(); await drawn;
+      console.log(main.innerHTML === "the case");
+    }}, 10);"""
+    assert NODE
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.stdout.strip() == json.dumps(left), out.stderr
