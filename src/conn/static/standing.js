@@ -9,8 +9,10 @@ function shapeOf(g, s = g.settings) {
   return kind === "silent" ? {silent_after: set.silent_after} : kind === "forecast" ? {forecast: set}
     : kind === "conditions" ? {conditions: g.conditions} : {limit: {...set, holds: g.holds}};
 }
-const saysSite = (g, s) => readable(() => saysWhen(shapeOf(g, s), g.unit), "Sigint has it, but this page can't read it");
-const siteTitle = g => text(g.settings.summary) || [bare(g.name), g.role && roleSays(g.role).toLowerCase()].filter(Boolean).join(" ");
+const saysSite = (g, s) => readable(() => saysWhen(shapeOf(g, s), g.unit), UNREAD);
+const unworded = (g, says = saysSite(g)) => g.conditions || says === UNREAD ? says : says.replace(/^./, c => c.toLowerCase());  // conditions start with a name
+/* One that no alarm record words is named by when it goes off too: a thing can have one for its limit and one for its silence. */
+const siteTitle = g => text(g.settings.summary) || `${nameOf({name: bare(g.name), role: g.role})}: ${unworded(g)}`;
 
 /* Which rules an alert of this alarm starts, as far as the alarm's own fields tell: true, false, or null when a rule asks for
    something that only the alert itself will say. Dispatch decides it when one comes. */
@@ -28,12 +30,14 @@ function hears(g, r) {
   const each = r.match.map((m, i) => all3([fitsSubject(m, ["sigint", g.site || null, "alert", "opened"]), fits(r.when[i] || {})]));
   return each.includes(true) ? true : each.includes(null) ? null : false;
 }
-const saysHearing = r => r.kind === "trigger" ? `Opens a case for ${r.person || r.to || "whoever its process says"}` : `${r.quiet ? "One quiet page to" : "Pages"} ${r.to || "whoever has the case"}`;
+/* What a trigger starts for an alarm: the alarm's own process, or the one for every alarm without its own. */
+const startsFor = (g, r) => g && r.alarms && Object.hasOwn(r.alarms, g.record) ? r.alarms[g.record] : r;
+const saysHearing = (r, g) => r.kind === "trigger" ? `Opens a case for ${startsFor(g, r).person || startsFor(g, r).to || "whoever its process says"}` : `${r.quiet ? "One quiet page to" : "Pages"} ${r.to || "whoever has the case"}`;
 function saysHeard(g, v) {
   if (v.errors.dispatch) return "";
   const sure = v.rules.filter(r => hears(g, r)), maybe = v.rules.filter(r => r.on && hears(g, r) === null), on = sure.filter(r => r.on);
   const may = maybe.length ? `It may reach people through ${maybe.map(r => wordy(r.name)).join(", ")} too` : "";
-  if (on.length) return [...on.map(saysHearing), may].filter(Boolean).join(". ");
+  if (on.length) return [...on.map(r => saysHearing(r, g)), may].filter(Boolean).join(". ");
   return may ? may.replace(" too", "") : sure.length ? "Nobody: what tells people about it is off" : "Kept, and nobody is told";
 }
 const chips = (...said) => said.filter(Boolean).map(x => `<span class="chip normal">${esc(x)}</span>`).join("");
@@ -53,18 +57,21 @@ function saysPieceHeard(p, v) {
   if (v.errors.dispatch) return "";
   const through = v.rules.filter(r => r.match.some(m => fitsSubject(m, ["relay", p.site, "piece", "stopped"])));
   const on = through.filter(r => r.on);
-  return on.length ? on.map(saysHearing).join(". ") : through.length ? "Nobody: what tells people about it is off" : "Nobody: Dispatch has no trigger for it";
+  return on.length ? on.map(r => saysHearing(r)).join(". ") : through.length ? "Nobody: what tells people about it is off" : "Nobody: Dispatch has no trigger for it";
 }
 
 /* Every one in one list, by name. Where each came from makes no difference to a person looking for the one that went off. */
 function cards(v) {
   const made = v.alarms.map(a => [titled(a), card("alarm/" + encodeURIComponent(a.id), titled(a), [readable(() => saysWhen(a.alarm, a.unit, a.conditions), UNREAD),
     v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)], saysStage(a))]);
-  const site = v.site.map(g => [siteTitle(g), card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g))]);
+  const site = v.site.map(g => [siteTitle(g), card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [text(g.settings.summary) && saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g))]);
   const rules = v.rules.map(r => [wordy(r.name), card("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off")]);
   const pieces = (v.pieces || []).map(p => [p.title, card("piece/" + encodeURIComponent(p.id), p.title, [saysPiece(p), saysPieceHeard(p, v)], p.on ? p.status === "stopped" ? "stopped now" : "" : "off")]);
   return [...made, ...site, ...rules, ...pieces].sort(([a], [b]) => a.localeCompare(b, undefined, {numeric: true})).map(([, html]) => html).join("");
 }
+
+/* The times to pick from, with the one in use as its owner writes it: 1d takes the place of 1D. */
+const timesWith = (times, now) => ({...Object.fromEntries(Object.entries(times).map(([k, x]) => [x === lasts(now) ? now : k, x])), [now]: lasts(now)});
 
 /* What to send: what was changed before and is in use, with what the form says now and didn't when it was drawn. What no longer
    fits isn't in use, and the form doesn't show it, so it goes. The owner leaves out what is as the site has it. */
@@ -121,9 +128,17 @@ async function everything() {
 }
 const gone = (what, v, owner) => { main.innerHTML = `<p class="err">${v.errors[owner] ? `${esc(what)} can't be read: ${esc(v.errors[owner])}` : `${esc(what)} isn't there any more.`}</p><p><a href="#/alarms">All alarms</a></p>`; };
 
+/* The steps of the case that an alarm opens, and the way to change them. */
+function stepsFor(g, v, processes) {
+  const names = [...new Set(v.rules.filter(r => r.kind === "trigger" && r.on && hears(g, r)).map(r => startsFor(g, r).process))];
+  return processes.filter(p => names.includes(p.name)).map(p => `<h2>Steps when it goes off</h2><div class="card">
+    ${p.description ? `<p><span class="label">Aim</span>${esc(p.description)}</p>` : ""}<ol class="steps">${p.steps.map(s => `<li>${esc(titleOf(s))}</li>`).join("")}</ol>
+    <p><a href="${processLink(p.name)}">Change the steps</a></p></div>`).join("");
+}
+
 async function siteAlarmView(id) {
-  const v = await everything();
-  if (!v) return;
+  const mine = turn, [v, processes] = await Promise.all([everything(), api("/api/processes").catch(() => [])]);  // without them the alarm still shows
+  if (!v || mine !== turn) return;
   const g = v.site.find(x => x.id === id);
   if (!g) return gone("This alarm", v, "sigint");
   const s = g.settings, shown = [], fields = [], has = k => k in s && k !== "summary";
@@ -133,7 +148,7 @@ async function siteAlarmView(id) {
     if (has("low")) add("low", "Goes off below" + unit, input("low", s.low, number));
     if (has("high")) add("high", "Goes off above" + unit, input("high", s.high, number));
   }
-  const choose = (k, times, now) => `<select id="set-${k}">${options(times, now)}</select>`;
+  const choose = (k, times, now) => `<select id="set-${k}">${options(timesWith(times, now), now)}</select>`;
   if (/^(limits|forecast):/.test(g.monitor)) { s.on_delay = s.on_delay || "0min"; add("on_delay", "Once it has been so for", choose("on_delay", TIMES, s.on_delay)); }
   const {"0min": _, ...some} = TIMES;
   if (has("silent_after")) add("silent_after", "No reading for", choose("silent_after", some, s.silent_after));
@@ -143,7 +158,7 @@ async function siteAlarmView(id) {
     ${g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}${g.pending ? `<div class="card"><p>The change counts from Sigint's next look.</p></div>` : ""}
     ${saidCard([["Goes off when", saysSite(g)], ["The original", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
       ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
-    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) : ""}${butRelay(v.errors)}${fields.join("")}${buttons(g, true)}`;
+    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) + stepsFor(g, v, processes) : ""}${butRelay(v.errors)}${fields.join("")}${buttons(g, true)}`;
   wire("alarm", g, () => {
     const now = {};
     for (const k of shown) {
@@ -160,11 +175,11 @@ const heardLinks = rules => rules.length ? `<p class="note">Told through ${rules
 const saysFields = when => Object.entries(when).map(([k, x]) => `${k.replace(/^data\./, "")} is ${[].concat(x).join(" or ")}`).join("\n");
 
 async function ruleView(id) {
-  const v = await everything();
-  if (!v) return;
+  const mine = turn, [v, processes] = await Promise.all([everything(), api("/api/processes").catch(() => [])]);
+  if (!v || mine !== turn) return;
   const r = v.rules.find(x => x.id === id);
   if (!r) return gone("This", v, "dispatch");
-  const can = k => r.can.includes(k), shown = [], mine = turn, fields = [];
+  const can = k => r.can.includes(k), shown = [], fields = [];
   let roles = [];
   if (can("to")) try { roles = (await api("/api/hears" + (r.site ? "?site=" + encodeURIComponent(r.site) : ""))).roles; } catch (e) { v.errors.dispatch = e.message; }
   if (mine !== turn) return;  // the person has moved on
@@ -179,8 +194,9 @@ async function ruleView(id) {
   const heard = r.on ? v.site.filter(g => g.on && hears(g, r)) : [];
   main.innerHTML = `<h1>${esc(wordy(r.name))}</h1><p class="meta">${chips(r.on ? "" : "off")}${changedBy(r)}</p>
     ${r.note ? `<div class="card"><p class="err">${esc(r.note.replace(/^./, c => c.toUpperCase()))}</p></div>` : ""}
-    ${saidCard([["What it does", r.on ? saysHearing(r) : "Nothing: it is off"], ["When it hears", r.match.map((m, i) => [m, saysFields(r.when[i] || {})].filter(Boolean).join("\n")).join("\nor ")], ["How the case is worked", r.process ? wordy(r.process) : ""],
+    ${saidCard([["What it does", r.on ? saysHearing(r) : "Nothing: it is off"], ["When it hears", r.match.map((m, i) => [m, saysFields(r.when[i] || {})].filter(Boolean).join("\n")).join("\nor ")], ["How the case is worked", r.process ? wordy(r.process) : ""], ["With steps of their own", Object.keys(r.alarms || {}).map(wordy).join(", ")],
       ["The original", r.change ? [saysHearing({...r, ...r.own}), text(r.own.title) && `“${r.own.title}”`].filter(Boolean).join("\n") : ""], ["Comes from", r.site ? `${r.site}'s setup` : "Dispatch's config file"]])}
+    ${processes.some(p => p.name === r.process) ? `<p class="note"><a href="${processLink(r.process)}">See or change the steps</a></p>` : ""}
     ${heard.length ? `<p class="note">${r.kind === "trigger" ? "At least " : ""}${heard.length} alarm${heard.length === 1 ? " tells" : "s tell"} people through this.</p>` : ""}
     ${butRelay(v.errors)}${fields.join("")}${r.can.length ? buttons(r, fields.length > 0) : `<p class="note">A plug-in decides what this hears, so it can't be changed here.</p>`}`;
   wire("rule", r, () => {
