@@ -151,6 +151,18 @@ async def test_a_step_someone_else_has_is_freed_from_its_case(console: Any, fake
         assert not isinstance(app.screen, Ask) and "no open step" in list(app._notifications)[-1].message
 
 
+async def test_a_rejection_needs_its_reason(console: Any, fake: Fake) -> None:
+    app = console(tab="commands", viewer="sam")
+    async with app.run_test(size=(120, 40), notifications=True) as p:
+        await settle(app, p)
+        await p.press("x", "enter")
+        await settle(app, p)
+        assert isinstance(app.screen, Ask) and not [c for c in fake.calls if c[1] == "POST"]
+        await p.press(*"stuck", "enter")
+        await settle(app, p)
+        assert ("helm", "POST", "/commands/cmd_1/reject", {"by": "sam", "note": "stuck"}) in fake.calls
+
+
 async def test_the_owners_refusal_is_shown_in_its_own_words(console: Any, fake: Fake) -> None:
     said = "a requester can't approve [/their] own command"
     fake.answer = httpx.Response(409, json={"detail": said})
