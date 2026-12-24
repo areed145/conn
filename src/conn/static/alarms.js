@@ -659,28 +659,32 @@ const sameRule = (a, b) => a && b ? ["trigger", "to", "quiet"].every(k => a[k] =
    rule that is there. */
 async function settle(d, call, look) {
   const ask = (path, who) => look(path, {stay: true}).catch(e => { throw refused(e) ? e : noAnswer(who); });
+  let landed = null;
   const moved = () => {
-    if (d.version == null) Object.assign(d, {id: null, tries: null, ruleVersion: null});  // theirs has that name: this one gets another
-    return Object.assign(new Error("Someone else changed this alarm since. Look at it under Alarms before you save it again"), {unknown: true, moved: true});
+    if (d.version == null && !landed) Object.assign(d, {id: null, tries: null, ruleVersion: null});  // theirs has that name: this one gets another
+    return Object.assign(new Error("Someone else changed this alarm since. Look at it under Alarms, also at who hears, before you save it again"), {unknown: true, moved: true});
   };
   const open = d.tries.filter(t => t.open).reverse();
   const there = () => ask(alarmAt(d.id), "Sigint").then(v => v.alarm.version, e => { if (e.status === 404) return null; throw e; });
-  let landed = null;
+  const check = async t => {
+    try { return await call("save_alarm", d.id, {alarm: t.alarm, version: d.version ?? null, dry_run: true}); }
+    catch (e) { if (refused(e)) return null; throw noAnswer("Sigint"); }
+  };
   for (const t of open) {
-    let same;
-    try { same = await call("save_alarm", d.id, {alarm: t.alarm, version: d.version ?? null, dry_run: true}); }
-    catch (e) { if (refused(e)) continue; throw noAnswer("Sigint"); }
-    if (!same.changed) landed = t;
-    break;
+    const same = await check(t);
+    if (same && !same.changed) landed = t;
+    if (same) break;
   }
+  const version = landed && await there();
+  if (landed) { const same = await check(landed); if (!same || same.changed) throw moved(); }  // changed before its version was read
   if (!landed && await there() !== (d.version ?? null)) throw moved();
   const now = (await ask(alarmAt(d.id) + "/rule", "Dispatch")).rule, rules = d.tries.map(t => t.rule).filter(Boolean);
   if ((now ? now.version : null) !== (d.ruleVersion ?? null)) {
-    const ours = now ? [d.wasRule, ...rules].some(r => r && sameRule(r, now.rule)) || !d.wasRule && !rules.length : !d.wasRule;
+    const ours = now ? [d.back && d.wasRule, ...rules].some(r => r && sameRule(r, now.rule)) || !d.wasRule && !rules.length : !d.wasRule;
     if (!ours) throw moved();
   }
   if (landed) {
-    d.version = await there(); d.wasRule = landed.rule || (now ? now.rule : null);
+    d.version = version; d.wasRule = landed.rule || (now ? now.rule : null);
     d.tries.forEach(t => { t.open = false; });  // no other one can arrive: each was for the version before
   }
   d.ruleVersion = now ? now.version : null;
@@ -692,8 +696,10 @@ async function putBack(d, e, call, look) {
   try {
     const now = await settle(d, call, look), was = d.wasRule;
     if (!sameRule(now && now.rule, was)) {
+      d.back = true;  // until its answer comes, what was there before can be this form's doing
       if (was) d.ruleVersion = (await call("save_recipient", d.id, {rule: was, version: d.ruleVersion})).version;
       else { await call("remove_recipient", d.id, {version: d.ruleVersion}); d.ruleVersion = null; }
+      d.back = false;
     }
     if (!d.tries.some(t => t.open)) { d.tries = null; if (d.version == null) d.id = null; }  // nothing is left of them
   } catch (x) { e.message += x.moved ? `. ${x.message}` : ". Who hears about it couldn't be put back: check it before you leave"; }

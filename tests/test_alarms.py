@@ -844,6 +844,32 @@ def test_a_page_reloaded_during_a_save_knows_of_it(before: str, arrived: bool, a
 
 
 @needs_node
+def test_what_somebody_else_does_after_a_save_that_arrived_isnt_undone() -> None:
+    said = """const said = async (c = call) => { try { return (await turnOn(d, c, "on", look)).id; }
+        catch (e) { return e.message; } };
+      late.never = []; const theirs = "Someone else changed this alarm since";"""
+    # who hears is set back to what it was, which this form didn't do
+    back = f"""{OLD} {said} d.to = "kate"; late.never.push("save_alarm"); await go(d);
+      put("rule", "cold", "rule", {{rule: {{trigger: "t", to: "ben", quiet: false}}, version: 2}});
+      return [(await said()).startsWith(theirs), hears("cold")];"""
+    assert saving(back) == [True, "ben"]
+    # the alarm is changed just before its version is read
+    alarm = f"""{OLD} {said} lose.push("save_alarm"); await go(d); let n = 0; d.limit = "40";
+      const slow = async (a, id, f) => {{
+        const got = await real(a, id, f);
+        if (!n++) put("alarm", "cold", "alarm", {{alarm: {{summary: "Theirs"}}, version: 2}});
+        return got;
+      }}, real = call;
+      return [(await said(slow)).startsWith(theirs), kept.alarm.cold.alarm.summary];"""
+    assert saving(alarm) == [True, "Theirs"]
+    # a new one that did arrive isn't made twice when only who hears was changed since
+    new = f"""{said} lose.push("save_alarm"); await go(d);
+      put("rule", "cold", "rule", {{rule: {{trigger: "t", to: "ben", quiet: false}}, version: 1}});
+      return [(await said()).startsWith(theirs), (await said()).startsWith(theirs), Object.keys(kept.alarm), hears("cold")];"""
+    assert saving(new) == [True, True, ["cold"], "ben"]
+
+
+@needs_node
 def test_a_new_name_never_touches_who_hears_about_another_alarm() -> None:
     then = """put("alarm", "warm", "alarm", {alarm: {summary: "Warm"}}); put("rule", "warm", "rule", {rule: {to: "ben"}});
       refuse.push("save_alarm", "remove_recipient"); const first = await go(d);
