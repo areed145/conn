@@ -32,6 +32,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On the phone, what you type for an answer stays until the answer went through: the reason for a false alarm, a declined handover or
+  a rejected command, the other case's id, a note to hand a step on, and a sentence for Seer on a process. A sign-in on the way keeps it too (#67).
+- When Conn can't be reached, the phone's page says so and offers to try again, instead of the browser's own error (#76). This holds
+  for a device that has Conn on its Home Screen or has notifications on, once it has opened this version.
 - Saving an alarm on the phone that gets no answer can be saved again, also after changing it: the form reads what is there now (#40).
   When Sigint then refuses it, who hears goes back to what it was before the first try. The alarm's own page shows the change once it is
   saved, an alarm started while another is being saved stays, a draft that names nobody no longer takes the name of an alarm whose

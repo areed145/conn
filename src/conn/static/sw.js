@@ -1,5 +1,6 @@
 /* Conn's service worker: shows a page Relay sent this device as a notification, and opens what it is about (areed145/conn#59).
-   It answers no requests and keeps no pages, so whatever signs people in before Conn works as it does without it. */
+   It keeps no pages, and only when loading Conn's own page fails does it answer instead (areed145/conn#76), so whatever signs
+   people in before Conn works as it does without it. */
 const LANDING = "conn-landing";  // the same name as in push.js, which reads it
 
 /* A page's link is made for the site; only where in Conn it leads counts, never which host it names. */
@@ -9,6 +10,39 @@ function where(link) {
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+
+/* Said when Conn's page can't be loaded: nothing answered, or what stands before Conn did and couldn't reach it. */
+const UNREACHED = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Conn</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root { --bg: #f6f5f3; --fg: #1c1917; --muted: #6f6a65; --accent: #0a63c8; --accent-fg: #ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111217; --fg: #f3f1ee; --muted: #9fa1ab; --accent: #2e96ff; --accent-fg: #0b0c0f; } }
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; box-sizing: border-box; text-align: center;
+         background: var(--bg); color: var(--fg); font: 16px/1.5 "DM Sans", system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 6px; } p { margin: 0 0 20px; max-width: 34ch; color: var(--muted); }
+  button { min-height: 52px; border: 0; border-radius: 12px; font: inherit; font-weight: 600; background: var(--accent); color: var(--accent-fg); }
+</style></head><body><h1>Conn can't be reached</h1>
+<p>This device may be offline, or the place where Conn runs is.</p><button id="again">Try again</button>
+<script>
+  document.getElementById("again").onclick = async function () {
+    this.disabled = true; this.textContent = "Trying…";
+    try {  // a sign-in may come first, which loses what follows the # in the address; a tapped notification's stays, however long this took
+      const kept = await caches.open("${LANDING}"), r = await kept.match("/m/landing"), was = r ? await r.json() : null;
+      const to = was && (was.hash === location.hash || Date.now() - was.at < 600000) ? was : {hash: location.hash, tap: ""};
+      if (to.hash) await kept.put("/m/landing", new Response(JSON.stringify({hash: to.hash, tap: to.tap, at: Date.now()})));
+    } catch (e) { /* it opens on the first page */ }
+    location.reload();
+  };
+  navigator.serviceWorker.addEventListener("message", function () { document.getElementById("again").click(); });  // another one was tapped
+</script></body></html>`;
+/* A redirect to a sign-in goes back to the browser as it came, and the browser follows it. */
+async function load(request) {
+  try { const r = await fetch(request); if (r.status < 500) return r; } catch (e) { /* nothing answered */ }
+  return new Response(UNREACHED, {status: 503, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}});
+}
+self.addEventListener("fetch", e => {
+  if (e.request.mode === "navigate" && e.request.method === "GET" && new URL(e.request.url).pathname === "/m/") e.respondWith(load(e.request));
+});
 
 /* The buttons for a page about a case, where the browser shows any (an iPhone doesn't). Conn says whether it is still to be
    answered; when that can't be asked, as with a sign-in that ran out, there are none and a tap goes to the case. */

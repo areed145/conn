@@ -238,6 +238,75 @@ def test_why_notifications_cant_be_turned_on(at: dict[str, Any], says: str) -> N
     assert says in got if says else got == ""
 
 
+LOAD = """
+  const load = async (url, answer, mode = "navigate") => {
+    globalThis.fetch = answer; let got = "left alone";
+    says.fetch({request: {url: "https://conn.example" + url, mode, method: "GET"}, respondWith: r => got = r});
+    got = await got; return got.status === 503 ? await got.text() : got;
+  };
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("answer", ["async () => { throw new TypeError('Load failed'); }", "async () => ({status: 530})"])
+def test_a_page_says_when_conn_cant_be_reached(answer: str) -> None:
+    got = worker(f"{LOAD} return load('/m/', {answer});")
+    assert "Conn can't be reached" in got and "Try again" in got
+
+
+@needs_node
+def test_nothing_else_comes_between_the_browser_and_a_sign_in() -> None:
+    steps = f"""{LOAD} const sign = {{type: "opaqueredirect", status: 0}}, down = async () => {{ throw new Error("down"); }};
+      return [await load("/m/", async () => sign), await load("/api/cases", down, "cors"),
+        await load("/m/sw.js", down, "cors")];"""
+    assert worker(steps) == [{"type": "opaqueredirect", "status": 0}, "left alone", "left alone"]
+
+
+@needs_node
+def test_a_home_screen_has_the_worker_without_notifications() -> None:
+    steps = "navigator.serviceWorker.register = async at => { out.push(at); }; await firstPage(() => {}); return out;"
+    assert page(steps, standalone=True) == ["/m/sw.js"] and page(steps) == []
+
+
+@needs_node
+@pytest.mark.parametrize("answer", [
+    "() => Promise.reject(new TypeError('Failed to fetch'))",
+    "async () => new Response('<html>error 1033', {status: 530})",
+    "async () => new Response('error code: 1033', {status: 530})",
+])  # fmt: skip
+def test_an_action_says_when_conn_cant_be_reached(answer: str) -> None:
+    found = PHONE[PHONE.index("const unreached") : PHONE.index("function esc(")]
+    fakes = f"""const session = Promise.resolve({{}}), signIn = false, token = () => "";
+      globalThis.sessionStorage = {{removeItem() {{}}}}; globalThis.fetch = {answer};"""
+    got = run(f"{fakes}{found}\n(async () => api('/api/act', {{method: 'POST'}}).catch(e => e.message))()")
+    assert got.startswith("Conn can't be reached, so this may not have gone through")
+    owner = "globalThis.fetch = async () => new Response('{\"detail\": \"Dispatch timed out\"}', {status: 502});"
+    assert run(f"{fakes}{found}{owner}\n(async () => api('/api/act').catch(e => [e.message, e.status]))()") == [
+        "Dispatch timed out",
+        502,
+    ]
+
+
+@needs_node
+@pytest.mark.parametrize(("waiting", "leads"), [
+    (None, ["#/case/7", ""]),
+    ('{hash: "#/case/7", tap: "decline", at: Date.now() - 11 * 60000}', ["#/case/7", "decline"]),  # a long outage
+    ('{hash: "#/case/8", tap: "open", at: Date.now()}', ["#/case/8", "open"]),
+    ('{hash: "#/case/8", tap: "open", at: Date.now() - 864e5}', ["#/case/7", ""]),
+])  # fmt: skip
+def test_try_again_leads_back_to_where_it_was(waiting: str | None, leads: list[str]) -> None:
+    script = (STATIC / "sw.js").read_text()
+    script = script[script.index("<script>") + 8 : script.index("</script>")].replace("${LANDING}", "conn-landing")
+    fakes = f"""{BROWSER} const again = {{click() {{ return this.onclick(); }}}};
+      const location = {{hash: "#/case/7", reload: () => out.push("reload")}};
+      const document = {{getElementById: () => again}};
+      const navigator = {{serviceWorker: {{addEventListener: (n, f) => says[n] = f}}}};
+      {f'kept.set("/m/landing", JSON.stringify({waiting}));' if waiting else ""}"""
+    steps = """await again.click(); const {hash, tap, at} = JSON.parse(kept.get("/m/landing"));
+      says.message(); await new Promise(r => setTimeout(r, 5)); return [[hash, tap], Date.now() - at < 5000, out];"""
+    assert run(f"(async () => {{ {fakes}{script} {steps} }})()") == [leads, True, ["reload", "reload"]]
+
+
 @needs_node
 def test_a_sign_in_that_ran_out() -> None:
     """Something in front of Conn answers with its sign-in, which the page sees as a redirect."""
@@ -282,7 +351,7 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
     script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
     route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
     fakes = f"""
-      const acts = [], removed = [], els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
+      const acts = [], removed = [], putTyped = () => {{}}, els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
       let turn = 0, tapped = {tapped}, over = null;
       const el = id => els[id] ||= {{hidden: true, dataset: {{}}, className: "over",
         firstElementChild: {{removeAttribute() {{}}}},
@@ -340,6 +409,126 @@ def test_a_page_that_loads_late_isnt_drawn_over_the_case_opened_since(left: str)
       answer.forEach(f => f()); await leaving; return [answer.length > 0, html.includes("Freezer"), main.innerHTML === html];
     """
     assert case_page("null", then=go, more='let lastOnCall = "";' + views + command) == [True, True, True]
+
+
+def answering(steps: str) -> Any:
+    """The page's own case, command and handover pages, with act() and what it keeps, as far as boxes to type in go."""
+    script = PHONE[PHONE.index("const TYPED") : PHONE.index("function values(")]
+    script += PHONE[PHONE.index("async function handoverView(") : PHONE.index("/* The way to the other pieces")]
+    script += PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
+    script += PHONE[PHONE.index("const typing =") : PHONE.index("setInterval(")] + (STATIC / "commands.js").read_text()
+    fakes = """
+      const store = {}, said = [], sent = [], location = {hash: "#/case/7"}, DONE = {}, says = {};
+      const does = {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; }};
+      const sessionStorage = new Proxy(store, {get: (t, k) => does[k] ?? t[k]});
+      let turn = 0, tapped = null, els = {}, answer = null, drawn = 0;
+      let task = {id: "a", state: "claimed", assignee: "adam", title: "A"};
+      const attr = (id, a) => (new RegExp(`id="${id}"[^>]*data-${a}="([^"]*)"`).exec(main.html) || [])[1];
+      const el = id => els[id] ||= {id, value: "", defaultValue: "", hidden: true, disabled: false,
+        dataset: {typed: attr(id, "typed")}, closest: () => boxOf(id), focus() {}, click() { return this.onclick(); },
+        querySelector: q => el(id + " " + q)};
+      const boxOf = id => {
+        const before = main.html.slice(0, main.html.indexOf(`id="${id}"`));
+        const box = el([...before.matchAll(/id="([^"]+)" hidden/g)].at(-1)[1]);
+        box.removeAttribute = () => { box.hidden = false; }; return box; };
+      const main = {html: "", set innerHTML(h) { this.html = h; els = {}; drawn++; }, addEventListener: (n, f) => says[n] = f,
+        querySelectorAll: () => [...main.html.matchAll(/id="([^"]+)"[^>]*data-typed/g)].map(m => el(m[1]))};
+      const document = {activeElement: null, getElementById: id => id === "me" ? {addEventListener: (n, f) => says[n] = f}
+          : main.html.includes(`id="${id}"`) ? el(id) : null,
+        querySelectorAll: q => q.startsWith(".actions") ? Object.values(els).filter(e => e.onclick)
+          : main.querySelectorAll()};
+      const esc = x => String(x ?? ""), when = esc, mins = esc, none = () => "", toast = m => said.push(m), to = h => h.person;
+      const priority = none, impact = none, alerts = none, values = none, timeline = none, errors = none;
+      const steps = none, stepForm = none, scope = none, asksFor = () => false;
+      const api = async (path, o) => {
+        if (o && o.method) { sent.push(JSON.parse(o.body)); if (answer) throw answer; return {}; }
+        if (path.includes("/handover/"))
+          return {viewer: "kate", handover: {id: "3", by: "adam", role: "x", state: "offered"}};
+        const triage = path.endsWith("/7") ? "pending" : "accepted";
+        return {case: {id: path.split("/").at(-1), title: "Freezer", state: "open", triage, tasks: [task]}};
+      };
+      const route = async () => { turn++; const [, kind, id] = location.hash.split("/");
+        if (kind === "case") await caseView(id); else if (kind === "handover") await handoverView(id);
+        else main.innerHTML = ""; };
+      const go = async hash => { location.hash = hash; await route(); };
+      const type = (id, text) => { boxOf(id).hidden = false; el(id).value = text; says.input({target: el(id)}); };
+      const no = status => Object.assign(new Error("No"), {status}), tick = () => new Promise(r => setTimeout(r, 5));
+      const shown = id => [el(id).value, boxOf(id).hidden];
+    """
+    return run(f"(async () => {{ {fakes}{script}\n await route(); {steps} }})()")
+
+
+@needs_node
+@pytest.mark.parametrize(("page", "field", "button"), [
+    ("#/case/7", "reason", "send-decline"), ("#/case/7", "into-id", "send-merge"), ("#/handover/3", "reason", "send-no"),
+])  # fmt: skip
+def test_what_was_typed_stays_until_the_answer_went_through(page: str, field: str, button: str) -> None:
+    start = f"await go('{page}'); drawn = 0; type('{field}', 'the door'); "
+    tap = f"await el('{button}').click(); await tick();"
+    for status, times in (("undefined", 0), (502, 0), (401, 0), (409, 1)):  # refused: something changed, so the page shows what
+        got = answering(f"{start} answer = no({status}); {tap} return [shown('{field}'), el('{button}').disabled, drawn];")
+        assert got == [["the door", False], False, times]
+    assert answering(f"{start} await go('#/'); await go('{page}'); return shown('{field}');") == ["the door", False]
+    assert answering(f"{start} {tap} return [shown('{field}'), Object.keys(store)];") == [["", True], []]
+    # it goes through after the person moved on: what they type there stays
+    moved = f"""{start} const s = el('{button}').click(); await go('#/case/8'); type('told', 'x'); await s;
+      return Object.keys(store);"""
+    assert answering(moved) == ["typed #/case/8"]
+
+
+@needs_node
+@pytest.mark.parametrize("then", ['id: "b"', 'assignee: "kate"', 'offer: {handover_id: "3", by: "adam"}'])
+def test_a_note_to_hand_a_step_on_is_for_that_step_and_who_has_it(then: str) -> None:
+    start = "await go('#/case/8'); type('person', 'bob'); type('brief', 'about step a'); await go('#/'); "
+    back = "await go('#/case/8'); return [shown('person'), shown('brief')];"
+    assert answering(start + back) == [["bob", False], ["about step a", False]]
+    assert answering(f"{start} task = {{...task, {then}}}; {back}") == [["", True], ["", True]]
+
+
+@needs_node
+def test_a_page_with_what_was_typed_still_refreshes() -> None:
+    steps = """await go("#/case/8"); type("person", "bob"); type("brief", "x"); document.activeElement = el("brief");
+      const at = typing(); document.activeElement = null; const after = typing(); type("brief", ""); await route();
+      const kept = shown("person"), sending = el("send-give").click(), during = typing(); await sending;
+      return [at, after, kept, during, typing()];"""
+    assert answering(steps) == [True, False, ["bob", False], True, False]
+
+
+@needs_node
+def test_a_button_is_tapped_once_while_its_answer_is_on_its_way() -> None:
+    steps = """await go("#/case/8"); type("queue", "ops"); type("told", "x"); el("off").disabled = true;
+      el("off").onclick = () => {};
+      const late = caseView("8"); drawn = 0; answer = no(502); const sending = el("send-free").click();
+      await late; const during = drawn; await sending; await tick();
+      return [during, sent.length, el("send-free").disabled, el("off").disabled, shown("told")];"""
+    assert answering(steps) == [0, 1, False, True, ["x", False]]
+
+
+@needs_node
+def test_signing_out_leaves_nothing_that_was_typed() -> None:
+    assert answering("type('reason', 'x'); store.unsent = '{}'; store.other = '1'; says.submit(); return store;") == {
+        "other": "1"
+    }
+
+
+@needs_node
+def test_a_reason_about_a_command_stays_too() -> None:
+    steps = """main.innerHTML = whyBox("lift-0", "Why?", "Lift", "lift hold_1").replace("<textarea", '<textarea id="t"');
+      type("t", "it is safe"); main.innerHTML = main.html; putTyped(); return shown("t");"""
+    assert answering(steps) == ["it is safe", False]
+    script = (STATIC / "commands.js").read_text()
+    assert script.count("  putTyped();") == 3 and script.count('"lift " + h.id') == 3
+
+
+@needs_node
+def test_a_sentence_for_seer_stays_over_a_sign_in() -> None:
+    script = (STATIC / "processes.js").read_text()
+    script = script[script.index("const seers") : script.index("\n}\n", script.index("function setUnsent(")) + 3]
+    fakes = "const store = {}; globalThis.sessionStorage = {getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v};"
+    page = f"(() => {{ {script} return {{unsent, setUnsent}}; }})()"  # each time as the page is loaded
+    steps = f"""{page}.setUnsent("alarm", "Ask ops first"); const after = {page}, kept = after.unsent.alarm;
+      after.setUnsent("alarm", ""); return [kept, Object.keys({page}.unsent)];"""
+    assert run(f"{fakes}(async () => {{ {steps} }})()") == ["Ask ops first", []]
 
 
 @needs_node

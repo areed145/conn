@@ -126,7 +126,7 @@ def test_one_thing_with_what_can_be_asked_of_it(phone: TestClient, fake: Fake) -
 def test_one_tap_approves_only_what_the_page_said_it_would() -> None:
     script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
     const esc = String, location = {}, document = {querySelectorAll: () => []}, route = () => log.push("drawn again");
-    let log, answer, refuses;
+    let log, answer, refuses, acting = false, turn = 0;
     const toast = m => log.push(m);
     const api = async (path, {body}) => {
       const {action} = JSON.parse(body);
