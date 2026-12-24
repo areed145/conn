@@ -31,7 +31,7 @@ command it is the same from Helm.
 | `o` | On an open case: hand off its step, whoever has it. To `queue:NAME` or `agent:NAME` it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person |
 | `c`, `d` | On a task: claim it, or complete it with what its form asks for |
 | `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
-| `a`, `x` | On a command: approve or reject it |
+| `a`, `x` | On a command: approve it, or reject it and say why |
 | `a` | On Seer's answers: ask a question |
 | `→`, `←`, `enter` | On a thing in [Where things are](#where-things-are): open it, close it, or whichever it isn't |
 | `o`, `enter` | On a piece: open its console |

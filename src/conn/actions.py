@@ -80,6 +80,8 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         if len(to) != 1:
             raise ValueError("offer_handover needs one of fields.person or fields.role")
         return {"by": viewer, "note": fields.get("note") or {}} | to | ({"scope": fields["scope"]} if fields.get("scope") else {})
+    if action == "reject_command" and not str(fields.get("note") or "").strip():
+        raise ValueError("reject_command needs fields.note: why it shouldn't run")
     if action in ("approve_command", "reject_command"):
         return {"by": viewer, "note": fields.get("note", "")}
     if action == "test_reach":
