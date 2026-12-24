@@ -10,6 +10,7 @@ import asyncio
 from typing import Any, Protocol
 
 from .links import links
+from .names import names
 from .neighbors import NeighborError, Neighbors, Partly
 from .plugins import available
 from .reach import on_call
@@ -209,11 +210,51 @@ class Hierarchy:
 
 class Commands:
     name, title, needs = "commands", "Waiting for approval", "helm"
-    columns = ["action", "target", "acts_on", "requested_by", "reason", "approvals_needed"]
-    watches = ["control.*.command.>"]
+    columns = ["action", "name", "acts_on", "requested_by", "reason", "on_hold", "approvals_needed"]
+    watches = ["control.*.command.>", "control.*.hold.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        return list(await n.get("helm", "/commands", state="pending"))
+        found = await n.get("helm", "/commands", state="pending")
+        called = await names(n, (c.get("target") for c in found))
+        return [c | {"name": called.get(c.get("target"), c.get("target")), "on_hold": held(c)} for c in found]
+
+
+def held(command: dict[str, Any]) -> str | None:
+    """Who has a waiting command on hold, in words. An older Helm has no holds."""
+    return "by " + " and ".join(dict.fromkeys(str(h.get("by")) for h in command["holds"])) if command.get("holds") else None
+
+
+class Holds:
+    """What people have stopped: one command, everything to one thing, or everything at a site. Nothing on hold runs."""
+
+    name, title, needs = "holds", "On hold", "helm"
+    columns = ["what", "by", "reason", "at"]
+    watches = ["control.*.hold.>", "control.*.command.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        return await holds(n)
+
+
+async def holds(n: Neighbors) -> list[dict[str, Any]]:
+    """Helm's holds, each with ``what`` it is on in words."""
+    try:
+        found = await n.get("helm", "/holds")
+    except NeighborError as e:
+        if e.status == 404:  # a Helm from before holds
+            return []
+        raise
+    waiting = {c["id"]: c for c in await n.get("helm", "/commands", state="pending")} if found else {}
+    called = await names(n, [h.get("target") or "" for h in found] + [c.get("target") or "" for c in waiting.values()])
+
+    def what(h: dict[str, Any]) -> str:
+        if h.get("site"):
+            return f"everything at {h['site']}"
+        if h.get("target"):
+            return str(called.get(h["target"], h["target"]))
+        c = waiting.get(h.get("command_id") or "")
+        return f"{called.get(c['target'], c['target'])}: {c['action']}" if c else str(h.get("command_id"))
+
+    return [h | {"what": what(h)} for h in found]
 
 
 class Answers:
@@ -226,8 +267,8 @@ class Answers:
 
 
 BUILTIN: dict[str, type[Any]] = {
-    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Commands, Answers, State, Hierarchy, Sources,
-                        Sites)}
+    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Commands, Holds, Answers, State, Hierarchy,
+                        Sources, Sites)}
 
 
 def build_panels(names: list[str]) -> list[Panel]:

@@ -279,7 +279,7 @@ def test_removing_the_only_way_that_works_asks_first(others: list[tuple[str, str
 
 def case_page(tapped: str, triage: str = "pending", then: str = "") -> Any:
     """The case page at #/case/7, as far as its HTML and the answers over it go."""
-    script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function commandView(")]
+    script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
     route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
     fakes = f"""
       const acts = [], removed = [], els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};

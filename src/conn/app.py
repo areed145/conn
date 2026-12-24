@@ -176,6 +176,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One case from Dispatch, with its chain of messages on Relay and the live values of its entities."""
         return await one(views.case(c.neighbors.as_person(who.token), case_id))
 
+    @app.get("/api/commands")
+    async def commands(who: Looking) -> dict[str, Any]:
+        """The commands that wait, the holds, the latest that ran or didn't, and the sites that can be put on hold."""
+        return await one(views.commands(c.neighbors.as_person(who.token)))
+
     @app.get("/api/command/{command_id}")
     async def command(who: Looking, command_id: str) -> dict[str, Any]:
         """One command from Helm, with its chain of messages on Relay and the live values of its target."""

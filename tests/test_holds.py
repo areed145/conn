@@ -1,0 +1,86 @@
+"""Pausing: putting a command, a thing or a site on hold, lifting it, and seeing which commands are held."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from conn.app import Conn, create_app
+from conn.neighbors import Neighbors
+from conn.settings import Config
+
+from . import conftest
+from .conftest import Fake
+
+HOLD = {"id": "hold_1", "command_id": None, "target": None, "site": None, "by": "kate", "reason": "People on the dock",
+        "at": "2026-12-20T08:00:00Z"}
+
+
+@pytest.fixture
+def phone(cfg: Config, fake: Fake) -> TestClient:
+    cfg.panels = ["commands", "holds"]
+    cfg.neighbors["lattice"] = cfg.neighbors["helm"].model_copy(update={"url": "http://lattice"})
+    return TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(fake)))))
+
+
+def act(c: TestClient, action: str, target: str, **fields: Any) -> httpx.Response:
+    return c.post("/api/act", json={"action": action, "target": target, "fields": fields})
+
+
+@pytest.mark.parametrize(("fields", "key"), [({}, "command_id"), ({"on": "thing"}, "target"), ({"on": "site"}, "site")])
+def test_anyone_pauses_a_command_a_thing_or_a_site(phone: TestClient, fake: Fake, fields: dict[str, str], key: str) -> None:
+    assert act(phone, "hold", "x", reason="wait", **fields).status_code == 200
+    assert fake.calls[-1] == ("helm", "POST", "/holds", {key: "x", "by": "adam", "reason": "wait"})
+
+
+def test_a_hold_says_what_it_is_on(phone: TestClient, fake: Fake) -> None:
+    assert act(phone, "hold", "x", on="house").status_code == 422
+    assert act(phone, "hold", "").status_code == 422
+    assert not [c for c in fake.calls if c[1] == "POST"]
+
+
+def test_lifting_says_why(phone: TestClient, fake: Fake) -> None:
+    assert act(phone, "lift_hold", "hold_1", reason=" ").status_code == 422
+    assert not [c for c in fake.calls if c[1] == "POST"]
+    assert act(phone, "lift_hold", "hold_1", reason="they left").status_code == 200
+    assert fake.calls[-1] == ("helm", "POST", "/holds/hold_1/lift", {"by": "adam", "reason": "they left"})
+
+
+def test_the_panels_name_the_thing_and_who_paused_it(phone: TestClient, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake.holds = [HOLD | {"command_id": "cmd_1"}, HOLD | {"target": "ent_VALVE"}, HOLD | {"site": "lake"},
+                  HOLD | {"target": "ent_X"}]
+    monkeypatch.setitem(conftest.COMMAND, "holds", fake.holds[:1])
+    commands, holds = phone.get("/api/overview").json()
+    assert (commands["rows"][0]["name"], commands["rows"][0]["on_hold"]) == ("Main loop valve", "by kate")
+    assert [h["what"] for h in holds["rows"]] == ["Main loop valve: valve.set_position", "Main loop valve", "everything at lake",
+                                                  "ent_X"]
+
+
+def test_without_lattice_the_id_is_the_name(phone: TestClient, fake: Fake) -> None:
+    fake.down.add("lattice")
+    [row] = phone.get("/api/panels/commands").json()["rows"]
+    assert row["name"] == "ent_VALVE" and row["on_hold"] is None
+
+
+def test_an_older_helm_has_nothing_on_hold(phone: TestClient, fake: Fake) -> None:
+    fake.holds = None  # type: ignore[assignment]
+    assert phone.get("/api/panels/holds").json() | {"rows": [], "error": None} == phone.get("/api/panels/holds").json()
+
+
+def test_the_commands_page_has_what_waits_what_is_held_and_what_ran(phone: TestClient, fake: Fake, monkeypatch: Any) -> None:
+    fake.holds = [HOLD | {"site": "hewie"}]
+    v = phone.get("/api/commands").json()
+    assert [c["name"] for c in v["waiting"]] == ["Main loop valve"] and v["sites"] == ["hewie"] and v["errors"] == {}
+    assert [h["what"] for h in v["holds"]] == ["everything at hewie"]
+    fake.down.add("relay")  # which only names the sites
+    v = phone.get("/api/commands").json()
+    assert v["sites"] == [] and "relay" in v["errors"] and v["waiting"]
+    fake.down.add("helm")
+    assert phone.get("/api/commands").status_code == 502
+
+
+def test_one_command_has_its_things_name(phone: TestClient) -> None:
+    assert phone.get("/api/command/cmd_1").json()["name"] == "Main loop valve"

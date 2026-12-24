@@ -143,7 +143,7 @@ def test_a_case_names_the_queues_its_step_can_go_to(cfg: Config, conn: Conn) -> 
 def test_a_waiting_command_shows_what_it_acts_on(cfg: Config, conn: Conn) -> None:
     c = client(cfg, conn)
     [panel] = [p for p in c.get("/api/overview").json() if p["name"] == "commands"]
-    assert "acts_on" in panel["columns"] and "esc(c.acts_on)" in c.get("/m/").text
+    assert "acts_on" in panel["columns"] and "esc(c.acts_on)" in c.get("/static/commands.js").text
     seen = Console(width=100, record=True, file=io.StringIO())
     for acts_on in ("lock.front_door", None):  # None: a command with no such thing, or an older Helm
         seen.print(command_view({"command": {"action": "lock.unlock", "target": "lt-door", "acts_on": acts_on}}))

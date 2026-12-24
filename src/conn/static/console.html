@@ -117,7 +117,8 @@ const ROW_ACTIONS = {
   work: [["claim_task", "Claim"], ["complete_task", "Done"]],
   handovers: [["open_handover", "Open"]],
   hierarchy: [["open_places", "Open"]],
-  commands: [["approve_command", "Approve"], ["reject_command", "Reject"]],
+  commands: [["approve_command", "Approve"], ["reject_command", "Reject"], ["hold", "Pause"]],
+  holds: [["lift_hold", "Lift"]],
 };
 let panels = [], focus = 0, sel = -1;
 let live = false, watched = new Set(), tick = 0, flushing = null;
@@ -189,6 +190,12 @@ async function act(action, target) {
     const note = prompt(no ? "Why shouldn't it run?" : "Note (optional)"); if (note === null) return;  // Cancel: the command keeps waiting
     if (no && !note.trim()) return toast("Not rejected: say why");
     fields.note = note;
+  }
+  if (action === "hold") { const why = prompt("Pause it? Say why, if you like."); if (why === null) return; fields.reason = why; }
+  if (action === "lift_hold") {
+    const why = prompt("Why is it safe to go on?"); if (why === null) return;
+    if (!why.trim()) return toast("Not lifted: say why");
+    fields.reason = why;
   }
   try { await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(action.replace("_", " ") + ": done"); }
   catch (e) { toast(e.message); }
