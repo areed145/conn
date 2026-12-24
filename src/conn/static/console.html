@@ -117,7 +117,7 @@ const ROW_ACTIONS = {
   work: [["claim_task", "Claim"], ["complete_task", "Done"]],
   handovers: [["open_handover", "Open"]],
   hierarchy: [["open_places", "Open"]],
-  commands: [["approve_command", "Approve"], ["reject_command", "Reject"], ["hold", "Pause"]],
+  commands: [["approve_command", "Approve"], ["reject_command", "Reject"], ["cancel_command", "Withdraw"], ["hold", "Pause"]],
   holds: [["lift_hold", "Lift"]],
 };
 let panels = [], focus = 0, sel = -1;
@@ -193,6 +193,7 @@ async function act(action, target) {
     if (no && !note.trim()) return toast("Not rejected: say why");
     fields.note = note;
   }
+  if (action === "cancel_command" && !confirm(`Withdraw ${it}? It has to be asked for again.`)) return;
   if (action === "hold") { const why = prompt(`Pause ${it}? Say why, if you like.`); if (why === null) return; fields.reason = why; }
   if (action === "lift_hold") {
     const why = prompt(`Lift ${it}. Why is it safe to go on?`); if (why === null) return;

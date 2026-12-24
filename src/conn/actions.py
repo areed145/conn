@@ -26,6 +26,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "withdraw_handover": ("dispatch", "/handovers/{id}/withdraw"),
     "approve_command": ("helm", "/commands/{id}/approve"),
     "reject_command": ("helm", "/commands/{id}/reject"),
+    "cancel_command": ("helm", "/commands/{id}/cancel"),
     "hold": ("helm", "/holds"),
     "lift_hold": ("helm", "/holds/{id}/lift"),
     "ask": ("seer", "/ask"),
@@ -39,6 +40,8 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "restore_alarm": ("sigint", "/ops/site-alarms/{id}"),
     "change_rule": ("dispatch", "/api/standing-rules/{id}"),
     "restore_rule": ("dispatch", "/api/standing-rules/{id}"),
+    "change_piece": ("relay", "/api/pieces/{id}"),
+    "restore_piece": ("relay", "/api/pieces/{id}"),
     "save_process": ("dispatch", "/api/processes/{id}"),
     "restore_process": ("dispatch", "/api/processes/{id}"),
     "save_reach": ("relay", "/api/reach/{id}"),
@@ -50,12 +53,13 @@ OWN = ("save_reach", "clear_reach", "test_reach", "confirm_reach")  # on the vie
 # What an owner keeps under an id is put there or taken away; everything else is a POST. Both name the version they change.
 METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE",
            "save_process": "PUT", "restore_process": "DELETE", "save_reach": "PUT", "clear_reach": "DELETE",
-           "change_alarm": "PUT", "restore_alarm": "DELETE", "change_rule": "PUT", "restore_rule": "DELETE"}
+           "change_alarm": "PUT", "restore_alarm": "DELETE", "change_rule": "PUT", "restore_rule": "DELETE",
+           "change_piece": "PUT", "restore_piece": "DELETE"}
 # What a hold is on, and Helm's name for it.
 HOLDS = {"command": "command_id", "thing": "target", "site": "site"}
 # The field that has what to keep.
 KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "process", "save_reach": "reach",
-        "change_alarm": "change", "change_rule": "change"}
+        "change_alarm": "change", "change_rule": "change", "change_piece": "change"}
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -83,7 +87,7 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {"by": viewer, "note": fields.get("note") or {}} | to | ({"scope": fields["scope"]} if fields.get("scope") else {})
     if action == "reject_command" and not str(fields.get("note") or "").strip():
         raise ValueError("reject_command needs fields.note: why it shouldn't run")
-    if action in ("approve_command", "reject_command"):
+    if action in ("approve_command", "reject_command", "cancel_command"):
         return {"by": viewer, "note": fields.get("note", "")}
     if action == "lift_hold":
         if not str(fields.get("reason") or "").strip():

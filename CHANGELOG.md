@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Withdrawing your own waiting command (#96): **Withdraw** on the phone and the web page, `w` in the terminal console. New action
+  `cancel_command`. `GET /api/command/{id}` says who is looking, as `viewer`.
 - Pausing (areed145/relay#69): anyone can put a waiting command, a thing or a whole site on hold, and someone who may approve lifts it
   and says why. New actions `hold` and `lift_hold`, a `holds` panel, **Pause** in every console, and a **Commands** page on the phone
   with what waits, what is on hold, what ran and **Pause everything** at a site. New route `GET /api/commands`. It needs a Helm with
@@ -28,6 +30,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Turning notifications on again on a device replaces its old entry under **How to reach me**, also when the first try couldn't be
   saved or the browser had dropped it by itself (#68).
+- On the phone, what you type for an answer stays until the answer went through: the reason for a false alarm, a declined handover or
+  a rejected command, the other case's id, a note to hand a step on, and a sentence for Seer on a process. A sign-in on the way keeps it too (#67).
+- When Conn can't be reached, the phone's page says so and offers to try again, instead of the browser's own error (#76). This holds
+  for a device that has Conn on its Home Screen or has notifications on, once it has opened this version.
 - Saving an alarm on the phone that gets no answer can be saved again, also after changing it: the form reads what is there now (#40).
   When Sigint then refuses it, who hears goes back to what it was before the first try. The alarm's own page shows the change once it is
   saved, an alarm started while another is being saved stays, a draft that names nobody no longer takes the name of an alarm whose
@@ -40,6 +46,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Alarms** on the phone also lists what Relay watches: whether each piece of Ops OS still works, and at a second house whether
+  the first is still heard (areed145/relay#37). Each can be turned off, or told to wait longer. New actions `change_piece` and
+  `restore_piece`, and `pieces` in `GET /api/site-alarms`. It needs a Relay with `/api/pieces`, and says so when it is older.
 - An alarm's page on the phone lists the steps it starts and what they are for, with a way to change them, and a case shows all of its
   steps and which one it is at (#84). **How cases are worked** says which alarm opens each kind of case. Needs a Dispatch with
   areed145/dispatch#72; with an older one the pages are as they were.
