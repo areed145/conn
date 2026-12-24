@@ -26,6 +26,8 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "withdraw_handover": ("dispatch", "/handovers/{id}/withdraw"),
     "approve_command": ("helm", "/commands/{id}/approve"),
     "reject_command": ("helm", "/commands/{id}/reject"),
+    "hold": ("helm", "/holds"),
+    "lift_hold": ("helm", "/holds/{id}/lift"),
     "ask": ("seer", "/ask"),
     "draft_alarm": ("seer", "/drafts/alarm"),
     "draft_process": ("seer", "/drafts/process"),
@@ -49,6 +51,8 @@ OWN = ("save_reach", "clear_reach", "test_reach", "confirm_reach")  # on the vie
 METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE",
            "save_process": "PUT", "restore_process": "DELETE", "save_reach": "PUT", "clear_reach": "DELETE",
            "change_alarm": "PUT", "restore_alarm": "DELETE", "change_rule": "PUT", "restore_rule": "DELETE"}
+# What a hold is on, and Helm's name for it.
+HOLDS = {"command": "command_id", "thing": "target", "site": "site"}
 # The field that has what to keep.
 KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "process", "save_reach": "reach",
         "change_alarm": "change", "change_rule": "change"}
@@ -81,6 +85,10 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("reject_command needs fields.note: why it shouldn't run")
     if action in ("approve_command", "reject_command"):
         return {"by": viewer, "note": fields.get("note", "")}
+    if action == "lift_hold":
+        if not str(fields.get("reason") or "").strip():
+            raise ValueError("lift_hold needs fields.reason: why it is safe to go on")
+        return {"by": viewer, "reason": str(fields["reason"])}
     if action == "test_reach":
         if not fields.get("channel") or not fields.get("address"):
             raise ValueError("test_reach needs fields.channel and fields.address: one of the viewer's ways")
@@ -133,6 +141,11 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=REACH_PATIENCE)
     if action == "draft_alarm":
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=DRAFTING)
+    if action == "hold":
+        scope = HOLDS.get(str(fields.get("on") or "command"))
+        if scope is None or not target:
+            raise ValueError("hold needs a target, and fields.on: command, thing or site")
+        return await n.post(neighbor, path, {scope: target, "by": viewer, "reason": str(fields.get("reason") or "")})
     if action == "draft_process":
         if not target:
             raise ValueError("draft_process needs a target: the process's name")

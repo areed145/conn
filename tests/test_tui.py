@@ -191,10 +191,14 @@ async def test_a_task_is_completed_with_what_its_form_asks_for(console: Any, fak
 
 
 async def test_a_console_nobody_signed_in_to_offers_no_approvals(console: Any, fake: Fake) -> None:
-    app = console(tab="commands", approvals=False)
+    fake.holds = [{"id": "hold_1", "site": "lake", "by": "kate", "reason": ""}]
+    app = console(["commands", "holds"], tab="commands", approvals=False)
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
-        await p.press("a", "x")
+        await p.press("a", "x", "p")
+        app.action_tab("holds")
+        await settle(app, p)
+        await p.press("l")
         assert not isinstance(app.screen, Ask) and not [c for c in fake.calls if c[1] == "POST"]
 
 
@@ -292,7 +296,7 @@ async def test_whoever_approves_sees_what_the_command_acts_on(console: Any, fake
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
         await p.press("a")
-        assert "valve.set_position on ent_VALVE (valve.main_loop)" in str(app.screen.query_one("#what").render())
+        assert "ent_VALVE (valve.main_loop): valve.set_position" in str(app.screen.query_one("#what").render())
 
 
 async def test_no_answer_is_not_a_refusal(console: Any, fake: Fake) -> None:
@@ -422,3 +426,22 @@ async def test_home_opens_every_piece(console: Any, fake: Fake, monkeypatch: pyt
         await p.press("down", "o", "enter")
         await p.pause()
         assert opened[2:] == ["http://conn:8096"] * 2
+
+
+async def test_a_command_is_paused_and_the_hold_lifted_with_why(console: Any, fake: Fake) -> None:
+    fake.holds = [{"id": "hold_1", "command_id": None, "target": None, "site": "lake", "by": "kate", "reason": "wait"}]
+    app = console(["commands", "holds"], tab="commands", viewer="sam")
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        await p.press("p", "enter")  # why is optional: stopping should take one second
+        await settle(app, p)
+        assert ("helm", "POST", "/holds", {"command_id": "cmd_1", "by": "sam", "reason": ""}) in fake.calls
+    app = console(["commands", "holds"], tab="holds", viewer="sam")
+    async with app.run_test(size=(120, 40)) as p:
+        await settle(app, p)
+        await p.press("l", "enter")
+        await settle(app, p)
+        assert isinstance(app.screen, Ask)  # it needs a reason
+        await p.press(*"clear", "enter")
+        await settle(app, p)
+        assert ("helm", "POST", "/holds/hold_1/lift", {"by": "sam", "reason": "clear"}) in fake.calls

@@ -279,10 +279,10 @@ def test_removing_the_only_way_that_works_asks_first(others: list[tuple[str, str
 
 def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = "") -> Any:
     """The case page at #/case/7, as far as its HTML and the answers over it go."""
-    script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function commandView(")]
+    script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
     route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
     fakes = f"""
-      const acts = [], removed = [], putHeld = () => {{}}, els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
+      const acts = [], removed = [], putTyped = () => {{}}, els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
       let turn = 0, tapped = {tapped}, over = null;
       const el = id => els[id] ||= {{hidden: true, dataset: {{}}, className: "over",
         firstElementChild: {{removeAttribute() {{}}}},
@@ -324,7 +324,7 @@ def test_putting_the_answers_away_forgets_only_their_own_tap() -> None:
 @pytest.mark.parametrize("left", ["#/", "#/handover", "#/handover/3", "#/command/9"])
 def test_a_page_that_loads_late_isnt_drawn_over_the_case_opened_since(left: str) -> None:
     views = PHONE[PHONE.index("function to(h)") : PHONE.index("async function caseView(")]
-    command = PHONE[PHONE.index("async function commandView(") : PHONE.index("async function route(")]
+    command = (STATIC / "commands.js").read_text()
     late = {
         "/api/panels/triage": {"rows": []},
         "/api/handovers": {"offers": []},
@@ -342,43 +342,103 @@ def test_a_page_that_loads_late_isnt_drawn_over_the_case_opened_since(left: str)
     assert case_page("null", then=go, more='let lastOnCall = "";' + views + command) == [True, True, True]
 
 
-def answering(hash: str, view: str, steps: str) -> Any:
-    """The page's own act() and what it holds, over a page with one box to type in."""
-    script = PHONE[PHONE.index("const HELD") : PHONE.index("function values(")]
-    fakes = f"""
-      const store = {{}}, said = [], main = {{addEventListener: (n, f) => main.typed = f}};
-      const location = {{hash: "{hash}"}}, DONE = {{}};
-      globalThis.sessionStorage = {{getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v,
-        removeItem: k => delete store[k]}};
-      let box, field, button, answer = null, drawn = 0;
-      const draw = () => {{  // as the page is drawn: the box is shut and empty
-        box = {{hidden: true, removeAttribute() {{ this.hidden = false; }}}}; button = {{id: "send", disabled: false}}; drawn++;
-        field = {{id: "{view}", value: "", dataset: {{hold: ""}}, closest: () => box.hidden ? box : null}}; putHeld();
-      }};
-      const document = {{querySelectorAll: () => [button], getElementById: id => id === field.id ? field : null}};
-      const toast = m => said.push(m), route = draw, api = async () => {{ if (answer) throw answer; return {{}}; }};
-      const type = text => {{ box.hidden = false; field.value = text; main.typed({{target: field}}); }};
-      const send = () => act("decline_case", "7", {{reason: field.value}});
-      const no = (m, status) => Object.assign(new Error(m), {{status}});
+def answering(steps: str) -> Any:
+    """The page's own case, command and handover pages, with act() and what it keeps, as far as boxes to type in go."""
+    script = PHONE[PHONE.index("const TYPED") : PHONE.index("function values(")]
+    script += PHONE[PHONE.index("async function handoverView(") : PHONE.index("/* The way to the other pieces")]
+    script += PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
+    script += PHONE[PHONE.index("const typing =") : PHONE.index("setInterval(")] + (STATIC / "commands.js").read_text()
+    fakes = """
+      const store = {}, said = [], sent = [], location = {hash: "#/case/7"}, DONE = {}, says = {};
+      const does = {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; }};
+      const sessionStorage = new Proxy(store, {get: (t, k) => does[k] ?? t[k]});
+      let turn = 0, tapped = null, els = {}, answer = null, drawn = 0;
+      let task = {id: "a", state: "claimed", assignee: "adam", title: "A"};
+      const attr = (id, a) => (new RegExp(`id="${id}"[^>]*data-${a}="([^"]*)"`).exec(main.html) || [])[1];
+      const el = id => els[id] ||= {id, value: "", defaultValue: "", hidden: true, disabled: false,
+        dataset: {typed: attr(id, "typed")}, closest: () => boxOf(id), focus() {}, click() { return this.onclick(); },
+        querySelector: q => el(id + " " + q)};
+      const boxOf = id => {
+        const before = main.html.slice(0, main.html.indexOf(`id="${id}"`));
+        const box = el([...before.matchAll(/id="([^"]+)" hidden/g)].at(-1)[1]);
+        box.removeAttribute = () => { box.hidden = false; }; return box; };
+      const main = {html: "", set innerHTML(h) { this.html = h; els = {}; drawn++; }, addEventListener: (n, f) => says[n] = f,
+        querySelectorAll: () => [...main.html.matchAll(/id="([^"]+)"[^>]*data-typed/g)].map(m => el(m[1]))};
+      const document = {activeElement: null, getElementById: id => id === "me" ? {addEventListener: (n, f) => says[n] = f}
+          : main.html.includes(`id="${id}"`) ? el(id) : null,
+        querySelectorAll: q => q.startsWith(".actions") ? Object.values(els).filter(e => e.onclick)
+          : main.querySelectorAll()};
+      const esc = x => String(x ?? ""), when = esc, mins = esc, none = () => "", toast = m => said.push(m), to = h => h.person;
+      const priority = none, impact = none, alerts = none, values = none, timeline = none, errors = none;
+      const steps = none, stepForm = none, scope = none, asksFor = () => false;
+      const api = async (path, o) => {
+        if (o && o.method) { sent.push(JSON.parse(o.body)); if (answer) throw answer; return {}; }
+        if (path.includes("/handover/"))
+          return {viewer: "kate", handover: {id: "3", by: "adam", role: "x", state: "offered"}};
+        const triage = path.endsWith("/7") ? "pending" : "accepted";
+        return {case: {id: path.split("/").at(-1), title: "Freezer", state: "open", triage, tasks: [task]}};
+      };
+      const route = async () => { turn++; const [, kind, id] = location.hash.split("/");
+        if (kind === "case") await caseView(id); else if (kind === "handover") await handoverView(id);
+        else main.innerHTML = ""; };
+      const go = async hash => { location.hash = hash; await route(); };
+      const type = (id, text) => { boxOf(id).hidden = false; el(id).value = text; says.input({target: el(id)}); };
+      const no = status => Object.assign(new Error("No"), {status}), tick = () => new Promise(r => setTimeout(r, 5));
+      const shown = id => [el(id).value, boxOf(id).hidden];
     """
-    return run(f"{fakes}{script}\n(async () => {{ draw(); {steps} }})()")
+    return run(f"(async () => {{ {fakes}{script}\n await route(); {steps} }})()")
 
 
 @needs_node
-@pytest.mark.parametrize(("hash", "field"), [("#/case/7", "reason"), ("#/case/7", "into-id"), ("#/handover/3", "reason")])
-def test_what_was_typed_stays_until_the_answer_went_through(hash: str, field: str) -> None:
-    assert f'id="{field}" data-hold' in PHONE
-    now = "[field.value, box.hidden, button.disabled, drawn]"
-    lost = f"type('the door was open'); answer = no('Conn cannot be reached'); await send(); return {now};"
-    assert answering(hash, field, lost) == ["the door was open", False, False, 1]  # not even drawn again
-    for status, times in ((502, 1), (401, 1), (409, 2)):  # refused: something changed, so the page shows what
-        got = answering(hash, field, f"type('the door was open'); answer = no('No', {status}); await send(); return {now};")
-        assert got == ["the door was open", False, False, times]
-    away = f"""type('x'); location.hash = '#/'; draw(); const there = field.value;
-      location.hash = '{hash}'; draw(); return [there, field.value];"""
-    assert answering(hash, field, away) == ["", "x"]
-    done = f"type('x'); await send(); return [{now}, Object.keys(store)];"
-    assert answering(hash, field, done) == [["", True, False, 2], []]
+@pytest.mark.parametrize(("page", "field", "button"), [
+    ("#/case/7", "reason", "send-decline"), ("#/case/7", "into-id", "send-merge"), ("#/handover/3", "reason", "send-no"),
+])  # fmt: skip
+def test_what_was_typed_stays_until_the_answer_went_through(page: str, field: str, button: str) -> None:
+    start = f"await go('{page}'); drawn = 0; type('{field}', 'the door'); "
+    tap = f"await el('{button}').click(); await tick();"
+    for status, times in (("undefined", 0), (502, 0), (401, 0), (409, 1)):  # refused: something changed, so the page shows what
+        got = answering(f"{start} answer = no({status}); {tap} return [shown('{field}'), el('{button}').disabled, drawn];")
+        assert got == [["the door", False], False, times]
+    assert answering(f"{start} await go('#/'); await go('{page}'); return shown('{field}');") == ["the door", False]
+    assert answering(f"{start} {tap} return [shown('{field}'), Object.keys(store)];") == [["", True], []]
+    # it goes through after the person moved on: what they type there stays
+    moved = f"""{start} const s = el('{button}').click(); await go('#/case/8'); type('told', 'x'); await s;
+      return Object.keys(store);"""
+    assert answering(moved) == ["typed #/case/8"]
+
+
+@needs_node
+@pytest.mark.parametrize("then", ['id: "b"', 'assignee: "kate"', 'offer: {handover_id: "3", by: "adam"}'])
+def test_a_note_to_hand_a_step_on_is_for_that_step_and_who_has_it(then: str) -> None:
+    start = "await go('#/case/8'); type('person', 'bob'); type('brief', 'about step a'); await go('#/'); "
+    back = "await go('#/case/8'); return [shown('person'), shown('brief')];"
+    assert answering(start + back) == [["bob", False], ["about step a", False]]
+    assert answering(f"{start} task = {{...task, {then}}}; {back}") == [["", True], ["", True]]
+
+
+@needs_node
+def test_a_page_with_what_was_typed_still_refreshes() -> None:
+    steps = """await go("#/case/8"); type("person", "bob"); type("brief", "x"); document.activeElement = el("brief");
+      const at = typing(); document.activeElement = null; const after = typing(); type("brief", ""); await route();
+      const kept = shown("person"), sending = el("send-give").click(), during = typing(); await sending;
+      return [at, after, kept, during, typing()];"""
+    assert answering(steps) == [True, False, ["bob", False], True, False]
+
+
+@needs_node
+def test_signing_out_leaves_nothing_that_was_typed() -> None:
+    assert answering("type('reason', 'x'); store.unsent = '{}'; store.other = '1'; says.submit(); return store;") == {
+        "other": "1"
+    }
+
+
+@needs_node
+def test_a_reason_about_a_command_stays_too() -> None:
+    steps = """main.innerHTML = whyBox("lift-0", "Why?", "Lift", "lift hold_1").replace("<textarea", '<textarea id="t"');
+      type("t", "it is safe"); main.innerHTML = main.html; putTyped(); return shown("t");"""
+    assert answering(steps) == ["it is safe", False]
+    script = (STATIC / "commands.js").read_text()
+    assert script.count("  putTyped();") == 2 and script.count('"lift " + h.id') == 2
 
 
 @needs_node
