@@ -21,6 +21,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `withdraw_handover` | Dispatch `POST /handovers/{id}/withdraw` | `{"person": viewer}` |
 | `approve_command` | Helm `POST /commands/{id}/approve` | `{"by": viewer, "note": fields.note}` |
 | `reject_command` | Helm `POST /commands/{id}/reject` | `{"by": viewer, "note": fields.note}`: `note` says why, and is needed |
+| `cancel_command` | Helm `POST /commands/{id}/cancel` | `{"by": viewer, "note": fields.note}`: its owner takes it back |
 | `hold` | Helm `POST /holds` | `{"command_id" \| "target" \| "site": target, "by": viewer, "reason": fields.reason}`: `fields.on` says what it stops: `command` (the default), `thing` (every command to that Lattice id) or `site`. Anyone may |
 | `lift_hold` | Helm `POST /holds/{id}/lift` | `{"by": viewer, "reason": fields.reason}`: `reason` is needed, and Helm lets only an approver |
 | `save_alarm` | Sigint `PUT /ops/alarms/{id}` | `fields.alarm`, with `fields.version` (the one it changes) and `fields.dry_run` in the query |
@@ -31,6 +32,8 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `restore_alarm` | Sigint `DELETE /ops/site-alarms/{id}` | `fields.version` and `by=viewer` in the query: it is as the site has it |
 | `change_rule` | Dispatch `PUT /api/standing-rules/{id}` | `fields.change`: what a person changes about a page rule or trigger (`{"on", "to", "quiet", "title", "message"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `restore_rule` | Dispatch `DELETE /api/standing-rules/{id}` | `fields.version` and `by=viewer` in the query |
+| `change_piece` | Relay `PUT /api/pieces/{id}` | `fields.change`: what a person changes about a watch on a piece of Ops OS (`{"on", "after_s"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
+| `restore_piece` | Relay `DELETE /api/pieces/{id}` | `fields.version` and `by=viewer` in the query |
 | `draft_process` | Seer `POST /drafts/process` | `{"process": target, "text": fields.text}`: a sentence as a [draft change to a process](https://areed145.github.io/seer/explanation/drafts/#how-cases-are-worked), which Seer keeps in Dispatch and can't turn on |
 | `save_process` | Dispatch `PUT /api/processes/{target}` | `fields.process` (`{"steps": [...], "stage": "draft" \| "on"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `restore_process` | Dispatch `DELETE /api/processes/{target}` | `fields.version`, `fields.draft` (drop only the draft) and `by=viewer` in the query |

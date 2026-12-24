@@ -68,6 +68,7 @@ async function firstPage(draw) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", e => { if (e.data === "landing") look(); });
-    if (window.Notification && Notification.permission === "granted") worker().catch(() => {});  // so it stays up to date
+    // So it stays up to date, and on a Home Screen also says when Conn can't be reached.
+    if (onHomeScreen() || window.Notification && Notification.permission === "granted") worker().catch(() => {});
   }
 }

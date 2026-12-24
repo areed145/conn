@@ -195,7 +195,7 @@ async def test_a_console_nobody_signed_in_to_offers_no_approvals(console: Any, f
     app = console(["commands", "holds"], tab="commands", approvals=False)
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
-        await p.press("a", "x", "p")
+        await p.press("a", "x", "p", "w")
         app.action_tab("holds")
         await settle(app, p)
         await p.press("l")

@@ -184,7 +184,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     @app.get("/api/command/{command_id}")
     async def command(who: Looking, command_id: str) -> dict[str, Any]:
         """One command from Helm, with its chain of messages on Relay and the live values of its target."""
-        return await one(views.command(c.neighbors.as_person(who.token), command_id))
+        v = await one(views.command(c.neighbors.as_person(who.token), command_id))
+        return v | {"viewer": who.name or cfg.viewer}
 
     @app.get("/api/handover")
     async def draft(who: Looking, viewer: str | None = None) -> dict[str, Any]:
@@ -254,7 +255,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
 
     @app.get("/api/site-alarms")
     async def came_with(who: Looking) -> Any:
-        """What else can reach a person: the alarms a site came with, from Sigint, and Dispatch's page rules and triggers."""
+        """What else can reach a person: the alarms a site came with, from Sigint, Dispatch's page rules and triggers, and
+        Relay's watches on the pieces."""
         return await asked(alarms.came_with(c.neighbors.as_person(who.token)))
 
     @app.post("/api/alarms/try")
