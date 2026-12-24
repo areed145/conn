@@ -133,7 +133,7 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
     "commands": (
         Action("a", "approve_command", "approve", "Approve this command? Helm checks it again, then runs it.", "note",
                "a note, if any"),
-        Action("x", "reject_command", "reject", "Reject this command?", "note", "why, if you like"),
+        Action("x", "reject_command", "reject", "Reject this command?", "note", "why it shouldn't run", True),
     ),
     "answers": (Action("a", "ask", "ask Seer", "Ask Seer", "question", "a question about the site", True),),
 }
