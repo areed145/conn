@@ -396,6 +396,23 @@ def test_turning_notifications_on_again_replaces_the_old_way(refused: str, stopp
     assert "gets them already" in last
 
 
+@needs_node
+def test_two_people_on_one_device_keep_each_others_notifications() -> None:
+    steps = """await tapOn(); const adam = saved; saved = []; await tapOn(); const beth = saved;
+      sub = null; saved = adam; await tapOn(); const now = ways(); saved = beth; await tapOn();
+      return [now, ways(), sub.endpoint];"""
+    assert again(steps) == [["https://push/2"], ["https://push/2"], "https://push/2"]
+
+
+@needs_node
+def test_a_way_from_before_addresses_were_noted_is_known_and_the_current_ones_settings_stay() -> None:
+    steps = """await tapOn(); const old = saved[0]; delete store["push-had"]; await reachView(); sub = null;
+      saved = [{channel: "ha", address: "phone", when: "always"}, {...old, when: "unanswered"}];
+      await browser.subscribe(); saved.push({...old, address: sub.endpoint + "#", when: "failed", state: "failing"});
+      await tapOn(); return saved.map(w => [w.address.split("#")[0], w.when]);"""
+    assert again(steps) == [["phone", "always"], ["https://push/3", "failed"]]
+
+
 def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = "") -> Any:
     """The case page at #/case/7, as far as its HTML and the answers over it go."""
     script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]

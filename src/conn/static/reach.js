@@ -31,6 +31,7 @@ async function reachView() {
   if (here !== turn) return;
   const mine = v.set_by === "self", site = v.set_by === "site", keep = mine || site ? v.ways : [];
   const now = w => !!sub && sentTo(w, sub.endpoint), onThis = w => now(w) || hadHere().some(e => sentTo(w, e));  // where this device is reached, or was
+  if (keep.some(now)) noteHere([...hadHere(), sub.endpoint]);  // one turned on before addresses were noted, or on another visit
   const channels = Object.fromEntries(v.channels.map(c => [c.name, c]));
   main.innerHTML = `<h1>How to reach me</h1>
     <p class="meta"><span>Pages for <b>${esc(v.person)}</b></span>${mine && v.changed ? `<span>changed ${when(v.changed.at)}</span>` : ""}</p>
@@ -74,12 +75,13 @@ async function reachView() {
     const chosen = () => (document.getElementById("when") || {}).value || "always";
     if (c.type === "webpush") {
       // One that stopped working is replaced where it stands, so it can be the only way too.
-      const old = keep.findIndex(onThis), works = keep.some(w => now(w) && w.state !== "failing") && madeFor(sub, c.key);
+      const at = keep.findIndex(now), old = at < 0 ? keep.findIndex(onThis) : at, works = keep.some(w => now(w) && w.state !== "failing") && madeFor(sub, c.key);
       const no = works ? "This device gets them already." : noPush();
       document.getElementById("where").innerHTML = no ? `<p class="note" id="no-push">${no}</p>`
         : `${old < 0 ? timing : ""}<div class="actions"><button class="primary wide" id="save-way">Turn on notifications ${old < 0 ? "" : "again "}on this device</button></div>`;
       if (!no) document.getElementById("save-way").onclick = () => {
-        const on = turnOnPush(c.key, old >= 0), w = old < 0 ? chosen() : keep[old].when;  // at once: a browser lets a page ask only while it answers a tap
+        // The browser's own address goes only if it is the one that stopped: someone else who signs in here may be reached on it.
+        const on = turnOnPush(c.key, at >= 0), w = old < 0 ? chosen() : keep[old].when;  // at once: a browser lets a page ask only while it answers a tap
         attempt(async () => {
           const way = {channel: c.name, address: await on, when: w};
           await keepWays(old < 0 ? [...keep, way] : keep.map((x, n) => n === old ? way : x).filter(x => x === way || !onThis(x)), "They are on. Now send a test");
