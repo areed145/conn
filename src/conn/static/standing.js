@@ -95,7 +95,7 @@ function wire(what, row, read) {
 }
 const buttons = (row, form) => `<div id="mind"></div><div class="actions">${form ? `<button class="${row.on ? "primary " : ""}wide" id="save-change">Save the change</button>` : ""}
   <button class="${row.on ? "" : "primary "}wide" id="${row.on ? "turn-off" : "turn-on"}">${row.on ? "Turn it off" : "Turn it on"}</button>
-  ${row.change ? `<button class="wide" id="restore">Put it back as the site has it</button>` : ""}</div><p class="note"><a href="#/alarms">All alarms</a></p>`;
+  ${row.change || row.unread ? `<button class="wide" id="restore">Put it back as the site has it</button>` : ""}</div><p class="note"><a href="#/alarms">All alarms</a></p>`;
 const saidCard = facts => `<div class="card">${facts.filter(([, x]) => text(x)).map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>`;
 const changedBy = row => row.change ? `<span>changed ${when(row.at)}${row.by ? " by " + esc(row.by) : ""}</span>` : "";
 const input = (id, value, more = "") => `<input id="set-${id}" value="${esc(value)}" ${more}>`;
@@ -171,7 +171,7 @@ async function ruleView(id) {
   wire("rule", r, () => {
     const now = {};
     for (const k of shown) { const x = document.getElementById("set-" + k).value; now[k] = k === "quiet" ? x === "true" : k === "message" ? x : x.trim(); }
-    if ("title" in now && !now.title) throw new Error("Say what the page says.");
+    if ("title" in now && !now.title && r.title) throw new Error("Say what the page says.");
     if ("to" in now && !now.to) delete now.to;
     return now;
   });
