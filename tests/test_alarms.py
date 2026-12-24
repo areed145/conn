@@ -674,3 +674,139 @@ def test_a_late_answer_doesnt_win_after_coming_back(answered: int) -> None:
 def test_a_second_tap_on_a_reading_adds_one_condition() -> None:
     steps = """await open("#/make/also"); tap(0); await land(); tap(0); tap(0); while (waiting.length) await land();"""
     assert picking(steps, many=True) == ["Freezer", "freezer", "owner", "a", "#/make/cond"]
+
+
+OWNERS = """
+  // Sigint and Dispatch as they keep an alarm and its rule: the same again changes nothing
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const fail = (status, m = "no") => Object.assign(new Error(m), {status});
+  const kept = {alarm: null, rule: null}, sent = [], lose = [], refuse = [];
+  const put = (what, id, key, f) => {
+    const old = kept[what], one = f[key], changed = !old || old.id !== id || !same(old[key], one);
+    if (changed && (old && old.id === id ? old.version : null) !== (f.version ?? null)) throw fail(409, "say which version");
+    if (f.dry_run) return {changed, version: old ? old.version : null};
+    if (changed) kept[what] = {id, [key]: JSON.parse(JSON.stringify(one)), version: (old ? old.version : 0) + 1};
+    return {changed, version: kept[what].version};
+  };
+  const call = async (action, id, f) => {
+    const name = `${f.dry_run ? "check " : ""}${action}`;
+    if (!f.dry_run) sent.push(name);
+    if (refuse.includes(name)) { refuse.splice(refuse.indexOf(name), 1); throw fail(422, "refused"); }
+    let got = {};
+    if (action === "save_alarm") got = put("alarm", id, "alarm", f);
+    else if (action === "save_recipient") got = put("rule", id, "rule", f);
+    else if (action === "remove_recipient") kept.rule = null;
+    if (lose.includes(name)) { lose.splice(lose.indexOf(name), 1); throw fail(502, "lost"); }
+    return got;
+  };
+  const look = async path => {
+    const [, , , id, rule] = path.split("/"), r = kept.rule && kept.rule.id === id ? kept.rule : null;
+    if (rule) return {rule: r};
+    if (!kept.alarm || kept.alarm.id !== id) throw fail(404);
+    return {alarm: kept.alarm, rule: r, errors: {}};
+  };
+  const go = async (d, stage = "on") => {
+    try { return (await turnOn(d, call, stage, look)).id; } catch (e) { return e.unknown ? "unknown" : e.message; }
+  };
+"""
+
+
+def saving(then: str) -> Any:
+    return js(f"(async () => {{ {OWNERS} const d = {json.dumps(DRAFT | {'kind': 'below'})}; {then} }})()")
+
+
+OLD = """
+  kept.alarm = {id: "cold", version: 3, alarm: {summary: "Cold"}};
+  kept.rule = {id: "cold", version: 5, rule: {trigger: "t", to: "ben", quiet: false}};
+  Object.assign(d, {id: "cold", version: 3, ruleVersion: 5, wasRule: kept.rule.rule, was: {entity: "lt-1"}, stage: "on"});
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("before", ["", OLD])
+@pytest.mark.parametrize("lost", ["save_alarm", "save_recipient"])
+def test_a_save_whose_answer_was_lost_can_be_changed_and_saved_again(before: str, lost: str) -> None:
+    then = f"""{before} lose.push("{lost}"); const first = await go(d); d.limit = "40"; d.to = "kate";
+      return [first, await go(JSON.parse(JSON.stringify(d))), kept.alarm.alarm.limit.low, kept.rule.rule.to];"""
+    assert saving(then) == ["unknown", "cold", 40, "kate"]
+
+
+@needs_node
+def test_nobody_elses_change_is_lost_after_an_unanswered_save() -> None:
+    then = f"""{OLD} lose.push("save_alarm"); await go(d);
+      kept.alarm = {{id: "cold", version: 9, alarm: {{summary: "Someone else's"}}}}; d.limit = "40"; sent.length = 0;
+      return [await go(d), await go(d), kept.alarm.alarm.summary, sent];"""
+    assert saving(then) == ["unknown", "unknown", "Someone else's", []]
+
+
+@needs_node
+@pytest.mark.parametrize("refused", ["save_alarm", "check save_alarm"])
+@pytest.mark.parametrize(("before", "hears"), [("", None), (OLD, "ben")])
+def test_a_refusal_after_an_unanswered_save_puts_who_hears_back(refused: str, before: str, hears: str | None) -> None:
+    # Sigint never got the first one, so the alarm is as it was
+    then = f"""{before} const was = kept.alarm; lose.push("save_alarm"); const first = await go(d); kept.alarm = was;
+      refuse.push("{refused}"); const second = await go(d), rule = kept.rule && kept.rule.rule.to;
+      return [first, second, rule, await go(d), kept.rule.rule.to];"""
+    assert saving(then) == ["unknown", "refused", hears, "cold", "owner"]
+
+
+@needs_node
+def test_a_refusal_leaves_who_hears_about_an_alarm_that_did_arrive() -> None:
+    then = """lose.push("save_alarm"); await go(d); refuse.push("save_alarm"); d.limit = "40";
+      return [await go(d), kept.rule.rule.to];"""
+    assert saving(then) == ["refused", "owner"]
+
+
+@needs_node
+def test_a_draft_for_nobody_doesnt_take_the_name_of_a_rule_left_behind() -> None:
+    left = 'kept.rule = {id: "cold", version: 5, rule: {trigger: "t", to: "ben", quiet: false}}; '
+    assert saving(left + 'd.to = null; return go(d, "draft");') == "cold-2"
+    assert saving('d.to = null; return go(d, "draft");') == "cold"
+
+
+@needs_node
+@pytest.mark.parametrize("kind", ["falling", "rising"])
+def test_a_draft_keeps_which_way_it_goes_before_it_has_a_limit(kind: str) -> None:
+    d = json.dumps(DRAFT | {"kind": kind, "limit": "", "lasting": "6h"})
+    back = f"draftOf({{id: 'a', version: 1, stage: 'draft', name: 'Freezer', alarm: {{...alarmOf({d}), stage: 'draft'}}}}, null)"
+    assert js(f"(x => [x.kind, x.limit, x.lasting])({back})") == [kind, "", "6h"]
+    assert js(f"saysWhen(alarmOf({d}))") == ""
+
+
+def saved_while(then: str) -> Any:
+    """What the page does when a save ends after ``then``, with the person somewhere else by now."""
+    return js(f"""(async () => {{
+      const did = [], store = {{}}; let end;
+      Object.assign(globalThis, {{location: {{hash: "#/make/try"}}, route: () => did.push("route " + location.hash),
+        toast: m => did.push(m), main: {{querySelectorAll: () => []}}, document: {{getElementById: () => null}},
+        sessionStorage: {{setItem: (k, v) => store[k] = v, removeItem: k => delete store[k]}}}});
+      globalThis.api = () => new Promise((ok, no) => end = {{ok, no}});
+      const d = draft = {json.dumps(DRAFT | {"kind": "below", "id": "cold", "version": 1, "to": None})};
+      const tick = () => new Promise(r => setTimeout(r, 2));
+      const saved = save(d, "draft", () => false); await tick(); end.ok({{}}); await tick();
+      {then}
+      await saved; return [did, location.hash, draft && draft.summary, !!store["alarm-draft"]];
+    }})()""")  # fmt: skip
+
+
+@needs_node
+def test_the_alarms_own_page_shows_a_save_that_ends_there() -> None:
+    did, *_ = saved_while('location.hash = "#/alarm/cold"; end.ok({});')
+    assert did == ["Draft saved", "route #/alarm/cold"]
+    assert saved_while('location.hash = "#/case/7"; end.ok({});')[0] == ["Draft saved"]
+
+
+@needs_node
+def test_an_alarm_started_while_another_is_saved_stays() -> None:
+    new = 'draft = {summary: "New"}; keep(); location.hash = "#/make/thing"; '
+    want = ["#/make/thing", "New", True]
+    assert saved_while(new + "end.ok({});") == [["Draft saved", "route #/make/thing"], *want]
+    got = saved_while(new + 'end.no(Object.assign(new Error("Too low"), {status: 422}));')
+    assert got == [["Cold: Too low", "route #/make/thing"], *want]
+
+
+def test_a_rule_left_behind_can_be_read(c: TestClient, owners: Owners) -> None:
+    assert c.get("/api/alarms/door-open/rule").json() == {"rule": RULE}
+    assert c.get("/api/alarms/gone/rule").json() == {"rule": None}
+    owners.answers["GET", "dispatch/api/recipients/gone"] = httpx.Response(500)
+    assert c.get("/api/alarms/gone/rule").status_code == 502

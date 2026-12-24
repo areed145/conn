@@ -70,8 +70,8 @@ function alarmOf(d) {
   if (joined(d)) ;
   else if (d.kind === "silent") a.silent_after = d.lasting;
   else if (!d.kind) ;  // nobody has said which side of the limit is wrong
+  else if (d.kind === "falling" || d.kind === "rising") a.forecast = {[d.kind === "falling" ? "low" : "high"]: blank ? null : n, horizon: d.lasting};  // a draft keeps which way
   else if (blank && !["on", "off"].includes(d.kind)) ;
-  else if (d.kind === "falling" || d.kind === "rising") a.forecast = {[d.kind === "falling" ? "low" : "high"]: n, horizon: d.lasting};
   else a.limit = limitOf(d);
   a.summary = (d.summary || "").trim();
   for (const k of ["consequence", "response"]) if ((d[k] || "").trim()) a[k] = d[k].trim();
@@ -89,7 +89,7 @@ function draftOf(got, rule) {
     summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: a.severity || (got.stage === "draft" ? null : "major"), within: a.respond_within || "", modes: modesOf(a),
     to: rule ? rule.rule.to : null, trigger: rule ? rule.rule.trigger : null, quiet: rule ? rule.rule.quiet : false};
   if (a.silent_after) Object.assign(d, {kind: "silent", lasting: a.silent_after});
-  else if (f) Object.assign(d, f.low != null ? {kind: "falling", limit: f.low} : {kind: "rising", limit: f.high}, {lasting: f.horizon});
+  else if (f) Object.assign(d, f.low != null || !("high" in f) && "low" in f ? {kind: "falling", limit: f.low ?? ""} : {kind: "high" in f ? "rising" : null, limit: f.high ?? ""}, {lasting: f.horizon});
   else if (l) Object.assign(d, wordsOf(l));
   const m = a.conditions ? moreOf(a.conditions, got.conditions) : null;
   if (a.conditions) {
@@ -149,6 +149,7 @@ function saysWhen(a, unit = "", seen = null) {
   if (a.conditions) return saysJoined(a.conditions, seen);
   const u = unit ? " " + unit : "", l = a.limit, f = a.forecast;
   if (a.silent_after) return `No reading for ${lasts(a.silent_after)}`;
+  if (f && f.low == null && f.high == null) return "";  // a draft that hasn't come to its limit
   if (f) return `On course to pass ${[f.low, f.high].filter(x => x != null).join(" or ")}${u} within ${lasts(f.horizon)}`;
   if (!l) return "";
   const long = l.on_delay && l.on_delay !== "0min" ? ` for ${lasts(l.on_delay)}` : "";
@@ -579,6 +580,7 @@ async function save(d, stage, newest) {
   saving = true;
   main.querySelectorAll(".actions button").forEach(b => b.disabled = true);
   let to = null;
+  const other = () => draft && draft !== d;  // one that was started meanwhile
   try {
     const {id, saved, lost} = await turnOn(d, send, stage);
     toast(stage === "draft" ? lost ? `Draft saved, but not who hears: ${lost}` : "Draft saved" : saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet"
@@ -587,18 +589,23 @@ async function save(d, stage, newest) {
   } catch (e) {
     keep();
     const said = document.getElementById("unsure");
-    if (e.unknown && said) { said.textContent = e.message; said.hidden = false; } else toast(e.message);
+    if (other()) toast(`${(d.summary || d.name || "").trim()}: ${e.message}`);
+    else if (e.unknown && said) { said.textContent = e.message; said.hidden = false; } else toast(e.message);
   }
   saving = false;
-  if (to) { draft = null; sessionStorage.removeItem("alarm-draft"); }
+  if (to && !other()) { draft = null; sessionStorage.removeItem("alarm-draft"); }
+  if (location.hash.startsWith("#/alarm")) return route();  // it may show the alarm as it was, or the list without it
   if (!location.hash.startsWith("#/make")) return;  // the person has moved on, and may be writing there
+  if (other()) return route();
   if (to && location.hash !== to) location.hash = to; else if (to || !newest()) route();
   else main.querySelectorAll(".actions button").forEach(b => b.disabled = false);
 }
 /* Both owners check it first, then Dispatch is told who hears, then Sigint starts watching: it is never on with the wrong people
-   told. A refusal puts who hears back. No answer isn't a refusal: the alarm may be on, so who hears stays as it should be then.
-   A draft and a trial keep who would hear too: nothing is sent for either, so the rule waits until the alarm is on. */
-async function turnOn(d, call = send, stage = "on") {
+   told. A refusal puts who hears back, also what an earlier try changed. No answer isn't a refusal: the alarm may be on, so who
+   hears stays as it should be then, and the next save first finds out what came of it. A draft and a trial keep who would hear
+   too: nothing is sent for either, so the rule waits until the alarm is on. */
+async function turnOn(d, call = send, stage = "on", look = (...x) => api(...x)) {
+  if (d.tried) await settle(d, look, call);
   reword(d);
   const alarm = alarmOf(d), v = d.version ?? null, w = d.ruleVersion ?? null, draft = stage === "draft";
   let rule = draft && !(d.to && d.trigger) ? null : ruleOf(d);
@@ -608,26 +615,54 @@ async function turnOn(d, call = send, stage = "on") {
   let lost = "";
   if (stage === "trial") alarm.trial_until = d.until = new Date(d.until || 0) > Date.now() + (TRIAL - 1) * 864e5 ? d.until : WEEK();  // the same for a retry
   let id = d.id;
+  const putBack = async e => {
+    if (d.ruled) try {
+      if (d.wasRule) d.ruleVersion = (await call("save_recipient", id, {rule: d.wasRule, version: d.ruleVersion})).version;
+      else { await call("remove_recipient", id, {version: d.ruleVersion}); d.ruleVersion = null; }
+      d.ruled = false;
+    } catch (_) { e.message += ". Who hears about it couldn't be put back: check it before you leave"; }
+    return e;
+  };
   for (let n = 1; ; n++) {
     if (!d.id) id = idOf(alarm.summary || d.name || "", n);
     try {
       if (rule) try { await call("save_recipient", id, {rule, version: w, dry_run: true}); } catch (e) { if (draft && [403, 422].includes(e.status)) { rule = null; lost = e.message; } else throw e; }
-      await call("save_alarm", id, {alarm, version: v, dry_run: true}); break;
-    } catch (e) { if (d.id || e.status !== 409 || n >= 20) throw e; }  // another alarm has that id
+      await call("save_alarm", id, {alarm, version: v, dry_run: true});
+      if (d.id || rule || n >= 20 || !await leftRule(id, look)) break;  // it would be told to whoever an alarm that is gone was told to
+    } catch (e) { if (d.id || e.status !== 409 || n >= 20) throw refused(e) ? await putBack(e) : e; }  // another alarm has that id
   }
-  const unknown = who => { d.id = id; return Object.assign(new Error(`${who} didn't answer, so this may be saved only in part. Save it again: that does no harm if it was.`), {unknown: true}); };
-  const refused = e => e.status >= 400 && e.status < 500;
-  let told = {};
-  if (rule) try { told = await call("save_recipient", id, {rule, version: w}); } catch (e) { throw refused(e) ? e : unknown("Dispatch"); }
+  const unknown = who => { Object.assign(d, {id, tried: {alarm, rule}}); return noAnswer(who); };
+  if (rule) try {
+    const told = await call("save_recipient", id, {rule, version: w});
+    d.ruleVersion = told.version ?? w; d.ruled = d.ruled || !!told.changed;
+  } catch (e) { throw refused(e) ? await putBack(e) : unknown("Dispatch"); }
   try { return {id, lost, saved: await call("save_alarm", id, {alarm, version: v}) || {}}; }
   catch (e) {
-    if (!refused(e)) { d.ruleVersion = told.version ?? w; throw unknown("Sigint"); }
-    if (told.changed) try {
-      if (d.wasRule) d.ruleVersion = (await call("save_recipient", id, {rule: d.wasRule, version: told.version})).version;
-      else await call("remove_recipient", id, {version: told.version});
-    } catch (_) { e.message += ". Who hears about it couldn't be put back: check it before you leave"; }
-    throw e;
+    throw refused(e) ? await putBack(e) : unknown("Sigint");
   }
+}
+const refused = e => e.status >= 400 && e.status < 500;
+const noAnswer = who => Object.assign(new Error(`${who} didn't answer, so this may be saved only in part. Save it again: that does no harm if it was.`), {unknown: true});
+/* Whether Dispatch still says who hears about an alarm of that name. Not known, when it can't be asked: a draft is kept anyway. */
+const leftRule = async (id, look) => { try { return !!(await look(`/api/alarms/${encodeURIComponent(id)}/rule`, {stay: true})).rule; } catch (e) { return false; } };
+/* What came of a save that got no answer, before the next one: the versions that are there now, and whether who hears was changed
+   for an alarm that wasn't. A version that moved is this form's only if what it sent is what is there. */
+async function settle(d, look, call) {
+  const {alarm, rule} = d.tried, at = "/api/alarms/" + encodeURIComponent(d.id), ask = (path, who) => look(path, {stay: true}).catch(e => { throw refused(e) ? e : noAnswer(who); });
+  const got = await ask(at, "Sigint").then(v => v.alarm, e => { if (e.status === 404) return null; throw e; });
+  const now = (await ask(at + "/rule", "Dispatch")).rule;
+  const moved = Object.assign(new Error("Someone else changed this alarm since. Look at it under Alarms before you save it again"), {unknown: true});
+  const saved = !!got && got.version !== (d.version ?? null);
+  if (saved) {
+    const same = await call("save_alarm", d.id, {alarm, version: d.version ?? null, dry_run: true}).catch(e => { throw e.status === 409 ? moved : refused(e) ? e : noAnswer("Sigint"); });
+    if (same.changed) throw moved;
+  }
+  if ((now ? now.version : null) !== (d.ruleVersion ?? null)) {
+    if (!now || !rule || ["trigger", "to", "quiet"].some(k => now.rule[k] !== rule[k])) throw moved;
+    d.ruleVersion = now.version; d.ruled = true;
+  }
+  // Who hears goes with the alarm that is there. Until it is, the save can still arrive late, so what was tried is kept.
+  if (saved) Object.assign(d, {version: got.version, wasRule: now ? now.rule : null, ruled: false, tried: null});
 }
 
 /* The week's readings as one line, with the stretches it would have been going off behind it. */
