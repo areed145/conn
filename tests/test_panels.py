@@ -200,3 +200,11 @@ async def test_an_alert_stays_closed_on_later_news_and_the_last_to_clear_is_kept
     row = (await conn.panel("alerts"))["rows"][0]
     assert (row["summary"], row["priority"]) == ("Longer", "high")
     assert (row["state"], row["ended"]) == ("closed", "2026-12-20T09:00:00Z")
+
+
+async def test_my_work_names_the_case_each_step_belongs_to(conn: Conn, fake: Fake) -> None:
+    row = (await conn.panel("work"))["rows"][0]
+    assert (row["case"], row["title"]) == ("Boiler pressure low", "Check the boiler")
+    fake.cases = []  # a case Dispatch no longer lists
+    row = (await conn.panel("work"))["rows"][0]
+    assert (row["case"], row["title"]) == (None, "Check the boiler")

@@ -108,12 +108,22 @@ def when(at: Any) -> datetime:
 
 class Work:
     name, title, needs = "work", "My work", "dispatch"
-    columns = ["title", "queue", "priority", "due", "state", "offered", "mark"]
+    columns = ["case", "title", "queue", "priority", "due", "state", "offered", "mark"]
     watches = ["work.*.task.>", "work.*.handover.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        return [t | {"offered": offered(t["offer"])} if t.get("offer") else t
-                for t in await n.get("dispatch", "/work", **{"for": viewer})]
+        tasks, cases = await asyncio.gather(n.get("dispatch", "/work", **{"for": viewer}), case_titles(n))
+        return [t | {"case": cases.get(t.get("case_id"))} | ({"offered": offered(t["offer"])} if t.get("offer") else {})
+                for t in tasks]
+
+
+async def case_titles(n: Neighbors) -> dict[Any, str]:
+    """Each open case's title, by its id: a step such as "Accept or decline" reads the same for every one. Empty when
+    Dispatch can't say, because the steps are still worth showing."""
+    try:
+        return {c["id"]: c["title"] for c in await n.get("dispatch", "/cases", state="open", limit=1000)}
+    except NeighborError:
+        return {}
 
 
 def offered(o: dict[str, Any]) -> str:
