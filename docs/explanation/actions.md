@@ -20,7 +20,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `decline_handover` | Dispatch `POST /handovers/{id}/decline` | `{"by": viewer, "reason": fields.reason}` |
 | `withdraw_handover` | Dispatch `POST /handovers/{id}/withdraw` | `{"person": viewer}` |
 | `approve_command` | Helm `POST /commands/{id}/approve` | `{"by": viewer, "note": fields.note}` |
-| `reject_command` | Helm `POST /commands/{id}/reject` | `{"by": viewer, "note": fields.note}` |
+| `reject_command` | Helm `POST /commands/{id}/reject` | `{"by": viewer, "note": fields.note}`: `note` says why, and is needed |
 | `save_alarm` | Sigint `PUT /ops/alarms/{id}` | `fields.alarm`, with `fields.version` (the one it changes) and `fields.dry_run` in the query |
 | `remove_alarm` | Sigint `DELETE /ops/alarms/{id}` | `fields.version` in the query |
 | `save_recipient` | Dispatch `PUT /api/recipients/{id}` | `fields.rule`, with `fields.version`, `fields.dry_run` and `by=viewer` in the query |

@@ -113,9 +113,14 @@
   .place .turn { width: 12px; flex: none; color: var(--accent); font-style: normal; } button.place .turn::before { content: "▸"; }
   button.place[aria-expanded="true"] .turn::before { content: "▾"; } .place.part { min-height: 40px; padding-left: calc(30px + var(--deep) * 14px); border-top-style: dashed; }
   .q-stale { color: var(--muted); }
+  .over { position: fixed; inset: 0; z-index: 2; display: grid; align-items: end; background: rgba(0,0,0,.45); }
+  .sheet { background: var(--bg); border-radius: 18px 18px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); width: 100%; max-width: 640px;
+           margin: 0 auto; max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; } .sheet textarea, .sheet input { font-size: 16px; } .sheet h2 { font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--fg); margin: 0 0 4px; }
+  .sheet .actions { margin: 12px 0 0; }
+  body:has(.over) #toast { bottom: auto; top: calc(16px + env(safe-area-inset-top)); }
   .note { color: var(--muted); padding: 16px 0; }
   .err { color: var(--warn); font-size: 14px; }
-  #toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
+  #toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
            border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; box-shadow: var(--shadow); }
 </style>
 </head>
@@ -144,7 +149,11 @@ const session = fetch("/api/session").then(r => r.json()).catch(() => ({}));
 let signIn = false;
 session.then(s => { signIn = !!s.sign_in; if (s.name) { document.getElementById("me").hidden = false; document.getElementById("me-name").textContent = s.name; } });
 const token = () => signIn ? "" : localStorage.getItem("conn-token") || "";
-function login() { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash); return new Promise(() => {}); }
+async function login() {
+  if (tapped && !leaving) { leaving = true; await keepLanding(location.hash); }  // so the answers are up again after it
+  location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash);
+  return new Promise(() => {});
+}
 /* Conn's API never redirects: something that signs people in before Conn does, once its sign-in ran out. Loading the page goes
    through it, and back to where this was. An action isn't sent again by itself, and what was typed for it stays. */
 async function signInAgain(stay) {
@@ -228,7 +237,9 @@ function offers(rows) {
     <p class="meta"><span>${when(h.offered)}</span>${h.escalated ? `<span class="chip normal">not accepted in time</span>` : ""}</p></a>`).join("");
 }
 async function handoverDraft() {
-  const v = await api("/api/handover"), d = v.draft, mine = v.offers.filter(h => h.by === v.viewer), yours = v.offers.filter(h => h.by !== v.viewer);
+  const here = turn, v = await api("/api/handover");
+  if (here !== turn) return;  // something else was opened meanwhile
+  const d = v.draft, mine = v.offers.filter(h => h.by === v.viewer), yours = v.offers.filter(h => h.by !== v.viewer);
   const shift = mine.find(h => !h.task_id);
   main.innerHTML = (yours.length ? `<h1>Offered to you</h1>${offers(yours)}` : "") + `<h1>Hand over your work</h1>
     <p class="meta">It stays yours until the next person accepts it.</p>${offers(mine)}
@@ -245,7 +256,9 @@ async function handoverDraft() {
     {person: val("to"), note: {summary: val("summary"), watch: val("watch"), unusual: val("unusual")}});
 }
 async function handoverView(id) {
-  const v = await api("/api/handover/" + encodeURIComponent(id)), h = v.handover, n = h.note || {};
+  const here = turn, v = await api("/api/handover/" + encodeURIComponent(id));
+  if (here !== turn) return;
+  const h = v.handover, n = h.note || {};
   const open = h.state === "offered", mine = h.by === v.viewer;
   const facts = [["What to know", n.summary], ["Keep an eye on", n.watch], ["Unusual", n.unusual], ["Why it was declined", h.reason]].filter(([, x]) => x);
   main.innerHTML = `<h1>${esc(h.by)} hands over to ${esc(h.state === "accepted" ? h.settled_by : to(h))}</h1>
@@ -276,7 +289,8 @@ function pieces(rows) {
 }
 
 async function home() {
-  const [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
+  const here = turn, [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
+  if (here !== turn) return;  // a case may have been opened from the list that was here
   const rows = p.rows || [];
   main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
@@ -297,6 +311,7 @@ async function caseView(id) {
   const open = c.state === "open", pending = c.triage === "pending";
   const facts = [["Do", d.response], ["Why it matters", d.consequence], ["Likely cause", d.cause],
                  ["Respond within", mins(d.respond_within_s)]].filter(([, x]) => x);
+  const up = open && pending && !!tapped && tapped.hash === location.hash;  // come from its notification: the answers over the case
   const step = (c.tasks || []).find(t => !["done", "cancelled"].includes(t.state));
   main.innerHTML = `<h1>${esc(c.title)}</h1>
     <p class="meta">${priority(c)}<span>${esc(c.state)}${c.triage ? " · " + esc(c.triage) : ""}</span>
@@ -304,13 +319,16 @@ async function caseView(id) {
     ${v.no_news ? `<div class="card"><p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}: the site is quiet, so this may have changed.</p></div>` : ""}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
-    ${open && pending ? `<div class="actions">
+    ${open && pending ? `<div id="answer"${up ? ` class="over" data-at="${esc(location.hash)}"` : ""}><div${up ? ` class="sheet" role="dialog" aria-modal="true" aria-label="Answer it"` : ""}>
+        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${v.no_news ? `<p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}, so this may have changed.</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}</div>` : ""}
+        <div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>
         <button id="decline">False alarm</button><button id="merge">Part of another</button></div>
         <div id="why" hidden><textarea id="reason" rows="2" placeholder="What was it? (Sigint learns from this)"></textarea>
         <div class="actions"><button class="primary wide" id="send-decline">Decline</button></div></div>
         <div id="into" hidden><input id="into-id" placeholder="The other case's id">
-        <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div></div>` : ""}
+        <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div></div>
+        ${up ? `<div class="actions"><button class="wide" id="see">See the case first</button></div>` : ""}</div></div>` : ""}
     ${open && !pending && step ? `${step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
       <div class="actions"><button class="primary wide" id="done">Done: ${esc(step.title)}</button>
@@ -327,9 +345,18 @@ async function caseView(id) {
         <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
     ${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
+  const answer = document.getElementById("answer");
+  const see = () => {  // what was typed stays, in its place on the page
+    if (tapped && tapped.hash === answer.dataset.at) tapped = null;
+    answer.removeAttribute("class");
+    ["class", "role", "aria-modal", "aria-label"].forEach(a => answer.firstElementChild.removeAttribute(a));
+    document.getElementById("gist").remove(); document.getElementById("see").parentElement.remove();
+  };
+  if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
   on("merge", () => { document.getElementById("into").hidden = false; document.getElementById("why").hidden = true; });
+  if (up && tapped.how === "decline") document.getElementById("decline").click();
   on("send-decline", () => act("decline_case", c.id, {reason: document.getElementById("reason").value}));
   on("send-merge", () => act("merge_case", c.id, {into: document.getElementById("into-id").value.trim()}));
   on("done", () => {
@@ -362,19 +389,30 @@ async function caseView(id) {
 }
 
 async function commandView(id) {
-  const v = await api("/api/command/" + encodeURIComponent(id));
+  const here = turn, v = await api("/api/command/" + encodeURIComponent(id));
+  if (here !== turn) return;
   const c = v.command;
   main.innerHTML = `<h1>${esc(c.action)}</h1>
     <p class="meta"><span class="chip">${esc(c.state)}</span><span>${esc(c.target)}</span>${c.acts_on ? `<span>acts on ${esc(c.acts_on)}</span>` : ""}<span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
-    ${c.state === "pending" ? `<div class="actions"><button class="primary" id="approve">Approve</button><button id="reject">Reject</button></div>` : ""}
+    ${c.state === "pending" ? `<div class="actions"><button class="primary" id="approve">Approve</button><button id="reject">Reject</button></div>
+      <div id="why" hidden><textarea id="reason" rows="2" placeholder="Why shouldn't it run?"></textarea>
+      <div class="actions"><button class="primary wide" id="send-reject">Reject it</button></div></div>` : ""}
     ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("approve", () => act("approve_command", c.id));
-  on("reject", () => act("reject_command", c.id));
+  on("reject", () => { document.getElementById("why").hidden = false; document.getElementById("reason").focus(); });
+  on("send-reject", () => {
+    const note = document.getElementById("reason").value.trim();
+    if (!note) return toast("Say why it shouldn't run");
+    act("reject_command", c.id, {note});
+  });
 }
 
 async function route() {
+  if (tapped && tapped.hash !== location.hash) tapped = null;
+  const over = document.querySelector(".over");  // another case's answers must not wait here to be tapped while this one loads
+  if (over && over.dataset.at !== location.hash) over.remove();
   const mine = ++turn;  // an answer the alarm form still waits for draws nothing on another page
   const [, kind, id, part, place] = (location.hash || "#/").split("/");
   try {

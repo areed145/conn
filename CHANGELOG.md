@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Rejecting a command asks why on every screen, and isn't sent without it. The phone's page rejected at the first tap and sent no
+  reason (#79).
 - The alarm form on the phone is easier (#63). With `watch` in the config, a search lists each thing once with what it has, so a device
   and its entities are no longer separate rows, and rooms are left out. A lamp or switch that said nothing yet offers **On or open** at once.
   A thing with one reading goes straight on. The form says how much later a page can come than the time you set (new route `/api/pace`).
@@ -16,10 +18,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Two alarms of one thing that no alarm record words had the same name in the **Alarms** list. Each says when it goes off now, and a time
   such as `1d` from a site's own files reads as "1 day" (#81).
+- On the phone, a list, a handover or a command that loads slowly is no longer drawn over the case opened since (#34).
 - Saving an alarm on the phone called the function that turns notifications on, so nothing was saved (#72).
 
 ### Added
 
+- Tapping a notification about a case nobody answered yet brings up what to do and the choices over it: accept, false alarm or part of
+  another (#65). Browsers that show buttons on notifications, which an iPhone doesn't, have **Accept** and **False alarm** there.
 - **Alarms** on the phone lists everything that can page a person or open a case, not only the alarms people made: the alarms
   a site came with, from Sigint, and the page rules and triggers of Dispatch, such as a note that a door opened (#71). They are
   in one list by name, wherever each came from (#74). Each can be turned off, given other limits, times, words or people, and put

@@ -71,6 +71,8 @@ def test_actions_go_to_the_owner_with_who_is_asking(cfg: Config, conn: Conn, fak
 
 def test_the_owners_refusal_comes_back(cfg: Config, conn: Conn) -> None:
     c = client(cfg, conn)
+    r = c.post("/api/act", json={"action": "reject_command", "target": "cmd_1", "fields": {"note": " "}})
+    assert r.status_code == 422 and "why" in r.json()["detail"]
     r = c.post("/api/act", json={"action": "approve_command", "target": "cmd_2"})
     assert r.status_code == 409 and r.json() == {"detail": "a requester can't approve their own command"}
     r = c.post("/api/act", json={"action": "claim_task", "target": "gone"})
