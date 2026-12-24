@@ -18,7 +18,7 @@ from conn.settings import Config
 from conn.tui import FEW, HOME, Ask, ConnConsole, Help, _form, _typed
 
 from . import conftest
-from .conftest import Fake
+from .conftest import CASE, Fake
 
 ALL = ["triage", "work", "handovers", "commands", "answers", "cases", "alerts", "state", "sources", "sites", "on_call", "health"]
 
@@ -460,3 +460,13 @@ async def test_a_command_is_paused_and_the_hold_lifted_with_why(console: Any, fa
         await p.press(*"clear", "enter")
         await settle(app, p)
         assert ("helm", "POST", "/holds/hold_1/lift", {"by": "sam", "reason": "clear"}) in fake.calls
+
+
+@pytest.mark.parametrize("width", [120, 48])
+async def test_my_work_names_the_problem_on_a_desk_and_a_phone(console: Any, fake: Fake, width: int) -> None:
+    fake.cases = [CASE]
+    app = console(tab="work")
+    async with app.run_test(size=(width, 40)) as p:
+        await settle(app, p)
+        table = app.query_one("#work-rows", DataTable)
+        assert [str(c) for c in table.get_row_at(0)][:2] == ["Boiler pressure low", "Check the boiler"]

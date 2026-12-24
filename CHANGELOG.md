@@ -28,6 +28,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- My work names the case each step belongs to (`case`), also on a phone. Every alarm's step read the same (#89).
 - The Alerts panel has one row an alert, the open ones first, each with its own title. It had a row for each message, and a
   cleared alert went by its monitor. `kind` is gone from its rows; `state`, `ended` and `priority` are new (#88).
 - Home says in red when pages don't reach someone on call, and why, with or without the On call panel (#87). It said nothing needed
