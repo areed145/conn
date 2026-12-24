@@ -28,14 +28,21 @@ async function subscription() {
   return reg ? reg.pushManager.getSubscription().catch(() => null) : null;
 }
 const madeFor = (sub, key) => b64url(sub.options.applicationServerKey) === key;  // or for one Relay no longer has
+/* The push services' addresses this browser has had, so a way kept for one that is gone is still known as this device's: a browser
+   gets a new address before Relay has it, and can lose one by itself. */
+const HAD = "push-had";
+const hadHere = () => { try { return JSON.parse(localStorage.getItem(HAD)) || []; } catch (e) { return []; } };
+const noteHere = all => { try { localStorage.setItem(HAD, JSON.stringify([...new Set(all)].slice(-20))); } catch (e) {} };
+const sentTo = (way, endpoint) => way.address.startsWith(endpoint + "#");
 /* Asks for permission, so it has to be called straight from a tap. Gives the address Relay sends to. */
 async function turnOnPush(key, afresh) {
   if (await Notification.requestPermission() !== "granted") throw new Error("Notifications weren't allowed, so nothing changed");
   await worker();
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
-  if (sub && (afresh || !madeFor(sub, key))) { await sub.unsubscribe(); sub = null; }
+  if (sub && (afresh || !madeFor(sub, key))) { noteHere([...hadHere(), sub.endpoint]); await sub.unsubscribe(); sub = null; }
   sub = sub || await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: fromB64url(key)});
+  noteHere([...hadHere(), sub.endpoint]);
   return `${sub.endpoint}#k=${b64url(sub.getKey("p256dh"))}&a=${b64url(sub.getKey("auth"))}&n=${encodeURIComponent(deviceName())}`;
 }
 
