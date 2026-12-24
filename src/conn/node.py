@@ -14,6 +14,7 @@ _STATIC = {
     "alarms.js": _JS,
     "standing.js": _JS,
     "forms.js": _JS,
+    "commands.js": _JS,
     "processes.js": _JS,
     "reach.js": _JS,
     "places.js": _JS,

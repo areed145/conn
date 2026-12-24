@@ -10,8 +10,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from .names import names
 from .neighbors import NeighborError, Neighbors
-from .panels import case_site, components, quiet_sites
+from .panels import case_site, components, holds, quiet_sites
 
 
 def _line(m: dict[str, Any]) -> dict[str, Any]:
@@ -161,10 +162,37 @@ async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
     return {**open_now, "draft": draft, "people": list(people), "roles": roles, "errors": errors}
 
 
+async def commands(n: Neighbors) -> dict[str, Any]:
+    """What waits for approval, what people have on hold, the latest commands that no longer wait, and the sites that can be
+    put on hold: those Relay hears and Helm's own, or none with a Helm that has no holds yet."""
+    errors: dict[str, str] = {}
+
+    async def sites() -> set[str]:
+        out: set[str] = set()
+        for piece, path in (("helm", "/healthz"), ("relay", "/api/sites")):
+            try:
+                got = await n.get(piece, path) if n.has(piece) else []
+                out |= {str(s["site"]) for s in (got if isinstance(got, list) else [got]) if s.get("site")}
+            except NeighborError as e:
+                errors[piece] = str(e)
+        return out
+
+    waiting, last, held, at = await asyncio.gather(
+        n.get("helm", "/commands", state="pending"), n.get("helm", "/commands", limit=30), holds(n), sites()
+    )
+    recent = [c for c in last if c.get("state") != "pending"][:10]
+    called = await names(n, (c.get("target") for c in [*waiting, *recent]))
+    waiting, recent = ([c | {"name": called.get(c.get("target"))} for c in some] for some in (waiting, recent))
+    return {"waiting": waiting, "holds": held or [], "recent": recent,
+            "sites": [] if held is None else sorted(at), "errors": errors}
+
+
 async def command(n: Neighbors, command_id: str) -> dict[str, Any]:
-    """A command from Helm, with its chain and the live values of its target."""
+    """A command from Helm, with what its target is called, its chain and the live values of its target."""
     c = await n.get("helm", f"/commands/{command_id}")
     errors: dict[str, str] = {}
     target = [c["target"]] if c.get("target") else []
-    timeline, state = await asyncio.gather(chain(n, c.get("correlation"), errors), live(n, target, errors))
-    return {"command": c, "timeline": timeline, "state": state, "errors": errors}
+    timeline, state, called = await asyncio.gather(
+        chain(n, c.get("correlation"), errors), live(n, target, errors), names(n, target)
+    )
+    return {"command": c, "name": called.get(c.get("target")), "timeline": timeline, "state": state, "errors": errors}
