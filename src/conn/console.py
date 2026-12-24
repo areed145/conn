@@ -328,14 +328,19 @@ def _now(state: list[Row]) -> list[RenderableType]:
     return [Text(""), heading("Now"), grid(*rows)]
 
 
+def happening(kind: Any) -> str:
+    """A message's kind in words: ``control.command.requested`` is a command requested, whichever piece said it."""
+    return " ".join(str(kind or "").split(".")[1:]).replace("_", " ") or str(kind or "")
+
+
 def _happened(timeline: list[Row]) -> list[RenderableType]:
     if not timeline:
         return []
     rows: list[tuple[str, RenderableType]] = []
     for m in timeline:
         by = f"  {m['by']}" if m.get("by") else ""
-        what = str(m.get("what") or m.get("kind"))
-        rows.append((clock(m.get("time")), Text.assemble((what, INK), (f"  {m.get('kind')}{by}", DIM))))
+        kind, what = happening(m.get("kind")), str(m.get("what") or "")
+        rows.append((clock(m.get("time")), Text.assemble((what or kind, INK), (f"{f'  {kind}' if what else ''}{by}", DIM))))
     return [Text(""), heading("What happened"), grid(*rows)]
 
 
@@ -463,7 +468,7 @@ def pieces_view(rows: list[Row]) -> RenderableType:
         name, ok = str(r["piece"]), r.get("ok")
         link = Style(color=ACCENT, underline=True, meta={"@click": f"app.open_piece({name!r})"}) if r.get("url") else Style()
         dot = ("○ ", DIM) if ok is None else ("● ", GOOD if ok else BAD)
-        says = "you are here" if name == "conn" else SAYS.get(name, "")
+        says = "you are here" if name == "conn" else SAYS.get(name, "") if ok else "not read here: open it to see how it is"
         t.add_row(Text.assemble(dot, (name.capitalize(), Style() if name == "conn" else link)),
                   Text(str(r.get("detail") or "not ok"), style=BAD) if ok is False else dim(says))
     return t

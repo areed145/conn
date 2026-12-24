@@ -32,6 +32,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The terminal console's Home says when Conn has a link to a piece but doesn't read it. It showed only what the piece
+  is for. What happened to a case or a command is in words, such as "command requested", instead of a message's kind (#106).
 - My work names the case each step belongs to (`case`), also on a phone. Every alarm's step read the same (#89).
 - The Alerts panel has one row an alert, the open ones first, each with its own title. It had a row for each message, and a
   cleared alert went by its monitor. `kind` is gone from its rows; `state`, `ended` and `priority` are new (#88).

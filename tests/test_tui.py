@@ -8,13 +8,14 @@ from unittest.mock import ANY
 
 import httpx
 import pytest
+from rich.console import Console
 from textual import events
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input, Static
 
 from conn import cli
 from conn.app import Conn, create_app
-from conn.console import Server, Unreachable, clean
+from conn.console import Server, Unreachable, clean, command_view
 from conn.settings import Config
 from conn.tabs import MOVED
 from conn.tui import HOME, Ask, ConnConsole, Help, _form, _typed
@@ -253,8 +254,18 @@ async def test_a_case_shows_what_every_piece_knows_about_it(console: Any) -> Non
     async with app.run_test(size=(120, 50)) as p:
         await settle(app, p)
         detail = shown(app, "#cases-detail")
-        for words in ("Check the door", "The food spoils", "2 h", "-4.5 °C", "sigint.alert.opened", "What happened"):
+        for words in ("Check the door", "The food spoils", "2 h", "-4.5 °C", "alert opened", "What happened"):
             assert words in detail, words
+
+
+def test_what_happened_is_in_words() -> None:
+    def said(**m: Any) -> str:
+        with (rich := Console(width=100)).capture() as got:
+            rich.print(command_view({"command": {}, "timeline": [m]}))
+        return got.get()
+
+    assert "start  command requested  kate" in said(kind="control.command.requested", what="start", by="kate")
+    assert "case closed" in (closed := said(kind="work.case.closed", what="", by="")) and "work.case" not in closed
 
 
 async def test_an_action_asks_first_and_goes_to_the_owner(console: Any, fake: Fake) -> None:
@@ -577,6 +588,7 @@ async def test_home_opens_every_piece(console: Any, fake: Fake, monkeypatch: pyt
         await settle(app, p)
         lines = ["".join(s.text for s in strip) for strip in app.screen._compositor.render_strips()]
         assert not any("sigint is down" in line for line in lines)  # Conn doesn't read it, which isn't the same
+        assert any("○ Sigint" in line and "not read here" in line for line in lines)
         row = next(i for i, line in enumerate(lines) if "● Relay" in line)
         await p.click(offset=(lines[row].index("Relay") + 1, row))
         assert opened == ["http://conn:8096"]
