@@ -16,6 +16,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Home says in red when pages don't reach someone on call, and why, with or without the On call panel (#87). It said nothing needed
+  them. `GET /api/on-call` has `unreached`, by person.
 - Saving an alarm on the phone called the function that turns notifications on, so nothing was saved (#72).
 
 ### Added

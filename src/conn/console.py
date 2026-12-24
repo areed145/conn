@@ -410,8 +410,9 @@ def command_view(v: Row) -> RenderableType:
 
 
 # -- the first page --
-def attention(panels: dict[str, Row]) -> list[tuple[str, Text]]:
-    """What needs a person, worst first, each with the panel it is on. Empty when nothing does."""
+def attention(panels: dict[str, Row], on_call: list[Row]) -> list[tuple[str, Text]]:
+    """What needs a person, worst first, each with the panel it is on. Empty when nothing does. ``on_call`` is who holds each
+    role now, which Home reads whether or not there is a panel for it."""
 
     def rows(name: str) -> list[Row]:
         return list((panels.get(name) or {}).get("rows") or [])
@@ -419,7 +420,9 @@ def attention(panels: dict[str, Row]) -> list[tuple[str, Text]]:
     def many(n: int, one: str, more: str) -> str:
         return f"{n} {one if n == 1 else more}"
 
-    out = [("sites", Text(f"site {s['site']} is quiet: {s.get('reason') or 'no heartbeat'}", style=BAD))
+    lost = {p: why for r in on_call for p, why in (r.get("unreached") or {}).items()}
+    out = [("on_call", Text(f"pages don't reach {p}: {why}", style=BAD)) for p, why in lost.items()]
+    out += [("sites", Text(f"site {s['site']} is quiet: {s.get('reason') or 'no heartbeat'}", style=BAD))
            for s in rows("sites") if s.get("status") == "quiet"]  # fmt: skip
     out += [("health", Text(f"{h['piece']} is down: {h.get('detail') or 'not ok'}", style=BAD))
             for h in rows("health") if h.get("ok") is False]  # fmt: skip
@@ -450,8 +453,10 @@ def pieces_view(rows: list[Row]) -> RenderableType:
     return t
 
 
-def home_view(width: int, info: Row, panels: dict[str, Row], narrow: dict[str, tuple[str, ...]]) -> RenderableType:
-    todo: list[RenderableType] = [Text.assemble(("• ", DIM), t) for _, t in attention(panels)]
+def home_view(
+    width: int, info: Row, panels: dict[str, Row], on_call: list[Row], narrow: dict[str, tuple[str, ...]]
+) -> RenderableType:
+    todo: list[RenderableType] = [Text.assemble(("• ", DIM), t) for _, t in attention(panels, on_call)]
     top: list[RenderableType] = [] if width < NARROW else [banner(width), Text("")]  # a phone saw it at the start
     out: list[RenderableType] = [*top, heading("Needs a look"), *(todo or [Text("nothing", style=GOOD)])]
     if (pieces := panels.get("health")) and not pieces["error"]:

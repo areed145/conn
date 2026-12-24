@@ -184,7 +184,7 @@ def test_home_shows_the_things_and_why_they_have_no_values() -> None:
              "rows": [{"place": "a", "name": "Lake House", "depth": 0, "open": True, "value": "", "quality": None}]}  # fmt: skip
     con = Console(width=100)
     with con.capture() as said:
-        con.print(home_view(100, {}, {"hierarchy": panel}, {}))
+        con.print(home_view(100, {}, {"hierarchy": panel}, [], {}))
     assert "Lake House" in said.get() and "relay did not answer" in said.get()
 
 
