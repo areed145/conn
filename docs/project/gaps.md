@@ -14,8 +14,8 @@ What Conn doesn't cover yet, and the questions still open. Gaps that span pieces
   it ([relay#33](https://github.com/areed145/relay/issues/33)).
 - **Not running anywhere.** Conn has been tested against fakes and against real Dispatch, Helm and Seer on one
   machine, not at the houses ([relay#34](https://github.com/areed145/relay/issues/34)).
-- **Watching the pieces.** The `health` panel shows which pieces are down, but nothing raises an alarm when one goes
-  down ([relay#37](https://github.com/areed145/relay/issues/37)). That job belongs to no piece yet.
+- **Watching the pieces.** Relay tells a person when one stops, and Conn lists and changes those watches. One that runs but
+  falls behind raises nothing yet ([relay#293](https://github.com/areed145/relay/issues/293)).
 
 ## Open questions
 

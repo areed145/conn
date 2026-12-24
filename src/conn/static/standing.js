@@ -45,7 +45,7 @@ const saysTitle = r => { const x = text(r.title).replace(/\{[^{}]*\}/g, "…"); 
 /* Relay's watches on the pieces of Ops OS. It pages by itself (``to``) for what no case can be opened about, and for the rest
    one of Dispatch's triggers does. */
 const WAITS = {30: "30 seconds", 60: "1 minute", 120: "2 minutes", 300: "5 minutes", 600: "10 minutes", 900: "15 minutes", 1800: "30 minutes", 3600: "1 hour"};
-const waits = s => WAITS[s] || `${+(s / 60).toFixed(1)} minutes`;
+const waits = s => WAITS[s] || (s < 60 ? `${+s} seconds` : s < 5400 ? `${+(s / 60).toFixed(1)} minutes` : `${+(s / 3600).toFixed(1)} hours`);
 const saysPiece = (p, s = p) => `${/^Nothing is heard/.test(p.title) ? "Silent" : "Not working"} for ${waits(s.after_s)}`;
 function saysPieceHeard(p, v) {
   if (!p.on) return "";
@@ -113,6 +113,8 @@ const saidCard = facts => `<div class="card">${facts.filter(([, x]) => text(x)).
 const changedBy = row => row.change ? `<span>changed ${when(row.at)}${row.by ? " by " + esc(row.by) : ""}</span>` : "";
 const input = (id, value, more = "") => `<input id="set-${id}" value="${esc(value)}" ${more}>`;
 
+/* An alarm of Sigint's and a rule of Dispatch's show nothing of Relay's, so its troubles don't belong there. */
+const butRelay = ({relay, ...rest}) => errors(rest);
 async function everything() {
   const mine = turn, [made, came] = await Promise.all([api("/api/alarms"), api("/api/site-alarms")]);
   return mine === turn ? {...made, ...came, errors: {...made.errors, ...came.errors}} : null;  // else the person has moved on
@@ -141,7 +143,7 @@ async function siteAlarmView(id) {
     ${g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}${g.pending ? `<div class="card"><p>The change counts from Sigint's next look.</p></div>` : ""}
     ${saidCard([["Goes off when", saysSite(g)], ["The original", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
       ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
-    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) : ""}${errors(v.errors)}${fields.join("")}${buttons(g, true)}`;
+    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) : ""}${butRelay(v.errors)}${fields.join("")}${buttons(g, true)}`;
   wire("alarm", g, () => {
     const now = {};
     for (const k of shown) {
@@ -180,7 +182,7 @@ async function ruleView(id) {
     ${saidCard([["What it does", r.on ? saysHearing(r) : "Nothing: it is off"], ["When it hears", r.match.map((m, i) => [m, saysFields(r.when[i] || {})].filter(Boolean).join("\n")).join("\nor ")], ["How the case is worked", r.process ? wordy(r.process) : ""],
       ["The original", r.change ? [saysHearing({...r, ...r.own}), text(r.own.title) && `“${r.own.title}”`].filter(Boolean).join("\n") : ""], ["Comes from", r.site ? `${r.site}'s setup` : "Dispatch's config file"]])}
     ${heard.length ? `<p class="note">${r.kind === "trigger" ? "At least " : ""}${heard.length} alarm${heard.length === 1 ? " tells" : "s tell"} people through this.</p>` : ""}
-    ${errors(v.errors)}${fields.join("")}${r.can.length ? buttons(r, fields.length > 0) : `<p class="note">A plug-in decides what this hears, so it can't be changed here.</p>`}`;
+    ${butRelay(v.errors)}${fields.join("")}${r.can.length ? buttons(r, fields.length > 0) : `<p class="note">A plug-in decides what this hears, so it can't be changed here.</p>`}`;
   wire("rule", r, () => {
     const now = {};
     for (const k of shown) { const x = document.getElementById("set-" + k).value; now[k] = k === "quiet" ? x === "true" : k === "message" ? x : x.trim(); }
