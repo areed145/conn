@@ -23,7 +23,7 @@ column with nothing in it isn't shown.
 
 **Home** is the front door to Ops OS: a click or tap on a piece's name goes to that piece's
 own console. The links come from [`OPS_OS_LINKS`](configuration.md), and `0` lists them from any tab, here and in every
-other piece's console. A hollow dot is a piece Conn has a link to and doesn't read.
+other piece's console. A hollow dot is a piece Conn has a link to and doesn't read, so it can't say whether that one is up.
 
 The highlighted row is shown in full below its table. For a case or a step that is the whole case: what to do and why
 it matters, the step it is on, what set off with it, the live values of what it is about, and what happened, from Relay. For a
