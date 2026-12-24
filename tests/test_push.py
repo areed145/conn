@@ -291,7 +291,8 @@ def case_page(tapped: str, triage: str = "pending", then: str = "") -> Any:
       const document = {{getElementById: id => main.innerHTML.includes(`id="${{id}}"`) ? el(id) : null,
         querySelector: () => over}};
       const esc = x => String(x ?? ""), when = esc, mins = esc, toast = () => {{}}, act = (...a) => acts.push(a);
-      const priority = () => "", steps = priority, impact = priority, alerts = priority, values = priority, timeline = priority, errors = priority;
+      const priority = () => "", steps = priority;
+      const impact = priority, alerts = priority, values = priority, timeline = priority, errors = priority;
       let api = async () => ({{case: {{id: "7", title: "Freezer", state: "open", triage: "{triage}",
         data: {{response: "Look"}}}}}});
     """
