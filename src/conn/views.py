@@ -162,6 +162,27 @@ async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
     return {**open_now, "draft": draft, "people": list(people), "roles": roles, "errors": errors}
 
 
+async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
+    """One thing: its name, its live values, what a person can ask of it now as Helm answers that, what holds it, and its
+    latest commands."""
+    errors: dict[str, str] = {}
+
+    async def helm(path: str, **query: Any) -> list[dict[str, Any]]:
+        try:
+            return list(await n.get("helm", path, **query)) if n.has("helm") else []
+        except NeighborError as e:
+            if e.status != 404:  # an older Helm has no such list
+                errors["helm"] = str(e)
+            return []
+
+    called, state, actions, last, held = await asyncio.gather(
+        names(n, [target]), live(n, [target], errors), helm("/actions", target=target, **({"by": viewer} if viewer else {})),
+        helm("/commands", target=target, limit=5), helm("/holds")
+    )  # fmt: skip
+    return {"id": target, "name": called.get(target), "state": state, "actions": actions, "commands": last,
+            "holds": [h for h in held if h.get("target") == target], "errors": errors}
+
+
 async def commands(n: Neighbors) -> dict[str, Any]:
     """What waits for approval, what people have on hold, the latest commands that no longer wait, and the sites that can be
     put on hold: those Relay hears and Helm's own, or none with a Helm that has no holds yet."""

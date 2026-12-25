@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import shutil
+import subprocess
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+import conn
 from conn.app import Conn, create_app
 from conn.neighbors import Neighbors
 from conn.settings import Config
@@ -27,7 +32,7 @@ def phone(cfg: Config, fake: Fake) -> TestClient:
     return TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(fake)))))
 
 
-def act(c: TestClient, action: str, target: str, **fields: Any) -> httpx.Response:
+def act(c: TestClient, action: str, target: str, /, **fields: Any) -> httpx.Response:
     return c.post("/api/act", json={"action": action, "target": target, "fields": fields})
 
 
@@ -104,3 +109,58 @@ def test_a_person_withdraws_their_own_command(phone: TestClient, fake: Fake) -> 
     assert phone.get("/api/command/cmd_1").json()["viewer"] == "adam"  # who the page offers it to
     assert act(phone, "cancel_command", "cmd_1").status_code == 200
     assert fake.calls[-1] == ("helm", "POST", "/commands/cmd_1/cancel", {"by": "adam", "note": ""})
+
+
+def test_one_thing_with_what_can_be_asked_of_it(phone: TestClient, fake: Fake) -> None:
+    fake.holds = [HOLD | {"target": "ent_VALVE"}, HOLD | {"target": "ent_X"}, HOLD | {"site": "lake"}]
+    v = phone.get("/api/thing/ent_VALVE").json()
+    assert (v["name"], [a["action"] for a in v["actions"]], len(v["commands"])) == ("Main loop valve", ["valve.open_valve"], 1)
+    assert [h["target"] for h in v["holds"]] == ["ent_VALVE"] and v["errors"] == {}
+    assert v["actions"][0]["own_approval"]  # Helm was told who is looking
+    fake.down.add("helm")
+    v = phone.get("/api/thing/ent_VALVE").json()
+    assert v["actions"] == [] and "helm" in v["errors"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_one_tap_approves_only_what_the_page_said_it_would() -> None:
+    script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
+    const esc = String, location = {}, document = {querySelectorAll: () => []}, route = () => log.push("drawn again");
+    let log, answer, refuses, acting = false, turn = 0;
+    const toast = m => log.push(m);
+    const api = async (path, {body}) => {
+      const {action} = JSON.parse(body);
+      log.push(action);
+      if (action === refuses) throw new Error("Helm said no");
+      return answer;
+    };
+    const mine = {own_approval: true, approvals_needed: 1}, theirs = {own_approval: false, approvals_needed: 1};
+    const tap = async (shown, now, no) => {
+      log = []; location.hash = ""; refuses = no; answer = {id: "cmd_1", state: "pending", ...now};
+      await ask("ent_LAMP", {action: "light.turn_on", ...shown}, "");
+      return [...log, location.hash].join("|");
+    };
+    (async () => console.log(JSON.stringify([
+      await tap(mine, mine), await tap(theirs, theirs), await tap(theirs, mine), await tap(mine, theirs),
+      await tap(mine, {...mine, approvals_needed: 2}), await tap(mine, {...mine, state: "blocked"}),
+      await tap(mine, mine, "request_command"), await tap(mine, mine, "approve_command"),
+      takes(mine), takes(theirs), takes({...mine, approvals_needed: 2}), takes({approvals_needed: 0})])))();"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    asked = "request_command|#/command/cmd_1"
+    assert json.loads(out.stdout) == [
+        "request_command|approve_command|#/command/cmd_1", asked,
+        asked,  # the policy changed since the page said it waits for someone else
+        asked, asked, asked, "request_command|Helm said no|drawn again|",
+        "request_command|approve_command|Helm said no|#/command/cmd_1",
+        "It runs when you tap, as asked for and approved by you.", "It waits for someone else's approval.",
+        "It waits for 2 approvals.", "It runs at once."]  # fmt: skip
+
+
+def test_a_person_asks_for_a_command(phone: TestClient, fake: Fake) -> None:
+    assert act(phone, "request_command", "ent_VALVE").status_code == 422
+    assert act(phone, "request_command", "", action="valve.open_valve").status_code == 422
+    assert act(phone, "request_command", "ent_VALVE", action="valve.open_valve", params="all").status_code == 422
+    assert not [c for c in fake.calls if c[1] == "POST"]
+    assert act(phone, "request_command", "ent_VALVE", action="valve.open_valve", reason="dry").status_code == 200
+    assert fake.calls[-1] == ("helm", "POST", "/commands", {"target": "ent_VALVE", "action": "valve.open_valve", "params": {},
+                                                            "requested_by": "adam", "reason": "dry"})

@@ -195,7 +195,7 @@ function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 4000); }
 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", claim_task: "It's yours",
-  approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", handoff_task: "Offered", offer_handover: "Offered",
+  approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
    page. A field says in data-typed what it is for, so a note about one step never turns up under the next. */
@@ -458,6 +458,7 @@ async function route() {
   try {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
+    else if (kind === "thing" && id) await thingView(decodeURIComponent(id));
     else if (kind === "commands") await commandsView();
     else if (kind === "places") await placesView();
     else if (kind === "alarms") await alarmList();

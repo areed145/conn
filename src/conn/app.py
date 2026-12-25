@@ -178,6 +178,12 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One case from Dispatch, with its chain of messages on Relay and the live values of its entities."""
         return await one(views.case(c.neighbors.as_person(who.token), case_id))
 
+    @app.get("/api/thing/{target}")
+    async def thing(who: Looking, target: str) -> dict[str, Any]:
+        """One thing in Lattice: its values, what can be asked of it, and its latest commands."""
+        viewer = who.name or ("" if cfg.sign_in else cfg.viewer)  # where people sign in, nobody is looking until they do
+        return await one(views.thing(c.neighbors.as_person(who.token), target, viewer))
+
     @app.get("/api/commands")
     async def commands(who: Looking) -> dict[str, Any]:
         """The commands that wait, the holds, the latest that ran or didn't, and the sites that can be put on hold."""
