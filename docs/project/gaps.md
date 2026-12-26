@@ -5,7 +5,7 @@ What Conn doesn't cover yet, and the questions still open. Gaps that span pieces
 
 ## Not covered yet
 
-- **Sign-in isn't on everywhere.** Conn can sign people in and ask Helm and Dispatch as them, but it is off by default. Until it
+- **Sign-in isn't on anywhere yet.** Conn can sign people in and ask Helm and Dispatch as them, but it is off by default. Until it
   is on, `viewer` is a config value and one Conn serves one person ([relay#35](https://github.com/areed145/relay/issues/35)).
 - **Entities.** A thing's page has its last value, what Helm lets a person ask of it and its latest commands. It doesn't
   have its cases, alerts and lessons yet ([relay#32](https://github.com/areed145/relay/issues/32)).
