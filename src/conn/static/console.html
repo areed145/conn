@@ -126,13 +126,14 @@ let live = false, watched = new Set(), tick = 0, flushing = null;
 const pending = new Set();
 /* Where people sign in, the sign-in is in a cookie this script can't read, and a 401 goes through /login and back here. */
 const session = fetch("/api/session").then(r => r.json()).catch(() => ({}));
-let signIn = false;
-session.then(s => { signIn = !!s.sign_in; if (s.name) { document.getElementById("me").hidden = false; document.getElementById("me-name").textContent = s.name; } });
+let signIn = false, signedIn = "";  // whose name the page shows: when their sign-in ran out, nothing is done as someone else
+session.then(s => { signIn = !!s.sign_in; if (s.name) { signedIn = s.name; document.getElementById("me").hidden = false; document.getElementById("me-name").textContent = s.name; } });
 const token = () => signIn ? "" : localStorage.getItem("conn-token") || "";
 function login() { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash); return new Promise(() => {}); }
 async function api(path, opts = {}) {
   await session;
-  const headers = Object.assign({"Content-Type": "application/json"}, token() ? {Authorization: "Bearer " + token()} : {});
+  const headers = Object.assign({"Content-Type": "application/json"}, token() ? {Authorization: "Bearer " + token()} : {},
+    signedIn ? {"Conn-Signed-In": encodeURIComponent(signedIn)} : {});
   const r = await fetch(path, Object.assign({headers}, opts));
   if (r.status === 401 && signIn) return login();
   if (r.status === 401) { const t = prompt("Conn token"); if (t) { localStorage.setItem("conn-token", t); return api(path, opts); } }

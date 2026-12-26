@@ -22,7 +22,7 @@ from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import __version__, alarms, processes, reach, views
-from .actions import ACTIONS, act
+from .actions import ACTIONS, MOVES_COMMANDS, act
 from .live import Live
 from .neighbors import NeighborError, Neighbors
 from .node import mount_basics
@@ -298,8 +298,14 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def do(who: Looking, body: ActIn) -> Any:
         """Forward one action to the piece that owns it. Its answer, or its refusal, comes back unchanged.
         Once people sign in, an action needs a signed-in person, and is theirs whatever ``viewer`` says."""
-        if who.name is None and cfg.takes_a_person(ACTIONS[body.action][0] if body.action in ACTIONS else ""):
-            if cfg.sign_in and cfg.sign_in.only_for:
+        owners = [ACTIONS[body.action][0] if body.action in ACTIONS else "", *(["helm"] if body.action in MOVES_COMMANDS else [])]
+        partly = bool(cfg.sign_in and cfg.sign_in.only_for)
+        if partly and who.name is None and body.viewer not in (None, cfg.viewer):
+            raise HTTPException(401, f"sign in first: without a sign-in this is {cfg.viewer}'s")
+        if who.name is None and any(cfg.takes_a_person(o) for o in owners):
+            if partly and who.unchecked:
+                raise HTTPException(503, who.unchecked)
+            if partly:
                 raise HTTPException(401, "sign in first: this takes a person Conn can name")
             raise HTTPException(403, "the shared token may only read once sign-in is on: sign in to act")
         if who.name and body.viewer not in (None, who.name):

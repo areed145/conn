@@ -276,7 +276,7 @@ def test_a_home_screen_has_the_worker_without_notifications() -> None:
 ])  # fmt: skip
 def test_an_action_says_when_conn_cant_be_reached(answer: str) -> None:
     found = PHONE[PHONE.index("const unreached") : PHONE.index("function esc(")]
-    fakes = f"""const session = Promise.resolve({{}}), signIn = false, token = () => "";
+    fakes = f"""const session = Promise.resolve({{}}), signIn = false, signedIn = "", token = () => "";
       globalThis.sessionStorage = {{removeItem() {{}}}}; globalThis.fetch = {answer};"""
     got = run(f"{fakes}{found}\n(async () => api('/api/act', {{method: 'POST'}}).catch(e => e.message))()")
     assert got.startswith("Conn can't be reached, so this may not have gone through")
@@ -312,7 +312,7 @@ def test_a_sign_in_that_ran_out() -> None:
     """Something in front of Conn answers with its sign-in, which the page sees as a redirect."""
     found = PHONE[PHONE.index("async function signInAgain(") : PHONE.index("function esc(")]
     fakes = """
-      let leaving = false; const store = {}, session = Promise.resolve({}), signIn = false, token = () => "";
+      let leaving = false; const store = {}, session = Promise.resolve({}), signIn = false, signedIn = "", token = () => "";
       globalThis.sessionStorage = {getItem: k => store[k], setItem: (k, v) => store[k] = v, removeItem: k => delete store[k]};
       const location = {hash: "#/case/7", reload: () => out.push("reload")}, keepLanding = async h => { out.push(h); };
       globalThis.fetch = async (path, o) => { out.push(o.redirect); return {type: "opaqueredirect"}; };

@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
 
-from conn.actions import ACTIONS
+from conn.actions import ACTIONS, MOVES_COMMANDS
 from conn.app import Conn, create_app
 from conn.settings import Config
 from conn.signin import COOKIE, FLOW, local_path
@@ -219,7 +219,7 @@ def partly(cfg: Config, conn: Conn, provider: Provider) -> TestClient:
                       headers={"Origin": URL})
 
 
-HELMS = sorted(a for a, (piece, _) in ACTIONS.items() if piece == "helm")
+HELMS = sorted({a for a, (piece, _) in ACTIONS.items() if piece == "helm"} | set(MOVES_COMMANDS))
 
 
 def test_a_case_takes_no_sign_in_when_it_is_only_for_helm(partly: TestClient, cfg: Config, fake: Fake) -> None:
@@ -254,7 +254,23 @@ def test_a_provider_that_is_down_stops_no_case(partly: TestClient, provider: Pro
     provider.down = True
     cookie = {"Cookie": f"{COOKIE}={provider.token()}"}
     assert partly.post("/api/act", json={"action": "claim_task", "target": "tsk_1"}, headers=cookie).status_code == 200
-    assert partly.post("/api/act", json=APPROVE, headers=cookie).status_code == 401
+    before = len(fake.calls)
+    r = partly.post("/api/act", json=APPROVE, headers=cookie)  # said, and not a sign-in that can't work
+    assert r.status_code == 503 and "did not answer" in r.json()["detail"] and len(fake.calls) == before
+
+
+def test_without_a_sign_in_nobody_is_anyone_but_the_viewer(partly: TestClient, cfg: Config, fake: Fake) -> None:
+    before = len(fake.calls)
+    claim = {"action": "claim_task", "target": "tsk_1"}
+    assert partly.post("/api/act", json=claim | {"viewer": "bea"}).status_code == 401
+    assert partly.post("/api/act", json=claim, headers={"Conn-Signed-In": "bea"}).status_code == 401  # hers ran out
+    assert partly.get("/api/reach", params={"viewer": "bea"}).status_code == 401
+    assert len(fake.calls) == before
+    assert partly.post("/api/act", json=claim | {"viewer": cfg.viewer}, headers={"Conn-Signed-In": cfg.viewer}).status_code == 200
+
+
+def test_the_terminal_console_has_no_token_to_need(partly: TestClient) -> None:
+    assert partly.get("/").status_code == 200
 
 
 @pytest.mark.parametrize(("change", "says"), [

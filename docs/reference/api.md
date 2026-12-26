@@ -3,7 +3,8 @@
 Served by `conn serve` on port 8090. When a token is set, every route except `/healthz`, `/`,
 `/web`, `/m/`, `/m/sw.js`, `/terminal/*`, `/static/*`, `/api/session` and the sign-in pages needs `Authorization: Bearer <CONN_TOKEN>`. Where people
 [sign in](../how-to/sign-in.md), the sign-in's cookie does too, and the token only reads. With `sign_in.only_for` there is no token, and
-only an action on the neighbors it names needs the cookie: `401` without it. The OpenAPI page is at `/docs`.
+only an action on the neighbors it names, or a handover when that is Helm, needs the cookie: `401` without it, `503` when the provider can't be
+asked. Without it, a `viewer` other than the configured one is a `401` too. The OpenAPI page is at `/docs`.
 
 | Route | Does |
 |---|---|

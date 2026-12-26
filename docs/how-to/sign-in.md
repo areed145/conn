@@ -48,13 +48,15 @@ neighbors:
   helm: {url: "http://helm.local:8102", token: "${CONN_HELM_TOKEN}", sign_in: true}
 ```
 
-Asking for a command, approving, rejecting, pausing and letting go on then take a signed-in person, and Helm checks that sign-in itself. The
-phone says so, goes through the provider and comes back to the same thing.
+Asking for a command, approving, rejecting, withdrawing, pausing and lifting a pause then take a signed-in person, and Helm checks that
+sign-in itself. So does handing work over, because the commands that wait go along. The phone says so, goes through the provider and comes back to
+the same thing.
 
-Everything else is as open as [without sign-in](#sign-people-in): **whoever reaches Conn can answer cases as the `viewer`**, also someone
-whose sign-in ran out. So use it where one person's Conn is on a private network, or behind
-[a proxy that signs people in](outside.md), and not where several people answer cases. It must name every neighbor with
-`sign_in: true`, and it can't be used with `http.token`.
+Everything else is as open as [without sign-in](#sign-people-in): **whoever reaches Conn is the `viewer`** for cases, alarms, processes, page
+rules, how the `viewer` is reached and questions to Seer. They can't be anyone else without a sign-in. The terminal console is served at `/`
+too, and does [what it may without a token](../reference/console.md#in-the-browser). So use this where one person's Conn is on a private
+network, or behind [a proxy that signs people in](outside.md), and not where several people answer cases. It must name every neighbor with
+`sign_in: true`, and it can't be used with `http.token`, so there is no shared token.
 
 ## What to know
 

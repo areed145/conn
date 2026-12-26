@@ -54,10 +54,11 @@ class SignInError(ValueError):
 @dataclass(frozen=True)
 class Viewer:
     """Who is looking. ``name`` is None when only the shared token (or nothing) vouches for the request, and ``token``
-    is a signed-in person's own, to pass on to an owner that checks it."""
+    is a signed-in person's own, to pass on to an owner that checks it. ``unchecked`` is why a sign-in couldn't be checked."""
 
     name: str | None = None
     token: str | None = None
+    unchecked: str | None = None
 
 
 class Provider:
@@ -169,6 +170,7 @@ class Door:
         self.cfg = cfg.sign_in
         self.provider = Provider(cfg.sign_in, transport) if cfg.sign_in else None
         self.partly = bool(cfg.sign_in and cfg.sign_in.only_for)  # who hasn't signed in may come in; the app says what for
+        self.viewer = cfg.viewer
 
     async def who(self, request: Request) -> Viewer:
         if not self.token and self.provider is None:
@@ -184,19 +186,27 @@ class Door:
                 self._from_our_page(request)
         if not got:
             if self.partly:
-                return Viewer()
+                return self._nobody(request)
             raise HTTPException(401, "sign in first")
         try:
             name, _ = await self.provider.person(got)
         except SignInError as e:
             if self.partly:
-                return Viewer()
+                return self._nobody(request)
             raise HTTPException(401, f"sign in again: {e}") from e
-        except HTTPException:  # the provider can't be asked, which must not stop what needs no sign-in
+        except HTTPException as e:  # the provider can't be asked, which must not stop what needs no sign-in
             if self.partly:
-                return Viewer()
+                return self._nobody(request, str(e.detail))
             raise
         return Viewer(name, got)
+
+    def _nobody(self, request: Request, unchecked: str | None = None) -> Viewer:
+        """Someone who hasn't signed in where that is only for some things: the configured viewer, and never anyone else. The
+        page says in ``Conn-Signed-In`` whose name it shows, so that when their sign-in ran out nothing is done as the viewer."""
+        for name in (request.query_params.get("viewer"), request.headers.get("conn-signed-in")):
+            if name and name != quote(self.viewer) and name != self.viewer:
+                raise HTTPException(401, f"sign in first: without a sign-in this is {self.viewer}'s")
+        return Viewer(unchecked=unchecked)
 
     def _from_our_page(self, request: Request) -> None:
         """A cookie goes along with any page's request to this host, so an action must come from Conn's own page."""

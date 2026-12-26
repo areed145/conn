@@ -85,7 +85,8 @@ close the tab.
   reject, pause or lift: for those use the web page, the phone's page, or `conn` in a shell.
 - **Where people [sign in](../how-to/sign-in.md) with a provider,** the terminal console only reads, because the token it uses may
   only read there. People act from the web page and the phone's page. With no `CONN_TOKEN` it can't read either, so it isn't
-  served and `/` goes to the web page.
+  served and `/` goes to the web page. With [`sign_in.only_for`](../how-to/sign-in.md#ask-only-for-what-changes-equipment) there is no token,
+  and it is served as open to anyone, as above.
 - **Behind a proxy,** pass WebSockets and the `Host` header on. See [Open Conn from outside](../how-to/outside.md).
 
 ![The console on a phone](../assets/screens/terminal-phone.png){ width="320" }
