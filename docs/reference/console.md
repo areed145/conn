@@ -11,7 +11,7 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 | Tab | Shows | From the [panels](../explanation/panels.md) |
 |---|---|---|
 | **Home** | What needs a person, each line a link to its tab, then every piece with its health, then the first rows of the other tabs | all of them |
-| **Cases** | Every open case: your own steps first, a row each and **to claim** while nobody has it, then handovers, what waits for triage, and the rest. Who is on call is at the end. A case in full says who has its steps | `work`, `handovers`, `triage`, `cases`, `on_call` |
+| **Cases** | Every open case: your own steps first, a row each and **to claim** while nobody has it, then handovers, cases that closed before you said what you decided, what waits for triage, and the rest. Who is on call is at the end. A case in full says who has its steps | `work`, `handovers`, `undecided`, `triage`, `cases`, `on_call` |
 | **Alerts** | What is in alarm now, then what cleared lately | `alerts` |
 | **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
 | **Approvals** | Commands that wait for a yes, then what people have on hold | `commands`, `holds` |
@@ -40,7 +40,8 @@ The keys at the bottom are the ones the highlighted row takes.
 | `r`, `?`, `q` | Refresh, show the keys, quit |
 | `a`, `x`, `m` | On a case to triage: accept it, decline it as a false alarm, or merge it into another |
 | `o` | On an open case: hand off its step, whoever has it. To `queue:NAME` or `agent:NAME` it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person |
-| `c`, `d` | On a step of yours: claim it, or complete it with what its form asks for |
+| `c`, `d` | On a step of yours: claim it, or complete it with what its form asks for. A step that asks what you decided lists its options: type one's number, or your own words and why |
+| `v` | On a case after triage, or one that closed before you said: say [what you decided](https://areed145.github.io/dispatch/explanation/cases/#decisions) and why. The case then shows it, with what it rests on and whether it followed the playbook |
 | `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
 | `a`, `x`, `p`, `w` | On a command: approve it, reject it and say why, pause it, or withdraw your own |
 | `l` | On something on hold: lift that, and say why |
@@ -96,6 +97,11 @@ close the tab.
 
 The web page is at `/web`, with every panel on one page. The phone's page is at `/m/`: the triage queue, and one case or command
 from a page's link. Both list the pieces with their health and a link to each.
+
+On the phone, a step that asks what you decided has a button for each of its options, and room for something else. **Say what you
+decided** is on any case you work, and cases that closed before you said are listed above the triage queue.
+
+![A step that asks what you decided](../assets/screens/phone-decision.png){ width="320" }
 
 ### Alarms on the phone
 

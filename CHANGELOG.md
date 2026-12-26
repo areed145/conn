@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Saying what you decided on a case, and why (areed145/relay#52): `v` in the terminal console, and buttons for a step's options on the
+  phone. A case shows its decisions, what each rests on and whether it followed the playbook. The new `undecided` panel, a line on Home
+  and the top of the phone's page list cases that closed before you said. New action `decide_case`, and `complete_task` takes a
+  `decision`. Add `undecided` under `panels`. It needs a Dispatch with `/decisions`.
 - A case shows what Seer found when it looked into it, on the phone and in the terminal console (areed145/relay#67): what could have
   caused it, whether the evidence supports it or rules it out, the facts behind each with links, and what couldn't be looked at. It is labeled
   as advice. `GET /api/case/{id}` has it as `investigation`. It needs a Seer with `investigate`; without one nothing changes.

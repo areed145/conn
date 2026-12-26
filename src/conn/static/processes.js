@@ -75,7 +75,7 @@ function opensIt(p) {
 function stepCard(p, s, i, fresh) {
   const late = lateSays(p, s), m = seerOf(p.name, s), marks = Object.keys(ASKED).filter(k => stepMark(m, k));
   return `<a class="case card step" href="${processLink(p.name, "/" + i)}"><p class="top"><b>${i + 1} · ${esc(titleOf(s))}</b>${fresh ? `<span class="chip normal">${fresh}</span>` : ""}</p>
-    <p class="meta"><span>${esc(whoSays(p, s, i))}</span><span>${esc(timeSays(p, s))}</span>${s.form ? "<span>fills in a form</span>" : ""}</p>
+    <p class="meta"><span>${esc(whoSays(p, s, i))}</span><span>${esc(timeSays(p, s))}</span>${s.form ? "<span>fills in a form</span>" : ""}${s.decision ? "<span>says what they decided</span>" : ""}</p>
     ${late ? `<p class="late">${esc(late)}</p>` : ""}${marks.map(k => `<p class="meta"><span>${ASKED[k]}</span>${stepMark(m, k)}</p>`).join("")}</a>`;
 }
 

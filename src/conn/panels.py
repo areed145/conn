@@ -192,6 +192,18 @@ class Cases:
         return await open_cases(n)
 
 
+class Undecided:
+    """Cases whose alarm cleared before the viewer said what they decided. They are closed, so no other panel has them."""
+
+    name, title, needs = "undecided", "Closed before you decided", "dispatch"
+    columns = ["title", "process", "priority", "closed"]
+    watches = ["work.*.case.>", "work.*.decision.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        rows = await n.get("dispatch", "/cases", decision_owed_by=viewer, limit=50)
+        return [c for c in rows if c.get("decision_owed_by") == viewer]  # an older Dispatch gives every case
+
+
 class Triage:
     name, title, needs = "triage", "To triage", "dispatch"
     columns = ["title", "priority", "site", "opened", "due", "no_news_since"]
@@ -318,8 +330,8 @@ class Answers:
 
 
 BUILTIN: dict[str, type[Any]] = {
-    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Commands, Holds, Answers, State, Hierarchy,
-                        Sources, Sites)}
+    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Commands, Holds, Answers, State,
+                        Hierarchy, Sources, Sites)}
 
 
 def build_panels(names: list[str]) -> list[Panel]:

@@ -12,8 +12,9 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `accept_case` | Dispatch `POST /cases/{id}/accept` | `{"person": viewer}`: triage says it is real, and the viewer takes it |
 | `decline_case` | Dispatch `POST /cases/{id}/decline` | `{"by": viewer, "reason": fields.reason}`: a false alarm, which Dispatch tells Sigint |
 | `merge_case` | Dispatch `POST /cases/{id}/merge` | `{"by": viewer, "into": fields.into}`: part of another case |
+| `decide_case` | Dispatch `POST /cases/{id}/decisions` | `{"by": viewer, "decided": ..., "why": ..., "options": ..., "evidence": ...}`, from the same `fields`: [what the viewer decided](https://areed145.github.io/dispatch/explanation/cases/#decisions), also on a case that has closed |
 | `claim_task` | Dispatch `POST /tasks/{id}/claim` | `{"person": viewer}` |
-| `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result}` |
+| `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result, "decision": fields.decision}`. `decision` is `{"decided", "why"}`, for a step that asks for one |
 | `handoff_task` | Dispatch `POST /tasks/{id}/handoff` | `{"by": viewer, "person" \| "queue" \| "agent": ..., "note": fields.note}`: a queue or an agent has it at once, whoever had it; a person has to accept it |
 | `offer_handover` | Dispatch `POST /handovers` | `{"by": viewer, "person" \| "role": ..., "note": fields.note, "scope": fields.scope}`: the viewer's open work, to the next person |
 | `accept_handover` | Dispatch `POST /handovers/{id}/accept` | `{"person": viewer}` |

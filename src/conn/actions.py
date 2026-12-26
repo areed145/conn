@@ -17,6 +17,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "accept_case": ("dispatch", "/cases/{id}/accept"),
     "decline_case": ("dispatch", "/cases/{id}/decline"),
     "merge_case": ("dispatch", "/cases/{id}/merge"),
+    "decide_case": ("dispatch", "/cases/{id}/decisions"),
     "claim_task": ("dispatch", "/tasks/{id}/claim"),
     "complete_task": ("dispatch", "/tasks/{id}/complete"),
     "handoff_task": ("dispatch", "/tasks/{id}/handoff"),
@@ -75,7 +76,12 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     if action == "claim_task":
         return {"person": viewer}
     if action == "complete_task":
-        return {"by": viewer, "result": fields.get("result", {})}
+        made = {"decision": fields["decision"]} if fields.get("decision") else {}
+        return {"by": viewer, "result": fields.get("result", {})} | made
+    if action == "decide_case":
+        if not str(fields.get("decided") or "").strip():
+            raise ValueError("decide_case needs fields.decided: what was decided")
+        return {"by": viewer} | {k: fields[k] for k in ("decided", "why", "options", "evidence") if fields.get(k)}
     if action == "handoff_task":
         to = {k: str(fields[k]) for k in ("person", "queue", "agent") if fields.get(k)}
         if len(to) != 1:

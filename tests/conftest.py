@@ -91,6 +91,7 @@ class Fake:
         self.reach: list[dict[str, Any]] = []
         self.alerts: list[dict[str, Any]] = [ALERT]
         self.cases: list[dict[str, Any]] = [CASE]
+        self.owed: list[dict[str, Any]] = []  # closed before somebody said what they decided
         self.investigations: list[dict[str, Any]] | None = None  # Seer's; None: it is too old to have them
         self.holds: list[dict[str, Any]] = []  # Helm's
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
@@ -137,7 +138,9 @@ class Fake:
             ("dispatch", "GET", "/api/on-call"): [
                 {"role": "on-call", "people": ["adam"], "source": "rota", "until": "2026-12-28T15:00:00Z", "next": ["kate"]}
             ],
-            ("dispatch", "GET", "/cases"): [
+            ("dispatch", "GET", "/cases/case_5"): next(iter(self.owed), None),
+            ("dispatch", "POST", "/cases/case_5/decisions"): next(iter(self.owed), None),
+            ("dispatch", "GET", "/cases"): self.owed if req.url.params.get("decision_owed_by") else [
                 c for c in self.cases if req.url.params.get("triage") in (None, c.get("triage", "pending"))],
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
             ("helm", "GET", "/commands"): [COMMAND],

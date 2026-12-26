@@ -197,7 +197,7 @@ function ago(s) { if (s == null) return ""; s = +s; return s < 90 ? `${Math.roun
 function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`; }
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 4000); }
 
-const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", claim_task: "It's yours",
+const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
@@ -238,7 +238,7 @@ async function act(action, target, fields = {}) {
   try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
   catch (e) {
     toast(e.message);
-    if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "handoff_task" || fields.result) {
+    if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "handoff_task" || fields.result || fields.decision || fields.decided) {
       buttons.forEach(b => b.disabled = false);  // keep what was typed
       return;
     }
@@ -267,6 +267,18 @@ function steps(c) {
   const says = s => { const t = latest.get(s.name); return !t ? "" : t.state === "done" ? "done" : t.state === "cancelled" ? "not done" : "now"; };
   return `<h2>Steps</h2><div class="card">${c.about ? `<p><span class="label">Aim</span>${esc(c.about)}</p>` : ""}<ol class="steps">${c.steps.map(s =>
     `<li class="${says(s).replace(" ", "-")}">${esc(titleOf(s))}${says(s) ? ` <span class="chip ${says(s) === "now" ? "normal" : ""}">${says(s)}</span>` : ""}</li>`).join("")}</ol></div>`;
+}
+/* What was decided on the case, by whom and why, with what it rests on. */
+function decided(c) {
+  if (!(c.decisions || []).length) return "";
+  const source = e => `${esc(e.text)} <span class="label">${esc(e.source)}</span>`;
+  return `<h2>Decided</h2>` + c.decisions.map(d => {
+    const others = (d.options || []).filter(o => o !== d.decided), rule = d.rule;
+    return `<div class="card"><p><b>${esc(d.decided)}</b><span class="label">${esc(d.by)} · ${when(d.at)}</span></p>
+      ${d.why ? `<p><span class="label">Why</span>${esc(d.why)}</p>` : ""}${others.length ? `<p><span class="label">Instead of</span>${others.map(esc).join(", ")}</p>` : ""}
+      ${rule ? `<p><span class="label">Playbook</span>${esc(rule.title)}: ${rule.followed ? "followed" : "not followed"}</p>` : ""}
+      ${(d.evidence || []).length ? `<p class="label">Going by</p><ul class="facts">${d.evidence.map(e => `<li>${source(e)}</li>`).join("")}</ul>` : ""}</div>`;
+  }).join("");
 }
 function impact(rows) {
   if (!(rows || []).length) return "";
@@ -367,10 +379,12 @@ function pieces(rows) {
 }
 
 async function home() {
-  const here = turn, [p, waiting] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => [])]);
+  const here = turn, [p, waiting, owed] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => []),
+    api("/api/panels/undecided").then(u => u.rows).catch(() => [])]);  // a Conn without that panel has none
   if (here !== turn) return;  // a case may have been opened from the list that was here
   const rows = p.rows || [];
-  main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
+  main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + (owed.length ? `<h1>What did you decide?</h1><p class="meta">These closed by themselves before you said.</p>` + owed.map(c =>
+    `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta"><span>${esc(c.site)}</span><span>closed ${when(c.closed)}</span></p></a>`).join("") : "") + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
@@ -413,8 +427,9 @@ async function caseView(id) {
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
       <div class="actions"><button class="primary wide" id="done">Done: ${esc(step.title)}</button>
         ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
-        <button class="wide" id="free">Put it in a queue</button></div>
-      <div id="fill" hidden>${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
+        <button class="wide" id="free">Put it in a queue</button>
+        ${step.decision ? "" : `<button class="wide" id="say">Say what you decided</button>`}</div>
+      <div id="fill" hidden>${step.decision ? decisionForm(step.decision, "step") : ""}${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
       <div id="whom" hidden><input id="person" data-typed="person ${now}" autocapitalize="off" placeholder="Who takes it?">
         <textarea id="brief" data-typed="brief ${now}" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-give">Offer it</button></div></div>
@@ -423,7 +438,10 @@ async function caseView(id) {
         <datalist id="queues">${(v.queues || []).map(q => `<option value="${esc(q)}">`).join("")}</datalist>
         <textarea id="told" data-typed="told ${now}" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
-    ${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
+      <div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>` : ""}
+    <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
+    ${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");
   if (folded) folded.ontoggle = () => folded.open ? unfolded.add(v.investigation.id) : unfolded.delete(v.investigation.id);
@@ -442,16 +460,32 @@ async function caseView(id) {
   on("send-decline", () => act("decline_case", c.id, {reason: document.getElementById("reason").value}));
   on("send-merge", () => act("merge_case", c.id, {into: document.getElementById("into-id").value.trim()}));
   on("done", () => {
-    if (!asksFor(step.form)) return act("complete_task", step.id);
+    if (!step.decision && !asksFor(step.form)) return act("complete_task", step.id);
     turn++;  // a redraw still on its way must not wipe the form
     document.getElementById("done").disabled = true;
     document.getElementById("fill").hidden = false;
-    document.querySelector("#fill input, #fill textarea, #fill select").focus();
+    const fill = document.getElementById("fill");
+    fill.scrollIntoView({block: "nearest"});
+    if (!step.decision || !step.decision.options.length) fill.querySelector("input, textarea, select").focus();  // the options are to tap
+  });
+  wireDecision(document.getElementById("fill") || main, "step");
+  on("say", () => {
+    turn++;
+    document.getElementById("say").disabled = true;
+    document.getElementById("saying").hidden = false;
+    document.getElementById("case-decided").focus();
+  });
+  on("send-say", () => {
+    const got = decidedIn(null, document.getElementById("saying"), "case");
+    if (got.missing) return toast(`Say ${got.missing}`);
+    act("decide_case", c.id, got.made);
   });
   on("send-done", () => {
-    const got = filledIn(step.form, document.getElementById("fill"));
+    const fill = document.getElementById("fill"), said = step.decision ? decidedIn(step.decision, fill, "step") : {};
+    if (said.missing) return toast(`Say ${said.missing}`);
+    const got = filledIn(step.form, fill);
     if (got.missing) return toast(`Fill in: ${got.missing}`);
-    act("complete_task", step.id, {result: got.result});
+    act("complete_task", step.id, {result: got.result, ...(said.made ? {decision: said.made} : {})});
   });
   on("give", () => { document.getElementById("whom").hidden = false; document.getElementById("where").hidden = true; });
   on("free", () => { document.getElementById("where").hidden = false; document.getElementById("whom").hidden = true; });
@@ -501,7 +535,7 @@ fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden])") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #saying:not([hidden])") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
 </script>
 </body>
 </html>
