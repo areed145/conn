@@ -73,15 +73,21 @@ def thresholds(row: Row) -> list[float]:
     return sorted({float(x[k]) for x in row.get("limits") or [] for k in ("low", "high") if x.get(k) is not None})
 
 
-def chart(row: Row, since: str, until: str, width: int, height: int) -> list[Text]:
-    """``height`` lines, the last of them the times, each ``width`` characters wide. Empty when there is nothing to draw."""
+def gutter_of(row: Row, height: int) -> int:
+    """How wide the marks at the left of :func:`chart` are, to give several charts under each other the same."""
+    return max(len(m) for m in _marks(row, *_range(row), max(2, height)).values()) + 1
+
+
+def chart(row: Row, since: str, until: str, width: int, height: int, gutter: int = 0, times: bool = True) -> list[Text]:
+    """``height`` lines, the last of them the times, each ``width`` characters wide. Empty when there is nothing to draw. The
+    marks at the left take ``gutter`` characters or more. Without ``times`` every line is the chart's."""
     start, end = moment(since), moment(until)
     if start is None or end is None or end <= start or row.get("now") is None:
         return []
     low, high = _range(row)
-    rows = max(2, height - 1)
+    rows = max(2, height - 1 if times else height)
     marks = _marks(row, low, high, rows)
-    gutter = max(len(m) for m in marks.values()) + 1
+    gutter = max(gutter, *(len(m) + 1 for m in marks.values()))
     w = max(8, width - gutter)
     dots, layer = [[0] * w for _ in range(rows)], [[-1] * w for _ in range(rows)]
 
@@ -132,7 +138,7 @@ def chart(row: Row, since: str, until: str, width: int, height: int) -> list[Tex
         for bits, what in zip(dots[i], layer[i], strict=True):
             line.append(chr(0x2800 + bits) if bits else " ", LOOK.get(what, ""))
         out.append(line)
-    return [*out, _times(start, end, gutter, w)]
+    return [*out, times_of(start, end, gutter, w)] if times else out
 
 
 def _points(row: Row, start: datetime, end: datetime, wide: int) -> list[tuple[int, Any, Any, Any]]:
@@ -154,7 +160,8 @@ def _marks(row: Row, low: float, high: float, rows: int) -> dict[int, str]:
         return min(max(round((high - v) / (high - low) * (rows * 4 - 1)), 0), rows * 4 - 1) // 4
 
     if onoff(row):
-        return {line(1): "on", line(0): "off"}
+        off, on = row.get("states") or ("off", "on")
+        return {line(1): on, line(0): off}
     raw = (high - low) / max(2, rows // 2)
     size: float = 10.0 ** math.floor(math.log10(raw))
     step = next(m * size for m in (1, 2, 2.5, 5, 10) if m * size >= raw)
@@ -165,7 +172,7 @@ def _marks(row: Row, low: float, high: float, rows: int) -> dict[int, str]:
 HOURS: Sequence[float] = (0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 168)
 
 
-def _times(start: datetime, end: datetime, gutter: int, w: int) -> Text:
+def times_of(start: datetime, end: datetime, gutter: int, w: int) -> Text:
     """The line under the chart: round times on the reader's clock, as many as fit."""
     hours = (end - start).total_seconds() / 3600
     days = hours > 36

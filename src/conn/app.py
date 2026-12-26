@@ -15,6 +15,7 @@ import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -260,6 +261,20 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         except NeighborError as e:
             if e.status == 404:
                 raise HTTPException(502, "this Sigint is too old to show the past of a reading: update it") from e
+            raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
+
+    @app.get("/api/story/{alert_id:path}")
+    async def story(who: Looking, alert_id: str, add: list[str] | None = Query(None)) -> Any:  # noqa: B008
+        """What explains an alert, from Sigint: the readings to draw beside it, when each moved, and what moved first.
+        ``alert_id`` is Sigint's, or as the Alerts panel has it, with its site in front. ``add`` are tags to draw too."""
+        n, at = c.neighbors.as_person(who.token), quote(alert_id.rpartition("/")[2], safe="")
+        try:
+            return await n.call("sigint", "GET", f"/ops/events/{at}/story", params={"add": add} if add else None, timeout=18)
+        except NeighborError as e:
+            if e.status == 404 and e.detail == "Not Found":  # the route, not the alert
+                raise HTTPException(502, "this Sigint is too old to explain an alarm: update it") from e
+            if e.status == 404:
+                raise HTTPException(404, "Sigint here doesn't know this alarm: it is too old, or not this Sigint's") from e
             raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
 
     @app.get("/api/pace")
