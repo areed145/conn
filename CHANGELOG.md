@@ -11,6 +11,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   and in the terminal console. It can only be answered at that site then, so no answer is offered here, nor on its notification. When
   the site goes away in between, Dispatch's own words say that nothing was changed. `no_news` in `GET /api/case/{id}` has `cut_off`. It
   needs a Dispatch with `sites`; without one nothing changes.
+- A case in the terminal console lists its steps (#118): who did each and when, the one it is on, and what is still to come.
 - **Trends** in the terminal console (#117): a panel for each reading you pick, with its value now, a chart of the last hour, day or week,
   and its alarm limits. `a` adds one, `x` removes it, `<` and `>` move it, `enter` shows it large, and `c` in Places charts a thing
   there. Your browser keeps the panels, or a file of your own in a shell. New route `GET /api/trends` and config key `trends`. It needs a
