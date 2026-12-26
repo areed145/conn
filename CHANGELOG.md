@@ -72,6 +72,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A reload of the terminal console in the browser comes back to its tab again, not to Home, also after a new sign-in (#134).
 - After a sign-in ran out, a tap went through the provider and back to the same page without being sent, and nothing said so. The phone and
   the web page say it now, and to do it once more (#130).
+- `c` in Places goes to the chart it adds in Trends, also when there were others (#136). Now and then another one had the focus.
 - On the phone, an alarm's limit can be moved when its sensor only sends changes, such as "Kitchen is below 60 °F" (#135). The page
   left the number out, as if it were a door.
 - The `cases` and `triage` panels show every open case, up to 1,000. They stopped at the newest 50, so on a busy day the oldest waited
