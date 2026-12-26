@@ -1047,8 +1047,8 @@ class ConnConsole(Switching[None]):
 
     def _charted(self, got: Reading | None) -> None:
         if got and self.trends:
+            self.trends.add(got)  # before the tab is there, so that it knows where the focus goes
             self.action_tab(TRENDS)
-            self.trends.add(got)
 
     # -- keys --
     def _focus(self) -> None:
