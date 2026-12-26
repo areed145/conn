@@ -42,6 +42,72 @@ def test_anyone_pauses_a_command_a_thing_or_a_site(phone: TestClient, fake: Fake
     assert fake.calls[-1] == ("helm", "POST", "/holds", {key: "x", "by": "adam", "reason": "wait"})
 
 
+def test_a_person_holds_a_thing_they_work_on(phone: TestClient, monkeypatch: Any, fake: Fake) -> None:
+    placed = act(phone, "hold", "ent_PUMP", on="thing", for_work=True, reason="new seals")
+    assert placed.status_code == 422 and "its parts can still run" in placed.json()["detail"]  # an older Helm's answer
+    assert fake.calls[-1] == (
+        "helm", "POST", "/holds", {"target": "ent_PUMP", "for_work": True, "by": "adam", "reason": "new seals"})  # fmt: skip
+    answers = fake.__class__.__call__
+
+    def newer(self: Fake, req: httpx.Request) -> httpx.Response:
+        out = answers(self, req)
+        return httpx.Response(200, json={"id": "hold_1", "for_work": True}) if req.url.path == "/holds" else out
+
+    monkeypatch.setattr(fake.__class__, "__call__", newer)
+    assert act(phone, "hold", "ent_PUMP", on="thing", for_work=True).json()["for_work"]
+    asked = len(fake.calls)
+    assert act(phone, "hold", "lake", on="site", for_work=True).status_code == 422 and len(fake.calls) == asked
+
+
+def test_a_part_says_by_name_what_is_worked_on(phone: TestClient, fake: Fake, monkeypatch: Any) -> None:
+    fake.holds = [HOLD | {"target": "ent_VALVE", "for_work": True}]
+    said = "ent_VALVE is on hold by kate for work on it (ent_BOLT is part of it)"
+    whole = fake.__class__.__call__
+
+    def helm(self: Fake, req: httpx.Request) -> httpx.Response:
+        out = whole(self, req)
+        offer = {"action": "x.open", "allowed": False, "reasons": [said]}
+        return httpx.Response(200, json=[offer]) if req.url.path == "/actions" else out
+
+    monkeypatch.setattr(fake.__class__, "__call__", helm)
+    v = phone.get("/api/thing/ent_BOLT").json()
+    assert v["actions"][0]["reasons"] == ["Main loop valve is on hold by kate for work on it (ent_BOLT is part of it)"]
+    assert v["holds"] == []
+
+
+def test_a_hold_for_work_is_lifted_by_its_person_or_said_to_be_overridden(phone: TestClient, fake: Fake) -> None:
+    assert act(phone, "lift_hold", "hold_1", reason="clear", override=True).status_code == 200
+    assert fake.calls[-1][3] == {"by": "adam", "reason": "clear", "override": True}
+    assert act(phone, "lift_hold", "hold_1", reason="clear", override="yes").status_code == 200
+    assert "override" not in fake.calls[-1][3]
+    fake.holds = [HOLD | {"target": "ent_VALVE", "for_work": True}]
+    [hold] = phone.get("/api/panels/holds").json()["rows"]
+    assert hold["what"] == "Main loop valve and its parts, for work"
+    assert phone.get("/api/commands").json()["viewer"] == phone.get("/api/thing/ent_VALVE").json()["viewer"] == "adam"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_who_is_asked_what_before_a_hold_for_work_is_lifted() -> None:
+    script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
+    const esc = String, sent = [], put = {"why-lift-0": "", "why-lift-1": "", "why-lift-2": "I saw them leave"};
+    const els = {}, el = id => els[id] ??= {id, querySelector: q => q === "textarea"
+      ? {value: put[id], focus() {}} : (els[id + " send"] ??= {})};
+    const document = {getElementById: el}, toast = m => sent.push(m), act = (...a) => sent.push(a);
+    const work = {id: "h", target: "t", by: "kate", for_work: true};
+    askLift([{...work, by: "adam"}, work, work], "adam");
+    [0, 1, 2].forEach(i => els[`why-lift-${i} send`].onclick());
+    const no = [["l.turn_on", "held"], ["l.turn_off", "held"], ["l.turn_off", "late"]];
+    console.log(JSON.stringify([sent, holdScope(work) + holdWords(work),
+      refusals(no.map(([action, r]) => ({action, allowed: false, reasons: [r]})))]));"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(out.stdout) == [[
+        ["lift_hold", "h", {"reason": "I'm clear of it"}],
+        "Say how you know that nobody is at it",
+        ["lift_hold", "h", {"reason": "I saw them leave", "override": True}],
+    ], "This thing and its parts are on hold by kate, who is working on it",
+        ["Turn on, Turn off: held", "Turn off: late"]]  # fmt: skip
+
+
 def test_a_hold_says_what_it_is_on(phone: TestClient, fake: Fake) -> None:
     assert act(phone, "hold", "x", on="house").status_code == 422
     assert act(phone, "hold", "").status_code == 422
