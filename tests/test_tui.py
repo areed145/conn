@@ -470,11 +470,13 @@ async def test_an_action_is_about_the_highlighted_row_even_mid_move(console: Any
 
 async def test_whoever_approves_sees_what_the_command_acts_on(console: Any, fake: Fake, monkeypatch: Any) -> None:
     monkeypatch.setitem(conftest.COMMAND, "acts_on", "valve.main_loop")
+    monkeypatch.setitem(conftest.COMMAND, "params", {"position": 40, "zones": ["a"]})
     app = console(tab="commands")
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
         await p.press("a")
-        assert "ent_VALVE (valve.main_loop): valve.set_position" in str(app.screen.query_one("#what").render())
+        asks = str(app.screen.query_one("#what").render())
+        assert 'ent_VALVE (valve.main_loop): valve.set_position (position 40, zones ["a"])' in asks
 
 
 async def test_no_answer_is_not_a_refusal(console: Any, fake: Fake) -> None:
