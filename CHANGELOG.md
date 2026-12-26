@@ -8,9 +8,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - A case that another site works says when that site can't be reached, and since when (areed145/relay#356): on the phone, in the overview
-  and in the terminal console. It can only be answered at that site then, so no answer is offered here, nor on its notification. When
+  and in the terminal console. It can only be answered or looked back on at that site then, so neither is offered here, nor on its notification. When
   the site goes away in between, Dispatch's own words say that nothing was changed. `no_news` in `GET /api/case/{id}` has `cut_off`. It
   needs a Dispatch with `sites`; without one nothing changes.
+- Looking back on a big case once it is over (areed145/relay#59), and its lesson on the next case like it. In the terminal console `b`
+  shows what happened and asks what you learned, `n` says there is nothing to learn, and `g` says which cases are big. The phone has the
+  same on the case's page, above the triage queue and under **How cases are worked**. A case shows under **Learned before** what earlier
+  ones taught, and `GET /api/case/{id}` has it as `lessons`. New panel `retrospectives`, to add under `panels`; new actions
+  `write_retrospective`, `skip_retrospective`, `change_retrospective_rule` and `restore_retrospective_rule`; new route
+  `GET /api/retrospective-rule`. It needs a Dispatch with `/retrospectives` and a Seer with `/cases/{id}/lessons`; with older ones
+  nothing changes.
+- Asking for a temperature (#123). Where Helm says an action needs values, a thing's page on the phone says what each is now and asks for the new
+  one, within the lowest and highest Helm gave. A command shows the values it was given on every screen, also in the question before it is
+  approved. It needs a Helm whose `/actions` has `params` (areed145/helm#51); with an older one nothing changes.
 - A case in the terminal console lists its steps (#118): who did each and when, the one it is on, and what is still to come.
 - **Trends** in the terminal console (#117): a panel for each reading you pick, with its value now, a chart of the last hour, day or week,
   and its alarm limits. `a` adds one, `x` removes it, `<` and `>` move it, `enter` shows it large, and `c` in Places charts a thing
@@ -53,6 +63,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- After a sign-in ran out, a tap went through the provider and back to the same page without being sent, and nothing said so. The phone and
+  the web page say it now, and to do it once more (#130).
 - The `cases` and `triage` panels show every open case, up to 1,000. They stopped at the newest 50, so on a busy day the oldest waited
   unseen (areed145/relay#341).
 - A line on the terminal console's Home clears a filter left on the tab it opens, which could hide the rows it is about (#108).

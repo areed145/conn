@@ -131,9 +131,7 @@ async def test_a_case_of_a_site_that_cant_be_reached_says_so(conn: Conn, fake: F
     assert (await views.case(conn.neighbors, "case_9"))["no_news"] == {
         "site": "hewie", "since": "2026-12-20T08:00:00Z", "cut_off": True}
 
-    fake.cases = [lost | {"state": "closed"}]  # nothing left to answer
-    assert (await views.case(conn.neighbors, "case_9"))["no_news"] is None
-    fake.cases = [lost | {"state": "closed", "decision_owed_by": "adam"}]
+    fake.cases = [lost | {"state": "closed"}]  # what was learned can't be written there either
     assert (await views.case(conn.neighbors, "case_9"))["no_news"]["cut_off"]
 
 
@@ -148,7 +146,7 @@ async def test_a_step_at_a_site_that_cant_be_reached_says_so(conn: Conn, fake: F
 def test_heartbeats_do_not_redraw_anything() -> None:
     from conn.live import matches
 
-    for p in build_panels(["cases", "triage", "work", "undecided", "state", "sites"]):
+    for p in build_panels(["cases", "triage", "work", "undecided", "retrospectives", "state", "sites"]):
         assert any(matches(w, "relay.lake.site.quiet") for w in watches(p, {}))
         assert not any(matches(w, "relay.hewie.site.heartbeat") for w in watches(p, {}))
 

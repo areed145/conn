@@ -432,6 +432,7 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
       const esc = x => String(x ?? ""), when = esc, mins = esc, toast = () => {{}}, act = (...a) => acts.push(a);
       const priority = () => "", steps = priority, stepForm = priority;
       const investigation = priority, impact = priority, decided = priority, decisionForm = priority, wireDecision = priority;
+      const learned = priority, lookBack = priority, wireLookBack = priority, toLookBackOn = priority;
       const alerts = priority, values = priority, timeline = priority, errors = priority;
       let api = async () => ({{case: {{id: "7", title: "Freezer", state: "open", triage: "{triage}",
         data: {{response: "Look"}}}}}});
@@ -483,6 +484,8 @@ def test_a_page_that_loads_late_isnt_drawn_over_the_case_opened_since(left: str)
     late = {
         "/api/panels/triage": {"rows": []},
         "/api/handovers": {"offers": []},
+        "/api/panels/undecided": {"rows": []},
+        "/api/panels/retrospectives": {"rows": []},
         "/api/handover": {"draft": {"note": {}}, "offers": [], "people": []},
         "/api/handover/3": {"handover": {"role": "on-call"}},
         "/api/command/9": {"command": {"action": "set"}},
@@ -526,6 +529,7 @@ def answering(steps: str) -> Any:
       const esc = x => String(x ?? ""), when = esc, mins = esc, none = () => "", toast = m => said.push(m), to = h => h.person;
       const priority = none, impact = none, investigation = none, alerts = none, values = none, timeline = none, errors = none;
       const decided = none, decisionForm = none, wireDecision = none;
+      const learned = none, lookBack = none, wireLookBack = none;
       const steps = none, stepForm = none, scope = none, asksFor = () => false;
       const api = async (path, o) => {
         if (o && o.method) { sent.push(JSON.parse(o.body)); if (answer) throw answer; return {}; }

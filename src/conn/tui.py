@@ -15,7 +15,7 @@ import contextlib
 import json
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, TypeVar
 
 from rich.console import Group, RenderableType
@@ -104,6 +104,11 @@ DECIDED, WHY = "what_was_decided", "why_it_was_decided"  # names no step's form 
 ACTIONS: dict[str, tuple[Action, ...]] = {
     "triage": TRIAGE,
     "undecided": (Action("v", "decide_case", "decide", "What was decided on this case?"),),
+    "retrospectives": (
+        Action("b", "write_retrospective", "look back", "What did you learn from this case?"),
+        Action("n", "skip_retrospective", "nothing to learn", "Is there nothing to learn from this case?", "reason",
+               "why, if you like"),
+    ),
     "cases": (
         Action("o", "handoff_task", "hand off", "Hand this case's step to whom?", "to",
                "a person, queue:NAME or agent:NAME", True, step=True),
@@ -131,14 +136,21 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
     ),
     "answers": (Action("a", "ask", "ask Seer", "Ask Seer", "question", "a question about the site", True),),
 }
+BIG = Action("g", "change_retrospective_rule", "big cases", "Which cases should ask what you learned?")
+LEARNED = [
+    ("lesson", "what to do or check first the next time", True),
+    ("why_it_happened", "as far as you know", False),
+    ("left_to_do", "each becomes a case for you; put ; between two", False),
+]
 APPROVALS = {"approve_command", "reject_command", "cancel_command", "request_command", "hold", "lift_hold"}
 
 
-def help_for(tabs: list[str], actions: Callable[[str], list[Action]]) -> str:
+def help_for(tabs: list[str], actions: Callable[[str], list[Action]], big: bool = False) -> str:
     """The keys, and under each tab only the ones this console offers there."""
     where = {
         "triage": ("Cases", "a case to triage"), "cases": ("Cases", "any case"),
         "undecided": ("Cases", "a case after triage, or that closed before you decided"), "work": ("Cases", "a step of yours"),
+        "retrospectives": ("Cases", "a big case that is over"),
         "handovers": ("Cases", "a handover"), "commands": ("Approvals", "a command"), "holds": ("Approvals", "something on hold"),
         "answers": ("Seer's answers", "ask, any time"),
     }  # fmt: skip
@@ -147,6 +159,8 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]]) -> str:
         if MOVED[panel] in tabs and (offered := actions(panel)):
             keys = ", ".join(f"[b]{a.key}[/] {a.says}" for a in offered)
             out.append(f"[b]{tab}[/], {what}\n       {keys}")
+    if big and "cases" in tabs:
+        out.append(f"[b]Cases[/], any time\n       [b]{BIG.key}[/] say which cases are big")
     if "places" in tabs:
         out.append("[b]Places[/]\n       [b]→[/] open, [b]←[/] close, or [b]enter[/]")
         if TRENDS in tabs:
@@ -267,10 +281,12 @@ class Ask(ModalScreen["dict[str, str] | None"]):
     """
     BINDINGS = [Binding("escape", "cancel", "cancel")]
 
-    def __init__(self, question: str, about: str, send: str, fields: list[tuple[str, str, bool]]) -> None:
+    def __init__(self, question: str, about: str, send: str, fields: list[tuple[str, str, bool]],
+                 now: dict[str, str] | None = None) -> None:
         super().__init__()
         self.question, self.about, self.send = question, about, send
         self.fields = fields  # name, hint, whether it is needed
+        self.now = now or {}  # what a field says already
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(can_focus=False):
@@ -279,7 +295,7 @@ class Ask(ModalScreen["dict[str, str] | None"]):
             for i, (name, hint, _) in enumerate(self.fields):
                 if len(self.fields) > 1 or name not in hint:
                     yield Label(Text(name.replace("_", " "), style=DIM))
-                yield Input(placeholder=hint, id=f"field-{i}")
+                yield Input(self.now.get(name, ""), placeholder=hint, id=f"field-{i}")
             yield Static(id="missing")
             with Horizontal():
                 yield Button(Text(self.send.capitalize()), variant="primary", id="send")
@@ -328,9 +344,11 @@ class PlaceRows(Rows):
 def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
     """The tab: its table over the highlighted row in full. Its actions are keys in both, and come first in the
     footer, because a phone's footer shows only a few. Only those the highlighted row takes show (``check_action``)."""
-    acts = [a for panel in ("work", "undecided", "triage", "cases", *tab.panels) for a in ACTIONS.get(panel, ())
+    acts = [a for panel in ("work", "undecided", "retrospectives", "triage", "cases", *tab.panels) for a in ACTIONS.get(panel, ())
             if MOVED.get(panel, panel) == MOVED.get(tab.panels[0], tab.panels[0])]  # fmt: skip
     keys = [Binding(a.key, f"app.act('{a.name}')", a.says) for a in dict.fromkeys(acts)]
+    if "retrospectives" in tab.panels:
+        keys.append(Binding(BIG.key, "app.big_cases", BIG.says))
     if "health" in tab.panels:
         keys.append(Binding("o", "app.open_piece", "open"))
     if name == "places":
@@ -665,7 +683,7 @@ class ConnConsole(Switching[None]):
 
     def _whole(self, line: Line) -> tuple[str, Callable[[Row], RenderableType]] | None:
         name, row = line.panel, line.row
-        if name in ("cases", "undecided") and row.get("id"):
+        if name in ("cases", "undecided", "retrospectives") and row.get("id"):
             return f"/api/case/{row['id']}", C.case_view
         if name == "work" and row.get("case_id"):
             return f"/api/case/{row['case_id']}", C.case_view
@@ -723,6 +741,8 @@ class ConnConsole(Switching[None]):
         """Show and take only the keys that do something to the highlighted row."""
         if action == "act" and self.tab in self.layout:
             return self._act_on(str(parameters[0])) is not None
+        if action == "big_cases":
+            return BIG.name in self.allowed
         if action == "chart" and self.tab in self.layout:
             return bool(self.trends and (line := self._line()) and (line.row.get("id") or line.row.get("entity")))
         if action == "filter" and self.tab in (HOME, TRENDS):
@@ -739,6 +759,9 @@ class ConnConsole(Switching[None]):
         action, row = found
         if action.step:
             self._ask_step(action, panel, str(row["id"]), str(row.get("title") or ""))
+            return
+        if name == "write_retrospective":
+            self._ask_back(action, panel, row)
             return
         fields = [(action.ask, action.hint, action.needed)] if action.ask else []
         form = _form(row) if name == "complete_task" else []
@@ -792,6 +815,49 @@ class ConnConsole(Switching[None]):
                 self.notify(f"there is no such step: say 1 to {len(steps)}", severity="warning")
 
         self.push_screen(Ask(action.question, about, action.says, fields), answered)
+
+    @work(group="act")
+    async def _ask_back(self, action: Action, panel: str, row: Row) -> None:
+        """Ask what a case taught, under what happened, which only the whole case says."""
+        try:
+            facts = (await self.server.get(f"/api/case/{row['id']}"))["case"].get("facts") or []
+        except Unreachable as e:
+            return self.notify(str(e), severity="warning", markup=False)
+        if len(self.screen_stack) > 1 or self.tab != panel:  # they went on to something else meanwhile
+            return
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is not None:
+                left = [x for t in got.get("left_to_do", "").split(";") if (x := t.strip())]
+                self._send(action, str(row["id"]), {"lesson": got["lesson"], "why": got.get("why_it_happened", ""),
+                                                    "follow_ups": left})  # fmt: skip
+
+        about = "\n".join(x for x in (title_of(row), C.what_happened(facts)) if x)
+        self.push_screen(Ask(action.question, about, "keep it", LEARNED), answered)
+
+    @work(group="act")
+    async def action_big_cases(self) -> None:
+        """Ask which cases are big, starting from what Dispatch goes by now."""
+        panel = self.tab
+        try:
+            seen = await self.server.get("/api/retrospective-rule")
+        except Unreachable as e:
+            return self.notify(f"Dispatch doesn't say which cases are big: {e}", severity="warning", markup=False)
+        if len(self.screen_stack) > 1 or self.tab != panel:
+            return
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is None:
+                return
+            rule, version = _rule(got), seen["version"]
+            if seen["changed"] and rule == _rule(_rule_now(seen["own"])):  # as the file has it, so go by the file again
+                self._send(replace(BIG, name="restore_retrospective_rule"), None, {"version": version})
+            else:
+                self._send(BIG, None, {"rule": rule, "version": version})
+
+        about = "Any one of these makes a case big. It counts for cases that end from now on."
+        about += f"\nThe config file says: {_rule_says(seen['own'])}"
+        self.push_screen(Ask(BIG.question, about, "save", RULE, _rule_now(seen["rule"])), answered)
 
     @work(group="act")
     async def _send(
@@ -931,7 +997,7 @@ class ConnConsole(Switching[None]):
             self.start()
 
     def action_help(self) -> None:
-        self.push_screen(Help(help_for(self.tabs, self._offered)))
+        self.push_screen(Help(help_for(self.tabs, self._offered, BIG.name in self.allowed)))
 
     def action_filter(self) -> None:
         box = self._base("#filter", Input)
@@ -1030,6 +1096,41 @@ def _decision(decision: Row, got: dict[str, str]) -> Row:
     options = {str(i): o for i, o in enumerate(decision.get("options") or [], 1)}
     said = got.pop(DECIDED)
     return {"decided": options.get(said, said), "why": got.pop(WHY, "")}
+
+
+RULE = [
+    ("priority", "low, normal, high or urgent: this or above", False),
+    ("lasting_at_least", "such as 1h, with a priority; empty: however short", False),
+    ("alerts", "at least this many in one case, 2 or more", False),
+    ("command_not_seen_to_work", "yes or no", False),
+]
+
+
+def _rule_now(rule: Row) -> dict[str, str]:
+    """A retrospective rule as the form's fields say it."""
+    return {"priority": rule.get("priority") or "", "lasting_at_least": rule.get("lasted") or "",
+            "alerts": str(rule.get("alerts") or ""),
+            "command_not_seen_to_work": "yes" if rule.get("unconfirmed") else "no"}  # fmt: skip
+
+
+def _rule(got: dict[str, str]) -> Row:
+    """The form's fields as a retrospective rule. What doesn't fit goes as it is: Dispatch says what's wrong."""
+    alerts, seen = got.get("alerts"), got.get("command_not_seen_to_work", "no").lower()
+    return {"priority": got.get("priority", "").lower() or None, "lasted": got.get("lasting_at_least") or None,
+            "alerts": int(alerts) if alerts and alerts.isdecimal() else alerts or None,
+            "unconfirmed": {"yes": True, "y": True, "no": False, "n": False}.get(seen, seen)}  # fmt: skip
+
+
+def _rule_says(rule: Row) -> str:
+    """A retrospective rule in words."""
+    out = []
+    if rule.get("priority"):
+        out.append(f"{rule['priority']} priority or above" + (f", for {rule['lasted']} or more" if rule.get("lasted") else ""))
+    if rule.get("alerts"):
+        out.append(f"{rule['alerts']} alerts or more")
+    if rule.get("unconfirmed"):
+        out.append("a command that wasn't seen to work")
+    return "; or ".join(out) or "no case is big"
 
 
 def _form(task: Row) -> list[tuple[str, str, bool]]:

@@ -115,6 +115,7 @@ const ROW_ACTIONS = {
   triage: [["accept_case", "Accept"], ["decline_case", "Decline"], ["open_case", "Open"]],
   cases: [["open_case", "Open"]],
   undecided: [["open_case", "Decide"]],
+  retrospectives: [["open_case", "Look back"]],
   work: [["claim_task", "Claim"], ["complete_task", "Done"]],
   handovers: [["open_handover", "Open"]],
   hierarchy: [["open_places", "Open"]],
@@ -129,12 +130,20 @@ const session = fetch("/api/session").then(r => r.json()).catch(() => ({}));
 let signIn = false;
 session.then(s => { signIn = !!s.sign_in; if (s.name) { document.getElementById("me").hidden = false; document.getElementById("me-name").textContent = s.name; } });
 const token = () => signIn ? "" : localStorage.getItem("conn-token") || "";
+/* What a person did when their sign-in had run out isn't sent again by itself. Back from the provider, the page looks as it did, so
+   it says so: also after a look that a tap starts with (`stay`), and not where the page does it again by itself (`again`). */
+const NOT_SENT = "not-sent";
+const wasNotSent = opts => { if (((opts.method || "GET") !== "GET" || opts.stay) && !opts.again) try { sessionStorage.setItem(NOT_SENT, "1"); } catch (e) {} };
+session.then(s => {
+  try { if (!s.name || !sessionStorage.getItem(NOT_SENT)) return; sessionStorage.removeItem(NOT_SENT); } catch (e) { return; }
+  toast("Your sign-in had run out, so the last thing you did wasn't sent. You are signed in again: do it once more.", 15000);
+});
 function login() { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash); return new Promise(() => {}); }
 async function api(path, opts = {}) {
   await session;
   const headers = Object.assign({"Content-Type": "application/json"}, token() ? {Authorization: "Bearer " + token()} : {});
   const r = await fetch(path, Object.assign({headers}, opts));
-  if (r.status === 401 && signIn) return login();
+  if (r.status === 401 && signIn) { wasNotSent(opts); return login(); }
   if (r.status === 401) { const t = prompt("Conn token"); if (t) { localStorage.setItem("conn-token", t); return api(path, opts); } }
   if (!r.ok) { let d = await r.text(); try { d = JSON.parse(d).detail || d; } catch (e) {} throw new Error(typeof d === "string" ? d : JSON.stringify(d)); }
   return r.json();
@@ -182,14 +191,15 @@ function pick(n) {
   document.querySelectorAll("tr[data-n]").forEach(tr => tr.classList.toggle("sel", +tr.dataset.p === focus && +tr.dataset.n === n));
   const d = document.getElementById("detail"); d.hidden = false; d.textContent = JSON.stringify(panels[focus].rows[n], null, 2);
 }
-function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 4000); }
+let hiding = 0;
+function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(hiding); hiding = setTimeout(() => t.hidden = true, ms); }
 async function act(action, target) {
   if (action === "open_places") { location.href = "/m/#/places"; return; }
   if (action === "open_case") { location.href = "/m/#/case/" + encodeURIComponent(target); return; }
   if (action === "open_handover") { location.href = "/m/#/handover/" + encodeURIComponent(target); return; }
   const fields = {};
   const row = panels.flatMap(p => p.rows).find(r => r.id === target) || {};  // named in the question: rows move under a click
-  const it = row.what ? `${row.what}, on hold by ${row.by}` : row.name ? `${row.name}: ${row.action}` : target;
+  const it = row.what ? `${row.what}, on hold by ${row.by}` : row.name ? `${row.name}: ${row.action}${row.with ? ` (${row.with})` : ""}` : target;
   if (action === "complete_task" && row.decision) { location.href = "/m/#/case/" + encodeURIComponent(row.case_id); return; }  // it asks what was decided
   if (action === "decline_case") { const why = prompt("Why is it a false alarm?"); if (why === null) return; fields.reason = why; }
   if (action === "approve_command" || action === "reject_command") {

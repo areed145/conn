@@ -18,6 +18,10 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "decline_case": ("dispatch", "/cases/{id}/decline"),
     "merge_case": ("dispatch", "/cases/{id}/merge"),
     "decide_case": ("dispatch", "/cases/{id}/decisions"),
+    "write_retrospective": ("dispatch", "/cases/{id}/retrospective"),
+    "skip_retrospective": ("dispatch", "/cases/{id}/retrospective/skip"),
+    "change_retrospective_rule": ("dispatch", "/api/retrospective-rule"),
+    "restore_retrospective_rule": ("dispatch", "/api/retrospective-rule"),
     "claim_task": ("dispatch", "/tasks/{id}/claim"),
     "complete_task": ("dispatch", "/tasks/{id}/complete"),
     "handoff_task": ("dispatch", "/tasks/{id}/handoff"),
@@ -56,7 +60,8 @@ OWN = ("save_reach", "clear_reach", "test_reach", "confirm_reach")  # on the vie
 METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE",
            "save_process": "PUT", "restore_process": "DELETE", "save_reach": "PUT", "clear_reach": "DELETE",
            "change_alarm": "PUT", "restore_alarm": "DELETE", "change_rule": "PUT", "restore_rule": "DELETE",
-           "change_piece": "PUT", "restore_piece": "DELETE"}
+           "change_piece": "PUT", "restore_piece": "DELETE",
+           "change_retrospective_rule": "PUT", "restore_retrospective_rule": "DELETE"}
 # Dispatch passes an answer about another site's case on to that site, and waits 10 seconds for it. Giving up sooner would lose
 # what it says then: that the answer may or may not have been done. The terminal console waits 20.
 PASSED_ON = 16.0
@@ -64,13 +69,14 @@ PASSED_ON = 16.0
 HOLDS = {"command": "command_id", "thing": "target", "site": "site"}
 # The field that has what to keep.
 KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "process", "save_reach": "reach",
-        "change_alarm": "change", "change_rule": "change", "change_piece": "change"}
+        "change_alarm": "change", "change_rule": "change", "change_piece": "change",
+        "change_retrospective_rule": "rule"}
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     if action in ("accept_case", "accept_handover", "withdraw_handover"):
         return {"person": viewer}
-    if action in ("decline_case", "decline_handover"):
+    if action in ("decline_case", "decline_handover", "skip_retrospective"):
         return {"by": viewer, "reason": str(fields.get("reason", ""))}
     if action == "merge_case":
         if not fields.get("into"):
@@ -85,6 +91,10 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         if not str(fields.get("decided") or "").strip():
             raise ValueError("decide_case needs fields.decided: what was decided")
         return {"by": viewer} | {k: fields[k] for k in ("decided", "why", "options", "evidence") if fields.get(k)}
+    if action == "write_retrospective":
+        if not str(fields.get("lesson") or "").strip():
+            raise ValueError("write_retrospective needs fields.lesson: what to do or check first the next time")
+        return {"by": viewer} | {k: fields[k] for k in ("lesson", "why", "follow_ups") if fields.get(k)}
     if action == "handoff_task":
         to = {k: str(fields[k]) for k in ("person", "queue", "agent") if fields.get(k)}
         if len(to) != 1:

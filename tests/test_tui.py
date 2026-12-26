@@ -503,11 +503,13 @@ async def test_an_action_is_about_the_highlighted_row_even_mid_move(console: Any
 
 async def test_whoever_approves_sees_what_the_command_acts_on(console: Any, fake: Fake, monkeypatch: Any) -> None:
     monkeypatch.setitem(conftest.COMMAND, "acts_on", "valve.main_loop")
+    monkeypatch.setitem(conftest.COMMAND, "params", {"position": 40, "zones": ["a"]})
     app = console(tab="commands")
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
         await p.press("a")
-        assert "ent_VALVE (valve.main_loop): valve.set_position" in str(app.screen.query_one("#what").render())
+        asks = str(app.screen.query_one("#what").render())
+        assert 'ent_VALVE (valve.main_loop): valve.set_position (position 40, zones ["a"])' in asks
 
 
 async def test_no_answer_is_not_a_refusal(console: Any, fake: Fake) -> None:
@@ -715,3 +717,101 @@ async def test_a_case_that_closed_before_its_decision_asks_for_it(console: Any, 
         await p.press("1")
         await settle(app, p)
         assert "1 case closed before you said what you decided" in shown(app, "#home-view")
+
+
+BIG = CASE | {"id": "case_5", "title": "Kitchen is cold", "state": "closed", "closed": "2026-12-20T10:00:00Z",
+              "retrospective_owed_by": "adam", "retrospective_because": ["it was high priority and lasted 2 h"],
+              "facts": [{"at": None, "text": "adam accepted it after 4 min"}]}  # fmt: skip
+
+
+async def test_a_big_case_isnt_looked_back_on_while_its_site_cant_be_reached(console: Any, fake: Fake) -> None:
+    fake.big = [BIG | CUT_OFF]
+    app = console(tab="cases", panels=["retrospectives"])
+    async with app.run_test(size=(140, 55)) as p:
+        await settle(app, p)
+        assert "look back on it" in cells(app, "cases")[0][1]
+        assert not {"look back", "nothing to learn"} & keys(app)
+        assert "hewie can't be reached since" in shown(app, "#cases-detail")
+
+
+async def test_a_big_case_that_is_over_asks_what_was_learned(console: Any, fake: Fake) -> None:
+    fake.big = [BIG]
+    app = console(tab="cases", panels=[*ALL, "undecided", "retrospectives"])
+    async with app.run_test(size=(140, 55)) as p:
+        await settle(app, p)
+        assert ["Kitchen is cold", "look back on it"] in [[c.split("  ")[0] for c in r[:2]] for r in cells(app, "cases")]
+        assert "look back" not in keys(app) and "big cases" in keys(app)
+        await p.press("down", "down")
+        await settle(app, p)
+        assert {"look back", "nothing to learn"} <= set(keys(app)) and "decide" not in keys(app)
+        page = shown(app, "#cases-detail")
+        assert page.index("Looking back") < page.index("case_5"), "before the plain facts"
+        assert "adam is asked to look back on it: it was high priority and lasted 2 h" in page
+        await p.press("b")
+        await settle(app, p)
+        assert "adam accepted it after 4 min" in str(app.screen.query_one("#what", Static).content)
+        await p.press("enter")
+        assert isinstance(app.screen, Ask), "the lesson is needed"
+        await p.press(*"Check the breaker", "tab", "tab", *"Label it; ;Buy one", "enter")
+        await settle(app, p)
+        sent = {"by": "adam", "lesson": "Check the breaker", "follow_ups": ["Label it", "Buy one"]}
+        assert ("dispatch", "POST", "/cases/case_5/retrospective", sent) in fake.calls
+        await p.press("n", "enter")
+        await settle(app, p)
+        assert ("dispatch", "POST", "/cases/case_5/retrospective/skip", {"by": "adam", "reason": ""}) in fake.calls
+        await p.press("1")
+        await settle(app, p)
+        assert "1 big case is over: say what you learned" in shown(app, "#home-view")
+
+
+async def test_a_case_that_waits_for_both_is_one_row(console: Any, fake: Fake) -> None:
+    fake.big = fake.owed = [BIG | {"decision_owed_by": "adam"}]
+    app = console(tab="cases", panels=[*ALL, "undecided", "retrospectives"])
+    async with app.run_test(size=(140, 45)) as p:
+        await settle(app, p)
+        assert [r[0] for r in cells(app, "cases")].count("Kitchen is cold") == 1
+        await p.press("down", "down")
+        await settle(app, p)
+        assert {"look back", "decide"} <= set(keys(app))
+
+
+async def test_a_person_says_which_cases_are_big(console: Any, fake: Fake) -> None:
+    own = {"priority": "high", "lasted": "1h", "alerts": None, "unconfirmed": True}
+    app = console(tab="cases", panels=[*ALL, "retrospectives"])
+    async with app.run_test(size=(140, 45)) as p:
+        await settle(app, p)
+        await p.press("g")
+        await settle(app, p)
+        assert not isinstance(app.screen, Ask), "an older Dispatch doesn't say"
+        fake.rule = {"rule": own | {"alerts": 3}, "own": own, "changed": True, "version": 2}
+        await p.press("g")
+        await settle(app, p)
+        assert "high priority or above, for 1h or more; or a command that wasn't seen to work" in str(
+            app.screen.query_one("#what", Static).content)  # fmt: skip
+        assert [i.value for i in app.screen.query(Input)] == ["high", "1h", "3", "yes"]
+        app.screen.query_one("#field-0", Input).value = ""
+        app.screen.query_one("#field-1", Input).value = ""
+        app.screen.query_one("#field-2", Input).value = "5"
+        await p.press("enter")
+        await settle(app, p)
+        sent = {"priority": None, "lasted": None, "alerts": 5, "unconfirmed": True}
+        assert ("dispatch", "PUT", "/api/retrospective-rule", sent) in fake.calls
+        await p.press("g")
+        await settle(app, p)
+        app.screen.query_one("#field-2", Input).value = ""
+        await p.press("enter")
+        await settle(app, p)
+        assert ("dispatch", "DELETE", "/api/retrospective-rule", {}) in fake.calls, "as the file says, so the file has it again"
+
+
+async def test_a_case_shows_what_the_last_one_like_it_taught(console: Any, fake: Fake) -> None:
+    fake.lessons = [{"id": "lsn_1", "title": "Freezer was warm", "body": "Shut the lid hard\n\nWhy it happened: Frost",
+                     "created": "2026-12-01T08:00:00Z", "why": "it is from the same alarm"}]  # fmt: skip
+    app = console(tab="cases")
+    async with app.run_test(size=(140, 60)) as p:
+        await settle(app, p)
+        await p.press("down", "down")
+        await settle(app, p)
+        page = shown(app, "#cases-detail")
+        assert page.index("Learned before") < page.index("Shut the lid hard") < page.index("Why it happened: Frost")
+        assert "it is from the same alarm" in page and page.index("Shut the lid hard") < page.index("priority")

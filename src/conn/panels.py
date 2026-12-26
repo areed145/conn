@@ -7,6 +7,7 @@ A panel returns rows and the columns to show. Conn adds nothing to the data: eve
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -212,6 +213,18 @@ class Undecided:
         return [c for c in rows if c.get("decision_owed_by") == viewer]  # an older Dispatch gives every case
 
 
+class Retrospectives:
+    """Big cases that are over and that Dispatch asks the viewer to look back on. They are closed, so no other panel has them."""
+
+    name, title, needs = "retrospectives", "Over, to look back on", "dispatch"
+    columns = ["title", "process", "priority", "closed"]
+    watches = ["work.*.case.>", "work.*.retrospective.>", *SITE_CHANGES]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        rows = await n.get("dispatch", "/cases", retrospective_owed_by=viewer, limit=50)
+        return [c for c in rows if c.get("retrospective_owed_by") == viewer]  # an older Dispatch gives every case
+
+
 class Triage:
     name, title, needs = "triage", "To triage", "dispatch"
     columns = ["title", "priority", "site", "opened", "due", "no_news_since"]
@@ -279,15 +292,21 @@ class Hierarchy:
         return await rows(n, self.opened)
 
 
+def given(command: dict[str, Any]) -> str | None:
+    """The values a command would send, such as ``temperature 72``: whoever approves it says yes to them."""
+    said = [f"{k} {v if isinstance(v, str | int | float) else json.dumps(v)}" for k, v in (command.get("params") or {}).items()]
+    return ", ".join(said) or None
+
+
 class Commands:
     name, title, needs = "commands", "Waiting for approval", "helm"
-    columns = ["action", "name", "acts_on", "requested_by", "reason", "on_hold", "approvals_needed"]
+    columns = ["action", "with", "name", "acts_on", "requested_by", "reason", "on_hold", "approvals_needed"]
     watches = ["control.*.command.>", "control.*.hold.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         found = await n.get("helm", "/commands", state="pending")
         called = await names(n, (c.get("target") for c in found))
-        return [c | {"name": called.get(c.get("target"), c.get("target")), "on_hold": held(c)} for c in found]
+        return [c | {"name": called.get(c.get("target"), c.get("target")), "on_hold": held(c), "with": given(c)} for c in found]
 
 
 def held(command: dict[str, Any]) -> str | None:
@@ -338,7 +357,8 @@ class Answers:
 
 
 BUILTIN: dict[str, type[Any]] = {
-    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Commands, Holds, Answers, State,
+    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
+                      Commands, Holds, Answers, State,
                         Hierarchy, Sources, Sites)}
 
 

@@ -156,6 +156,25 @@ def test_one_tap_approves_only_what_the_page_said_it_would() -> None:
         "It waits for 2 approvals.", "It runs at once."]  # fmt: skip
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_value_is_asked_for_within_what_helm_said() -> None:
+    script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
+    const esc = String;
+    const heat = {name: "temperature", min: 60, max: 82, step: 0.5, unit: "°F", allowed: null, now: 79},
+      free = {name: "fan_mode", now: null};
+    const put = (p, said) => { try { return paramValue(p, said); } catch (e) { return e.message; } };
+    console.log(JSON.stringify([put(heat, "72.5"), put(heat, "0"), put(heat, "82.5"), put(heat, ""), put(heat, "1e999"),
+      put(free, "0"), put({name: "fan_mode", allowed: ["auto", "on"]}, "1"), paramHint(heat), paramHint(free),
+      paramHint({min: 0}), given({temperature: 72, list: ["a"]}), given({}), given(undefined),
+      given({target_temp_high: 76, target_temp_low: 65}), wants({attributes: {temperature: 72}}), wants({value: "on"})]));"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    within = "Temperature: from 60 to 82 °F"
+    assert json.loads(out.stdout) == [
+        72.5, within, within, "Temperature: put in a number", "Temperature: put in a number", 0, "on",
+        "now 79 °F, from 60 to 82 °F", "", "at least 0", 'Temperature <b>72</b>, list <b>["a"]</b>', "", "",
+        "Heat to <b>65</b>, Cool to <b>76</b>", "Temperature <b>72</b>", "<b>on</b>"]  # fmt: skip
+
+
 def test_a_person_asks_for_a_command(phone: TestClient, fake: Fake) -> None:
     assert act(phone, "request_command", "ent_VALVE").status_code == 422
     assert act(phone, "request_command", "", action="valve.open_valve").status_code == 422
