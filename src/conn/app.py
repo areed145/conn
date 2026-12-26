@@ -305,6 +305,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One process from Dispatch, with its draft, and every role a step can go to with who holds it now."""
         return await asked(processes.one(c.neighbors.as_person(who.token), name))
 
+    @app.get("/api/retrospective-rule")
+    async def retrospective_rule(who: Looking) -> Any:
+        """Which cases are big enough to look back on once they are over, and what the config file says, from Dispatch."""
+        return await asked(c.neighbors.as_person(who.token).get("dispatch", "/api/retrospective-rule"))
+
     @app.post("/api/act")
     async def do(who: Looking, body: ActIn) -> Any:
         """Forward one action to the piece that owns it. Its answer, or its refusal, comes back unchanged.

@@ -13,6 +13,9 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `decline_case` | Dispatch `POST /cases/{id}/decline` | `{"by": viewer, "reason": fields.reason}`: a false alarm, which Dispatch tells Sigint |
 | `merge_case` | Dispatch `POST /cases/{id}/merge` | `{"by": viewer, "into": fields.into}`: part of another case |
 | `decide_case` | Dispatch `POST /cases/{id}/decisions` | `{"by": viewer, "decided": ..., "why": ..., "options": ..., "evidence": ...}`, from the same `fields`: [what the viewer decided](https://areed145.github.io/dispatch/explanation/cases/#decisions), also on a case that has closed |
+| `write_retrospective` | Dispatch `POST /cases/{id}/retrospective` | `{"by": viewer, "lesson": ..., "why": ..., "follow_ups": [...]}`, from the same `fields`: [what the viewer learned](https://areed145.github.io/dispatch/explanation/cases/#retrospectives) from a case that is over |
+| `skip_retrospective` | Dispatch `POST /cases/{id}/retrospective/skip` | `{"by": viewer, "reason": fields.reason}`: there is nothing to learn from it |
+| `change_retrospective_rule`, `restore_retrospective_rule` | Dispatch `PUT`, `DELETE /api/retrospective-rule` | `fields.rule`, which cases are big, with `fields.version` as the query |
 | `claim_task` | Dispatch `POST /tasks/{id}/claim` | `{"person": viewer}` |
 | `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result, "decision": fields.decision}`. `decision` is `{"decided", "why"}`, for a step that asks for one |
 | `handoff_task` | Dispatch `POST /tasks/{id}/handoff` | `{"by": viewer, "person" \| "queue" \| "agent": ..., "note": fields.note}`: a queue or an agent has it at once, whoever had it; a person has to accept it |

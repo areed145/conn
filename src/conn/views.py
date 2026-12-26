@@ -22,6 +22,7 @@ def _line(m: dict[str, Any]) -> dict[str, Any]:
     what = (
         data.get("mark")
         or data.get("decided")
+        or data.get("lesson")
         or data.get("summary")
         or data.get("title")
         or data.get("decision")
@@ -86,6 +87,18 @@ async def investigation(n: Neighbors, case_id: str, errors: dict[str, str]) -> d
     return dict(got[0]) if got else None
 
 
+async def lessons(n: Neighbors, case_id: str, errors: dict[str, str]) -> list[dict[str, Any]]:
+    """What earlier cases taught that bears on this one, from Seer. None when it is too old to say, or doesn't read cases."""
+    if not n.has("seer"):
+        return []
+    try:
+        return list(await n.get("seer", f"/cases/{case_id}/lessons"))
+    except NeighborError as e:
+        if e.status not in (404, 422):
+            errors["seer"] = str(e)
+        return []
+
+
 async def chain(
     n: Neighbors, correlation: str | None, errors: dict[str, str], said: dict[str, str] | None = None
 ) -> list[dict[str, Any]]:
@@ -126,8 +139,9 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live
-    values of what it is about, what Seer found when it looked into it (``investigation``), the ``queues`` somebody holds, for
-    handing a step on, and, while its site is quiet, which site that is and when it was last heard (``no_news``)."""
+    values of what it is about, what Seer found when it looked into it (``investigation``), what earlier cases taught
+    (``lessons``), the ``queues`` somebody holds, for handing a step on, and, while its site is quiet, which site that is and
+    when it was last heard (``no_news``)."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
@@ -140,13 +154,14 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         except NeighborError:  # they are only suggestions
             return []
 
-    timeline, state, quiet, roles, looked = await asyncio.gather(
-        told(), live(n, c.get("entities") or [], errors), quiet_sites(n), queues(), investigation(n, case_id, errors)
+    timeline, state, quiet, roles, looked, learned = await asyncio.gather(
+        told(), live(n, c.get("entities") or [], errors), quiet_sites(n), queues(), investigation(n, case_id, errors),
+        lessons(n, case_id, errors),
     )
     site = case_site(c)
     no_news = {"site": site, "since": quiet[site]} if site in quiet and c.get("state") == "open" else None
-    return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "queues": roles,
-            "errors": errors}
+    return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "lessons": learned,
+            "queues": roles, "errors": errors}
 
 
 async def offers(n: Neighbors, viewer: str) -> dict[str, Any]:
