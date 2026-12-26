@@ -14,6 +14,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Alarms** in the terminal console (#119): everything that can page you or open a case, by name, with when it goes off, who hears and
   the steps of the case it opens. `e` moves a limit or changes who hears, `o` turns one off or on and first says what else goes quiet,
   `u` goes back to the original, and `l`, `o` and `x` end or extend a trial.
+- How cases are worked, in the terminal console (#120): `s` in Cases or Alarms shows each workflow with its steps. Add, change, move or
+  take out a step in a draft, see what Dispatch says of it, then turn it on or drop it. Seer's draft is still on the phone's page.
 - A new alarm from the terminal console (#119): `n` in Alarms asks what it watches, when it is wrong and who hears, and shows what it
   would have done in the past week before anything is saved. `e` changes one that a person made. Several conditions, and Seer's draft,
   are still on the phone's page.
