@@ -51,6 +51,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `l` | On something on hold: lift that, and say why |
 | `a` | On Seer's answers: ask a question |
 | `n` | In Alarms: make [a new alarm](#a-new-alarm) |
+| `y` | In Cases and Alerts: [why](#why-an-alarm-went-off), what moved around the alarm and what moved first |
 | `s` | In Cases and Alarms: [how each kind of case is worked](#workflows), and change it |
 | `e`, `o`, `u`, `l`, `x` | On an [alarm](#alarms): change it, turn it off or on, go back to the original, run a trial another week, remove it |
 | `c` | On a thing in Places: chart one of its readings in [Trends](#trends) |
@@ -124,6 +125,33 @@ Nothing is saved until you choose there:
 `e` on an alarm that a person made opens the same form, and saving it keeps the alarm on. An alarm with several conditions shows them, but
 adding or changing the others is on the [phone's page](#alarms-on-the-phone), and so is Seer's draft of a new one. One made over Sigint's
 API that says more than the form can show isn't changed here, because saving would lose the rest.
+
+## Why an alarm went off
+
+![A freezer that warmed up, its power that had stopped before, and the garage door](../assets/screens/terminal-story.png)
+
+`y` on an alert or a case shows what moved around its alarm, all on one time axis, and one sentence on what moved first. That is an order in
+time, not a cause.
+
+The reading in alarm is on top. Under it is what else moved: on the same thing, on what it is part of or depends on, in the same place, and
+on what depends on it. A reading of another thing says why it is there, and **not watched** means that no alarm reads it. Many alike things
+come as a row each, the first to move on top:
+
+![A compressor that tripped, and the 24 wells that lost their gas](../assets/screens/terminal-story-many.png)
+
+The numbers over the charts are the moments listed under them. Moments too close to tell apart share a mark, such as 2-4.
+
+| Key | Does |
+|---|---|
+| `a` | Accept the case, when it waits for triage |
+| `w` | Make [an alarm](#a-new-alarm) on a reading that moved and that nothing watches |
+| `+` | Add a reading: one that Sigint looked at, or any other by name |
+| `-` | Take out the one you added last |
+| `r` | Ask again. While the alarm goes on it does so by itself, once a minute |
+| `esc` | Back |
+
+[Sigint](https://areed145.github.io/sigint/explanation/ops-os/#explain-an-alert) picks the readings, from what Lattice says is around the
+thing. It has to be one that has a historian to read. An alarm of another site's Sigint isn't explained here.
 
 ## Workflows
 

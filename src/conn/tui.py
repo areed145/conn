@@ -52,6 +52,7 @@ from .console import (
     Unreachable,
 )
 from .panels import cut_off
+from .story import Story
 from .switcher import Switching
 from .tabs import ALARMS, JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
 from .trends import Pick, Reading, Shelf, TrendsPane
@@ -138,6 +139,7 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
     ),
     "answers": (Action("a", "ask", "ask Seer", "Ask Seer", "question", "a question about the site", True),),
 }
+CASES = ("cases", "triage", "undecided", "retrospectives")  # the panels whose rows are cases
 BIG = Action("g", "change_retrospective_rule", "big cases", "Which cases should ask what you learned?")
 LEARNED = [
     ("lesson", "what to do or check first the next time", True),
@@ -147,7 +149,7 @@ LEARNED = [
 APPROVALS = {"approve_command", "reject_command", "cancel_command", "request_command", "hold", "lift_hold"}
 
 
-def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: set[str]) -> str:
+def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: set[str], explains: bool = True) -> str:
     """The keys, and under each tab only the ones this console offers there."""
     where = {
         "triage": ("Cases", "a case to triage"), "cases": ("Cases", "any case"),
@@ -161,6 +163,8 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
         if MOVED[panel] in tabs and (offered := actions(panel)):
             keys = ", ".join(f"[b]{a.key}[/] {a.says}" for a in offered)
             out.append(f"[b]{tab}[/], {what}\n       {keys}")
+    if explains and (some := " and ".join(f"[b]{x.capitalize()}[/]" for x in ("cases", "alerts") if x in tabs)):
+        out.append(f"{some}\n       [b]y[/] why: what moved around the alarm, and what moved first")
     if "cases" in tabs:
         change = ", and change them" if "save_process" in allowed else ""
         out.append(f"[b]Cases[/], [b]Alarms[/], any time\n       [b]s[/] the steps of each kind of case{change}")
@@ -361,6 +365,8 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
         keys.append(Binding("o", "app.open_piece", "open"))
     if name == "places":
         keys.append(Binding("c", "app.chart", "chart"))
+    if name in ("cases", "alerts"):
+        keys.append(Binding("y", "app.explain", "why"))
     if name in ("cases", "alarms"):
         keys.append(Binding("s", "app.workflows", "steps"))
     if name == "alarms":
@@ -764,6 +770,8 @@ class ConnConsole(Switching[None]):
             return self._act_on(str(parameters[0])) is not None
         if action == "workflows":
             return "cases" in self.tabs and self.tab in ("cases", "alarms")
+        if action == "explain":
+            return self._alert_of(self._line()) is not None
         if action == "big_cases":
             return BIG.name in self.allowed
         if action == "chart" and self.tab in self.layout:
@@ -862,6 +870,45 @@ class ConnConsole(Switching[None]):
         about = "\n".join(x for x in (title_of(row), C.what_happened(facts)) if x)
         self.push_screen(Ask(action.question, about, "keep it", LEARNED), answered)
 
+    def _alert_of(self, line: Line | None) -> tuple[str | None, str | None] | None:
+        """The alert, or the case, that the highlighted row can be explained by."""
+        if line is None or self.trends is None:
+            return None
+        if line.panel == "alerts":
+            return str(line.row["id"]), None
+        case = line.row.get("case_id") if line.panel == "work" else line.row.get("id") if line.panel in CASES else None
+        return (None, str(case)) if case else None
+
+    @work(group="act")
+    async def action_explain(self) -> None:
+        """What moved around the alarm of the highlighted row."""
+        line = self._line()
+        if line is None or (of := self._alert_of(line)) is None or len(self.screen_stack) > 1:
+            return
+        alert, case = of
+
+        async def find() -> str | None:
+            if alert or case is None:
+                return alert
+            rows = (await self.server.get(f"/api/case/{case}"))["case"].get("alerts") or []
+            first = next((a for a in rows if a.get("joined") == "opened"), rows[0] if rows else None)
+            return str(first["id"]) if first else None
+
+        accept = self._act_on("accept_case")
+        can = accept is not None and accept[1].get("id") == case
+        watch = {"save_alarm", "save_recipient"} <= self.allowed
+        called = str(line.row.get("case") or line.row.get("summary") or title_of(line.row))
+        got = await self.push_screen_wait(Story(self.server, called, find, can, watch))
+        if got is None:
+            return
+        what, track = got
+        if what == "watch" and track:
+            self._make(None, track)
+        elif (now := self._act_on("accept_case")) and now[1].get("id") == case:
+            self.action_act("accept_case")
+        else:
+            self.notify("somebody else took this case meanwhile", severity="warning")
+
     def action_workflows(self) -> None:
         """How each kind of case is worked, from the one the highlighted case is of."""
         row = line.row if self.tab == "cases" and (line := self._line()) else {}
@@ -938,9 +985,10 @@ class ConnConsole(Switching[None]):
         self._make(None)
 
     @work(group="act")
-    async def _make(self, alarm_id: str | None) -> None:
-        """Make an alarm, or change one that a person made. A new one that was left half filled in is there again."""
-        draft, server = None if alarm_id else self.making, self.server
+    async def _make(self, alarm_id: str | None, on: Row | None = None) -> None:
+        """Make an alarm, or change one that a person made. A new one that was left half filled in is there again, unless it is
+        ``on`` a reading that is picked already."""
+        draft, server, tab = None if alarm_id or on else self.making, self.server, self.tab
         try:
             if alarm_id and (draft := self.partly.get(alarm_id)) is None:
                 draft = await alarm_maker.draft_from(server, alarm_id)
@@ -948,6 +996,8 @@ class ConnConsole(Switching[None]):
                     says = "it says more than this form can show, so changing it here would lose some of it"
                     self.notify(says, title="can't be changed here", severity="warning", timeout=12)
                     return
+            elif on:
+                draft = await alarm_maker.new_draft(server, on["tag"], await server.get("/api/readings", **on["where"]))
             elif draft is None:
                 pick = Pick(server, title="What should the alarm watch?")
                 if (got := await self.push_screen_wait(pick)) is None:
@@ -959,13 +1009,15 @@ class ConnConsole(Switching[None]):
         except Unreachable as e:
             self.notify(str(e), title="can't start", severity="error", timeout=12, markup=False)
             return
-        if self.tab != "alarms" or len(self.screen_stack) > 1:  # they went on to something else
+        if self.tab != tab or len(self.screen_stack) > 1:  # they went on to something else
             return
         saved = await self.push_screen_wait(alarm_maker.Maker(server, draft, hears, modes))
         if not alarm_id:
-            self.making = None if saved or draft.get("moved") else draft
-            if self.making:
-                self.notify("n goes on where you left it", timeout=6)
+            left = None if saved or draft.get("moved") else draft
+            mine = self.making if on else None  # one that was left half filled in before stays that one
+            self.making = mine or left
+            if left and not mine:
+                self.notify("n in Alarms goes on where you left it", timeout=6)
         elif saved or draft.get("moved") or not draft.get("tries"):
             self.partly.pop(alarm_id, None)
         else:
@@ -1157,7 +1209,7 @@ class ConnConsole(Switching[None]):
             self.start()
 
     def action_help(self) -> None:
-        self.push_screen(Help(help_for(self.tabs, self._offered, self.allowed)))
+        self.push_screen(Help(help_for(self.tabs, self._offered, self.allowed, self.trends is not None)))
 
     def action_filter(self) -> None:
         box = self._base("#filter", Input)

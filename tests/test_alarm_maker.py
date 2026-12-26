@@ -232,7 +232,7 @@ async def test_one_left_half_made_goes_on_where_it_was(console: Any) -> None:
     async with app.run_test(size=(120, 45)) as p:
         await above_ten(p, await start(p, app))
         await p.press("escape")
-        await until(p, lambda: "n goes on where you left it" in told(app))
+        await until(p, lambda: "n in Alarms goes on where you left it" in told(app))
         await p.press("n")
         form = await the_form(p, app)
         assert [form.query_one(x, Input).value for x in ("#limit", "#response")] == ["10", "Shut the lid"]
