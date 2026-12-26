@@ -206,6 +206,18 @@ class Undecided:
         return [c for c in rows if c.get("decision_owed_by") == viewer]  # an older Dispatch gives every case
 
 
+class Retrospectives:
+    """Big cases that are over and that Dispatch asks the viewer to look back on. They are closed, so no other panel has them."""
+
+    name, title, needs = "retrospectives", "Over, to look back on", "dispatch"
+    columns = ["title", "process", "priority", "closed"]
+    watches = ["work.*.case.>", "work.*.retrospective.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        rows = await n.get("dispatch", "/cases", retrospective_owed_by=viewer, limit=50)
+        return [c for c in rows if c.get("retrospective_owed_by") == viewer]  # an older Dispatch gives every case
+
+
 class Triage:
     name, title, needs = "triage", "To triage", "dispatch"
     columns = ["title", "priority", "site", "opened", "due", "no_news_since"]
@@ -338,7 +350,8 @@ class Answers:
 
 
 BUILTIN: dict[str, type[Any]] = {
-    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Commands, Holds, Answers, State,
+    p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
+                      Commands, Holds, Answers, State,
                         Hierarchy, Sources, Sites)}
 
 

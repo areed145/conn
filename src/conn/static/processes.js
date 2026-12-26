@@ -85,7 +85,8 @@ async function processList() {
   main.innerHTML = `<h1>How cases are worked</h1><p class="meta">The steps each kind of case goes through, and who has them.</p>` +
     (rows.length ? rows.map(p => `<a class="case card" href="${processLink(p.name)}"><p class="top"><b>${esc(spoken(p.name))}</b>${p.draft ? `<span class="chip normal">has a draft</span>` : ""}</p>
       ${p.description ? `<p>${esc(p.description)}</p>` : ""}<p class="meta"><span>${p.steps.map(s => esc(titleOf(s))).join(" → ")}</span></p></a>`).join("")
-      : `<p class="note">This site was set up without any.</p>`);
+      : `<p class="note">This site was set up without any.</p>`) + `<div id="big"></div>`;
+  bigCases();
 }
 
 /* The picture. With a draft it shows the draft, and marks what turning it on would change. */
