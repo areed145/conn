@@ -8,24 +8,24 @@ labeled `conn`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | Piece | State |
 |---|---|
 | Neighbors: one HTTP client per piece, tokens from the environment, timeouts | Built, tested |
-| Panels: health, alerts, work, cases, commands, answers; plug-in group `conn.panels` | Built; tested against fakes, and against real Dispatch, Helm and Seer |
-| Actions: claim, complete, approve, reject, ask | Built; same |
-| Console: panel grid, keys, row detail, action buttons, light and dark | Built, a first cut |
+| Panels: health, alerts, work, cases, commands, answers and more; plug-in group `conn.panels` | Built; those of Relay, Sigint, Dispatch and Lattice are on at the lake house |
+| Actions on work: claim, complete with a form, triage, hand over, decide | Built; on at the lake, except saying what was decided |
+| Actions on commands: ask for one, approve, reject, withdraw, pause | Built; tested against a pretend house, not installed |
+| Questions to Seer, its drafts and what it found on a case | Built; Seer isn't installed |
+| The phone's page, with alarms, processes, places and notifications | Built; on at the lake |
+| Terminal console, in a shell and in the browser, and the web page | Built |
 | HTTP API, MCP server (`overview`, `panel`), CLI (`serve`, `mcp`, `overview`, `check`) | Built |
-| Live updates: Relay's tail redraws only the panels a message touches | Built; tested against a fake tail and in a browser |
-| Sign-in shared across the pieces | Not started |
-| Running at the houses | Not started |
+| Live updates: Relay's tail redraws only the panels a message touches | Built |
+| Sign-in with OpenID Connect | Built, off by default |
+| Running at the houses | On at the lake house since December 22, 2026, and from anywhere behind Cloudflare Access |
 
 ## Next steps
 
-1. **Entities** ([relay#32](https://github.com/areed145/relay/issues/32)): a Lattice panel (search, recently changed)
-   and entity chips that open everything about one entity across the pieces: its alerts, cases, commands and
-   lessons.
-2. **Forms** ([relay#33](https://github.com/areed145/relay/issues/33)): complete a task with its Dispatch form, and
-   request a Helm command with a preview of what policy will say, from the screen.
-3. **Approvals** ([relay#23](https://github.com/areed145/relay/issues/23)): approve and reject from Conn, with the
-   approval also a Dispatch task for the right role.
-4. **Run at home** ([relay#34](https://github.com/areed145/relay/issues/34)): Conn on the lake NUC beside the other
-   pieces, then one at the hub that shows every site.
-5. **Sign-in** ([relay#35](https://github.com/areed145/relay/issues/35), shared foundations): one identity across the
-   pieces. The viewer is a config value today.
+1. **Commands at home** ([relay#19](https://github.com/areed145/relay/issues/19)): Helm's first real device at the lake, the kitchen lights, asked for from Conn on the
+   house's network. From outside the house, [relay#265](https://github.com/areed145/relay/issues/265) comes first.
+2. **Entities** ([relay#32](https://github.com/areed145/relay/issues/32)): everything about one thing on its page, with its alerts, cases and lessons.
+3. **Approvals** ([relay#23](https://github.com/areed145/relay/issues/23)): a waiting command is also a Dispatch task for the right role.
+4. **Screens for the abnormal** ([relay#60](https://github.com/areed145/relay/issues/60)): an overview that shows what is off first.
+5. **The other consoles from anywhere** ([relay#264](https://github.com/areed145/relay/issues/264)), one at a time.
+
+Bugs and smaller things are in [Conn's own issues](https://github.com/areed145/conn/issues).
