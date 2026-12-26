@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case shows what Seer found when it looked into it, on the phone and in the terminal console (areed145/relay#67): what could have
+  caused it, whether the evidence supports it or rules it out, the facts behind each with links, and what couldn't be looked at. It is labeled
+  as advice. `GET /api/case/{id}` has it as `investigation`. It needs a Seer with `investigate`; without one nothing changes.
 - Withdrawing your own waiting command (#96): **Withdraw** on the phone and the web page, `w` in the terminal console. New action
   `cancel_command`. `GET /api/command/{id}` says who is looking, as `viewer`.
 - Asking for a command (areed145/relay#33). On the phone, a thing under **Where things are** opens a page with its last value and what

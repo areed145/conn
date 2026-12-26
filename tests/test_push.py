@@ -428,7 +428,8 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
         querySelector: () => over}};
       const esc = x => String(x ?? ""), when = esc, mins = esc, toast = () => {{}}, act = (...a) => acts.push(a);
       const priority = () => "", steps = priority;
-      const impact = priority, alerts = priority, values = priority, timeline = priority, errors = priority;
+      const investigation = priority, impact = priority;
+      const alerts = priority, values = priority, timeline = priority, errors = priority;
       let api = async () => ({{case: {{id: "7", title: "Freezer", state: "open", triage: "{triage}",
         data: {{response: "Look"}}}}}});
     """
@@ -505,7 +506,7 @@ def answering(steps: str) -> Any:
         querySelectorAll: q => q.startsWith(".actions") ? Object.values(els).filter(e => e.onclick)
           : main.querySelectorAll()};
       const esc = x => String(x ?? ""), when = esc, mins = esc, none = () => "", toast = m => said.push(m), to = h => h.person;
-      const priority = none, impact = none, alerts = none, values = none, timeline = none, errors = none;
+      const priority = none, impact = none, investigation = none, alerts = none, values = none, timeline = none, errors = none;
       const steps = none, stepForm = none, scope = none, asksFor = () => false;
       const api = async (path, o) => {
         if (o && o.method) { sent.push(JSON.parse(o.body)); if (answer) throw answer; return {}; }

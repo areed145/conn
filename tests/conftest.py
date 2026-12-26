@@ -43,6 +43,20 @@ STATE = [{"site": "lake", "entity": "lt-538b57c98d", "refs": ["sensor.chest_free
 SOURCES = [{"site": "lake", "source": "homeassistant", "status": "online", "since": "2026-12-20T07:00:00Z",
             "last_seen": "2026-12-20T08:00:00Z", "interval_s": 30, "reason": None}]
 
+INVESTIGATION = {
+    "id": "inv_1", "case_id": "case_9", "at": "2026-12-20T08:00:20Z", "note": "", "model": "model-1",
+    "unread": {"mode changes": "Relay didn't answer"},
+    "hypotheses": [
+        {"cause": "The compressor stopped", "verdict": "validated", "evidence": ["e2"], "why": "Its plug is off.", "check": ""},
+        {"cause": "Someone turned it off", "verdict": "invalidated", "evidence": ["e3"], "why": "Nobody asked.", "check": ""},
+        {"cause": "The <door> is open", "verdict": "inconclusive", "evidence": ["e1"], "why": "", "check": "Look at the door"}],
+    "evidence": [
+        {"key": "e1", "kind": "alarm", "source": "dispatch", "ref": "case_9", "at": None, "text": "The case: Freezer is warm"},
+        {"key": "e2", "kind": "upstream", "source": "dispatch", "ref": "case_7", "at": "2026-12-20T07:50:00Z",
+         "text": "Plug, which this depends on, has an open case"},
+        {"key": "e3", "kind": "command", "source": "helm", "ref": None, "at": None, "text": "Nobody asked for a command"}],
+}  # fmt: skip
+
 SITES = [{"site": "hewie", "status": "online", "since": "2026-12-20T07:00:00Z", "last_seen": "2026-12-20T08:00:00Z",
           "interval_s": 20, "grace": 2, "reason": None}]
 
@@ -77,6 +91,7 @@ class Fake:
         self.reach: list[dict[str, Any]] = []
         self.alerts: list[dict[str, Any]] = [ALERT]
         self.cases: list[dict[str, Any]] = [CASE]
+        self.investigations: list[dict[str, Any]] | None = None  # Seer's; None: it is too old to have them
         self.holds: list[dict[str, Any]] = []  # Helm's
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
 
@@ -137,6 +152,7 @@ class Fake:
             ("helm", "POST", "/commands/cmd_1/cancel"): COMMAND | {"state": "cancelled"},
             ("helm", "POST", "/commands/cmd_1/approve"): COMMAND | {"state": "running"},
             ("seer", "GET", "/answers"): [ANSWER],
+            ("seer", "GET", "/investigations"): self.investigations,
         }
         key = (host, req.method, req.url.path)
         if routes.get(key) is not None:  # None: this one is too old to have it
