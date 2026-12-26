@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,7 +16,7 @@ from textual.pilot import Pilot
 from textual.widgets import OptionList, Static
 
 from conn.app import Conn, create_app
-from conn.chart import chart, number, onoff, past
+from conn.chart import chart, exact, number, onoff, past
 from conn.console import Server
 from conn.neighbors import Neighbors
 from conn.settings import Config
@@ -246,6 +247,16 @@ async def test_a_thing_in_places_goes_to_trends(console: Any) -> None:
         assert app.tab == "trends" and names(app) == ["Chest Freezer temperature"]
 
 
+async def test_the_one_added_from_places_has_the_focus(console: Any) -> None:
+    app = console(tab="places", trends=ALL[1:])
+    async with app.run_test(size=(140, 45)) as p:
+        await until(p, lambda: app.tab == "places" and app.query_one("#places-rows").row_count)  # type: ignore[attr-defined]
+        await p.press("c")
+        await until(p, ready(app, 3))
+        await p.pause(0.3)
+        assert app.trends.current and app.trends.current.reading.tag == FREEZER
+
+
 async def test_one_large_names_the_alarm(console: Any) -> None:
     app = console(trends=ALL)
     async with app.run_test(size=(100, 40)) as p:
@@ -348,7 +359,7 @@ def test_nothing_to_draw_is_no_chart() -> None:
 
 def test_numbers_are_short() -> None:
     got = [number(x) for x in (0, -0.0, 70.456, 7.456, 0.1234, 1234.5, 2.5e9, None, float("nan"))]
-    assert got == ["0", "0", "70.5", "7.46", "0.123", "1,234", "2.5e+09", "–", "–"]
+    assert got == ["0", "0", "70.5", "7.46", "0.123", "1,234.5", "2.5e+09", "–", "–"]
 
 
 @pytest.mark.parametrize("left", [0.0, 1.0])
@@ -357,3 +368,104 @@ def test_a_door_that_opened_and_shut_in_one_stretch_is_drawn_as_it_was_left(left
     got = lines(row(DOOR, unit=None, now=left, before={"value": 0.0, "at": at}, drawn=[[at, 0.0, 1.0, left]]), 60, 8)
     on, off = (next(x for x in got if x.strip().startswith(name)) for name in ("on", "off"))
     assert (on[-1] != " ") is bool(left) and (off[-1] != " ") is not bool(left)
+
+
+def hues(r: dict[str, Any], width: int = 60) -> list[str]:
+    """What color each column of a chart is in, a letter each: a reading, one past its limit, a gap, or nothing."""
+    from conn.console import ACCENT, BAD, DIM
+
+    drawing, out = chart(r, SINCE.isoformat(), NOW.isoformat(), width, 8), []
+    for x in range(4, width):
+        seen = {
+            str(s.style) for line in drawing[:-1] for s in line.spans if s.start <= x < s.end and line.plain[x : x + 1].strip()
+        }
+        out.append("P" if BAD in seen else "R" if ACCENT in seen else "g" if DIM in seen else " ")
+    return out
+
+
+@pytest.mark.parametrize("hours", [(0.2, 22.0), (0.2, 1.0, 22.0)])
+def test_a_gap_between_two_or_three_readings_is_still_a_gap(hours: tuple[float, ...]) -> None:
+    got = hues(row("t", now=20.0, limits=[WARM], drawn=drawn({h: 20.0 if h > 20 else 4.0 for h in hours})))
+    middle = "".join(got[8:48])
+    assert "g" in middle and "R" not in middle and "P" not in middle
+
+
+def test_a_measurement_at_0_is_not_a_switch() -> None:
+    still = drawn({h: 0.0 for h in range(24)})
+    assert onoff(row("t", unit=None, now=0.0, drawn=still))
+    assert not onoff(row("t", unit=None, now=0.0, drawn=still, limits=[WARM | {"high": 5.0}]))
+    panel = Trend(Reading("t", "Pump power", "W"))
+    panel.draw = lambda: None  # type: ignore[method-assign]
+    panel.show(row("t", unit=None, now=0.0, drawn=still), SINCE.isoformat(), NOW.isoformat())
+    assert panel.row and not onoff(panel.row)
+
+
+def test_a_limit_has_all_its_digits() -> None:
+    assert [exact(x) for x in (1013.5, 29.25, 0.0, -10.0, 100000.0, 0.05)] == ["1,013.5", "29.25", "0", "-10", "100,000", "0.05"]
+
+
+def test_the_times_are_the_clocks_when_it_changes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TZ", "America/Chicago")
+    time.tzset()
+    try:
+        spring = ["2026-03-07T20:00:00+00:00", "2026-03-08T20:00:00+00:00"]  # 14:00 to 15:00, 23 hours of clock in 24
+        drawing = chart(row("t", drawn=[[spring[0], 1.0, 1.0, 1.0]]), *spring, 100, 8)
+        noon = drawing[-1].plain.index("12:00") + 2
+        width = len(drawing[0].plain)
+        assert abs(noon - (width - 3 / 24 * (width - 4))) <= 2  # three hours before the end
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+async def test_a_key_that_comes_twice_at_once(console: Any) -> None:
+    app = console(trends=ALL)
+    async with app.run_test(size=(140, 45)) as p:
+        await until(p, ready(app, 3))
+        first = app.query(Trend).first()
+        for _ in range(2):  # before anything is drawn again
+            app.trends.action_shift(1)
+        await until(p, lambda: names(app)[2] == "Chest Freezer temperature" and ready(app, 3)())
+        assert not first.is_attached
+        for _ in range(2):
+            app.trends.action_remove()
+        await until(p, ready(app, 2))
+        assert len(app.trends.chosen.panels) == 2
+
+
+async def test_what_a_change_cut_short_is_still_read(console: Any, house: House) -> None:
+    app = console(trends=ALL)
+    async with app.run_test(size=(140, 45)) as p:
+        await until(p, ready(app, 3))
+        app.trends.action_span()
+        app.trends.action_shift(1)
+        assert "reading the last week" in app.trends.says()[0]
+        await until(p, lambda: app.trends.asked[1] == "7D" and ready(app, 3)())
+        assert house.asked[-1]["since"] == "7D"
+
+
+async def test_an_answer_that_is_none_is_said(console: Any, house: House) -> None:
+    app = console(trends=ALL)
+    for odd in (
+        [],
+        {},
+        {"tags": [{"tag": FREEZER, "now": 1.0, "drawn": [["2026-12-26T00:00:00Z", 1.0, 1.0]]}]},
+        {"tags": [{"now": "x"}]},
+    ):
+        house.history = httpx.Response(200, json=odd)
+        app = console(trends=ALL)
+        async with app.run_test(size=(140, 45)) as p:
+            await until(p, lambda app=app: bool(app.trends and app.trends.error))
+            assert "makes no sense" in app.trends.error
+            asked = len(house.asked)
+            await app.trends.read()  # not again at once
+            assert len(house.asked) == asked
+
+
+async def test_a_name_with_brackets_or_odd_spaces_is_kept_and_shown(console: Any) -> None:
+    app = console(trends=[{"tag": ROOM, "name": "Tank [A]\u00a0[/b]"}])
+    async with app.run_test(size=(140, 45)) as p:
+        await until(p, ready(app, 1))
+        assert app.query_one(Trend)._border_title.plain == "Tank [A]\u00a0[/b]"
+        assert app.trends.chosen.text().isprintable()
+        assert Layout.read(app.trends.chosen.text()) == app.trends.chosen

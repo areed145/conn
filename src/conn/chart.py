@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from rich.text import Text
@@ -28,15 +28,22 @@ def number(v: Any) -> str:
     size = abs(v)
     if size and (size >= 1e6 or size < 0.001):
         return f"{v:.3g}"
-    text = f"{v:,.{0 if size >= 1000 else 1 if size >= 10 else 2 if size >= 1 else 3}f}"
+    text = f"{v:,.{0 if size >= 10_000 else 1 if size >= 10 else 2 if size >= 1 else 3}f}"
     text = text.rstrip("0").rstrip(".") if "." in text else text
     return "0" if text == "-0" else text
 
 
+def exact(v: float) -> str:
+    """A limit or a mark on the axis, with all the digits it has."""
+    return f"{v:.6g}" if v and (abs(v) >= 1e9 or abs(v) < 1e-4) else f"{v:,.6f}".rstrip("0").rstrip(".")
+
+
 def onoff(row: Row) -> bool:
-    """Whether a tag was only 0 or 1 in what there is of it, and has no unit, as a door's is."""
+    """Whether a tag was only 0 or 1 in what there is of it, and has no unit, as a door's is. One with an alarm at 5 counts."""
+    if row.get("unit") or any(not 0 <= x <= 1 for x in thresholds(row)):
+        return False
     seen = [x for _, lo, hi, _ in row.get("drawn") or [] for x in (lo, hi)] + ([row["now"]] if row.get("now") is not None else [])
-    return bool(seen) and not row.get("unit") and all(x in (0, 1) for x in seen)
+    return bool(seen) and all(x in (0, 1) for x in seen)
 
 
 def past(row: Row, value: Any) -> bool:
@@ -95,7 +102,8 @@ def chart(row: Row, since: str, until: str, width: int, height: int) -> list[Tex
     held = LINE if onoff(row) else HELD  # a door that said nothing for an hour is as shut as it was
     points = _points(row, start, end, w * 2)
     gaps = sorted(b[0] - a[0] for a, b in zip(points, points[1:], strict=False))
-    joined = max(3 * gaps[len(gaps) // 2], 2) if gaps else 2  # columns apart that are still one line
+    # Columns apart that are still one line: three times the usual, a twelfth of the chart at most
+    joined = max(min(3 * gaps[(len(gaps) - 1) // 2], w // 6), 2) if gaps else 2
     before = row.get("before")
     was = before["value"] if before else None
     last: tuple[int, float, float, float] | None = None if was is None else (-1, was, was, was)
@@ -151,7 +159,7 @@ def _marks(row: Row, low: float, high: float, rows: int) -> dict[int, str]:
     size: float = 10.0 ** math.floor(math.log10(raw))
     step = next(m * size for m in (1, 2, 2.5, 5, 10) if m * size >= raw)
     first = math.ceil(low / step)
-    return {line(i * step): number(round(i * step, 9)) for i in range(first, math.floor(high / step) + 1)} or {0: number(high)}
+    return {line(i * step): exact(round(i * step, 9)) for i in range(first, math.floor(high / step) + 1)} or {0: exact(high)}
 
 
 HOURS: Sequence[float] = (0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 168)
@@ -164,12 +172,12 @@ def _times(start: datetime, end: datetime, gutter: int, w: int) -> Text:
     size = 6 if days else 5
     step = next((h for h in HOURS if hours / h * (size + 3) <= w), HOURS[-1])
     cells = [" "] * w
-    midnight = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    midnight = start.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
     free = 0
-    for i in range(int((end - midnight).total_seconds() / 3600 / step) + 1):
-        seconds = i * step * 3600
-        at = datetime.fromtimestamp(midnight.timestamp() + seconds, start.tzinfo)
-        text = at.strftime("%b %d" if days else "%H:%M")
+    for i in range(int((hours + 25) / step) + 1):
+        wall = midnight + timedelta(hours=i * step)  # what the clock says: the day it changes has 23 hours, or 25
+        at = wall.astimezone()
+        text = wall.strftime("%b %d" if days else "%H:%M")
         x = int((at - start).total_seconds() / 3600 / hours * w) - size // 2
         if x >= free and x + len(text) <= w:
             cells[x : x + len(text)] = text

@@ -93,6 +93,7 @@ is past a limit is red.
 
 - **A faint dotted line** in a chart is a stretch with no readings, at the last value before it. A door or a switch only says
   something when it changes, so it is drawn as it was left.
+- **"since 14:10"** under a panel is when its last reading came, if that is a while ago for the time the chart shows.
 - **"alarm above 15 °F"** is an alarm that goes off by that value alone. **"warns before it is above"** is one that goes by where the
   trend is heading, and **"part of an alarm"** is one of several conditions, so being past those isn't shown as red. **"not in
   away"** means that alarm doesn't apply in the mode the site is in now. Paused alarms and ones on trial have no line.

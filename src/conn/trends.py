@@ -29,14 +29,15 @@ from textual.screen import ModalScreen
 from textual.widgets import Input, OptionList, Static, TabPane
 from textual.widgets.option_list import Option
 
-from .chart import chart, number, onoff, past
-from .console import ACCENT, BAD, CANVAS, DIM, INK, LINE, PANEL, WARN, Row, Server, Unreachable, clock, dim, grid
+from .chart import chart, exact, number, onoff, past
+from .console import ACCENT, BAD, CANVAS, DIM, INK, LINE, PANEL, WARN, Row, Server, Unreachable, clock, dim, grid, moment
 
 SPANS = {"1h": "hour", "1D": "day", "7D": "week"}
 KEPT = "CONSOLE_KEPT"  # what the browser kept (terminal.py)
 KEPT_MOST = 6000  # and how much of it, as terminal.py has it
 MOST = 24  # panels: as many as Sigint gives at a time
 FRESH = 60.0  # seconds: the past is a heavier read than the other tabs'
+AGAIN = 30.0  # and after one that failed
 WIDE, TALL, TALLEST = 46, 11, 20  # a panel's least width, and its height
 
 
@@ -57,9 +58,9 @@ class Layout:
     span: str = "1D"
 
     def text(self) -> str:
-        """As one line, to keep."""
+        """As one line, to keep, in plain letters: the console's start takes no others (terminal.py)."""
         rows = [[r.tag, r.name, r.unit] if r.unit else [r.tag, r.name] for r in self.panels]
-        return json.dumps({"span": self.span, "panels": rows}, ensure_ascii=False, separators=(",", ":"))
+        return json.dumps({"span": self.span, "panels": rows}, separators=(",", ":"))
 
     @classmethod
     def read(cls, text: str | None) -> Layout | None:
@@ -112,7 +113,7 @@ class Shelf:
 
 # -- one panel --
 def value_of(r: Reading, row: Row) -> Text:
-    """What it is now, and since when if that is a while ago."""
+    """What it is now."""
     if row.get("now") is None:
         return dim("no reading")
     says = ("on" if row["now"] else "off") if onoff(row) else f"{number(row['now'])} {row.get('unit') or r.unit or ''}".strip()
@@ -128,7 +129,7 @@ def limits_say(r: Reading, row: Row) -> Text:
             if x.get(k) is None:
                 continue
             what = {"forecast": "warns before it is", "conditions": "part of an alarm"}.get(str(x.get("kind")), "alarm")
-            at = ("on" if word == "above" else "off") if onoff(row) else f"{word} {number(x[k])} {unit}".strip()
+            at = ("on" if word == "above" else "off") if onoff(row) else f"{word} {exact(x[k])} {unit}".strip()
             held = f", not in {x['held']}" if x.get("held") else ""
             said.setdefault(at, f"{what} {at}{held}")
     out = Text(" · ".join(said.values()), style=WARN if said else DIM, no_wrap=True, overflow="ellipsis")
@@ -146,12 +147,13 @@ class Trend(Static, can_focus=True):
     def __init__(self, reading: Reading) -> None:
         super().__init__()
         self.reading = reading
-        self.border_title = Text(reading.name).markup
+        self.border_title = Text(reading.name)
         self.row: Row | None = None
         self.times = ("", "")
 
     def show(self, row: Row | None, since: str, until: str) -> None:
-        self.row, self.times = row, (since, until)
+        unit = (row or {}).get("unit") or self.reading.unit  # Sigint has none for a reading no alarm is about
+        self.row, self.times = row and row | {"unit": unit}, (since, until)
         self.draw()
 
     def on_resize(self) -> None:
@@ -166,12 +168,13 @@ class Trend(Static, can_focus=True):
             return
         head = Text.assemble(value_of(self.reading, self.row), "   ", limits_say(self.reading, self.row), no_wrap=True)
         head.truncate(w, overflow="ellipsis")
-        self.border_subtitle = Text(f"since {clock(self.row['at'])}" if self._quiet() else "").markup
+        self.border_subtitle = f"since {clock(self.row['at'])}" if self._quiet() else ""
         self.update(Group(head, *(chart(self.row, *self.times, w, h - 1) or [dim("nothing in this time")])))
 
     def _quiet(self) -> bool:
-        """Whether its last reading is from before what the chart shows."""
-        return bool(self.row and self.row.get("at") and not self.row.get("drawn"))
+        """Whether its last reading is a while ago, for the time the chart shows: more than a twelfth of it."""
+        at, since, until = (moment(x) for x in ((self.row or {}).get("at"), *self.times))
+        return bool(at and since and until and until - at > (until - since) / 12)
 
 
 class Large(ModalScreen[None]):
@@ -332,6 +335,19 @@ def _called(name: str, role: str) -> str:
     return name if role.lower() in name.lower() else f"{name} {role}".strip()
 
 
+def sound(got: Any) -> Row:
+    """Sigint's answer, when it is one that can be drawn. Raises when it isn't."""
+    for r in got["tags"]:
+        numbers = [r.get("now"), *(x.get(k) for x in r.get("limits") or [] for k in ("low", "high"))]
+        if before := r.get("before"):
+            numbers.append(before["value"])
+        for _, low, high, last in r.get("drawn") or []:
+            numbers += [low, high, last]
+        if not isinstance(r["tag"], str) or not all(x is None or isinstance(x, (int, float)) for x in numbers):
+            raise TypeError("not readings")
+    return dict(got)
+
+
 # -- the tab --
 class TrendsPane(TabPane):
     """The grid of panels. The keys act on the one that has the focus."""
@@ -359,7 +375,8 @@ class TrendsPane(TabPane):
         self.chosen = shelf.load() or Layout(given)
         self.got: Row = {}
         self.error = ""
-        self.read_at = 0.0
+        self.next_at = 0.0  # when to read again, unless what was asked for changes
+        self.asked: tuple[set[str], str] = (set(), "")
         self.across = 1
 
     def compose(self) -> ComposeResult:
@@ -410,21 +427,32 @@ class TrendsPane(TabPane):
         (panels[min(max(at, 0), len(panels) - 1)] if panels else self.query_one(VerticalScroll)).focus()
 
     # -- reading --
-    async def read(self, now: bool = False) -> None:
-        """Ask for the past of every panel, unless what there is, is recent enough. ``Unreachable`` when Conn is."""
-        tags, span = [r.tag for r in self.chosen.panels], self.chosen.span
-        if not tags or (not now and time.monotonic() - self.read_at < FRESH):
+    def _due(self) -> bool:
+        """Whether there is something on the screen that wasn't asked for yet, or it is time to ask again."""
+        tags, span = self.asked
+        return span != self.chosen.span or not tags.issuperset(self._tags) or time.monotonic() >= self.next_at
+
+    @property
+    def _tags(self) -> list[str]:
+        return [r.tag for r in self.chosen.panels]
+
+    async def read(self) -> None:
+        """Ask for the past of every panel, unless what there is, is recent enough. A change of the panels while Sigint answers is
+        read by whoever made it."""
+        tags, span = self._tags, self.chosen.span
+        if not tags or not self._due():
             return
+        got, error = self.got, ""
         try:
-            got = await self.server.get("/api/trends", tag=tags, since=span)
+            got = sound(await self.server.get("/api/trends", tag=tags, since=span))
         except Unreachable as e:
-            self.error = str(e)
-            self.draw()
+            error = str(e)
+        except (TypeError, ValueError, KeyError, AttributeError):
+            error = "Sigint's answer about the past of a reading makes no sense: it and Conn may be too far apart in version"
+        if span != self.chosen.span or not set(tags).issuperset(self._tags):
             return
-        if span != self.chosen.span:  # changed meanwhile, and that is being read
-            return
-        self.read_at = time.monotonic()
-        self.got, self.error = got, str(got.get("note") or "")
+        self.asked, self.next_at = (set(tags), span), time.monotonic() + (AGAIN if error else FRESH)
+        self.got, self.error = got, error or str(got.get("note") or "")
         self.draw()
 
     def draw(self) -> None:
@@ -438,6 +466,8 @@ class TrendsPane(TabPane):
         """The status line: what is wrong, or how much there is."""
         if self.error:
             return self.error, WARN
+        if self.chosen.panels and self.asked[1] != self.chosen.span:
+            return f"trends: reading the last {SPANS[self.chosen.span]}", ""
         n = len(self.chosen.panels)
         over = sum(1 for p in self.panels if p.row and past(p.row, p.row.get("now")))
         what = f"trends: {n} over the last {SPANS[self.chosen.span]}"
@@ -456,25 +486,26 @@ class TrendsPane(TabPane):
             self.notify(why, severity="warning", markup=False)
 
     @work(exclusive=True, group="arrange")
-    async def _changed(self, at: int, read: bool = False) -> None:
+    async def _changed(self, at: int) -> None:
         self._keep()
         await self._fill(at)
-        if read:
-            await self.read(now=True)
-        self.app.call_later(getattr(self.app, "_summary", lambda: None))
+        summary = getattr(self.app, "_summary", lambda: None)
+        self.app.call_later(summary)
+        await self.read()  # also what a change before this one asked for and didn't get to
+        self.app.call_later(summary)
 
     def add(self, got: Reading | None) -> None:
         """Put a reading at the end, or go to the panel it already has."""
         if got is None:
             return
-        tags = [r.tag for r in self.chosen.panels]
+        tags = self._tags
         if got.tag in tags:
             return self.focus_one(tags.index(got.tag))
         if len(tags) >= MOST:
             self.notify(f"{MOST} panels are the most there can be: remove one first", severity="warning")
             return
         self.chosen.panels.append(got)
-        self._changed(len(tags), read=True)
+        self._changed(len(tags))
 
     def action_add(self) -> None:
         self.app.push_screen(Pick(self.server), self.add)
@@ -488,22 +519,28 @@ class TrendsPane(TabPane):
             self.action_large()
 
     def action_remove(self) -> None:
-        if p := self.current:
-            at = self.panels.index(p)
+        if (
+            p := self.current
+        ) and p.reading.tag in self._tags:  # gone already, when the key came twice before the panels were redrawn
+            at = self._tags.index(p.reading.tag)
             del self.chosen.panels[at]
             self.notify(f"removed {p.reading.name}", timeout=4, markup=False)
             self._changed(at)
 
     def action_shift(self, by: int) -> None:
-        if (p := self.current) and 0 <= (to := (at := self.panels.index(p)) + by) < len(self.chosen.panels):
-            panels = self.chosen.panels
+        panels = self.chosen.panels
+        if (p := self.current) is None or p.reading.tag not in self._tags:
+            return
+        at = self._tags.index(p.reading.tag)
+        if 0 <= (to := at + by) < len(panels):
             panels[at], panels[to] = panels[to], panels[at]
             self._changed(to)
 
     def action_span(self) -> None:
         spans = list(SPANS)
         self.chosen.span = spans[(spans.index(self.chosen.span) + 1) % len(spans)]
-        self._changed(self.panels.index(self.current) if self.current else 0, read=True)
+        p = self.current
+        self._changed(self._tags.index(p.reading.tag) if p and p.reading.tag in self._tags else 0)
 
     def action_go(self, way: str) -> None:
         by = {"left": -1, "right": 1, "up": -self.across, "down": self.across}[way]
