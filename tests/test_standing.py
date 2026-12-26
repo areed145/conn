@@ -149,6 +149,15 @@ def test_an_alarm_says_when_it_goes_off_and_who_hears() -> None:
 
 
 @needs_node
+def test_a_limit_on_a_sensor_that_only_sends_changes_can_be_moved() -> None:
+    """Sigint says ``holds`` of it as of a door, and only a door's limit is no number (areed145/conn#135)."""
+    kitchen = SITE_ALARM | {"holds": True, "settings": {"low": 60, "on_delay": "15min", "summary": "Cold"}}
+    door, ups = ({"holds": True, "settings": {k: 0.5, "on_delay": "2min", "summary": ""}} for k in ("high", "low"))
+    ph = {"holds": False, "settings": {"low": 0.5, "high": 9}}
+    assert js(f"{json.dumps([kitchen, door, ups, ph])}.map(numbersOf)") == [["low"], [], [], ["low", "high"]]
+
+
+@needs_node
 def test_every_alarm_is_in_one_list_by_name() -> None:
     """Whoever made it, and with no word on where it came from (areed145/conn#74)."""
     made = KEPT | {"alarm": KEPT["alarm"] | {"summary": "Cellar is damp"}, "rule": None}
