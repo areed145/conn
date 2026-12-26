@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import math
 import os
 import time
 from collections.abc import Callable
@@ -173,9 +174,9 @@ class Trend(Static, can_focus=True):
         self.update(Group(head, *(chart(self.row, *self.times, w, h - 1) or [dim("nothing in this time")])))
 
     def _quiet(self) -> bool:
-        """Whether its last reading is a while ago, for the time the chart shows: more than a twelfth of it."""
+        """Whether its last reading is a while ago, for the time the chart shows: more than a sixth of it."""
         at, since, until = (moment(x) for x in ((self.row or {}).get("at"), *self.times))
-        return bool(at and since and until and until - at > (until - since) / 12)
+        return bool(at and since and until and until - at > (until - since) / 6)
 
 
 class Large(ModalScreen[None]):
@@ -343,8 +344,8 @@ def sound(got: Any) -> Row:
         if before := r.get("before"):
             numbers.append(before["value"])
         for _, low, high, last in r.get("drawn") or []:
-            numbers += [low, high, last]
-        if not isinstance(r["tag"], str) or not all(x is None or isinstance(x, (int, float)) for x in numbers):
+            numbers += [math.nan if x is None else x for x in (low, high, last)]
+        if not isinstance(r["tag"], str) or not all(x is None or isinstance(x, (int, float)) and abs(x) < 1e100 for x in numbers):
             raise TypeError("not readings")
     return dict(got)
 

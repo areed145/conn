@@ -102,8 +102,8 @@ def chart(row: Row, since: str, until: str, width: int, height: int) -> list[Tex
     held = LINE if onoff(row) else HELD  # a door that said nothing for an hour is as shut as it was
     points = _points(row, start, end, w * 2)
     gaps = sorted(b[0] - a[0] for a, b in zip(points, points[1:], strict=False))
-    # Columns apart that are still one line: three times the usual, a twelfth of the chart at most
-    joined = max(min(3 * gaps[(len(gaps) - 1) // 2], w // 6), 2) if gaps else 2
+    # Columns apart that are still one line: three times the usual, a sixth of the chart at most
+    joined = max(min(3 * gaps[(len(gaps) - 1) // 2], w // 3), 2) if gaps else 2
     before = row.get("before")
     was = before["value"] if before else None
     last: tuple[int, float, float, float] | None = None if was is None else (-1, was, was, was)

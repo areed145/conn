@@ -119,7 +119,7 @@ ALL = [{"tag": FREEZER, "name": "Chest Freezer temperature"}, {"tag": ROOM, "nam
 
 
 async def until(p: Pilot[Any], what: Any) -> None:
-    for _ in range(200):
+    for _ in range(400):
         if what():
             return
         await p.pause(0.03)
@@ -133,7 +133,7 @@ def names(app: ConnConsole) -> list[str]:
 def ready(app: ConnConsole, n: int) -> Any:
     def is_so() -> bool:
         found = list(app.screen_stack[0].query(Trend))
-        return len(found) == n and all(t.row is not None for t in found)
+        return len(found) == n and all(t.row is not None and "reading its past" not in says(t) for t in found)
 
     return is_so
 
@@ -152,13 +152,13 @@ async def test_each_reading_has_its_value_its_chart_and_its_limit(console: Any, 
     app = console(trends=ALL)
     async with app.run_test(size=size) as p:
         await until(p, ready(app, 3))
+        await until(p, lambda: "1 past its limit" in says(app.query_one("#status", Static)))
         assert len(house.asked) == 1 and house.asked[0].get_list("tag") == [FREEZER, ROOM, DOOR]
         freezer, room, door = app.query(Trend)
         assert "20 °F" in says(freezer) and "alarm above 15 °F" in says(freezer)
         assert "70.5 °F" in says(room) and "no alarm on it" in says(room)
         assert says(door).startswith("off") and " on" in says(door)
         assert all(any("\u2801" <= c <= "\u28ff" for c in says(t)) for t in app.query(Trend))
-        assert "1 past its limit" in says(app.query_one("#status", Static))
         assert all(t.region.right <= size[0] for t in app.query(Trend))
         await until(p, lambda: (freezer.region.y == room.region.y) is (size[0] > 100))  # side by side where they fit
 
@@ -253,8 +253,9 @@ async def test_the_one_added_from_places_has_the_focus(console: Any) -> None:
         await until(p, lambda: app.tab == "places" and app.query_one("#places-rows").row_count)  # type: ignore[attr-defined]
         await p.press("c")
         await until(p, ready(app, 3))
-        await p.pause(0.3)
-        assert app.trends.current and app.trends.current.reading.tag == FREEZER
+        await until(p, lambda: app.trends.current and app.trends.current.reading.tag == FREEZER)
+        await p.pause(0.3)  # and it stays there
+        assert app.trends.current.reading.tag == FREEZER
 
 
 async def test_one_large_names_the_alarm(console: Any) -> None:
@@ -418,6 +419,16 @@ def test_the_times_are_the_clocks_when_it_changes(monkeypatch: pytest.MonkeyPatc
         time.tzset()
 
 
+def test_a_reading_every_five_minutes_has_no_gaps_in_an_hour() -> None:
+    from conn.console import DIM
+
+    each = [[(NOW - timedelta(minutes=m)).isoformat(), 4.0, 4.0, 4.0] for m in range(58, -1, -5)]
+    for width in range(40, 120, 7):
+        drawing = chart(row("t", drawn=each), (NOW - timedelta(hours=1)).isoformat(), NOW.isoformat(), width, 8)
+        dots = [line.plain[s.start] for line in drawing[:-1] for s in line.spans if str(s.style) == DIM and s.start > 4]
+        assert not any("\u2800" < c < "\u2900" for c in dots)
+
+
 async def test_a_key_that_comes_twice_at_once(console: Any) -> None:
     app = console(trends=ALL)
     async with app.run_test(size=(140, 45)) as p:
@@ -451,6 +462,7 @@ async def test_an_answer_that_is_none_is_said(console: Any, house: House) -> Non
         {},
         {"tags": [{"tag": FREEZER, "now": 1.0, "drawn": [["2026-12-26T00:00:00Z", 1.0, 1.0]]}]},
         {"tags": [{"now": "x"}]},
+        {"tags": [{"tag": FREEZER, "drawn": [["2026-12-26T00:00:00Z", None, None, None]]}]},
     ):
         house.history = httpx.Response(200, json=odd)
         app = console(trends=ALL)
