@@ -21,6 +21,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Alarms** in the terminal console (#119): everything that can page you or open a case, by name, with when it goes off, who hears and
   the steps of the case it opens. `e` moves a limit or changes who hears, `o` turns one off or on and first says what else goes quiet,
   `u` goes back to the original, and `l`, `o` and `x` end or extend a trial.
+- Asking for a command in the terminal console (#121): `a` on a thing in Places shows what Helm offers a person who signed in, says what will
+  happen before anything is sent, and follows the command until Helm says how it ended. `POST /api/preview` asks Helm what it would do,
+  and `GET /api/info` has the `person` who signed in.
 - What explains an alarm, in the terminal console (#147): `y` on an alert or a case draws the reading in alarm over the same stretch of time
   as what else moved near it, says which moved first, and numbers the moments. `a` accepts the case, `w` starts an alarm on a reading
   that nothing watches, and `+` adds a reading. It needs a Sigint with `GET /ops/events/<id>/story`.
