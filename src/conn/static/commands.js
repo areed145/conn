@@ -20,7 +20,13 @@ function askWhy(key, words, needed, send) {  // a button that opens a box for wh
 const whyBox = (key, hint, button, about = key) => `<div id="why-${key}" hidden><textarea rows="2" data-typed="${esc(about)}" aria-label="${esc(hint)}" placeholder="${esc(hint)}"></textarea>
   <div class="actions"><button class="primary wide">${esc(button)}</button></div></div>`;
 
-const wants = e => `${e.component ? esc(e.component) + " " : ""}<b>${esc(e.value)}</b>`;  // what shows that it worked
+// The values an action needs, and those a command was given: whoever approves it reads them first.
+const PARAMS = {temperature: "Temperature", target_temp_low: "Heat to", target_temp_high: "Cool to"};
+const paramName = name => PARAMS[name] || name.replaceAll("_", " ");
+const plain = x => x !== null && typeof x === "object" ? JSON.stringify(x) : String(x);
+const order = name => (Object.keys(PARAMS).indexOf(name) + 1) || 99;
+const given = params => Object.entries(params || {}).sort((a, b) => order(a[0]) - order(b[0])).map(([k, x]) => `${esc(paramName(k))} <b>${esc(plain(x))}</b>`).join(", ");
+const wants = e => e.attributes ? given(e.attributes) : `${e.component ? esc(e.component) + " " : ""}<b>${esc(e.value)}</b>`;  // what shows that it worked
 function proof(c) {
   const p = c.confirmation;
   if (!p) return c.state === "succeeded" ? `<div class="card"><p>It was sent. Helm can't see whether it worked.</p></div>` : "";
@@ -36,6 +42,7 @@ async function commandView(id) {
   const c = v.command, holds = c.holds || [], waits = c.state === "pending", mine = waits && c.owner === v.viewer;
   main.innerHTML = `<h1><a href="#/thing/${encodeURIComponent(c.target)}">${esc(v.name || c.target)}</a></h1>
     <p class="meta"><span class="chip">${esc(STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span>${c.acts_on ? `<span>acts on ${esc(c.acts_on)}</span>` : ""}<span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
+    ${given(c.params) ? `<div class="card"><p id="given">${given(c.params)}</p></div>` : ""}
     ${proof(c)}
     ${(c.reasons || []).length && !waits ? `<div class="card">${c.reasons.map(r => `<p class="err">${esc(r)}</p>`).join("")}</div>` : ""}
     ${c.error ? `<p class="err">${esc(c.error)}</p>` : ""}
@@ -61,7 +68,7 @@ async function commandView(id) {
 }
 
 const commandRow = (c, title) => `<a class="case card" href="#/command/${encodeURIComponent(c.id)}"><p><b>${esc(title)}</b></p>
-  <p class="meta"><span class="chip">${esc((c.confirmation || {}).state === "unconfirmed" ? "not seen to work" : STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span><span>${esc(c.requested_by)}</span><span>${when(c.created)}</span></p>
+  <p class="meta"><span class="chip">${esc((c.confirmation || {}).state === "unconfirmed" ? "not seen to work" : STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span>${given(c.params) ? `<span>${given(c.params)}</span>` : ""}<span>${esc(c.requested_by)}</span><span>${when(c.created)}</span></p>
   ${(c.holds || []).map(h => `<p class="err">${holdScope(h)}${holdWords(h)}</p>`).join("")}</a>`;
 
 async function commandsView() {
@@ -82,12 +89,31 @@ async function commandsView() {
   putTyped();
 }
 
-const SAYS = {turn_on: "Turn on", turn_off: "Turn off", lock: "Lock", unlock: "Unlock", open_cover: "Open", close_cover: "Close", open_valve: "Open", close_valve: "Close"};
+const SAYS = {set_temperature: "Set the temperature", turn_on: "Turn on", turn_off: "Turn off", lock: "Lock", unlock: "Unlock", open_cover: "Open", close_cover: "Close", open_valve: "Open", close_valve: "Close"};
 const verbOf = action => { const x = String(action).split(".").pop(); return SAYS[x] || x.replaceAll("_", " "); };
 // Your own yes is enough when Helm says so for you and this thing. Helm checks it again when you give it.
 const alone = a => a.own_approval && a.approvals_needed === 1;
 const takes = a => alone(a) ? "It runs when you tap, as asked for and approved by you." : !a.approvals_needed ? "It runs at once."
   : `It waits for ${a.approvals_needed === 1 ? "someone else's approval" : `${a.approvals_needed} approvals`}.`;
+
+const withUnit = (x, p) => `${plain(x)}${p.unit ? ` ${p.unit}` : ""}`;
+function paramHint(p) {  // what it is now, and what it may be
+  const from = p.min ?? null, to = p.max ?? null;
+  return [p.now ?? null, from, to].every(x => x === null) ? "" : [p.now != null ? `now ${withUnit(p.now, p)}` : "",
+    from !== null && to !== null ? `from ${plain(from)} to ${withUnit(to, p)}` : from !== null ? `at least ${withUnit(from, p)}`
+      : to !== null ? `at most ${withUnit(to, p)}` : ""].filter(Boolean).join(", ");
+}
+const paramField = (p, i) => `<label class="param" for="param-${i}">${esc(paramName(p.name))}<span class="label">${esc(paramHint(p))}</span></label>` + (p.allowed
+  ? `<select id="param-${i}">${p.allowed.map((x, k) => `<option value="${k}"${x === p.now ? " selected" : ""}>${esc(plain(x))}</option>`).join("")}</select>`
+  : `<input id="param-${i}" type="number" inputmode="decimal" step="any" value="${esc(p.now ?? "")}">`);
+/* What was put in, as Helm takes it, or why it can't be sent. Helm checks it again. */
+function paramValue(p, said) {
+  if (p.allowed) return p.allowed[+said];
+  const x = String(said).trim() === "" ? NaN : Number(said);
+  if (!Number.isFinite(x)) throw new Error(`${paramName(p.name)}: put in a number`);
+  if (p.min != null && x < p.min || p.max != null && x > p.max) throw new Error(`${paramName(p.name)}: ${paramHint({...p, now: null})}`);
+  return x;
+}
 
 async function thingView(id) {  // one thing: its last value, what can be asked of it, and what was
   const here = turn, v = await api("/api/thing/" + encodeURIComponent(id));
@@ -104,12 +130,18 @@ async function thingView(id) {  // one thing: its last value, what can be asked 
   v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
     const box = document.getElementById("sure");
     box.innerHTML = `<p><b>${esc(verbOf(a.action))}: ${esc(v.name || v.id)}</b></p><p class="note">${takes(a)}${a.expected ? ` Helm then looks for ${wants(a.expected)}.` : ""}</p>
+      ${(a.params || []).map(paramField).join("")}
       <input id="for" aria-label="Why" placeholder="Why? You can leave this empty">
       <div class="actions"><button class="primary" id="yes">${esc(alone(a) || !a.approvals_needed ? verbOf(a.action) : "Ask for it")}</button><button id="no">Don't</button></div>`;
     box.hidden = false;
     box.scrollIntoView({block: "nearest"});
     document.getElementById("no").onclick = () => { box.hidden = true; box.innerHTML = ""; };
-    document.getElementById("yes").onclick = () => ask(v.id, a, document.getElementById("for").value.trim());
+    document.getElementById("yes").onclick = () => {
+      const params = {};
+      try { (a.params || []).forEach((p, i) => params[p.name] = paramValue(p, document.getElementById("param-" + i).value)); }
+      catch (e) { return toast(e.message); }
+      ask(v.id, a, document.getElementById("for").value.trim(), params);
+    };
   });
   v.holds.forEach((h, i) => askWhy("lift-" + i, "Say why it is safe to go on", true, reason => act("lift_hold", h.id, {reason})));
   if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", v.id, {on: "thing", reason}));
@@ -117,13 +149,13 @@ async function thingView(id) {  // one thing: its last value, what can be asked 
 }
 // Asked for, and approved too where your own yes is enough: only if the page said so before the tap, and Helm still says it. Then its
 // page, with the proof.
-async function ask(target, a, reason) {
+async function ask(target, a, reason, params = {}) {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
   acting = true; turn++;  // as in act: no redraw until it is answered
   try {
     const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
     let c;
-    try { c = await send("request_command", target, {action: a.action, reason}); }
+    try { c = await send("request_command", target, {action: a.action, reason, params}); }
     catch (e) { toast(e.message); return route(); }
     try { if (alone(a) && c.state === "pending" && alone(c)) await send("approve_command", c.id, {}); }
     catch (e) { toast(e.message); }  // it waits, and its page says so
