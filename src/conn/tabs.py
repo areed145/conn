@@ -61,7 +61,7 @@ class Line:
     def about(self) -> str:
         """What the row is about, which stays when its key doesn't: a case that becomes someone's step, a piece that goes down."""
         r = self.row
-        if self.panel in ("work", "cases", "undecided"):
+        if self.panel in ("work", "cases", "undecided", "retrospectives"):
             return f"case/{r.get('case_id') or r.get('id')}"
         return f"piece/{r['piece']}" if self.panel == "health" else f"{self.panel}/{self.key}"
 
@@ -83,8 +83,8 @@ Rows = Mapping[str, list[Row]]  # by panel
 
 def cases(got: Rows, _: bool) -> list[Line]:
     """Every open case: the viewer's own steps first, a row each, then what is handed over, what closed before they said what
-    they decided, what nobody accepted yet, and the rest. Last is who is on call. Dispatch's list of cases doesn't say who has
-    their steps; a case in full does."""
+    they decided, the big ones they haven't looked back on, what nobody accepted yet, and the rest. Last is who is on call.
+    Dispatch's list of cases doesn't say who has their steps; a case in full does."""
     known = {c["id"]: c for panel in ("cases", "triage") for c in got.get(panel, []) if c.get("id")}
     sites = len({c["site"] for c in known.values() if c.get("site")}) > 1
     out, mine = [], set()
@@ -107,10 +107,16 @@ def cases(got: Rows, _: bool) -> list[Line]:
             "state": Text("handover", style=WARN), "due": h.get("due"), "mark": "escalated" if h.get("escalated") else None,
         }  # fmt: skip
         out.append(Line("handovers", h, cells, (("handovers", h),)))
+    big = {c["id"]: c for c in got.get("retrospectives", [])}
     for c in got.get("undecided", []):
         says = Text.assemble(("say what you decided", WARN), (f"  closed {at}" if (at := C.clock(c.get("closed"))) else "", DIM))
         cells = c | {"next": says, "state": Text("undecided", style=WARN), "due": None, "site": c.get("site") if sites else None}
-        out.append(Line("undecided", c, cells, (("undecided", c),)))
+        back = big.pop(c["id"], None)  # it can wait for both, and is one row all the same
+        out.append(Line("undecided", c, cells, (("undecided", c), *([("retrospectives", back)] if back else []))))
+    for c in big.values():
+        says = Text.assemble(("look back on it", WARN), (f"  over {at}" if (at := C.clock(c.get("closed"))) else "", DIM))
+        cells = c | {"next": says, "state": Text("look back", style=WARN), "due": None, "site": c.get("site") if sites else None}
+        out.append(Line("retrospectives", c, cells, (("retrospectives", c),)))
     waiting = {c.get("id") for c in got.get("triage", [])}
     rest = [(c, c["id"] in waiting or c.get("triage") == "pending") for c in known.values() if c["id"] not in mine]
     for c, pending in sorted(rest, key=lambda x: not x[1]):  # known has each panel's own order
@@ -230,7 +236,7 @@ class Tab:
 
 
 JOINED: dict[str, Tab] = {
-    "cases": Tab("Cases", ("work", "handovers", "undecided", "triage", "cases", "on_call"),
+    "cases": Tab("Cases", ("work", "handovers", "undecided", "retrospectives", "triage", "cases", "on_call"),
                  ("title", "next", "priority", "due", "site", "mark", "no_news_since"), ("due", "state", "title"), cases),
     "alerts": Tab("Alerts", ("alerts",), few=("summary", "state", "time")),
     "alarms": Tab("Alarms", (ALARMS,), ("title", "goes_off", "who_hears", "state"), ("state", "title"), alarms),

@@ -103,7 +103,7 @@ async function reachView() {
 async function arrived(test) {
   const here = turn;
   await api("/api/session");  // signs in again first if that ran out: what follows isn't sent twice
-  const got = await send("confirm_reach", null, {test});
+  const got = await api("/api/act", {method: "POST", again: true, body: JSON.stringify({action: "confirm_reach", target: null, fields: {test}})});
   sent = {};
   toast(got.state === "confirmed" ? `It arrived: pages reach you through ${channelName(got.channel)}` : `It arrived, but ${channelName(got.channel)} has had a problem since`);
   if (here !== turn) return;

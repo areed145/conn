@@ -145,6 +145,7 @@
 <script src="/static/forms.js"></script>
 <script src="/static/commands.js"></script>
 <script src="/static/processes.js"></script>
+<script src="/static/lessons.js"></script>
 <script src="/static/push.js"></script>
 <script src="/static/reach.js"></script>
 <script src="/static/places.js"></script>
@@ -158,6 +159,14 @@ const session = fetch("/api/session").then(r => r.json()).catch(() => ({}));
 let signIn = false;
 session.then(s => { signIn = !!s.sign_in; if (s.name) { document.getElementById("me").hidden = false; document.getElementById("me-name").textContent = s.name; } });
 const token = () => signIn ? "" : localStorage.getItem("conn-token") || "";
+/* What a person did when their sign-in had run out isn't sent again by itself. Back from the provider, the page looks as it did, so
+   it says so: also after a look that a tap starts with (`stay`), and not where the page does it again by itself (`again`). */
+const NOT_SENT = "not-sent";
+const wasNotSent = opts => { if (((opts.method || "GET") !== "GET" || opts.stay) && !opts.again) try { sessionStorage.setItem(NOT_SENT, "1"); } catch (e) {} };
+session.then(s => {
+  try { if (!s.name || !sessionStorage.getItem(NOT_SENT)) return; sessionStorage.removeItem(NOT_SENT); } catch (e) { return; }
+  toast("Your sign-in had run out, so the last thing you did wasn't sent. You are signed in again: do it once more.", 15000);
+});
 async function login() {
   if (tapped && !leaving) { leaving = true; await keepLanding(location.hash); }  // so the answers are up again after it
   location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash);
@@ -182,7 +191,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, Object.assign({headers, redirect: "manual"}, opts)).catch(() => { throw new Error(unreached(opts)); });
   if (r.type === "opaqueredirect") return signInAgain(opts.stay || (opts.method || "GET") !== "GET");
   sessionStorage.removeItem("signed-out");
-  if (r.status === 401 && signIn) return login();
+  if (r.status === 401 && signIn) { wasNotSent(opts); return login(); }
   if (r.status === 401) { const t = prompt("Conn token"); if (t) { localStorage.setItem("conn-token", t); return api(path, opts); } }
   if (!r.ok) {
     let d = await r.text();
@@ -198,11 +207,13 @@ function priority(c) { const p = String(c.priority || ""); return p && `<span cl
 function when(t) { if (!t) return ""; const d = new Date(t); return isNaN(d) ? esc(t) : d.toLocaleString([], {dateStyle: "short", timeStyle: "short"}); }
 function ago(s) { if (s == null) return ""; s = +s; return s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`; }
 function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`; }
-function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 4000); }
+let hiding = 0;
+function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(hiding); hiding = setTimeout(() => t.hidden = true, ms); }
 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
-  accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back"};
+  accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back",
+  write_retrospective: "Kept", skip_retrospective: "Nothing to learn, then", change_retrospective_rule: "Saved", restore_retrospective_rule: "As the site has it again"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
    page. A field says in data-typed what it is for, so a note about one step never turns up under the next. */
 const TYPED = "typed ";
@@ -241,7 +252,7 @@ async function act(action, target, fields = {}) {
   try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
   catch (e) {
     toast(e.message);
-    if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "handoff_task" || fields.result || fields.decision || fields.decided) {
+    if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "handoff_task" || fields.result || fields.decision || fields.decided || fields.rule) {
       buttons.forEach(b => b.disabled = false);  // keep what was typed
       return;
     }
@@ -382,12 +393,12 @@ function pieces(rows) {
 }
 
 async function home() {
-  const here = turn, [p, waiting, owed] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => []),
-    api("/api/panels/undecided").then(u => u.rows).catch(() => [])]);  // a Conn without that panel has none
+  const here = turn, [p, waiting, owed, big] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => []),
+    api("/api/panels/undecided").then(u => u.rows).catch(() => []), api("/api/panels/retrospectives").then(u => u.rows).catch(() => [])]);  // a Conn without that panel has none
   if (here !== turn) return;  // a case may have been opened from the list that was here
   const rows = p.rows || [];
   main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + (owed.length ? `<h1>What did you decide?</h1><p class="meta">These closed by themselves before you said.</p>` + owed.map(c =>
-    `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta"><span>${esc(c.site)}</span><span>closed ${when(c.closed)}</span></p></a>`).join("") : "") + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
+    `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta"><span>${esc(c.site)}</span><span>closed ${when(c.closed)}</span></p></a>`).join("") : "") + toLookBackOn(big.filter(c => !owed.some(o => o.id === c.id))) + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
@@ -416,6 +427,7 @@ async function caseView(id) {
     ${v.no_news ? `<div class="card"><p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}: the site is quiet, so this may have changed.</p></div>` : ""}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
+    ${open ? learned(v.lessons) : ""}
     ${open && pending ? `<div id="answer"${up ? ` class="over" data-at="${esc(location.hash)}"` : ""}><div${up ? ` class="sheet" role="dialog" aria-modal="true" aria-label="Answer it"` : ""}>
         ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${v.no_news ? `<p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}, so this may have changed.</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}</div>` : ""}
         <div class="actions">
@@ -444,7 +456,7 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       <div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");
   if (folded) folded.ontoggle = () => folded.open ? unfolded.add(v.investigation.id) : unfolded.delete(v.investigation.id);
@@ -454,6 +466,7 @@ async function caseView(id) {
     ["class", "role", "aria-modal", "aria-label"].forEach(a => answer.firstElementChild.removeAttribute(a));
     document.getElementById("gist").remove(); document.getElementById("see").parentElement.remove();
   };
+  wireLookBack(c);
   if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
@@ -538,7 +551,7 @@ fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #saying:not([hidden])") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #saying:not([hidden]), #back-on-it:disabled") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
 </script>
 </body>
 </html>

@@ -1,0 +1,90 @@
+"""What cases teach, as the phone's page draws it and sends it on (areed145/relay#59)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+STATIC = Path(__file__).parents[1] / "src/conn/static"
+NODE = shutil.which("node")
+pytestmark = pytest.mark.skipif(NODE is None, reason="needs node")
+
+OVER: dict[str, Any] = {
+    "id": "case_5", "state": "closed", "retrospective": None, "retrospective_owed_by": "adam",
+    "retrospective_because": ["it held <3> alerts"], "facts": [{"at": None, "text": "Kitchen is <cold>"}],
+}  # fmt: skip
+WRITTEN = {
+    "lesson": "Check the <breaker>", "why": "It tripped", "by": "adam", "at": "2026-12-20T08:00:00Z",
+    "follow_ups": [{"title": "Label <it>", "case_id": "case_6"}],
+}  # fmt: skip
+
+
+def run(what: str) -> Any:
+    assert NODE
+    page = (STATIC / "mobile.html").read_text().splitlines()
+    helpers = "\n".join(line for line in page if line.startswith(("function esc(", "function when(")))
+    spans = (STATIC / "processes.js").read_text()
+    spans = spans[spans.index("const SPANS") : spans.index("const spoken")]
+    fakes = """const unfolded = new Set(), els = {}, acts = [], said = [];
+      const act = (...a) => acts.push(a), toast = m => said.push(m);
+      const el = id => els[id] ||= {value: "", hidden: true, focus() {}}, document = {getElementById: el};"""
+    own = (STATIC / "lessons.js").read_text()
+    script = f"{helpers}\n{spans}\n{fakes}\n{own}\nconsole.log(JSON.stringify((() => {{ {what} }})()))"
+    return json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout)
+
+
+def test_a_case_that_waits_shows_what_happened_and_the_form() -> None:
+    page = run(f"return lookBack({json.dumps(OVER)})")
+    assert "Kitchen is &lt;cold&gt;" in page and "it held &lt;3&gt; alerts" in page
+    assert '<div id="looking-back" >' in page and "Nothing to learn" in page
+
+
+def test_one_that_was_written_shows_it_and_can_be_written_again() -> None:
+    page = run(f"return lookBack({json.dumps(OVER | {'retrospective_owed_by': None, 'retrospective': WRITTEN})})")
+    assert "<b>Check the &lt;breaker&gt;</b>" in page and '<a href="#/case/case_6">Label &lt;it&gt;</a>' in page
+    assert '<div id="looking-back" hidden>' in page and "Write it again" in page and "Nothing to learn" not in page
+    assert ">Check the &lt;breaker&gt;</textarea>" in page
+
+
+def test_no_other_case_asks() -> None:
+    for c in (OVER | {"state": "open"}, OVER | {"facts": None}):  # still open, or an older Dispatch
+        assert run(f"return lookBack({json.dumps(c)})") == ""
+    page = run(f"return lookBack({json.dumps(OVER | {'retrospective_owed_by': None})})")
+    assert "Looking back" not in page and "Write down what you learned" in page
+
+
+def test_what_is_sent() -> None:
+    steps = """wireLookBack({id: "case_5"}); el("send-lesson").onclick(); el("lesson").value = " Check it ";
+      el("left").value = "Label it\\n\\n Buy one ";
+      el("send-lesson").onclick(); el("no-lesson").onclick(); return [said, acts];"""
+    said, acts = run(steps)
+    assert said == ["Say what to do or check first the next time"]
+    kept = {"lesson": "Check it", "why": "", "follow_ups": ["Label it", "Buy one"]}
+    assert acts == [["write_retrospective", "case_5", kept], ["skip_retrospective", "case_5"]]
+
+
+def test_the_best_lesson_is_open_and_the_others_folded() -> None:
+    one = {"title": "Kitchen <1>", "body": "Check it\n\nWhy: <x>", "source": "case_1", "why": "same alarm"}
+    rows = [one, {"title": "B", "body": "Y", "source": "outages.md"}]
+    page = run(f"return learned({json.dumps(rows)})")
+    assert "<b>Check it</b>" in page and "Why: &lt;x&gt;" in page and '<a href="#/case/case_1">Kitchen &lt;1&gt;</a>' in page
+    assert page.count("<a ") == 1, "a lesson can come from something else than a case"
+    assert "<summary>1 more</summary>" in page and run("return learned([]) + learned(undefined)") == ""
+
+
+def test_which_cases_are_big_in_words_and_as_a_form() -> None:
+    rule = {"priority": "high", "lasted": "90m", "alerts": 3, "unconfirmed": True}
+    says = run(f"return bigSays({json.dumps(rule)})")
+    assert "at high priority or above that lasted 90m or more, or with 3 alerts or more, or with a command" in says
+    assert run("return bigSays({})") == "No case asks what was learned from it."
+    assert '<option value="90m" selected>' in run(f"return bigForm({json.dumps(rule)})"), "one the list doesn't have stays"
+    got = run("""el("big-lasted").value = "1h"; el("big-alerts").value = "4"; const one = bigIn(el);
+      el("big-priority").value = "high"; el("big-alerts").value = "x"; el("big-unseen").value = "yes";
+      return [one, bigIn(el)];""")
+    assert got[0] == {"priority": None, "lasted": None, "alerts": 4, "unconfirmed": False}, "how long is about a priority"
+    assert got[1] == {"priority": "high", "lasted": "1h", "alerts": "x", "unconfirmed": True}

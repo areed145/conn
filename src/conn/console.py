@@ -404,6 +404,8 @@ def case_view(v: Row) -> RenderableType:
     ]
     if facts:
         out += [Text(""), grid(*facts)]
+    before = _learned(v.get("lessons") or [])  # to act on while it is open; after that, what this one taught comes first
+    out += before if c.get("state") == "open" else [*_looked_back(c), *before]
     out += _steps(c)
     about: list[tuple[str, RenderableType]] = [
         ("state", Text.assemble(cell("state", c.get("state")), ("  ", ""), cell("triage", c.get("triage")))),
@@ -476,6 +478,44 @@ def _decided(c: Row) -> list[RenderableType]:
     return out
 
 
+def _learned(lessons: list[Row]) -> list[RenderableType]:
+    """What earlier cases like this one taught, in the words of whoever worked them."""
+    if not lessons:
+        return []
+    out: list[RenderableType] = [Text(""), heading("Learned before")]
+    for x in lessons:
+        first, _, rest = str(x.get("body")).partition("\n\n")
+        out.append(Text(first, style=f"bold {INK}"))
+        out += [Text(f"  {line}") for line in rest.splitlines() if line]
+        out.append(Text(f"  {x.get('title')}, {clock(x.get('created'))}: {x.get('why')}", style=DIM))
+    return out
+
+
+def what_happened(facts: list[Row]) -> str:
+    """What Dispatch knows of a case that is over, a line each."""
+    return "\n".join(f"{f'{at}  ' if (at := clock(f.get('at'))) else ''}{f['text']}" for f in facts)
+
+
+def _looked_back(c: Row) -> list[RenderableType]:
+    """What was learned from a case, or who is asked."""
+    r, owed = c.get("retrospective"), c.get("retrospective_owed_by")
+    if not r and not owed:
+        return []
+    out: list[RenderableType] = [Text(""), heading("Looking back")]
+    if r:
+        out.append(Text.assemble((str(r["lesson"]), f"bold {INK}"), (f"  {r['by']}, {clock(r['at'])}", DIM)))
+        if r.get("why"):
+            out.append(grid(("why it happened", str(r["why"]))))
+        if left := r.get("follow_ups"):
+            out.append(grid(*(("left to do", str(f["title"])) for f in left)))
+    if owed:
+        because = f": {', '.join(b)}" if (b := c.get("retrospective_because")) else ""
+        out.append(Text(f"{owed} is asked to look back on it{because}", style=WARN))
+    if facts := c.get("facts"):
+        out.append(Text(what_happened(facts), style=DIM))
+    return out
+
+
 def took_effect(c: Row) -> Text | None:
     """Whether Helm saw that a command worked, once it ran. None when it isn't looking."""
     says = {"waiting": ("checking that it worked", DIM), "confirmed": ("it worked: seen by its last value", GOOD),
@@ -532,6 +572,9 @@ def attention(panels: dict[str, Row], on_call: list[Row]) -> list[tuple[str, Tex
     if n := len(rows("undecided")):
         says = many(n, "case closed before you said what you decided", "cases closed before you said what you decided")
         out.append(("undecided", Text(says, style=WARN)))
+    if n := len(rows("retrospectives")):
+        says = many(n, "big case is over: say what you learned", "big cases are over: say what you learned")
+        out.append(("retrospectives", Text(says, style=WARN)))
     if n := len(rows("commands")):
         out.append(("commands", Text(many(n, "command waits for approval", "commands wait for approval"), style=WARN)))
     if n := len(rows("holds")):

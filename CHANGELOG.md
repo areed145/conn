@@ -10,6 +10,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Alarms** in the terminal console (#119): everything that can page you or open a case, by name, with when it goes off, who hears and
   the steps of the case it opens. `e` moves a limit or changes who hears, `o` turns one off or on and first says what else goes quiet,
   `u` goes back to the original, and `l`, `o` and `x` end or extend a trial. A new alarm is still made on the phone's page.
+- Looking back on a big case once it is over (areed145/relay#59), and its lesson on the next case like it. In the terminal console `b`
+  shows what happened and asks what you learned, `n` says there is nothing to learn, and `g` says which cases are big. The phone has the
+  same on the case's page, above the triage queue and under **How cases are worked**. A case shows under **Learned before** what earlier
+  ones taught, and `GET /api/case/{id}` has it as `lessons`. New panel `retrospectives`, to add under `panels`; new actions
+  `write_retrospective`, `skip_retrospective`, `change_retrospective_rule` and `restore_retrospective_rule`; new route
+  `GET /api/retrospective-rule`. It needs a Dispatch with `/retrospectives` and a Seer with `/cases/{id}/lessons`; with older ones
+  nothing changes.
 - Asking for a temperature (#123). Where Helm says an action needs values, a thing's page on the phone says what each is now and asks for the new
   one, within the lowest and highest Helm gave. A command shows the values it was given on every screen, also in the question before it is
   approved. It needs a Helm whose `/actions` has `params` (areed145/helm#51); with an older one nothing changes.
@@ -55,6 +62,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- After a sign-in ran out, a tap went through the provider and back to the same page without being sent, and nothing said so. The phone and
+  the web page say it now, and to do it once more (#130).
 - The `cases` and `triage` panels show every open case, up to 1,000. They stopped at the newest 50, so on a busy day the oldest waited
   unseen (areed145/relay#341).
 - A line on the terminal console's Home clears a filter left on the tab it opens, which could hide the rows it is about (#108).

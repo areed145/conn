@@ -554,7 +554,7 @@ async function tryIt(d, newest) {
   const a = alarmOf(d), rule = ruleOf(d);
   main.innerHTML = `<h1>${esc(a.summary)}</h1><p class="note">Trying it on the past week…</p>`;
   let v = null, why = "";
-  try { v = await api("/api/alarms/try", {method: "POST", body: JSON.stringify({alarm: a, since: "7D"})}); } catch (e) { why = e.message; }
+  try { v = await api("/api/alarms/try", {method: "POST", again: true, body: JSON.stringify({alarm: a, since: "7D"})}); } catch (e) { why = e.message; }
   if (!newest()) return;
   let mind = [];  // what Dispatch would say about who hears, while it can still be changed
   try { mind = (await send("save_recipient", d.id || idOf(a.summary), {rule, version: d.ruleVersion, dry_run: true})).warnings || []; }
