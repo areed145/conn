@@ -10,9 +10,10 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 
 | Tab | Shows | From the [panels](../explanation/panels.md) |
 |---|---|---|
-| **Home** | What needs a person, each line a link to its tab, then every piece with its health, then the first rows of the other tabs | all of them |
+| **Home** | What needs a person, each line a link to its tab, then every piece with its health, then the first rows of the other tabs that have any. What could go off is only under **Alarms** | all of them |
 | **Cases** | Every open case: your own steps first, a row each and **to claim** while nobody has it, then handovers, cases that closed before you said what you decided, big ones that are over and ask you to look back, what waits for triage, and the rest. Who is on call is at the end. A case in full says who has its steps | `work`, `handovers`, `undecided`, `retrospectives`, `triage`, `cases`, `on_call` |
 | **Alerts** | What is in alarm now, then what cleared lately | `alerts` |
+| **Alarms** | [Everything that can page you](#alarms) or open a case, whether it is going off or not. There when Conn reads Sigint or Dispatch | none: the pieces that own them |
 | **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
 | **Trends** | A panel for each [reading you pick](#trends), with a chart of its past. There when Conn reads Sigint | none: it is your own |
 | **Approvals** | Commands that wait for a yes, then what people have on hold | `commands`, `holds` |
@@ -49,6 +50,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `a`, `x`, `p`, `w` | On a command: approve it, reject it and say why, pause it, or withdraw your own |
 | `l` | On something on hold: lift that, and say why |
 | `a` | On Seer's answers: ask a question |
+| `e`, `o`, `u`, `l`, `x` | On an [alarm](#alarms): change it, turn it off or on, go back to the original, run a trial another week, remove it |
 | `c` | On a thing in Places: chart one of its readings in [Trends](#trends) |
 | `→`, `←`, `enter` | On a thing in [Places](#where-things-are): open it, close it, or whichever it isn't |
 | `o`, `enter` | On a piece: open its console |
@@ -74,6 +76,29 @@ each thing and how long ago it came. It is here and on the phone, at `/m/#/place
 A closed place counts what is inside, so a room says that one of its sensors is bad before you open it. A filter looks only at what is open. A thing with two parents, such as
 a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened until you
 close the tab.
+
+## Alarms
+
+![Everything that can page you, with one in full](../assets/screens/terminal-alarms.png)
+
+Everything that can page you or open a case is in one list by name, with when it goes off and who hears. It doesn't matter where each
+came from: made by a person, set in Sigint's assets file or a site's setup, one of Dispatch's page rules and triggers, or Relay's watch
+on a piece of Ops OS. The highlighted one in full also has why it matters, what to do, and the steps of the case it opens. What is in
+alarm now is under **Alerts**.
+
+| Key | Does |
+|---|---|
+| `e` | Change it: its limit, how long it waits, how the page is worded, who hears. What can change depends on the alarm. A door or a switch has no number to set |
+| `o` | Turn it off or on. Off first says what else goes quiet with it. On an alarm on trial, it ends the trial and turns it on |
+| `u` | Go back to the original. There when somebody changed it |
+| `l` | On an alarm on trial: run it another week |
+| `x` | On an alarm that a person made: remove it, with who hears about it |
+
+The owner of each keeps the change, and refuses one that nobody would hear or that somebody else changed first. The form then says why
+and keeps what you typed. The site's own setup is never written over.
+
+An alarm that a person made is only removed or taken out of its trial here. Making one, or changing its limit, is on the
+[phone's page](#alarms-on-the-phone).
 
 ## Trends
 
