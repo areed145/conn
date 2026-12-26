@@ -19,6 +19,9 @@ Ask these in order. The first "yes" decides.
 A shorter test: *if Conn were deleted, nothing would be lost but the screen.* Anything that would be lost belongs to
 another piece.
 
+How a person arranged the screen is part of the screen. Conn's server still doesn't keep it: a person's
+[Trends](../reference/console.md#trends) are in their own browser, or a file of their own.
+
 ## Outside Conn
 
 | Belongs elsewhere | Where |

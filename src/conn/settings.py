@@ -108,6 +108,14 @@ class LiveConfig(Model):
     retry: float = Field(5.0, description="Seconds to wait before following the tail again after it drops")
 
 
+class TrendReading(Model):
+    """A reading that the terminal console's Trends tab starts with."""
+
+    tag: str = Field(examples=["lake/sensor.chest_freezer_temperature"], description="As Sigint's GET /ops/readings names it")
+    name: str = Field(description="What its panel is called")
+    unit: str | None = Field(None, description="Only for one that Sigint has no unit for")
+
+
 class Config(Model):
     site: str = "local"
     viewer: str = Field("me", description="Whose work the console shows, for whoever hasn't signed in")
@@ -116,6 +124,8 @@ class Config(Model):
     neighbors: dict[str, Neighbor] = Field(default_factory=dict)
     panels: list[str] = Field(default_factory=lambda: ["health", "alerts", "work", "cases", "commands", "answers"])
     hierarchies: list[str] = Field(default_factory=list, description="Lattice's that say where things are; none: every one")
+    trends: list[TrendReading] = Field(default_factory=list, max_length=24,
+                                       description="What Trends starts with, for whoever has arranged nothing there")
     watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
 
