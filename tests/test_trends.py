@@ -12,6 +12,7 @@ from urllib.parse import unquote
 
 import httpx
 import pytest
+from textual.events import DescendantFocus
 from textual.pilot import Pilot
 from textual.widgets import OptionList, Static
 
@@ -20,7 +21,7 @@ from conn.chart import chart, exact, number, onoff, past
 from conn.console import Server
 from conn.neighbors import Neighbors
 from conn.settings import Config
-from conn.trends import KEPT, MOST, Large, Layout, Pick, Reading, Trend
+from conn.trends import KEPT, MOST, Large, Layout, Pick, Reading, Trend, TrendsPane
 from conn.tui import ConnConsole
 
 NOW = datetime(2026, 12, 26, 20, tzinfo=UTC)
@@ -256,6 +257,38 @@ async def test_the_one_added_from_places_has_the_focus(console: Any) -> None:
         await until(p, lambda: app.trends.current and app.trends.current.reading.tag == FREEZER)
         await p.pause(0.3)  # and it stays there
         assert app.trends.current.reading.tag == FREEZER
+
+
+async def test_the_new_one_gets_the_focus_whatever_comes_late(console: Any, monkeypatch: Any) -> None:
+    """The message that another panel had the focus can come after the new one was chosen, and then the tab is shown and asks for
+    the one that has it (areed145/conn#136)."""
+    fill = TrendsPane._fill
+
+    async def late(self: TrendsPane, at: int | None = None) -> None:
+        await fill(self, at)
+        self.on_descendant_focus(DescendantFocus(self.panels[0]))
+        self.focus_one()
+
+    app = console(tab="places", trends=ALL[1:])
+    async with app.run_test(size=(140, 45)) as p:
+        await until(p, lambda: app.tab == "places" and app.query_one("#places-rows").row_count)  # type: ignore[attr-defined]
+        monkeypatch.setattr(TrendsPane, "_fill", late)
+        await p.press("c")
+        await until(p, ready(app, 3))
+        await p.pause(0.3)
+        assert app.trends.current and app.trends.current.reading.tag == FREEZER
+
+
+async def test_tab_moves_on_after_the_tab_was_shown_again(console: Any) -> None:
+    app = console(trends=ALL)
+    async with app.run_test(size=(140, 45)) as p:
+        await until(p, ready(app, 3))
+        app.trends.focus_one(0)
+        await p.pause(0.1)
+        app.trends.focus_one()  # it has it already
+        await p.press("tab")
+        await p.pause(0.1)
+        assert app.trends.at == 1
 
 
 async def test_one_large_names_the_alarm(console: Any) -> None:

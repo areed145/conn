@@ -10,9 +10,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Who has an alarm's area, and whose mode holds it back (#144), in the terminal console and on the phone. An alarm says which roles hear
   by where it is, a case says which area sent it to who has it or why none did, and one held back by a well's workover names the well.
   The alarm form offers a thing's own modes apart from its site's, from the new route `GET /api/modes/things`. A site with neither looks as it did.
+- A case that another site works says when that site can't be reached, and since when (areed145/relay#356): on the phone, in the overview
+  and in the terminal console. It can only be answered, or looked back on, at that site then, so there are no buttons for that, nor on its
+  notification. When the site goes away in between, Dispatch's own words say that nothing was changed. `no_news` in
+  `GET /api/case/{id}` has `cut_off`. It needs a Dispatch with `sites`; without one nothing changes.
 - **Alarms** in the terminal console (#119): everything that can page you or open a case, by name, with when it goes off, who hears and
   the steps of the case it opens. `e` moves a limit or changes who hears, `o` turns one off or on and first says what else goes quiet,
-  `u` goes back to the original, and `l`, `o` and `x` end or extend a trial. A new alarm is still made on the phone's page.
+  `u` goes back to the original, and `l`, `o` and `x` end or extend a trial.
+- A new alarm from the terminal console (#119): `n` in Alarms asks what it watches, when it is wrong and who hears, and shows what it
+  would have done in the past week before anything is saved. `e` changes one that a person made. Several conditions, and Seer's draft,
+  are still on the phone's page.
 - Looking back on a big case once it is over (areed145/relay#59), and its lesson on the next case like it. In the terminal console `b`
   shows what happened and asks what you learned, `n` says there is nothing to learn, and `g` says which cases are big. The phone has the
   same on the case's page, above the triage queue and under **How cases are worked**. A case shows under **Learned before** what earlier
@@ -68,9 +75,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Accept** on a notification that didn't go through, such as after the sign-in ran out, opened the case without a word. The case says it
+  now, over its answers (#131).
 - A reload of the terminal console in the browser comes back to its tab again, not to Home, also after a new sign-in (#134).
 - After a sign-in ran out, a tap went through the provider and back to the same page without being sent, and nothing said so. The phone and
   the web page say it now, and to do it once more (#130).
+- `c` in Places goes to the chart it adds in Trends, also when there were others (#136). Now and then another one had the focus.
 - On the phone, an alarm's limit can be moved when its sensor only sends changes, such as "Kitchen is below 60 °F" (#135). The page
   left the number out, as if it were a door.
 - The `cases` and `triage` panels show every open case, up to 1,000. They stopped at the newest 50, so on a busy day the oldest waited

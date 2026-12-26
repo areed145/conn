@@ -24,7 +24,7 @@ consumer on the bus.
 | Panel | Watches |
 |---|---|
 | `alerts` | `sigint.*.alert.>` |
-| `work` | `work.*.task.>` |
+| `work` | `work.*.task.>`, `work.*.handover.>`, and a site going quiet or coming back |
 | `on_call` | `work.*.rota.>` (a shift that changes by the clock shows at the next full redraw) |
 | `cases` | `work.*.case.>` |
 | `commands` | `control.*.command.>` |
@@ -39,7 +39,8 @@ A panel whose neighbor isn't configured isn't watched. A burst of messages becom
 The tails run only while a console is open, and stop when the last one closes. If one drops, Conn tries again every
 `live.retry` seconds (default 5) and tells the consoles. The header then says **every 30s** instead of **live**, and
 the console goes back to redrawing every panel every 30 seconds. When the tail is back, it redraws everything once, to
-catch what it missed. Even while live, it redraws everything every 5 minutes.
+catch what it missed. Even while live, it redraws everything every 5 minutes, and a panel with a case or a step whose site
+can't be reached every 30 seconds, because Dispatch finds out for itself when the site is back.
 
 ## Configuration
 

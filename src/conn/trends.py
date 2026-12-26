@@ -28,6 +28,7 @@ from textual.binding import Binding
 from textual.containers import Grid, VerticalScroll
 from textual.events import DescendantFocus
 from textual.screen import ModalScreen
+from textual.widget import Widget
 from textual.widgets import Input, OptionList, Static, TabPane
 from textual.widgets.option_list import Option
 
@@ -242,6 +243,7 @@ class Pick(ModalScreen["Reading | None"]):
         self.server, self.entity, self.title_says = server, entity, title
         self.things: list[Row] = []
         self.readings: list[Reading] = []
+        self.where: Row = {}  # the thing they are of, as Sigint gave it
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(can_focus=False):
@@ -288,6 +290,7 @@ class Pick(ModalScreen["Reading | None"]):
             got = await self.server.get("/api/readings", entity=thing["id"], **where)
         except Unreachable as e:
             return self.say(str(e), bad=True)
+        self.where = got
         name = str(got.get("name") or thing.get("name") or "").removeprefix(f"{got.get('site')}/")
         rows = [r for r in got.get("readings") or [] if r.get("tag")]
         self.readings = [Reading(str(r["tag"]), _called(name, str(r["role"])), r.get("unit")) for r in rows]
@@ -381,6 +384,7 @@ class TrendsPane(TabPane):
         self.asked: tuple[set[str], str] = (set(), "")
         self.across = 1
         self.at = 0  # the panel with the focus, or that had it last
+        self.going: int | None = None  # the panel that is to get the focus, until it has it
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(can_focus=False):
@@ -426,14 +430,23 @@ class TrendsPane(TabPane):
         empty.update("No panels yet. Press a to add a reading, or c on a thing in Places.")
 
     def on_descendant_focus(self, event: DescendantFocus) -> None:
-        if event.widget in (panels := self.panels):
-            self.at = panels.index(event.widget)
+        if event.widget not in (panels := self.panels):
+            return
+        at = panels.index(event.widget)
+        if self.going in (None, at):  # else it is of one that had the focus on the way there
+            self.at, self.going = at, None
 
     def focus_one(self, at: int | None = None) -> None:
         """Go to a panel, or back to the one that had the focus last. It has it a moment later."""
         panels = self.panels
+        if at is None and self.going is not None:
+            if self.going >= len(panels):  # it is still to come, and gets the focus then
+                return
+            at = self.going
         self.at = max(min(self.at if at is None else at, len(panels) - 1), 0)
-        (panels[self.at] if panels else self.query_one(VerticalScroll)).focus()
+        to: Widget = panels[self.at] if panels else self.query_one(VerticalScroll)
+        self.going = self.at if panels and to is not self.screen.focused else None  # one that has it says nothing more
+        to.focus()
 
     # -- reading --
     def _due(self) -> bool:
@@ -514,6 +527,7 @@ class TrendsPane(TabPane):
             self.notify(f"{MOST} panels are the most there can be: remove one first", severity="warning")
             return
         self.chosen.panels.append(got)
+        self.going = len(tags)
         self._changed(len(tags))
 
     def action_add(self) -> None:
@@ -524,6 +538,7 @@ class TrendsPane(TabPane):
             self.app.push_screen(Large(self.current))
 
     def on_click(self, event: Any) -> None:
+        self.going = None  # a person chose one
         if isinstance(event.widget, Trend) and event.chain == 2:
             self.action_large()
 

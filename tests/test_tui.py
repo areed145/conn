@@ -354,6 +354,42 @@ async def test_the_owners_refusal_is_shown_in_its_own_words(console: Any, fake: 
         assert said in [n.message for n in app._notifications]
 
 
+CUT_OFF = {"copied": {"site": "hewie", "heard": "2026-12-20T08:00:00Z", "reachable": False}}
+ANSWERS = {"accept", "false alarm", "part of another", "hand off", "claim", "done"}
+
+
+async def test_a_case_whose_site_cant_be_reached_takes_no_answer(console: Any, fake: Fake) -> None:
+    """relay#356: Dispatch would refuse it, so no key is offered, and the case says why."""
+    fake.cases = [conftest.FREEZER | CUT_OFF]
+    fake.task = conftest.TASK | CUT_OFF
+    app = console(tab="cases")
+    async with app.run_test(size=(140, 45)) as p:
+        await settle(app, p)
+        for says in ("to claim", "to triage"):
+            assert says in " ".join(cells(app, "cases")[app.query_one("#cases-rows", DataTable).cursor_row])
+            assert not keys(app) & ANSWERS
+            await p.press("down", "down")  # past the handover
+            await settle(app, p)
+        await p.press("up")
+        await settle(app, p)
+        assert "hewie can't be reached since" in shown(app, "#cases-detail")
+
+
+async def test_dispatch_saying_a_site_cant_be_reached_is_a_refusal(console: Any, fake: Fake) -> None:
+    """It went away after the row was drawn: nothing was changed, and Dispatch's own words say so."""
+    said = "hewie can't be reached, so nothing was changed."
+    app = console(tab="work")
+    async with app.run_test(size=(120, 40), notifications=True) as p:
+        await settle(app, p)
+        for status, title in ((503, "not done: claim"), (504, "no answer: claim")):
+            fake.answer = httpx.Response(status, json={"detail": said})
+            await p.press("c", "enter")
+            await settle(app, p)
+            told = list(app._notifications)[-1]
+            assert told.title == title and said in told.message
+            assert (told.message == said) is (status == 503)
+
+
 async def test_a_task_is_completed_with_what_its_form_asks_for(console: Any, fake: Fake, monkeypatch: Any) -> None:
     form = {"type": "object", "required": ["note"], "properties": {"note": {"type": "string"}, "hours": {"type": "number"}}}
     monkeypatch.setitem(conftest.TASK, "form", form)
@@ -710,6 +746,16 @@ async def test_a_page_opens_the_tab_in_its_address(console: Any, monkeypatch: py
 BIG = CASE | {"id": "case_5", "title": "Kitchen is cold", "state": "closed", "closed": "2026-12-20T10:00:00Z",
               "retrospective_owed_by": "adam", "retrospective_because": ["it was high priority and lasted 2 h"],
               "facts": [{"at": None, "text": "adam accepted it after 4 min"}]}  # fmt: skip
+
+
+async def test_a_big_case_isnt_looked_back_on_while_its_site_cant_be_reached(console: Any, fake: Fake) -> None:
+    fake.big = [BIG | CUT_OFF]
+    app = console(tab="cases", panels=["retrospectives"])
+    async with app.run_test(size=(140, 55)) as p:
+        await settle(app, p)
+        assert "look back on it" in cells(app, "cases")[0][1]
+        assert not {"look back", "nothing to learn"} & keys(app)
+        assert "hewie can't be reached since" in shown(app, "#cases-detail")
 
 
 async def test_a_big_case_that_is_over_asks_what_was_learned(console: Any, fake: Fake) -> None:

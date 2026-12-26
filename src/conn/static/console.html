@@ -160,6 +160,9 @@ function cell(col, v) {
   if (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v)) return esc(new Date(v).toLocaleString());
   return esc(v);
 }
+/* Another site works it and can't be reached: Dispatch takes no answer to it until then, so only opening it is offered. */
+function cutOff(r) { return !!r.copied && r.copied.reachable === false; }
+function offered(acts, r) { return cutOff(r) ? acts.filter(([a]) => a === "open_case") : acts; }
 /* A piece's own console. A bare port is on the host this page is open at. */
 function at(url) { return url[0] === ":" ? location.protocol + "//" + location.hostname + url : url; }
 function field(col, r) {
@@ -172,7 +175,7 @@ function draw() {
     const acts = ROW_ACTIONS[p.name] || [];
     const head = "<tr>" + p.columns.map(c => `<th>${esc(c === "age_s" ? "age" : c.replace(/_/g, " "))}</th>`).join("") + (acts.length ? "<th></th>" : "") + "</tr>";
     const body = p.rows.map((r, n) => `<tr data-p="${i}" data-n="${n}">` + p.columns.map(c => `<td>${field(c, r)}</td>`).join("") +
-      (acts.length ? '<td class="acts">' + acts.map(([a, l]) => `<button data-a="${a}" data-id="${esc(r.id || "")}">${l}</button>`).join("") + "</td>" : "") + "</tr>").join("");
+      (acts.length ? '<td class="acts">' + (offered(acts, r).map(([a, l]) => `<button data-a="${a}" data-id="${esc(r.id || "")}">${cutOff(r) ? "Open" : l}</button>`).join("") || `${esc(r.copied && r.copied.site)} can't be reached`) + "</td>" : "") + "</tr>").join("");
     const note = p.error ? `<div class="note err">${esc(p.error)}</div>` : (p.rows.length ? "" : '<div class="note">Nothing here.</div>');
     return `<section class="card ${i === focus ? "focus" : ""}" data-name="${esc(p.name)}"><h2>${esc(p.title)} <span class="n">${p.rows.length}</span><kbd>${i + 1}</kbd></h2>
       <div class="body">${p.rows.length ? `<table><thead>${head}</thead><tbody>${body}</tbody></table>` : ""}${note}</div></section>`;
@@ -291,10 +294,10 @@ async function health() {
   catch { document.getElementById("dot").className = "dot no"; }
 }
 health(); setInterval(health, 15000); load(); follow();
-setInterval(() => {  // live: only panels nothing watches, plus everything every 5 minutes; otherwise everything
+setInterval(() => {  // live: only panels nothing watches or with a site that can't be reached, which Dispatch notices without a message, plus everything every 5 minutes; otherwise everything
   tick++;
   if (!live || tick % 10 === 0) load();
-  else { const rest = panels.map(p => p.name).filter(n => !watched.has(n)); if (rest.length) refresh(rest); }
+  else { const rest = panels.filter(p => !watched.has(p.name) || p.rows.some(cutOff)).map(p => p.name); if (rest.length) refresh(rest); }
 }, 30000);
 </script>
 </body>
