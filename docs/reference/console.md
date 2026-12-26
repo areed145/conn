@@ -14,6 +14,7 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 | **Cases** | Every open case: your own steps first, a row each and **to claim** while nobody has it, then handovers, cases that closed before you said what you decided, what waits for triage, and the rest. Who is on call is at the end. A case in full says who has its steps | `work`, `handovers`, `undecided`, `triage`, `cases`, `on_call` |
 | **Alerts** | What is in alarm now, then what cleared lately | `alerts` |
 | **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
+| **Trends** | A panel for each [reading you pick](#trends), with a chart of its past. There when Conn reads Sigint | none: it is your own |
 | **Approvals** | Commands that wait for a yes, then what people have on hold | `commands`, `holds` |
 | **System** | Whether everything works, with what doesn't at the top: people whom pages don't reach, sites, pieces and sources | `health`, `sites`, `sources` |
 | **Seer's answers** | Seer's latest answers | `answers` |
@@ -46,6 +47,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `a`, `x`, `p`, `w` | On a command: approve it, reject it and say why, pause it, or withdraw your own |
 | `l` | On something on hold: lift that, and say why |
 | `a` | On Seer's answers: ask a question |
+| `c` | On a thing in Places: chart one of its readings in [Trends](#trends) |
 | `→`, `←`, `enter` | On a thing in [Places](#where-things-are): open it, close it, or whichever it isn't |
 | `o`, `enter` | On a piece: open its console |
 
@@ -70,6 +72,38 @@ each thing and how long ago it came. It is here and on the phone, at `/m/#/place
 A closed place counts what is inside, so a room says that one of its sensors is bad before you open it. A filter looks only at what is open. A thing with two parents, such as
 a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened until you
 close the tab.
+
+## Trends
+
+![Six readings with their value now, a chart of the last day and their alarm limits](../assets/screens/terminal-trends.png)
+
+Each panel is a reading you picked: its value now, a chart of the last day, and the limits of the alarms on it as a dotted line. What
+is past a limit is red.
+
+| Key | Does |
+|---|---|
+| `a` | Add a panel: type part of a thing's name, pick it, then pick its reading. `c` on a thing in Places does the same for that thing |
+| `x` | Remove the panel |
+| `<`, `>` | Move the panel one place earlier or later |
+| `t` | The last hour, day or week, for all of them |
+| `enter` | One panel over the whole screen, with its lowest and highest, each alarm on it and its tag |
+| Arrows, `tab` | Go to another panel |
+
+**What you see**
+
+- **A faint dotted line** in a chart is a stretch with no readings, at the last value before it. A door or a switch only says
+  something when it changes, so it is drawn as it was left.
+- **"alarm above 15 °F"** is an alarm that goes off by that value alone. **"warns before it is above"** is one that goes by where the
+  trend is heading, and **"part of an alarm"** is one of several conditions, so being past those isn't shown as red. **"not in
+  away"** means that alarm doesn't apply in the mode the site is in now. Paused alarms and ones on trial have no line.
+- **A limit far from the readings** is only in words, because its line would flatten the chart.
+- The charts are read again each minute, and by `r`.
+
+**Your panels are kept** in your browser, for each browser apart, or in `~/.config/conn/trends.json` when you open the console
+with `conn` in a shell. Conn's server doesn't have them. The [config](configuration.md) can say which ones a person starts with who
+hasn't arranged any. There can be 24.
+
+![Trends on a phone](../assets/screens/terminal-trends-phone.png){ width="320" }
 
 ## In the browser
 

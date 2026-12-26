@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Trends** in the terminal console (#117): a panel for each reading you pick, with its value now, a chart of the last hour, day or week,
+  and its alarm limits. `a` adds one, `x` removes it, `<` and `>` move it, `enter` shows it large, and `c` in Places charts a thing
+  there. Your browser keeps the panels, or a file of your own in a shell. New route `GET /api/trends` and config key `trends`. It needs a
+  Sigint with `/ops/history`.
 - Saying what you decided on a case, and why (areed145/relay#52): `v` in the terminal console, and buttons for a step's options on the
   phone. A case shows its decisions, what each rests on and whether it followed the playbook. The new `undecided` panel, a line on Home
   and the top of the phone's page list cases that closed before you said. New action `decide_case`, and `complete_task` takes a

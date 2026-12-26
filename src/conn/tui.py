@@ -50,7 +50,8 @@ from .console import (
     Unreachable,
 )
 from .switcher import Switching
-from .tabs import MOVED, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
+from .tabs import JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
+from .trends import Pick, Reading, Shelf, TrendsPane
 
 THEME = Theme(
     name="areed145-dark",
@@ -147,6 +148,11 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]]) -> str:
             out.append(f"[b]{tab}[/], {what}\n       {keys}")
     if "places" in tabs:
         out.append("[b]Places[/]\n       [b]→[/] open, [b]←[/] close, or [b]enter[/]")
+        if TRENDS in tabs:
+            out[-1] += ", [b]c[/] chart it in Trends"
+    if TRENDS in tabs:
+        out.append("[b]Trends[/], a panel\n       [b]a[/] add, [b]x[/] remove, [b]<[/] [b]>[/] move it, [b]enter[/] large,"
+                   "\n       [b]t[/] an hour, a day or a week")
     if "system" in tabs:
         out.append("[b]System[/], a piece\n       [b]o[/] open its own console")
     return HELP.replace("ROWS", "\n".join(out))
@@ -326,6 +332,8 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
     keys = [Binding(a.key, f"app.act('{a.name}')", a.says) for a in dict.fromkeys(acts)]
     if "health" in tab.panels:
         keys.append(Binding("o", "app.open_piece", "open"))
+    if name == "places":
+        keys.append(Binding("c", "app.chart", "chart"))
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
     kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
     rows = PlaceRows if name == "places" else Rows
@@ -385,6 +393,7 @@ class ConnConsole(Switching[None]):
         self.allowed: set[str] = set()  # the actions offered here
         self.every_value = False  # whether the last values under Places are open
         self.were_open = False  # and whether they were before a filter opened them
+        self.trends: TrendsPane | None = None  # the tab of charts, when there is a Sigint to read
         self.on_call: list[Row] = []  # who holds each role, and whether pages reach them, for Home
         self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its name: a panel's can be anything
         self.filters: dict[str, str] = {}
@@ -471,18 +480,29 @@ class ConnConsole(Switching[None]):
             tabs = self._base("#tabs", TabbedContent)
             self.layout = tabs_for(self.panels)
             self._sort()  # before the tabs are there: a key can open one while the others are added
-            for i, (name, tab) in enumerate(self.layout.items(), 2):
+            # Trends comes after Places, or last of the tabs that are always the same
+            known = [name for name in self.layout if name in JOINED]
+            before = "places" if "places" in known else known[-1] if known else ""
+            if "sigint" not in info.get("neighbors", ()):
+                before = "+none"
+            elif not before:
+                await self._add_trends(tabs, info, 2)
+            for name, tab in self.layout.items():
+                i = len(self.ids) + 1
                 tid = "p-" + tid if (tid := re.sub(r"[^\w-]", "-", name)) in self.ids.values() or tid[:1].isdigit() else tid
                 self.ids[name] = tid if tid not in self.ids.values() else f"{tid}-{i}"
                 await tabs.add_pane(pane_for(f"{i} {tab.title}" if i < 10 else tab.title, name, tab, self.ids[name]))
+                if name == before:
+                    await self._add_trends(tabs, info, len(self.ids) + 1)
             self.info = info
             if self.is_web:  # a page starts without the focus, and the footer would hide the row's keys until a tap
                 self.app_focus = True
             self.where = self.sub_title = f"{site} · {viewer}"
         self._draw_home()
         self._summary()
-        first = self.first_tab if self.first_tab in self.layout else MOVED.get(self.first_tab, self.first_tab)
-        if first in self.layout:
+        here = {*self.layout} | ({TRENDS} if self.trends else set())
+        first = self.first_tab if self.first_tab in here else MOVED.get(self.first_tab, self.first_tab)
+        if first in self.ids and first != HOME:
             self.action_tab(first)
         else:
             if first != HOME:
@@ -491,16 +511,26 @@ class ConnConsole(Switching[None]):
         self.poll()
         self.follow()
 
+    async def _add_trends(self, tabs: TabbedContent, info: Row, i: int) -> None:
+        self.ids[TRENDS] = TRENDS
+        shelf = Shelf(self.server.url, self.is_web, lambda url: self.open_url(url, new_tab=False))
+        self.trends = TrendsPane(f"{i} Trends" if i < 10 else "Trends", self.server, shelf, info.get("trends") or [], TRENDS)
+        await tabs.add_pane(self.trends)
+
     @work(exclusive=True, group="poll")
     async def poll(self, now: bool = False) -> None:
         """Read the current tab now and then every few seconds, and sooner when Conn says it changed."""
         while True:
-            if now or self.tab != HOME:  # Home was read with the panels
+            if self.tab == TRENDS and self.trends:
+                await self.trends.read()
+                self._summary()
+            elif now or self.tab != HOME:  # Home was read with the panels
                 await self._read(self.tab)
             now = True
             for _ in range(int(self.every)):
                 await asyncio.sleep(1)
-                if self.stale and (self.tab == HOME or self.stale & set(self.layout[self.tab].panels)):
+                here = self.layout[self.tab].panels if self.tab in self.layout else ()
+                if self.stale and (self.tab == HOME or self.stale & set(here)):
                     break
 
     async def _read(self, name: str) -> None:
@@ -665,6 +695,8 @@ class ConnConsole(Switching[None]):
         if name == HOME:
             n = len(C.attention(self.panels, self.on_call))
             return self.say(f"{n} thing{'s' if n > 1 else ''} to look at" if n else "nothing needs you")
+        if name == TRENDS and self.trends:
+            return self.say(*self.trends.says())
         tab, lines = self.layout[name], self.lines[name]
         if error := errors_of(tab, self.panels):
             return self.say(error, WARN)
@@ -691,6 +723,10 @@ class ConnConsole(Switching[None]):
         """Show and take only the keys that do something to the highlighted row."""
         if action == "act" and self.tab in self.layout:
             return self._act_on(str(parameters[0])) is not None
+        if action == "chart" and self.tab in self.layout:
+            return bool(self.trends and (line := self._line()) and (line.row.get("id") or line.row.get("entity")))
+        if action == "filter" and self.tab in (HOME, TRENDS):
+            return False
         if action == "open_piece" and not parameters and self.tab in self.layout:
             return (line := self._line()) is not None and line.panel == "health"
         return super().check_action(action, parameters)
@@ -841,8 +877,20 @@ class ConnConsole(Switching[None]):
     def _toggle_place(self, ev: DataTable.RowSelected) -> None:
         self.action_open_place(key=ev.row_key.value or "")  # the cursor may have moved on
 
+    def action_chart(self) -> None:
+        """Put one of the highlighted thing's readings on a panel in Trends."""
+        if (line := self._line()) and (found := line.row.get("id") or line.row.get("entity")) and self.trends:
+            self.push_screen(Pick(self.server, str(found), "Which reading to chart?"), self._charted)
+
+    def _charted(self, got: Reading | None) -> None:
+        if got and self.trends:
+            self.action_tab(TRENDS)
+            self.trends.add(got)
+
     # -- keys --
     def _focus(self) -> None:
+        if self.tab == TRENDS and self.trends:
+            return self.trends.focus_one()
         self._base("#home-page" if self.tab == HOME else f"#{self.ids[self.tab]}-rows", Widget).focus()
 
     def action_tab(self, name: str) -> None:
@@ -875,6 +923,8 @@ class ConnConsole(Switching[None]):
 
     def action_refresh(self) -> None:
         self.say("refreshing")
+        if self.trends:
+            self.trends.read_at = 0.0
         if self.info:
             self.poll(now=True)
         elif self.tabs == [HOME]:  # not while the tabs are being added
