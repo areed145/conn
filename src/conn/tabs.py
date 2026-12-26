@@ -19,6 +19,7 @@ from .console import ACCENT, BAD, DIM, GOOD, WARN, Row
 
 # What identifies a row that has no id of its own.
 PARTS = ("piece", "site", "entity", "component", "source", "role", "person")
+TRENDS = "trends"  # a tab of its own kind (conn.trends): it is drawn from no panel
 VALUES = "+values"  # the key of the row in Places that every last value is under
 
 
@@ -233,7 +234,7 @@ def tabs_for(panels: Mapping[str, Row]) -> dict[str, Tab]:
             out[name] = Tab(t.title, here, t.columns or tuple(panels[here[0]]["columns"]), t.few, t.lines)
     for name, p in panels.items():
         if name not in MOVED:
-            key = f"{name}-panel" if name in out else name
+            key = f"{name}-panel" if name in out or name == TRENDS else name
             out[key] = Tab(p["title"], (name,), tuple(p["columns"]), tuple(p["columns"][:3]))
     return out
 
