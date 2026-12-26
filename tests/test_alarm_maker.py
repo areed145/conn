@@ -46,6 +46,7 @@ class Making(Pieces):
         self.week: Any = WEEK
         self.tried: list[Any] = []
         self.has: Any = KEPT  # what Sigint has as door-open
+        self.things: list[dict[str, Any]] = []
 
     def __call__(self, r: httpx.Request) -> httpx.Response:
         path = f"{r.url.host}{r.url.path}"
@@ -66,6 +67,7 @@ class Making(Pieces):
                 "dispatch/api/on-call": [{"role": "on-call", "people": ["kate"]}, {"role": "ops", "people": ["sam"]},
                                          {"role": "gone", "people": []}],
                 "sigint/ops/modes": [{"site": "lake", "mode": "home", "modes": ["home", "away"]}],
+                "sigint/ops/modes/things": self.things,
                 "sigint/ops/alarms/door-open": self.has, "dispatch/api/recipients/door-open": RULE,
             }  # fmt: skip
             if path in one:
@@ -277,6 +279,26 @@ async def change(p: Pilot[Any], app: ConnConsole) -> Maker:
     return await the_form(p, app)
 
 
+async def test_a_things_own_modes_are_offered_apart_from_its_sites(console: Any, pieces: Making) -> None:
+    pieces.things = [{"entity": "lt-sensor.freezer", "site": "lake", "mode": "defrost", "modes": ["cold", "defrost"]}]
+    app = console()
+    async with app.run_test(size=(120, 45)) as p:
+        form = await start(p, app)
+        own, site = form.query_one("#own-modes", SelectionList), form.query_one("#modes", SelectionList)
+        site.select("away")
+        await p.pause(0.05)
+        assert form.draft["modes"] == ["away"]
+        own.select("cold")  # both at once would hold nothing back
+        await p.pause(0.05)
+        assert form.draft["modes"] == ["cold"] and site.selected == []
+        own.select("defrost")
+        await p.pause(0.05)
+        assert form.draft["modes"] == ["cold", "defrost"]
+        own.deselect_all()
+        await p.pause(0.05)
+        assert form.draft["modes"] == []
+
+
 async def test_a_draft_is_finished_with_its_name_unit_and_modes(console: Any, pieces: Making) -> None:
     """Sigint doesn't say what a draft watches. Its words still follow the limit, or the page would tell of the old one."""
     pieces.has = DRAFT
@@ -284,7 +306,7 @@ async def test_a_draft_is_finished_with_its_name_unit_and_modes(console: Any, pi
     async with app.run_test(size=(120, 45)) as p:
         form = await change(p, app)
         assert "Finish alarm" in says(app, ".title") and "Chest Freezer" in says(app, ".title")
-        assert form.draft["site"] == "lake" and form.query("#modes")
+        assert form.draft["site"] == "lake" and form.query("#modes") and not form.query("#own-modes")
         assert "°F" in str(form.query_one("#limit-says").render())  # type: ignore[attr-defined]
         form.query_one("#limit", Input).value = "20"
         await p.pause(0.05)

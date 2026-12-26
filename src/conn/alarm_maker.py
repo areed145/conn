@@ -137,10 +137,12 @@ class Maker(Paper["Row | None"]):
 
     BINDINGS = [Binding("escape", "cancel", "leave it")]
 
-    def __init__(self, server: Server, draft: Row, hears: Row, modes: list[str]) -> None:
+    def __init__(self, server: Server, draft: Row, hears: Row, modes: Row) -> None:
         super().__init__()
         self.server, self.draft, self.hears = server, draft, hears
-        self.modes = list(dict.fromkeys([*modes, *(draft.get("modes") or [])]))
+        # Sigint goes by the thing's mode or its site's, whichever has all the names: both at once would hold nothing back
+        self.own: list[str] = list(modes["own"])
+        self.modes = list(dict.fromkeys([*modes["site"], *(m for m in draft.get("modes") or [] if m not in self.own)]))
         d = draft
         triggers = list(hears.get("triggers") or [])
         if d.get("trigger") and all(t["name"] != d["trigger"] for t in triggers):
@@ -181,9 +183,15 @@ class Maker(Paper["Row | None"]):
             yield self.row("", self.pick("lasting", self._times(), d.get("lasting")))
             if D.joined(d):
                 yield Static(id="joined", classes="note")
-            if self.modes:
-                some = [(Text(m), m, m in (d.get("modes") or [])) for m in self.modes]
-                yield self.row("Only in these modes", SelectionList(*some, id="modes", classes="field", compact=True))
+            says = {
+                "own-modes": "Only in these of its own modes",
+                "modes": "Or in these of the site" if self.own else "Only in these modes",
+            }
+            for which, names in (("own-modes", self.own), ("modes", self.modes)):
+                if names:
+                    some = [(Text(m), m, m in (d.get("modes") or [])) for m in names]
+                    yield self.row(says[which], SelectionList(*some, id=which, classes="field", compact=True))
+            if self.own or self.modes:
                 yield Static("None picked is all of them.", classes="note")
             yield Static("What it means", classes="heading")
             yield self.row("What the page says", self.box("summary", d.get("summary"), max_length=200))
@@ -248,7 +256,17 @@ class Maker(Paper["Row | None"]):
 
     @on(SelectionList.SelectedChanged)
     def _modes(self, ev: SelectionList.SelectedChanged[str]) -> None:
-        self.draft["modes"] = [m for m in self.modes if m in ev.selection_list.selected]
+        mine = ev.selection_list
+        names = self.own if mine.id == "own-modes" else self.modes
+        picked = [m for m in names if m in mine.selected]
+        for other in self.query(SelectionList):
+            if picked and other is not mine:
+                with self.prevent(SelectionList.SelectedChanged):
+                    for m in list(other.selected):
+                        if m not in names:
+                            other.deselect(m)
+                picked += [m for m in other.selected if m not in picked]
+        self.draft["modes"] = picked or [m for other in self.query(SelectionList) for m in other.selected]
 
     def _follow(self) -> None:
         """What follows from the rest: which fields there are, and the form's own words until a person has theirs."""
@@ -448,10 +466,17 @@ def _row(r: Row, a: Row) -> Row:
     return {"unit": r.get("unit"), "now": drawn[-1][3] if drawn else None, "drawn": drawn, "limits": [limit]}
 
 
-async def modes_at(server: Server, site: Any) -> list[str]:
-    """The operating modes a site has. The alarm can be made without."""
+async def modes_for(server: Server, d: Row) -> Row:
+    """The operating modes of what a draft watches (``own``), and of its ``site``. The alarm can be made without."""
+    of = [d.get(k) or {} for k in (("was", "watch", "thing") if D.joined(d) else ("watch", "thing", "was"))]
+    out: Row = {"own": [], "site": []}
     with contextlib.suppress(Unreachable):
-        for m in await server.get("/api/modes"):
-            if m.get("site") == site:
-                return [str(x) for x in m.get("modes") or []]
-    return []
+        out["site"] = _modes(await server.get("/api/modes"), "site", d.get("site"))
+    with contextlib.suppress(Unreachable):
+        things = await server.get("/api/modes/things")
+        out["own"] = next((m for x in of if x.get("entity") and (m := _modes(things, "entity", x["entity"]))), [])
+    return out
+
+
+def _modes(rows: list[Row], key: str, value: Any) -> list[str]:
+    return next(([str(x) for x in m.get("modes") or []] for m in rows if m.get(key) == value), [])

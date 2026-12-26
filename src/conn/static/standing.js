@@ -32,7 +32,8 @@ function hears(g, r) {
 }
 /* What a trigger starts for an alarm: the alarm's own process, or the one for every alarm without its own. */
 const startsFor = (g, r) => g && r.alarms && Object.hasOwn(r.alarms, g.record) ? r.alarms[g.record] : r;
-const saysHearing = (r, g) => r.kind === "trigger" ? `Opens a case for ${startsFor(g, r).person || startsFor(g, r).to || "whoever its process says"}` : `${r.quiet ? "One quiet page to" : "Pages"} ${r.to || "whoever has the case"}`;
+const areaRoles = r => [...new Set((r.areas || []).map(a => text(a.to)))].join(", ");
+const saysHearing = (r, g) => r.kind === "trigger" ? `Opens a case for ${startsFor(g, r).person || startsFor(g, r).to || "whoever its process says"}${areaRoles(r) ? `, or whoever has the area it is in (${areaRoles(r)})` : ""}` : `${r.quiet ? "One quiet page to" : "Pages"} ${r.to || "whoever has the case"}`;
 function saysHeard(g, v) {
   if (v.errors.dispatch) return "";
   const sure = v.rules.filter(r => hears(g, r)), maybe = v.rules.filter(r => r.on && hears(g, r) === null), on = sure.filter(r => r.on);

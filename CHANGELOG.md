@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Who has an alarm's area, and whose mode holds it back (#144), in the terminal console and on the phone. An alarm says which roles hear
+  by where it is, a case says which area sent it to who has it or why none did, and one held back by a well's workover names the well.
+  The alarm form offers a thing's own modes apart from its site's, from the new route `GET /api/modes/things`. A site with neither looks as it did.
 - A case that another site works says when that site can't be reached, and since when (areed145/relay#356): on the phone, in the overview
   and in the terminal console. It can only be answered, or looked back on, at that site then, so there are no buttons for that, nor on its
   notification. When the site goes away in between, Dispatch's own words say that nothing was changed. `no_news` in

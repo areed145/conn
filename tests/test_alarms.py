@@ -116,6 +116,10 @@ def test_the_modes_an_alarm_can_apply_in(c: TestClient, owners: Owners) -> None:
     lake = {"site": "lake", "mode": "home", "since": "2026-12-20T08:00:00Z", "modes": ["home", "away"]}
     owners.answers["GET", "sigint/ops/modes"] = httpx.Response(200, json=[lake])
     assert c.get("/api/modes").json() == [lake]
+    assert c.get("/api/modes/things").json() == []  # a Sigint without those
+    well = lake | {"entity": "lt-gl12", "mode": "workover", "modes": ["producing", "workover"]}
+    owners.answers["GET", "sigint/ops/modes/things"] = httpx.Response(200, json=[well])
+    assert c.get("/api/modes/things").json() == [well]
     owners.answers["GET", "sigint/ops/modes"] = httpx.Response(500)
     assert c.get("/api/modes").status_code >= 500
 
@@ -212,6 +216,28 @@ def test_an_alarms_modes_and_back() -> None:
         assert js(f"modesOf({json.dumps({'modes': odd})})") == (["away"] if isinstance(odd, list) else [])
     held = {"stage": "on", "status": "active", "suppressed": {"mode": "home", "since": "2026-12-20T08:00:00Z"}}
     assert js(f"saysStage({json.dumps(held)})") == "held back (home)"
+
+
+@needs_node
+def test_the_form_offers_a_things_own_modes_apart_from_its_sites() -> None:
+    well = {"entity": "lt-gl12", "site": "field", "mode": "workover", "modes": ["producing", "workover"]}
+    site = {"site": "field", "mode": "home", "modes": ["home", "shut"]}
+    watches = [DRAFT | {"watch": None, "thing": {"entity": "lt-gl12"}}, DRAFT | {"watch": {"entity": "lt-gl12"}}]
+    watches.append(DRAFT | {"watch": {"entity": "lt-casing"}, "thing": {"entity": "lt-gl12"}})
+    for d in watches:
+        assert js(f"ownModes({json.dumps(d)}, [{json.dumps(well)}])") == well
+    assert js(f"ownModes({json.dumps(DRAFT)}, [{json.dumps(well | {'entity': 'lt-other'})}])") is None
+
+    lists = json.dumps([well["modes"], site["modes"]])
+    assert js(f"pressed(['home'], 'producing', {lists})") == ["producing"]  # both would hold nothing back
+    assert js(f"pressed(['producing'], 'workover', {lists})") == ["producing", "workover"]
+    assert js(f"pressed(['producing', 'workover'], 'workover', {lists})") == ["producing"]
+    form = js(f"(globalThis.esc = String, modeField)({{modes: ['producing']}}, {json.dumps(site)}, {json.dumps(well)})")
+    assert "Its own" in form and "Of the whole site" in form and "It is in mode workover now. field is in mode home now." in form
+    assert form.count("data-mode=") == 4 and form.count('aria-pressed="true"') == 1
+    plain = js(f"(globalThis.esc = String, modeField)({{}}, {json.dumps(site)}, null)")
+    assert plain.count("data-mode=") == 2 and "Its own" not in plain and "whole site" not in plain
+    assert js("(globalThis.esc = String, modeField)({}, null, null)") == ""
 
 
 @needs_node

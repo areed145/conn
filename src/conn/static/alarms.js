@@ -84,6 +84,10 @@ function alarmOf(d) {
   if ((d.modes || []).length) a.modes = d.modes;
   return a;
 }
+/* Whose mode holds an alarm back: the site's, or that of one thing, such as a well in workover. */
+const saysHeld = g => `${text(g.suppressed.of) || text(g.site)} is in mode ${text(g.suppressed.mode)}`;
+/* The area that sent a case to who has it, or why it went where its process says. */
+const saysArea = a => { const place = text(a.name) || text(a.id); return text(a.why) ? `${place ? `${place}, but it` : "It"} went where its process says: ${text(a.why)}` : `${place}, which ${text(a.role)} has`; };
 /* The operating modes it applies in, none for all of them. */
 const modesOf = a => Array.isArray(a.modes) ? a.modes.filter(m => m && typeof m === "string") : [];
 /* An alarm as a draft to change, or null when it says more than this form can show (a band, or a trend's own window). */
@@ -208,7 +212,7 @@ async function alarmView(id) {
   main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
     ${unfinished ? `<div class="card"><p><b>A draft${/^agent:/.test(g.by || "") ? `, made by ${esc(g.by === "agent:seer" ? "Seer" : g.by.slice(6))}` : ""}.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
     ${g.status === "active" && g.unsure ? `<div class="card"><p class="err">It can't tell whether to go off. ${saysSilent(g)}</p></div>` : ""}
-    ${g.status === "active" && g.suppressed ? `<div class="card"><p><b>Held back.</b> ${esc(g.site)} is in mode ${esc(text(g.suppressed.mode))} since ${when(g.suppressed.since)}, so nothing new is told. What it finds is kept, and an alert somebody was told of still says when it ends.</p></div>` : ""}
+    ${g.status === "active" && g.suppressed ? `<div class="card"><p><b>Held back.</b> ${esc(saysHeld(g))} since ${when(g.suppressed.since)}, so nothing new is told. What it finds is kept, and an alert somebody was told of still says when it ends.</p></div>` : ""}
     ${g.status === "active" && !g.unsure && !g.suppressed && modesOf(a).length && g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}
     ${g.status === "active" || unfinished ? "" : `<div class="card"><p class="err">${g.status === "paused" ? "Paused" : partly(g) ? "Only partly watching" : "Not watching"}${g.note ? ": " + esc(g.note) : ""}</p></div>`}
     <div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>${unfinished ? "" : nowCard(g)}${errors(v.errors)}
@@ -289,24 +293,34 @@ async function showPace(newest) {
   if (every && box && newest()) { box.textContent = saysPace(every); box.hidden = false; }
 }
 const saysPace = every => { const t = lasts(every); return `The page can come up to ${t} later than this, because readings are checked every ${t}.`; };
-/* Which modes an alarm applies in, of those its site has: none pressed is all of them. */
+/* Which modes an alarm applies in, of those its thing or its site has: none pressed is all of them. Sigint goes by the mode of one
+   of the two, the one that has all the names, so names of both at once would hold nothing back. */
+const ownModes = (d, rows) => (joined(d) ? [d.was, d.watch, d.thing] : [d.watch, d.thing, d.was]).map(x => x && x.entity && rows.find(m => m.entity === x.entity)).find(Boolean) || null;
+function pressed(on, m, lists) {
+  if (on.includes(m)) return on.filter(x => x !== m);
+  const same = lists.filter(l => l.includes(m));
+  return [...on.filter(x => same.some(l => l.includes(x))), m];
+}
 async function showModes(d, newest) {
-  let site = null;
-  try { site = (await api("/api/modes")).find(m => m.site === d.site); } catch (e) {}  // the alarm can be made without
+  const [site, own] = await Promise.all([  // the alarm can be made without
+    api("/api/modes").then(v => v.find(m => m.site === d.site) || null).catch(() => null),
+    api("/api/modes/things").then(v => ownModes(d, v)).catch(() => null)]);
   const box = document.getElementById("modes");
   const show = () => {
-    box.innerHTML = modeField(d, site);
+    box.innerHTML = modeField(d, site, own);
     box.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
-      const m = b.dataset.mode, on = d.modes || [];
-      settled(d, "modes"); d.modes = on.includes(m) ? on.filter(x => x !== m) : [...on, m]; keep(); show();
+      settled(d, "modes"); d.modes = pressed(d.modes || [], b.dataset.mode, [own, site].filter(Boolean).map(x => x.modes)); keep(); show();
     });
   };
   if (box && newest()) show();
 }
-function modeField(d, site) {
-  const names = [...new Set([...(site ? site.modes : []), ...(d.modes || [])])];
-  return names.length ? field("Only in these modes" + mark(d, "modes"), `<div class="picks" role="group">${names.map(m => `<button type="button" data-mode="${esc(m)}" aria-pressed="${(d.modes || []).includes(m)}">${esc(m)}</button>`).join("")}</div>
-    <p class="note">${(d.modes || []).length ? "In any other mode what it finds is kept, and nobody is told." : "None picked, so it always counts."}${site && site.mode ? ` ${esc(site.site)} is in mode ${esc(site.mode)} now.` : ""}</p>`) : "";
+function modeField(d, site, own) {
+  const on = d.modes || [], mine = own ? own.modes : [], rest = [...new Set([...(site ? site.modes : []), ...on.filter(m => !mine.includes(m))])];
+  const group = names => `<div class="picks" role="group">${names.map(m => `<button type="button" data-mode="${esc(m)}" aria-pressed="${on.includes(m)}">${esc(m)}</button>`).join("")}</div>`;
+  const now = (whose, x) => x && x.mode ? ` ${esc(whose)} is in mode ${esc(x.mode)} now.` : "";
+  if (!mine.length && !rest.length) return "";
+  return field("Only in these modes" + mark(d, "modes"), `${mine.length ? `<p class="label">Its own</p>${group(mine)}` : ""}${mine.length && rest.length ? `<p class="label">Of the whole site</p>` : ""}${rest.length ? group(rest) : ""}
+    <p class="note">${on.length ? "In any other mode what it finds is kept, and nobody is told." : "None picked, so it always counts."}${mine.length && rest.length ? " Pick its own or the site's, not both." : ""}${now("It", own)}${site ? now(site.site, site) : ""}</p>`);
 }
 const picks = (name, map, now, more = "") => `<div class="picks ${more}" role="group">` + Object.entries(map).map(([k, x]) =>
   `<button type="button" data-set="${name}" data-to="${esc(k)}" aria-pressed="${k === String(now)}">${x}</button>`).join("") + `</div>`;

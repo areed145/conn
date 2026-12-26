@@ -95,6 +95,16 @@ async def modes(n: Neighbors) -> Any:
         raise
 
 
+async def thing_modes(n: Neighbors) -> Any:
+    """The same of each thing with a mode of its own, such as a well in workover. None from a Sigint older than those."""
+    try:
+        return await n.get("sigint", "/ops/modes/things")
+    except NeighborError as e:
+        if e.status == 404:
+            return []
+        raise
+
+
 async def hears(n: Neighbors, site: str) -> dict[str, Any]:
     """Who can be told about an alarm at ``site``: Dispatch's triggers that hear it, and every role with who holds it
     now. One that nobody holds at this hour can still be the right one."""

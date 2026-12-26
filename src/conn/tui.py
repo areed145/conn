@@ -955,7 +955,7 @@ class ConnConsole(Switching[None]):
                 draft = await alarm_maker.new_draft(server, got.tag, pick.where)
             site = {"site": draft["site"]} if draft.get("site") else {}
             hears = await server.get("/api/hears", **site)
-            modes = await alarm_maker.modes_at(server, draft.get("site"))
+            modes = await alarm_maker.modes_for(server, draft)
         except Unreachable as e:
             self.notify(str(e), title="can't start", severity="error", timeout=12, markup=False)
             return
