@@ -7,7 +7,7 @@ from conn.app import Conn
 from conn.panels import build_panels, watches
 from conn.settings import Config
 
-from .conftest import CASE, FREEZER, SITES, Fake
+from .conftest import CASE, FREEZER, SITES, TASK, Fake
 
 
 async def test_overview_draws_every_panel(conn: Conn, fake: Fake) -> None:
@@ -114,10 +114,38 @@ async def test_cases_about_a_quiet_site_say_there_is_no_news(conn: Conn, fake: F
     assert await cases[0].rows(conn.neighbors, "adam") == [CASE, freezer]
 
 
+async def test_a_case_of_a_site_that_cant_be_reached_says_so(conn: Conn, fake: Fake) -> None:
+    """relay#356: Dispatch keeps a copy of another site's case, and says whether that site answers."""
+    copied = {"site": "hewie", "heard": "2026-12-20T08:00:00Z", "reachable": True}
+    theirs = FREEZER | {"site": "hewie", "copied": copied}
+    fake.cases = [CASE, theirs]
+    panel = build_panels(["cases"])[0]
+    assert await panel.rows(conn.neighbors, "adam") == [CASE, theirs]
+    assert (await views.case(conn.neighbors, "case_9"))["no_news"] is None
+
+    lost = theirs | {"copied": copied | {"reachable": False}}
+    fake.cases = [CASE, lost]
+    fake.sites = [SITES[0] | {"status": "quiet", "last_seen": "2026-12-19T00:00:00Z"}]  # Dispatch heard from it later
+    assert await panel.rows(conn.neighbors, "adam") == [CASE, lost | {"no_news_since": "2026-12-20T08:00:00Z"}]
+    assert (await views.case(conn.neighbors, "case_9"))["no_news"] == {
+        "site": "hewie", "since": "2026-12-20T08:00:00Z", "cut_off": True}
+
+    fake.cases = [lost | {"state": "closed"}]  # what was learned can't be written there either
+    assert (await views.case(conn.neighbors, "case_9"))["no_news"]["cut_off"]
+
+
+async def test_a_step_at_a_site_that_cant_be_reached_says_so(conn: Conn, fake: Fake) -> None:
+    fake.task = TASK | {"copied": {"site": "hewie", "heard": "2026-12-20T08:00:00Z", "reachable": False}}
+    panel = build_panels(["work"])[0]
+    assert (await panel.rows(conn.neighbors, "adam"))[0]["no_news_since"] == "2026-12-20T08:00:00Z"
+    fake.task = TASK
+    assert "no_news_since" not in (await panel.rows(conn.neighbors, "adam"))[0]
+
+
 def test_heartbeats_do_not_redraw_anything() -> None:
     from conn.live import matches
 
-    for p in build_panels(["cases", "triage", "state", "sites"]):
+    for p in build_panels(["cases", "triage", "work", "undecided", "retrospectives", "state", "sites"]):
         assert any(matches(w, "relay.lake.site.quiet") for w in watches(p, {}))
         assert not any(matches(w, "relay.hewie.site.heartbeat") for w in watches(p, {}))
 

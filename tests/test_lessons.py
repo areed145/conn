@@ -51,6 +51,13 @@ def test_one_that_was_written_shows_it_and_can_be_written_again() -> None:
     assert ">Check the &lt;breaker&gt;</textarea>" in page
 
 
+def test_nothing_can_be_written_while_its_site_cant_be_reached() -> None:
+    away = OVER | {"copied": {"site": "hewie", "reachable": False}}
+    page = run(f"return lookBack({json.dumps(away)})")
+    assert "Kitchen is &lt;cold&gt;" in page and "<button" not in page and "<textarea" not in page
+    assert "<button" in run(f"return lookBack({json.dumps(away | {'copied': {'site': 'hewie', 'reachable': True}})})")
+
+
 def test_no_other_case_asks() -> None:
     for c in (OVER | {"state": "open"}, OVER | {"facts": None}):  # still open, or an older Dispatch
         assert run(f"return lookBack({json.dumps(c)})") == ""

@@ -18,6 +18,7 @@ function lookBack(c) {
   const kept = r ? `<div class="card"><p><b>${esc(r.lesson)}</b><span class="label">${esc(r.by)} · ${when(r.at)}</span></p>${r.why ? `<p><span class="label">Why it happened</span>${esc(r.why)}</p>` : ""}
     ${(r.follow_ups || []).length ? `<p class="label">Left to do</p><ul class="facts">${r.follow_ups.map(f => `<li><a href="#/case/${encodeURIComponent(f.case_id)}">${esc(f.title)}</a></li>`).join("")}</ul>` : ""}${factsOf(c)}</div>` : "";
   const asks = owed ? `<div class="card"><p>This was a big case${(c.retrospective_because || []).length ? `: ${c.retrospective_because.map(esc).join(", ")}` : ""}. ${esc(owed)} is asked what to do better the next time.</p>${factsOf(c)}</div>` : "";
+  if (c.copied && c.copied.reachable === false) return `${kept || owed ? `<h2>Looking back</h2>` : ""}${kept}${asks}`;  // nothing can be written until its site is back
   const box = (id, says, rows, text = "", hint = "") => `<div class="field"><label class="label" for="${id}">${says}</label><textarea id="${id}" data-typed="${id}" rows="${rows}" placeholder="${hint}">${esc(text)}</textarea></div>`;
   return `${kept || owed ? `<h2>Looking back</h2>` : ""}${kept}${asks}
     ${owed ? "" : `<div class="actions"><button class="wide" id="back-on-it">${r ? "Write it again" : "Write down what you learned"}</button></div>`}

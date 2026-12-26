@@ -25,7 +25,7 @@ Tap it. Conn opens on the case, and while nobody has answered it, what to do com
 Chrome and Edge on a computer or Android also show **Accept** and **False alarm** on the notification. Accept is done there and then; if it can't be, the case
 opens and says so. False alarm
 opens Conn, to say what it was. iPhones and iPads show no buttons on these notifications. There are none on a quiet one, nor when Conn can't be asked
-if the case still waits: the sign-in ran out, or a `CONN_TOKEN` is set.
+if the case still waits: the sign-in ran out, or a `CONN_TOKEN` is set. Nor are there any while the site that works the case can't be reached.
 
 ## What to expect
 
