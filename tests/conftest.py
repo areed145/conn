@@ -92,6 +92,9 @@ class Fake:
         self.alerts: list[dict[str, Any]] = [ALERT]
         self.cases: list[dict[str, Any]] = [CASE]
         self.owed: list[dict[str, Any]] = []  # closed before somebody said what they decided
+        self.big: list[dict[str, Any]] = []  # over, and somebody is asked to look back on them
+        self.rule: dict[str, Any] | None = None  # which cases are big; None: this Dispatch is too old to say
+        self.lessons: list[dict[str, Any]] | None = None  # what Seer says earlier cases taught
         self.investigations: list[dict[str, Any]] | None = None  # Seer's; None: it is too old to have them
         self.holds: list[dict[str, Any]] = []  # Helm's
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
@@ -138,9 +141,16 @@ class Fake:
             ("dispatch", "GET", "/api/on-call"): [
                 {"role": "on-call", "people": ["adam"], "source": "rota", "until": "2026-12-28T15:00:00Z", "next": ["kate"]}
             ],
-            ("dispatch", "GET", "/cases/case_5"): next(iter(self.owed), None),
+            ("dispatch", "GET", "/cases/case_5"): next(iter([*self.owed, *self.big]), None),
             ("dispatch", "POST", "/cases/case_5/decisions"): next(iter(self.owed), None),
-            ("dispatch", "GET", "/cases"): self.owed if req.url.params.get("decision_owed_by") else [
+            ("dispatch", "POST", "/cases/case_5/retrospective"): next(iter(self.big), None),
+            ("dispatch", "POST", "/cases/case_5/retrospective/skip"): next(iter(self.big), None),
+            ("dispatch", "GET", "/api/retrospective-rule"): self.rule,
+            ("dispatch", "PUT", "/api/retrospective-rule"): self.rule,
+            ("dispatch", "DELETE", "/api/retrospective-rule"): self.rule,
+            ("seer", "GET", "/cases/case_9/lessons"): self.lessons,
+            ("dispatch", "GET", "/cases"): self.owed if req.url.params.get("decision_owed_by") else
+            self.big if req.url.params.get("retrospective_owed_by") else [
                 c for c in self.cases if req.url.params.get("triage") in (None, c.get("triage", "pending"))],
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
             ("helm", "GET", "/commands"): [COMMAND],

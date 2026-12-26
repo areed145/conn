@@ -250,3 +250,43 @@ def test_the_undecided_panel_has_only_the_viewers_own(cfg: Config, conn: Conn, f
 def test_a_decision_in_the_chain_says_what_was_decided() -> None:
     m = {"kind": "work.decision.made", "data": {"title": "Kitchen is cold", "decided": "Drive out", "by": "adam"}}
     assert (_line(m)["what"], _line(m)["by"]) == ("Drive out", "adam")
+
+
+def test_a_person_looks_back_on_a_big_case(cfg: Config, conn: Conn, fake: Fake) -> None:
+    c = TestClient(create_app(cfg, conn))
+    fake.big = [{"id": "case_5", "retrospective_owed_by": "adam"}, {"id": "case_6"}]
+    cfg.panels = ["retrospectives"]
+    rows = TestClient(create_app(cfg, Conn(cfg, conn.neighbors))).get("/api/panels/retrospectives").json()["rows"]
+    assert [r["id"] for r in rows] == ["case_5"], "an older Dispatch gives every case"
+    said = {"lesson": "Check the breaker", "why": "", "follow_ups": ["Label it"], "by": "kate"}
+    act = {"action": "write_retrospective", "target": "case_5"}
+    assert c.post("/api/act", json=act | {"fields": said}).status_code == 200
+    sent = {"by": "adam", "lesson": "Check the breaker", "follow_ups": ["Label it"]}
+    assert fake.calls[-1] == ("dispatch", "POST", "/cases/case_5/retrospective", sent)
+    r = c.post("/api/act", json=act | {"fields": {"lesson": " "}})
+    assert r.status_code == 422 and "fields.lesson" in r.json()["detail"]
+    assert c.post("/api/act", json={"action": "skip_retrospective", "target": "case_5"}).status_code == 200
+    assert fake.calls[-1] == ("dispatch", "POST", "/cases/case_5/retrospective/skip", {"by": "adam", "reason": ""})
+
+
+def test_which_cases_are_big_is_dispatchs_to_say(cfg: Config, conn: Conn, fake: Fake) -> None:
+    c = TestClient(create_app(cfg, conn))
+    assert c.get("/api/retrospective-rule").status_code == 404, "an older Dispatch"
+    fake.rule = {"rule": {"alerts": 3}, "own": {}, "changed": True, "version": 2}
+    assert c.get("/api/retrospective-rule").json() == fake.rule
+    act = {"action": "change_retrospective_rule", "fields": {"rule": {"alerts": 5}, "version": 2}}
+    assert c.post("/api/act", json=act).status_code == 200
+    assert fake.calls[-1] == ("dispatch", "PUT", "/api/retrospective-rule", {"alerts": 5})
+    assert c.post("/api/act", json={"action": "restore_retrospective_rule", "fields": {"version": 2}}).status_code == 200
+    assert fake.calls[-1][1:3] == ("DELETE", "/api/retrospective-rule")
+
+
+def test_a_case_has_what_earlier_ones_taught(cfg: Config, conn: Conn, fake: Fake) -> None:
+    c = TestClient(create_app(cfg, conn))
+    v = c.get("/api/case/case_9").json()
+    assert v["lessons"] == [] and "seer" not in v["errors"], "an older Seer has none to give"
+    fake.lessons = [{"id": "lsn_1", "title": "Freezer was warm", "body": "Shut the lid", "why": "it is from the same alarm"}]
+    assert c.get("/api/case/case_9").json()["lessons"] == fake.lessons
+    fake.down = {"seer"}
+    v = c.get("/api/case/case_9").json()
+    assert v["lessons"] == [] and v["errors"]["seer"]

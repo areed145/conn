@@ -7,6 +7,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Looking back on a big case once it is over (areed145/relay#59), and its lesson on the next case like it. In the terminal console `b`
+  shows what happened and asks what you learned, `n` says there is nothing to learn, and `g` says which cases are big. The phone has the
+  same on the case's page, above the triage queue and under **How cases are worked**. A case shows under **Learned before** what earlier
+  ones taught, and `GET /api/case/{id}` has it as `lessons`. New panel `retrospectives`, to add under `panels`; new actions
+  `write_retrospective`, `skip_retrospective`, `change_retrospective_rule` and `restore_retrospective_rule`; new route
+  `GET /api/retrospective-rule`. It needs a Dispatch with `/retrospectives` and a Seer with `/cases/{id}/lessons`; with older ones
+  nothing changes.
 - Saying what you decided on a case, and why (areed145/relay#52): `v` in the terminal console, and buttons for a step's options on the
   phone. A case shows its decisions, what each rests on and whether it followed the playbook. The new `undecided` panel, a line on Home
   and the top of the phone's page list cases that closed before you said. New action `decide_case`, and `complete_task` takes a
