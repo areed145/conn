@@ -95,13 +95,15 @@ async function thingView(id) {  // one thing: its last value, what can be asked 
   main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${values(v.state)}
     ${v.holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h)}${holdWords(h)}</p>
       <div class="actions"><button id="lift-${i}">Lift</button></div>${whyBox("lift-" + i, "Why is it safe to go on?", "Lift the hold", "lift " + h.id)}</div>`).join("")}
-    ${v.actions.length ? `<h2>Ask for</h2><div class="actions">${v.actions.map((a, i) => `<button id="do-${i}"${a.allowed ? "" : " disabled"}>${esc(verbOf(a.action))}</button>`).join("")}</div>
+    ${v.sign_in && v.actions.length ? `<h2>Ask for</h2><p class="note">Sign in first, so Helm knows it is you.</p>
+      <div class="actions"><button class="primary" id="sign-in">Sign in</button></div>` : v.actions.length ? `<h2>Ask for</h2><div class="actions">${v.actions.map((a, i) => `<button id="do-${i}"${a.allowed ? "" : " disabled"}>${esc(verbOf(a.action))}</button>`).join("")}</div>
       ${[...new Set(v.actions.filter(a => !a.allowed).flatMap(a => a.reasons.map(r => `${verbOf(a.action)}: ${r}`)))].map(r => `<p class="err">${esc(r)}</p>`).join("")}
       <div id="sure" hidden class="card"></div>` : `<p class="note">There is nothing to ask of it here.</p>`}
-    ${v.holds.length || !v.actions.length ? "" : `<div class="actions"><button id="pause">Pause it</button></div>${whyBox("pause", "Why? You can leave this empty", "Let nothing switch it")}`}
+    ${v.holds.length || !v.actions.length || v.sign_in ? "" : `<div class="actions"><button id="pause">Pause it</button></div>${whyBox("pause", "Why? You can leave this empty", "Let nothing switch it")}`}
     ${v.commands.length ? `<h2>Before</h2>${v.commands.map(c => commandRow(c, verbOf(c.action))).join("")}` : ""}
     ${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
-  v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
+  if (v.sign_in && v.actions.length) document.getElementById("sign-in").onclick = login;
+  else v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
     const box = document.getElementById("sure");
     box.innerHTML = `<p><b>${esc(verbOf(a.action))}: ${esc(v.name || v.id)}</b></p><p class="note">${takes(a)}${a.expected ? ` Helm then looks for ${wants(a.expected)}.` : ""}</p>
       <input id="for" aria-label="Why" placeholder="Why? You can leave this empty">

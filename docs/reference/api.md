@@ -2,7 +2,8 @@
 
 Served by `conn serve` on port 8090. When a token is set, every route except `/healthz`, `/`,
 `/web`, `/m/`, `/m/sw.js`, `/terminal/*`, `/static/*`, `/api/session` and the sign-in pages needs `Authorization: Bearer <CONN_TOKEN>`. Where people
-[sign in](../how-to/sign-in.md), the sign-in's cookie does too, and the token only reads. The OpenAPI page is at `/docs`.
+[sign in](../how-to/sign-in.md), the sign-in's cookie does too, and the token only reads. With `sign_in.only_for` there is no token, and
+only an action on the neighbors it names needs the cookie: `401` without it. The OpenAPI page is at `/docs`.
 
 | Route | Does |
 |---|---|
@@ -21,7 +22,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /api/live` | Server-sent events naming the panels to draw again: `{"type": "refresh", "panels": [...], "subject": ...}`, and `{"type": "status", "live": bool, "watch": {panel: [patterns]}}` when the feed connects or drops. No rows travel here. `404` when [live updates](../explanation/live.md) are off. |
 | `GET /api/case/{id}` | One case from Dispatch with what the others know about it: `{case, timeline, state, no_news, investigation, queues, errors}`. `investigation` is what Seer last found when it looked into the case (its `GET /investigations`), or null. `timeline` is Relay's chain of messages sharing the case's correlation, oldest first, with a run of per-alert messages as one line (`count`, `until`) and the first line of what Seer answered; `case.alerts` and `case.impact` are Dispatch's list of the alarms in the case and what Lattice says it affects; `state` is Relay's last values for its entities; `no_news` is `{site, since}` while the site an open case came from is quiet, else null; `queues` are the roles somebody holds now, to hand a step to. A neighbor that is down empties only its part and is named in `errors`. `404` if Dispatch has no such case, `502` if Dispatch doesn't answer. |
 | `GET /api/command/{id}` | One command from Helm, the same way: `{command, name, viewer, timeline, state, errors}`. `name` is what Lattice calls its target |
-| `GET /api/thing/{id}` | One thing in Lattice: `{id, name, state, actions, holds, commands, errors}`. `actions` is what Helm says can be asked of it now, each with the approvals it needs and whether the viewer's own counts, and `commands` its latest five |
+| `GET /api/thing/{id}` | One thing in Lattice: `{id, name, state, actions, holds, commands, errors, sign_in}`. `sign_in` is true when someone has to sign in before they ask. `actions` is what Helm says can be asked of it now, each with the approvals it needs and whether the viewer's own counts, and `commands` its latest five |
 | `GET /api/commands` | Helm's commands on one page: `{waiting, holds, recent, sites, errors}`. `recent` is the latest ten that no longer wait, and `sites` can be put on hold: those Relay hears and Helm's own |
 | `GET /api/handover?viewer=` | What the viewer would hand over now: `{viewer, draft, offers, people, roles, errors}`. `draft` and `offers` are Dispatch's; `people` and `roles` are who to choose from, from its rotas. If the draft can't be had, `draft` is null and `errors` says why |
 | `GET /api/handovers?viewer=` | The open handovers to or from the viewer: `{viewer, offers}` |

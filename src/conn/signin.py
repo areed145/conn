@@ -5,6 +5,8 @@ Conn keeps no data, so it keeps no sessions either. The provider's signed ID tok
 the page's scripts can't read, Conn checks it against the provider's published keys on every request, and it lasts as
 long as the provider made it last. When it runs out, the page goes back through the provider, which usually needs no tap.
 
+With ``only_for``, only an action on those neighbors takes a sign-in, and the rest is open to whoever reaches Conn.
+
 Without ``sign_in`` in the config nothing here applies: the viewer is the configured one, or whoever a request names.
 """
 
@@ -166,6 +168,7 @@ class Door:
         self.token = cfg.http.token
         self.cfg = cfg.sign_in
         self.provider = Provider(cfg.sign_in, transport) if cfg.sign_in else None
+        self.partly = bool(cfg.sign_in and cfg.sign_in.only_for)  # who hasn't signed in may come in; the app says what for
 
     async def who(self, request: Request) -> Viewer:
         if not self.token and self.provider is None:
@@ -180,11 +183,19 @@ class Door:
             if got and request.method != "GET":
                 self._from_our_page(request)
         if not got:
+            if self.partly:
+                return Viewer()
             raise HTTPException(401, "sign in first")
         try:
             name, _ = await self.provider.person(got)
         except SignInError as e:
+            if self.partly:
+                return Viewer()
             raise HTTPException(401, f"sign in again: {e}") from e
+        except HTTPException:  # the provider can't be asked, which must not stop what needs no sign-in
+            if self.partly:
+                return Viewer()
+            raise
         return Viewer(name, got)
 
     def _from_our_page(self, request: Request) -> None:

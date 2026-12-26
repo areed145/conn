@@ -35,6 +35,27 @@ It works with any OpenID Connect provider. The steps are for [Pocket ID](https:/
 
 Open a case link on the phone: it goes through Pocket ID and comes back to the case, with your name in the header.
 
+## Ask only for what changes equipment
+
+A sign-in goes through the provider, often over the internet, and lasts about an hour. An alarm shouldn't wait for either. With
+`only_for`, only what a person does at the neighbors it names takes a sign-in:
+
+```yaml
+sign_in:
+  # as above
+  only_for: [helm]
+neighbors:
+  helm: {url: "http://helm.local:8102", token: "${CONN_HELM_TOKEN}", sign_in: true}
+```
+
+Asking for a command, approving, rejecting, pausing and letting go on then take a signed-in person, and Helm checks that sign-in itself. The
+phone says so, goes through the provider and comes back to the same thing.
+
+Everything else is as open as [without sign-in](#sign-people-in): **whoever reaches Conn can answer cases as the `viewer`**, also someone
+whose sign-in ran out. So use it where one person's Conn is on a private network, or behind
+[a proxy that signs people in](outside.md), and not where several people answer cases. It must name every neighbor with
+`sign_in: true`, and it can't be used with `http.token`.
+
 ## What to know
 
 - **Conn stores nothing.** The provider's signed token is kept in a cookie the page's scripts can't read. It lasts as long
