@@ -12,7 +12,7 @@ labeled `conn`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | Actions on work: claim, complete with a form, triage, hand over, decide | Built; on at the lake, except saying what was decided |
 | Looking back on a big case, and its lesson on the next one like it | Built; not installed at the lake |
 | Actions on commands: ask for one, approve, reject, withdraw, pause | Built; tested against a pretend house, not installed |
-| Questions to Seer, its drafts and what it found on a case | Built; Seer runs at the lake, without its look into each case |
+| Questions to Seer, its drafts and what it found on a case | Built; Seer at the lake has no model, so it only lists lessons there, and doesn't look into cases |
 | The phone's page, with alarms, processes, places and notifications | Built; on at the lake |
 | Terminal console, in a shell and in the browser, and the web page | Built |
 | HTTP API, MCP server (`overview`, `panel`), CLI (`serve`, `mcp`, `overview`, `check`) | Built |

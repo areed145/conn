@@ -151,7 +151,8 @@ class Fake:
             ("seer", "GET", "/cases/case_9/lessons"): self.lessons,
             ("dispatch", "GET", "/cases"): self.owed if req.url.params.get("decision_owed_by") else
             self.big if req.url.params.get("retrospective_owed_by") else [
-                c for c in self.cases if req.url.params.get("triage") in (None, c.get("triage", "pending"))],
+                c for c in self.cases if req.url.params.get("triage") in (None, c.get("triage", "pending"))
+            ][: int(req.url.params.get("limit", 100))],
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
             ("helm", "GET", "/commands"): [COMMAND],
             ("helm", "GET", "/holds"): self.holds,
