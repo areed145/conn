@@ -282,10 +282,10 @@ async def test_a_sigint_that_cant_say_only_empties_this_tab(console: Any, house:
     async with app.run_test(size=(140, 45)) as p:
         await until(p, ready(app, 3))
         assert why in says(app.query_one("#status", Static))
-        await p.press("1", "2")
+        await p.press("1", "3")
         await until(p, lambda: app.tab == "places" and "places" in says(app.query_one("#status", Static)))
         house.history = None
-        await p.press("3", "r")
+        await p.press("4", "r")
         await until(p, lambda: "20 °F" in says(app.query(Trend).first()))
 
 
