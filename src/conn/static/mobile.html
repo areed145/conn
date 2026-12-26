@@ -158,6 +158,14 @@ const session = fetch("/api/session").then(r => r.json()).catch(() => ({}));
 let signIn = false;
 session.then(s => { signIn = !!s.sign_in; if (s.name) { document.getElementById("me").hidden = false; document.getElementById("me-name").textContent = s.name; } });
 const token = () => signIn ? "" : localStorage.getItem("conn-token") || "";
+/* What a person did when their sign-in had run out isn't sent again by itself. Back from the provider, the page looks as it did, so
+   it says so: also after a look that a tap starts with (`stay`), and not where the page does it again by itself (`again`). */
+const NOT_SENT = "not-sent";
+const wasNotSent = opts => { if (((opts.method || "GET") !== "GET" || opts.stay) && !opts.again) try { sessionStorage.setItem(NOT_SENT, "1"); } catch (e) {} };
+session.then(s => {
+  try { if (!s.name || !sessionStorage.getItem(NOT_SENT)) return; sessionStorage.removeItem(NOT_SENT); } catch (e) { return; }
+  toast("Your sign-in had run out, so the last thing you did wasn't sent. You are signed in again: do it once more.", 15000);
+});
 async function login() {
   if (tapped && !leaving) { leaving = true; await keepLanding(location.hash); }  // so the answers are up again after it
   location.href = "/login?next=" + encodeURIComponent(location.pathname + location.hash);
@@ -182,7 +190,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, Object.assign({headers, redirect: "manual"}, opts)).catch(() => { throw new Error(unreached(opts)); });
   if (r.type === "opaqueredirect") return signInAgain(opts.stay || (opts.method || "GET") !== "GET");
   sessionStorage.removeItem("signed-out");
-  if (r.status === 401 && signIn) return login();
+  if (r.status === 401 && signIn) { wasNotSent(opts); return login(); }
   if (r.status === 401) { const t = prompt("Conn token"); if (t) { localStorage.setItem("conn-token", t); return api(path, opts); } }
   if (!r.ok) {
     let d = await r.text();
@@ -198,7 +206,8 @@ function priority(c) { const p = String(c.priority || ""); return p && `<span cl
 function when(t) { if (!t) return ""; const d = new Date(t); return isNaN(d) ? esc(t) : d.toLocaleString([], {dateStyle: "short", timeStyle: "short"}); }
 function ago(s) { if (s == null) return ""; s = +s; return s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`; }
 function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`; }
-function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 4000); }
+let hiding = 0;
+function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(hiding); hiding = setTimeout(() => t.hidden = true, ms); }
 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",

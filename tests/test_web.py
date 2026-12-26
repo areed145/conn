@@ -136,3 +136,26 @@ def test_a_decision_on_the_phone_is_an_option_or_words_with_a_why(tapped: int | 
     assert NODE
     said = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
     assert json.loads(said) == got
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+@pytest.mark.parametrize("page", [PAGE, PHONE], ids=["web", "phone"])
+def test_a_tap_that_a_sign_in_swallowed_is_said(page: str) -> None:
+    """The page is back as it was, so without a word a person thinks it was done (#130)."""
+    found = page[page.index("const NOT_SENT = ") : page.index("function login() {")].removesuffix("async ")
+    script = f"""
+      const store = {{}}, said = [], toast = m => said.push(m);
+      globalThis.sessionStorage = {{getItem: k => store[k], setItem: (k, v) => store[k] = v, removeItem: k => delete store[k]}};
+      const back = async (name, opts) => {{
+        said.length = 0;
+        const session = Promise.resolve({{name: null}});
+        {{ {found} if (opts) wasNotSent(opts); }}
+        {{ const session = Promise.resolve({{name}}); {found} await session; await 0; }}
+        return said.length;
+      }};
+      (async () => console.log(JSON.stringify([await back("adam", {{method: "POST"}}), await back("adam"),
+        await back("adam", {{}}), await back("adam", {{stay: true}}), await back("adam", {{method: "POST", again: true}}),
+        await back(null, {{method: "POST"}}), await back("adam")])))();
+    """
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(out.stdout) == [1, 0, 0, 1, 0, 0, 1]  # once, and only once someone is signed in again
