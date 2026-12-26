@@ -31,7 +31,7 @@ from textual.theme import Theme
 from textual.widget import Widget
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static, TabbedContent, TabPane
 
-from . import alarm_maker, alarms_tab
+from . import alarm_maker, alarms_tab, workflows
 from . import console as C
 from .alarm_words import upper
 from .console import (
@@ -161,6 +161,9 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
         if MOVED[panel] in tabs and (offered := actions(panel)):
             keys = ", ".join(f"[b]{a.key}[/] {a.says}" for a in offered)
             out.append(f"[b]{tab}[/], {what}\n       {keys}")
+    if "cases" in tabs:
+        change = ", and change them" if "save_process" in allowed else ""
+        out.append(f"[b]Cases[/], [b]Alarms[/], any time\n       [b]s[/] the steps of each kind of case{change}")
     if BIG.name in allowed and "cases" in tabs:
         out.append(f"[b]Cases[/], any time\n       [b]{BIG.key}[/] say which cases are big")
     if "places" in tabs:
@@ -358,6 +361,8 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
         keys.append(Binding("o", "app.open_piece", "open"))
     if name == "places":
         keys.append(Binding("c", "app.chart", "chart"))
+    if name in ("cases", "alarms"):
+        keys.append(Binding("s", "app.workflows", "steps"))
     if name == "alarms":
         keys.append(Binding("n", "app.new_alarm", "new"))
         keys += [Binding(key, f"app.alarm('{what}')", says) for what, (key, says) in alarms_tab.KEYS.items()]
@@ -757,6 +762,8 @@ class ConnConsole(Switching[None]):
         """Show and take only the keys that do something to the highlighted row."""
         if action == "act" and self.tab in self.layout:
             return self._act_on(str(parameters[0])) is not None
+        if action == "workflows":
+            return "cases" in self.tabs and self.tab in ("cases", "alarms")
         if action == "big_cases":
             return BIG.name in self.allowed
         if action == "chart" and self.tab in self.layout:
@@ -854,6 +861,11 @@ class ConnConsole(Switching[None]):
 
         about = "\n".join(x for x in (title_of(row), C.what_happened(facts)) if x)
         self.push_screen(Ask(action.question, about, "keep it", LEARNED), answered)
+
+    def action_workflows(self) -> None:
+        """How each kind of case is worked, from the one the highlighted case is of."""
+        row = line.row if self.tab == "cases" and (line := self._line()) else {}
+        self.push_screen(workflows.Workflows(self.server, "save_process" in self.allowed, row.get("process")))
 
     @work(group="act")
     async def action_big_cases(self) -> None:

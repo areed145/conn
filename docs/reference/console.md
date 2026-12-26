@@ -51,6 +51,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `l` | On something on hold: lift that, and say why |
 | `a` | On Seer's answers: ask a question |
 | `n` | In Alarms: make [a new alarm](#a-new-alarm) |
+| `s` | In Cases and Alarms: [how each kind of case is worked](#workflows), and change it |
 | `e`, `o`, `u`, `l`, `x` | On an [alarm](#alarms): change it, turn it off or on, go back to the original, run a trial another week, remove it |
 | `c` | On a thing in Places: chart one of its readings in [Trends](#trends) |
 | `→`, `←`, `enter` | On a thing in [Places](#where-things-are): open it, close it, or whichever it isn't |
@@ -123,6 +124,32 @@ Nothing is saved until you choose there:
 `e` on an alarm that a person made opens the same form, and saving it keeps the alarm on. An alarm with several conditions shows them, but
 adding or changing the others is on the [phone's page](#alarms-on-the-phone), and so is Seer's draft of a new one. One made over Sigint's
 API that says more than the form can show isn't changed here, because saving would lose the rest.
+
+## Workflows
+
+![A workflow with a new step in its draft](../assets/screens/terminal-workflows.png)
+
+`s` in Cases or Alarms shows how each kind of case is worked: what opens it, then each step with who has it, how long they have and what
+happens when time runs out. In Cases it opens at the kind that the highlighted case is of. `enter` on a workflow goes to its steps, and
+`tab` goes back.
+
+| Key | Does |
+|---|---|
+| `e` or `enter` | Change the step: what is to be done, who does it, how long they have, and who gets it after that |
+| `a` | Add a step after this one |
+| `<`, `>` | Move the step earlier or later |
+| `x` | Take the step out |
+| `o` | Turn the draft on, after a question that lists what it changes |
+| `u` | Drop the draft. Without one, go back to the site's own steps |
+| `r` | Ask Dispatch again |
+| `esc` | Back to the console |
+
+Every change goes into a draft that Dispatch keeps, so nothing follows it until you turn it on. Steps that the draft changes are marked
+**new**, **changed** or **moved**. Under the steps is what Dispatch says of the draft: what keeps it from being turned on, and what to
+think about first, such as a role that nobody holds. Cases that are open keep the steps they have.
+
+If someone else saves in between, the form keeps what you typed and says so, and saving again adds yours to theirs. Seer's draft from a
+sentence is on the [phone's page](#how-cases-are-worked-on-the-phone).
 
 ## Trends
 
