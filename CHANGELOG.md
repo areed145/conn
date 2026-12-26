@@ -48,6 +48,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The `cases` and `triage` panels show every open case, up to 1,000. They stopped at the newest 50, so on a busy day the oldest waited
+  unseen (areed145/relay#341).
 - A line on the terminal console's Home clears a filter left on the tab it opens, which could hide the rows it is about (#108).
 - The terminal console's Home says when Conn has a link to a piece but doesn't read it. It showed only what the piece
   is for. What happened to a case or a command is in words, such as "command requested", instead of a message's kind (#106).
