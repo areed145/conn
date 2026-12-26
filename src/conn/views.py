@@ -164,7 +164,7 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     if cut_off(c):  # a closed one too: what was decided or learned can't be written there either
         no_news = {"site": c["copied"].get("site"), "since": c["copied"].get("heard"), "cut_off": True}
     elif site in quiet and c.get("state") == "open":
-        no_news = {"site": site, "since": quiet[site], "cut_off": False}
+        no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "lessons": learned,
             "queues": roles, "errors": errors}
 

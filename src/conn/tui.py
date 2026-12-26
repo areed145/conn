@@ -31,7 +31,9 @@ from textual.theme import Theme
 from textual.widget import Widget
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static, TabbedContent, TabPane
 
+from . import alarms_tab
 from . import console as C
+from .alarm_words import upper
 from .console import (
     ACCENT,
     ACCENT_SOFT,
@@ -51,7 +53,7 @@ from .console import (
 )
 from .panels import cut_off
 from .switcher import Switching
-from .tabs import JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
+from .tabs import ALARMS, JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
 from .trends import Pick, Reading, Shelf, TrendsPane
 
 THEME = Theme(
@@ -145,7 +147,7 @@ LEARNED = [
 APPROVALS = {"approve_command", "reject_command", "cancel_command", "request_command", "hold", "lift_hold"}
 
 
-def help_for(tabs: list[str], actions: Callable[[str], list[Action]], big: bool = False) -> str:
+def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: set[str]) -> str:
     """The keys, and under each tab only the ones this console offers there."""
     where = {
         "triage": ("Cases", "a case to triage"), "cases": ("Cases", "any case"),
@@ -159,12 +161,15 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], big: bool 
         if MOVED[panel] in tabs and (offered := actions(panel)):
             keys = ", ".join(f"[b]{a.key}[/] {a.says}" for a in offered)
             out.append(f"[b]{tab}[/], {what}\n       {keys}")
-    if big and "cases" in tabs:
+    if BIG.name in allowed and "cases" in tabs:
         out.append(f"[b]Cases[/], any time\n       [b]{BIG.key}[/] say which cases are big")
     if "places" in tabs:
         out.append("[b]Places[/]\n       [b]→[/] open, [b]←[/] close, or [b]enter[/]")
         if TRENDS in tabs:
             out[-1] += ", [b]c[/] chart it in Trends"
+    if "alarms" in tabs and "change_alarm" in allowed:
+        out.append("[b]Alarms[/], what can page you\n       [b]e[/] change, [b]o[/] turn off or on, [b]u[/] undo the change,"
+                   "\n       [b]l[/] another week of a trial, [b]x[/] remove")
     if TRENDS in tabs:
         out.append("[b]Trends[/], a panel\n       [b]a[/] add, [b]x[/] remove, [b]<[/] [b]>[/] move it, [b]enter[/] large,"
                    "\n       [b]t[/] an hour, a day or a week")
@@ -189,8 +194,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
 ROWS
 
 [b {ACCENT}]Alarms[/]
-See, make and change them on Conn's
-phone page: /m/#/alarms, at this address.
+Make one on Conn's phone page:
+/m/#/alarms, at this address.
 
 Conn sends each to the piece that owns it,
 and shows what that piece answers.
@@ -353,6 +358,8 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
         keys.append(Binding("o", "app.open_piece", "open"))
     if name == "places":
         keys.append(Binding("c", "app.chart", "chart"))
+    if name == "alarms":
+        keys += [Binding(key, f"app.alarm('{what}')", says) for what, (key, says) in alarms_tab.KEYS.items()]
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
     kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
     rows = PlaceRows if name == "places" else Rows
@@ -490,6 +497,8 @@ class ConnConsole(Switching[None]):
             try:
                 self.allowed = {a for a in info["actions"] if not self.read_only and (self.approvals or a not in APPROVALS)}
                 self.panels = {p["name"]: p for p in overview if p["name"] != HOME}  # the first tab has that name
+                if {"sigint", "dispatch"} & set(info.get("neighbors", ())):
+                    self.panels[ALARMS] = {"name": ALARMS, "title": "Alarms", "columns": [], "rows": [], "error": None}
                 viewer, site = self.server.viewer or info["viewer"], info["site"]
                 viewer += " (read only)" if self.read_only else ""
             except (KeyError, TypeError):
@@ -563,7 +572,7 @@ class ConnConsole(Switching[None]):
                 if self.opened is not None and "hierarchy" in got:  # the overview doesn't know what is open there
                     got["hierarchy"] = await self._places()
                 gone = {"rows": [], "error": "this Conn no longer has this panel"}
-                self.panels = {name: got.get(name, p | gone) for name, p in self.panels.items()}
+                self.panels = {name: p if name == ALARMS else got.get(name, p | gone) for name, p in self.panels.items()}
                 self._sort()
                 self._draw_home()
             else:
@@ -588,6 +597,8 @@ class ConnConsole(Switching[None]):
         try:
             if name == "hierarchy" and self.opened is not None:
                 return await self._places()
+            if name == ALARMS:
+                return await alarms_tab.read(self.server)
             return await self.server.get(f"/api/panels/{name}")
         except Unreachable as e:
             return self.panels[name] | {"error": str(e)}
@@ -671,6 +682,8 @@ class ConnConsole(Switching[None]):
         self.about[name] = line.about
         row, whole = line.row, self._whole(line)
         draw = C.place_view if line.panel == "hierarchy" else _every_view if key == VALUES else C.row_view
+        if line.panel == ALARMS:
+            draw = self._alarm_view
         if self.shown.get(name) != key:
             self.shown[name] = key
             view.update(draw(row))
@@ -745,6 +758,8 @@ class ConnConsole(Switching[None]):
             return BIG.name in self.allowed
         if action == "chart" and self.tab in self.layout:
             return bool(self.trends and (line := self._line()) and (line.row.get("id") or line.row.get("entity")))
+        if action == "alarm":
+            return str(parameters[0]) in self._alarm_takes()
         if action == "filter" and self.tab in (HOME, TRENDS):
             return False
         if action == "open_piece" and not parameters and self.tab in self.layout:
@@ -885,6 +900,88 @@ class ConnConsole(Switching[None]):
             self.notify("answered" if action.name == "ask" else f"sent: {action.says}", timeout=5)
         self.poll(now=True)
 
+    # -- alarms --
+    def _alarm_view(self, row: Row) -> RenderableType:
+        return alarms_tab.view(row, self.panels[ALARMS]["whole"])
+
+    def _alarm_takes(self) -> dict[str, str]:
+        """What can be done with the highlighted alarm, each with its owner's action for it."""
+        line = self._line() if self.tab == "alarms" else None
+        return alarms_tab.takes(line.row, self.panels[ALARMS]["whole"], self.allowed) if line else {}
+
+    def action_alarm(self, what: str) -> None:
+        takes, line = self._alarm_takes(), self._line()
+        if line and what in takes:
+            self._alarm(what, takes[what], line.row)
+
+    @work(group="act")
+    async def _alarm(self, what: str, action: str, row: Row) -> None:
+        """Change an alarm, after a form or a question. Its owner says no in its own words."""
+        of, title, says = row["of"], str(row["title"]), alarms_tab.KEYS[what][1]
+        asked = False  # whether the owner was asked to change it
+        maybe = "It may have been done all the same: look before you try again."
+
+        def later(got: Any) -> str:
+            return ": it counts in a moment" if (got or {}).get("pending") else ""
+
+        async def change(now: Row) -> Any:
+            fields = {"version": of["version"], "change": alarms_tab.change_of(of, now) | {"on": what != "off" and (
+                what == "on" or bool(of.get("on")))}}  # fmt: skip
+            return await self.server.act(action, of["id"], fields)
+
+        try:
+            if what == "change":
+                roles = []
+                if "to" in (of.get("can") or []):
+                    site = {"site": of["site"]} if of.get("site") else {}
+                    roles = (await self.server.get("/api/hears", **site))["roles"]
+                asks = alarms_tab.fields_of(row["kind"], of, roles)
+
+                async def send(now: Row) -> str | None:
+                    try:
+                        got = await change(now) or {}
+                    except Refused as e:
+                        return str(e)
+                    except Unreachable as e:
+                        return f"{e}. {maybe}"
+                    self.notify("saved" + later(got), timeout=5)
+                    return None
+
+                if self.tab == "alarms" and len(self.screen_stack) == 1:  # they can have gone on to something else
+                    await self.push_screen_wait(alarms_tab.Form(title, asks, send))
+                self.poll(now=True)
+                return
+            about, question = [title], {
+                "off": "Turn it off: nobody is told any more?", "on": "Turn it on?", "restore": "Go back to the original?",
+                "longer": "Run the trial another week? Nobody is told.",
+                "remove": "Remove it, and what it listed?" if of.get("stage") in ("draft", "trial") else
+                          "Remove it: nobody is told any more?",
+            }[what]  # fmt: skip
+            if what == "off":  # what else goes quiet with it
+                fields = {"version": of["version"], "change": alarms_tab.change_of(of, {}) | {"on": False}, "dry_run": True}
+                mind = await self.server.act(action, of["id"], fields)
+                about += [upper(str(x)) + "." for x in (mind or {}).get("warnings") or []]
+            if self.tab != "alarms" or len(self.screen_stack) > 1:
+                return
+            if await self.push_screen_wait(Ask(question, "\n".join(about), says, [])) is None:
+                return
+            said, asked = f"done: {says}", True
+            if what == "remove":
+                said = await alarms_tab.take_away(self.server, of)
+            elif row["kind"] == alarms_tab.MADE:
+                said = await alarms_tab.decide(self.server, of, what == "on")
+            elif what == "restore":
+                said += later(await self.server.act(action, of["id"], {"version": of["version"]}))
+            else:
+                said += later(await change({}))
+            self.notify(said, timeout=5 if len(said) < 60 else 20, markup=False)
+        except Refused as e:
+            self.notify(str(e), title=f"not done: {says}", severity="error", timeout=12, markup=False)
+        except Unreachable as e:
+            text = f"{e}. {maybe if asked else 'Nothing was changed.'}"
+            self.notify(text, title=f"no answer: {says}", severity="warning", timeout=20, markup=False)
+        self.poll(now=True)
+
     # -- the front door --
     def action_open_piece(self, name: str = "") -> None:
         """Go to a piece's own console: the one named, or the highlighted one. ``0`` does it from any tab."""
@@ -997,7 +1094,7 @@ class ConnConsole(Switching[None]):
             self.start()
 
     def action_help(self) -> None:
-        self.push_screen(Help(help_for(self.tabs, self._offered, BIG.name in self.allowed)))
+        self.push_screen(Help(help_for(self.tabs, self._offered, self.allowed)))
 
     def action_filter(self) -> None:
         box = self._base("#filter", Input)
@@ -1049,6 +1146,8 @@ def home_view(
         out += [Text(""), C.heading(pieces["title"]), C.pieces_view(pieces["rows"])]
     for name, tab in tabs.items():
         rows, error = list(lines[name].values()), errors_of(tab, panels)
+        if name == "alarms":  # they are what could happen: what did is under Alerts
+            continue
         if name == "system" and "health" in tab.panels and not error:  # its pieces are above, and what is wrong at the top
             continue
         out += [Text(""), Text.assemble((tab.title, f"bold {ACCENT}"), (f"  {_count(rows)}", DIM))]

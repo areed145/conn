@@ -20,6 +20,7 @@ from .console import ACCENT, BAD, DIM, GOOD, WARN, Row
 # What identifies a row that has no id of its own.
 PARTS = ("piece", "site", "entity", "component", "source", "role", "person")
 TRENDS = "trends"  # a tab of its own kind (conn.trends): it is drawn from no panel
+ALARMS = "+alarms"  # the panel under Alarms: the console makes it from what the owners list (conn.alarms_tab)
 VALUES = "+values"  # the key of the row in Places that every last value is under
 
 
@@ -143,6 +144,21 @@ def _case_acts(case: Row, waiting: bool = False) -> tuple[tuple[str, Row], ...]:
     return (("triage" if waiting or case.get("triage") == "pending" else "undecided", case), ("cases", case))
 
 
+def alarms(got: Rows, _: bool) -> list[Line]:
+    """Everything that can page a person or open a case, by name. A long text is cut, so who hears stays on the screen: the
+    highlighted one is in full below."""
+    from .alarms_tab import state_cell
+
+    def cut(says: str, most: int) -> str:
+        return says if len(says) <= most else says[: most - 1].rstrip(" ,:;") + "…"
+
+    return [
+        Line(ALARMS, r, r | {"title": cut(r["title"], 44), "goes_off": cut(r["goes_off"], 32), "state": state_cell(r["state"])},
+             ((ALARMS, r),))
+        for r in got.get(ALARMS, [])
+    ]  # fmt: skip
+
+
 def places(got: Rows, every: bool) -> list[Line]:
     """Where things are. Every last value is under one row at the end, because the hierarchy only has what Lattice knows."""
     out = [Line("hierarchy", r, r) for r in got.get("hierarchy", [])]
@@ -225,6 +241,7 @@ JOINED: dict[str, Tab] = {
     "cases": Tab("Cases", ("work", "handovers", "undecided", "retrospectives", "triage", "cases", "on_call"),
                  ("title", "next", "priority", "due", "site", "mark", "no_news_since"), ("due", "state", "title"), cases),
     "alerts": Tab("Alerts", ("alerts",), few=("summary", "state", "time")),
+    "alarms": Tab("Alarms", (ALARMS,), ("title", "goes_off", "who_hears", "state"), ("state", "title"), alarms),
     "places": Tab("Places", ("hierarchy", "state"), ("name", "value", "quality", "age_s"), ("name", "value"), places),
     "approvals": Tab("Approvals", ("commands", "holds"), ("what", "state", "by", "reason", "since"),
                      ("what", "state"), approvals),

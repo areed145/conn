@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import ANY
@@ -22,6 +23,7 @@ from conn.tui import HOME, Ask, ConnConsole, Help, _form, _typed
 
 from . import conftest
 from .conftest import CASE, Fake
+from .test_alarms import NOTE
 
 ALL = ["triage", "work", "handovers", "commands", "answers", "cases", "alerts", "state", "sources", "sites", "on_call", "health"]
 
@@ -87,11 +89,12 @@ async def test_home_says_when_pages_dont_reach_who_is_on_call(console: Any, fake
         assert "pages don't reach" not in shown(app, "#home-view")
 
 
-TABS = ["cases", "alerts", "places", "approvals", "system", "answers"]
+TABS = ["cases", "alerts", "alarms", "places", "approvals", "system", "answers"]
 
 
 @pytest.mark.parametrize("size", [(140, 45), (48, 34)])
-async def test_every_tab_has_its_rows_and_the_first_in_full(console: Any, size: tuple[int, int]) -> None:
+async def test_every_tab_has_its_rows_and_the_first_in_full(console: Any, fake: Fake, size: tuple[int, int]) -> None:
+    fake.text["dispatch", "/api/standing-rules"] = json.dumps([NOTE])
     app = console()
     async with app.run_test(size=size) as p:
         await settle(app, p)
@@ -178,7 +181,7 @@ async def test_a_key_while_the_tabs_are_added_does_no_harm(console: Any, monkeyp
     monkeypatch.setattr(TabbedContent, "add_pane", add_and_press)
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
-        assert app.info and len(app.tabs) == 7
+        assert app.info and len(app.tabs) == 8
 
 
 async def test_one_panel_that_cant_be_read_doesnt_hold_up_the_others(console: Any, fake: Fake) -> None:
@@ -536,7 +539,7 @@ async def test_panels_may_have_any_name_and_can_go_away(console: Any, conn: Conn
     app = console(["home", "my.panel", "sites", "sites"], tab="my.panel")
     async with app.run_test(size=(120, 40)) as p:
         await settle(app, p)
-        assert app.tabs == [HOME, "system", "my.panel"] and app.tab == "my.panel"
+        assert app.tabs == [HOME, "alarms", "system", "my.panel"] and app.tab == "my.panel"
         assert app.query_one("#my-panel-rows", DataTable).row_count == 1
         await p.press("left_square_bracket")
         assert app.tab == "system" and app.focused is app.query_one("#system-rows")
@@ -550,7 +553,7 @@ async def test_panels_may_have_any_name_and_can_go_away(console: Any, conn: Conn
         monkeypatch.setattr(app.server, "get", fewer)
         await p.press("r")
         await settle(app, p)
-        await p.press("2")
+        await p.press("3")
         assert app.tab == "system"
 
 

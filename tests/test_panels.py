@@ -107,8 +107,7 @@ async def test_cases_about_a_quiet_site_say_there_is_no_news(conn: Conn, fake: F
     fake.sites = [SITES[0] | {"status": "quiet"}]
     for p in cases[:2]:
         assert await p.rows(conn.neighbors, "adam") == [CASE, freezer | {"no_news_since": "2026-12-20T08:00:00Z"}]
-    assert (await views.case(conn.neighbors, "case_9"))["no_news"] == {
-        "site": "hewie", "since": "2026-12-20T08:00:00Z", "cut_off": False}
+    assert (await views.case(conn.neighbors, "case_9"))["no_news"] == {"site": "hewie", "since": "2026-12-20T08:00:00Z"}
     assert (await cases[2].rows(conn.neighbors, "adam"))[0]["status"] == "quiet"
 
     fake.down.add("relay")  # Relay can't say: the cases still show

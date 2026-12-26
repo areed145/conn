@@ -97,6 +97,8 @@ def clean(v: Any) -> Any:
 class Unreachable(Exception):
     """Conn didn't answer, or not as it should; the message is for the reader."""
 
+    status: int | None = None  # what it answered with, when it did
+
 
 class Refused(Unreachable):
     """Conn, or the piece an action went to, understood and said no: nothing was done."""
@@ -127,8 +129,10 @@ class Server:
         return await self._call("GET", path, params=({"viewer": self.viewer} if self.viewer else {}) | params)
 
     async def act(self, action: str, target: str | None, fields: Row) -> Any:
+        # Sigint can take a minute over an alarm: it waits for a run that is going on
+        patience = 120 if action == "ask" else 75 if "alarm" in action else 20
         body = {"action": action, "target": target, "fields": fields, "viewer": self.viewer}
-        return await self._call("POST", "/api/act", json=body, timeout=120 if action == "ask" else 20)
+        return await self._call("POST", "/api/act", json=body, timeout=patience)
 
     async def live(self) -> AsyncIterator[Row]:
         """What Conn says to read again, until the connection ends."""
@@ -156,7 +160,9 @@ class Server:
                     detail = "; ".join(f"{e['loc'][-1]}: {e['msg']}" for e in detail)
             except (ValueError, LookupError, TypeError):
                 detail = clean(body[:200])
-            raise kind(detail if isinstance(detail, str) and detail else f"{r.status_code}: {detail or r.reason_phrase}")
+            no = kind(detail if isinstance(detail, str) and detail else f"{r.status_code}: {detail or r.reason_phrase}")
+            no.status = r.status_code
+            raise no
 
     async def close(self) -> None:
         await self.http.aclose()
