@@ -51,7 +51,8 @@ def test_the_terminal_console_can_be_off_open_or_signed_in(cfg: Config, conn: Co
     r = client(cfg, conn).get("/", follow_redirects=False)
     assert r.is_redirect and r.headers["location"] == "web" and len(commands) == 4
     cfg.http.console, cfg.http.token = True, None
-    cfg.sign_in = SignInConfig(issuer="https://id", client_id="conn", url="https://conn")  # nothing for it to read with
+    cfg.sign_in = SignInConfig(issuer="https://id", client_id="conn", url="https://conn")
+    cfg.http.console_sign_in = False  # open to anyone, with nothing for it to read with
     assert client(cfg, conn).get("/", follow_redirects=False).is_redirect and len(commands) == 4
 
 

@@ -12,7 +12,7 @@ import contextlib
 import json
 import logging
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -67,25 +67,33 @@ class Conn:
         return await render(p, self.neighbors.as_person(token), viewer or self.cfg.viewer)
 
 
-def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
+def _serve_terminal(app: FastAPI, cfg: Config, door: Door) -> bool:
     """Serve the terminal console at ``/``, reading this Conn over its own API. False when it can't be."""
-    if not cfg.http.console or (cfg.sign_in and not cfg.http.token):  # it reads with the token, and there is none
+    if not cfg.http.console:
+        return False
+    signed_in = bool(cfg.sign_in and cfg.http.console_sign_in)  # each person's console reads and acts with their own sign-in
+    if cfg.sign_in and not signed_in and not cfg.http.token:  # it would read with the token, and there is none
         return False
     try:
         from .tabs import JOINED, TRENDS
-        from .terminal import mount
+        from .terminal import People, Person, mount
         from .tui import HOME
     except ImportError as e:
         log.warning("the terminal console needs the tui extra (%s); serving the web pages only", e)
         return False
     host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(cfg.http.host, cfg.http.host)
     command = [sys.executable, "-m", "conn", "--url", f"http://{f'[{host}]' if ':' in host else host}:{cfg.http.port}"]
-    if not cfg.http.console_sign_in or not cfg.http.token:
+
+    async def who(cookies: Mapping[str, str]) -> Person | None:
+        known = await door.signed_in(cookies)
+        return Person(known[0], {"CONN_TOKEN": known[1]}, known[2]) if known else None
+
+    if not signed_in and (not cfg.http.console_sign_in or not cfg.http.token):
         # Nobody has said who they are, so it shows things only; and an approved command changes equipment, whatever is set.
         command.append("--no-approvals" if cfg.http.console_act else "--read-only")
-    mount(app, piece="conn", command=command, env={"CONN_TOKEN": cfg.http.token} if cfg.http.token else {},
-          token=cfg.http.token, sign_in=cfg.http.console_sign_in, limit=cfg.http.consoles,
-          tabs=[HOME, TRENDS, *JOINED, *cfg.panels, *(f"{p}-panel" for p in cfg.panels)])
+    mount(app, piece="conn", command=command, env={"CONN_TOKEN": cfg.http.token} if cfg.http.token and not signed_in else {},
+          token=cfg.http.token, sign_in=cfg.http.console_sign_in, people=People(who) if signed_in else None,
+          limit=cfg.http.consoles, tabs=[HOME, TRENDS, *JOINED, *cfg.panels, *(f"{p}-panel" for p in cfg.panels)])
     return True
 
 
@@ -106,7 +114,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     door = app.state.door = Door(cfg, transport)
     mount_sign_in(app, door)
     mount_basics(app, lambda: {"ok": True, "site": cfg.site})
-    if not _serve_terminal(app, cfg):
+    if not _serve_terminal(app, cfg, door):
 
         @app.get("/", include_in_schema=False)
         async def console() -> RedirectResponse:

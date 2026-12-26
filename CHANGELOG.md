@@ -38,6 +38,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Where people sign in with a provider, the terminal console opens with that sign-in and acts as the person (#134). Before, it asked for the
+  `CONN_TOKEN` and only showed things, or wasn't there without one. A screen that nobody signs in at needs
+  `http.console_sign_in: false` now.
 - The project pages say what is built and what is on at the lake house (areed145/relay#290, areed145/relay#336, areed145/relay#31).
 - The terminal console has a tab for each question instead of one for each panel: Home, Cases, Alerts, Places, Approvals and System, and
   Seer's answers when that panel is on. Cases lists what is open in one place, with yours first, and System puts what doesn't work at the top. The
@@ -52,6 +55,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A reload of the terminal console in the browser comes back to its tab again, not to Home, also after a new sign-in (#134).
 - After a sign-in ran out, a tap went through the provider and back to the same page without being sent, and nothing said so. The phone and
   the web page say it now, and to do it once more (#130).
 - The `cases` and `triage` panels show every open case, up to 1,000. They stopped at the newest 50, so on a busy day the oldest waited

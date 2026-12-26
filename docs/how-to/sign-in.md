@@ -40,6 +40,8 @@ Open a case link on the phone: it goes through Pocket ID and comes back to the c
 - **Conn stores nothing.** The provider's signed token is kept in a cookie the page's scripts can't read. It lasts as long
   as the provider made it last, an hour with Pocket ID. Then the page goes back through the provider, which asks for
   a passkey only if it has forgotten you too. What you tapped just then isn't sent, and the page says so when it is back.
+- **The terminal console** opens with the same sign-in, and acts as you. It
+  [starts again](../reference/console.md#in-the-browser) when the hour is over.
 - **The shared token only reads** once sign-in is on. Agents and wall screens keep using it.
 - **Actions are only taken from the page at `url`.** Opened at another address, such as the machine's IP, Conn sends you to
   `url` when you sign in.

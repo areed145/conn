@@ -17,7 +17,7 @@ from jwt.algorithms import RSAAlgorithm
 
 from conn.app import Conn, create_app
 from conn.settings import Config
-from conn.signin import COOKIE, FLOW, local_path
+from conn.signin import COOKIE, FLOW, LEEWAY, local_path
 
 from .conftest import Fake
 
@@ -203,3 +203,22 @@ def test_without_sign_in_nothing_changes(cfg: Config, conn: Conn, fake: Fake) ->
     assert c.get("/login").status_code == 404
     assert c.post("/api/act", json=APPROVE | {"viewer": "sam"}).status_code == 200
     assert fake.calls[-1][3]["by"] == "sam"
+
+
+async def test_the_terminal_console_is_the_signed_in_persons(c: TestClient, cfg: Config, provider: Provider,
+                                                             monkeypatch: pytest.MonkeyPatch) -> None:
+    """It gets their own sign-in and never the shared token, and may do what they may (#134)."""
+    assert c.get("/terminal/session").json() == {"ok": False, "login": "/login", "name": None}
+    assert c.post("/terminal/session", json={"token": "shared"}).status_code == 403
+    sign_in(c, provider)
+    assert c.get("/terminal/session").json()["name"] == "bea"
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr("conn.terminal.mount", lambda app, **kw: seen.update(kw))
+    create_app(c.app.state.conn.cfg, c.app.state.conn, transport=httpx.MockTransport(provider))  # type: ignore[attr-defined]
+    assert seen["env"] == {} and not {"--read-only", "--no-approvals"} & set(seen["command"])
+    token = provider.token()
+    person = await seen["people"].who({COOKIE: token})
+    exp = jwt.decode(token, options={"verify_signature": False})["exp"]
+    assert person.name == "bea" and person.env == {"CONN_TOKEN": token} and person.until == exp + LEEWAY
+    for nobody in ({}, {COOKIE: "x"}, {COOKIE: provider.token(exp=1)}):
+        assert await seen["people"].who(nobody) is None

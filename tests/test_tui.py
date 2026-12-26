@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import ANY
@@ -681,3 +682,23 @@ async def test_a_case_that_closed_before_its_decision_asks_for_it(console: Any, 
         await p.press("1")
         await settle(app, p)
         assert "1 case closed before you said what you decided" in shown(app, "#home-view")
+
+
+async def test_a_page_opens_the_tab_in_its_address(console: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page starts without the focus. Given it back, Textual went to where it was, on Home, and Home opened over the tab."""
+    monkeypatch.setattr(ConnConsole, "is_web", True)
+    monkeypatch.setattr(ConnConsole, "open_url", lambda self, url, new_tab=True: None)
+    app = console(tab="cases")
+    get, blurred = app.server.get, asyncio.Event()
+
+    async def after_the_blur(path: str, **kw: Any) -> Any:
+        await blurred.wait()
+        return await get(path, **kw)
+
+    monkeypatch.setattr(app.server, "get", after_the_blur)
+    async with app.run_test(size=(140, 45)) as p:
+        app.post_message(events.AppBlur())
+        await p.pause(0.1)
+        blurred.set()
+        await settle(app, p)
+        assert app.tab == "cases" and app.app_focus

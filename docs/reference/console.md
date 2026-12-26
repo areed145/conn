@@ -118,9 +118,10 @@ hasn't arranged any. There can be 24.
   having no token at all. Such a console only shows things. With `http.console_act: true` whoever opens it can also
   accept, decline, merge, claim, complete, hand off, answer handovers and ask, all as Conn's `viewer`. It never offers to approve,
   reject, pause or lift: for those use the web page, the phone's page, or `conn` in a shell.
-- **Where people [sign in](../how-to/sign-in.md) with a provider,** the terminal console only reads, because the token it uses may
-  only read there. People act from the web page and the phone's page. With no `CONN_TOKEN` it can't read either, so it isn't
-  served and `/` goes to the web page.
+- **Where people [sign in](../how-to/sign-in.md) with a provider,** the page goes through that sign-in in place of the token, and the
+  console reads and acts as that person, approvals too. When the sign-in runs out, an hour with Pocket ID, the page goes back through
+  the provider and opens the same tab again; what was typed and not sent is lost. With `http.console_sign_in: false` it stays open to
+  anyone and only shows things, and it needs a `CONN_TOKEN` to read with; without one `/` goes to the web page.
 - **Behind a proxy,** pass WebSockets and the `Host` header on. See [Open Conn from outside](../how-to/outside.md).
 
 ![The console on a phone](../assets/screens/terminal-phone.png){ width="320" }
