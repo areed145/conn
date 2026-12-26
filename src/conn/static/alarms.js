@@ -295,7 +295,7 @@ async function showPace(newest) {
 const saysPace = every => { const t = lasts(every); return `The page can come up to ${t} later than this, because readings are checked every ${t}.`; };
 /* Which modes an alarm applies in, of those its thing or its site has: none pressed is all of them. Sigint goes by the mode of one
    of the two, the one that has all the names, so names of both at once would hold nothing back. */
-const ownModes = (d, rows) => [d.watch, d.thing, d.was].map(x => x && x.entity && rows.find(m => m.entity === x.entity)).find(Boolean) || null;
+const ownModes = (d, rows) => (joined(d) ? [d.was, d.watch, d.thing] : [d.watch, d.thing, d.was]).map(x => x && x.entity && rows.find(m => m.entity === x.entity)).find(Boolean) || null;
 function pressed(on, m, lists) {
   if (on.includes(m)) return on.filter(x => x !== m);
   const same = lists.filter(l => l.includes(m));
