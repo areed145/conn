@@ -340,7 +340,7 @@ async def holds(n: Neighbors) -> list[dict[str, Any]] | None:
         if h.get("site"):
             return f"everything at {h['site']}"
         if h.get("target"):
-            return str(called.get(h["target"], h["target"]))
+            return str(called.get(h["target"], h["target"])) + (" and its parts, for work" if h.get("for_work") else "")
         c = waiting.get(h.get("command_id") or "")
         return f"{called.get(c['target'], c['target'])}: {c['action']}" if c else str(h.get("command_id"))
 

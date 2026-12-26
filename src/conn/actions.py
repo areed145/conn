@@ -112,7 +112,7 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     if action == "lift_hold":
         if not str(fields.get("reason") or "").strip():
             raise ValueError("lift_hold needs fields.reason: why it is safe to go on")
-        return {"by": viewer, "reason": str(fields["reason"])}
+        return {"by": viewer, "reason": str(fields["reason"])} | ({"override": True} if fields.get("override") is True else {})
     if action == "test_reach":
         if not fields.get("channel") or not fields.get("address"):
             raise ValueError("test_reach needs fields.channel and fields.address: one of the viewer's ways")
@@ -176,7 +176,16 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         scope = HOLDS.get(str(fields.get("on") or "command"))
         if scope is None or not target:
             raise ValueError("hold needs a target, and fields.on: command, thing or site")
-        return await n.post(neighbor, path, {scope: target, "by": viewer, "reason": str(fields.get("reason") or "")})
+        if not (for_work := fields.get("for_work") is True):
+            return await n.post(neighbor, path, {scope: target, "by": viewer, "reason": str(fields.get("reason") or "")})
+        if scope != "target":
+            raise ValueError("a hold for work is on a thing: fields.on is thing")
+        placed = await n.post(neighbor, path, {scope: target, "for_work": for_work, "by": viewer,
+                                               "reason": str(fields.get("reason") or "")})
+        if not (isinstance(placed, dict) and placed.get("for_work")):  # an older Helm leaves out what it doesn't know
+            raise ValueError("This Helm is too old to hold the parts of a thing. It paused this thing alone, so its parts can "
+                             "still run, and someone else can lift it")
+        return placed
     if action == "draft_process":
         if not target:
             raise ValueError("draft_process needs a target: the process's name")

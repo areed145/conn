@@ -5,8 +5,8 @@ const STATES = {pending: "waiting for approval", blocked: "blocked", rejected: "
   running: "running", succeeded: "ran", failed: "failed"};
 const PROOF = {waiting: "Checking that it worked", confirmed: "It worked", unconfirmed: "Not seen to work"};
 const called = c => c.name || c.target;
-const holdWords = h => `on hold by ${esc(h.by)}${h.reason ? `: ${esc(h.reason)}` : ""}`;
-const holdScope = h => h.site ? `Everything at ${esc(h.site)} is ` : h.target ? "Everything to this thing is " : "This command is ";
+const holdWords = h => `on hold by ${esc(h.by)}${h.for_work ? ", who is working on it" : ""}${h.reason ? `: ${esc(h.reason)}` : ""}`;
+const holdScope = h => h.for_work ? "This thing and its parts are " : h.site ? `Everything at ${esc(h.site)} is ` : h.target ? "Everything to this thing is " : "This command is ";
 
 function askWhy(key, words, needed, send) {  // a button that opens a box for why, and sends it at the second tap
   const box = document.getElementById("why-" + key), text = box.querySelector("textarea");
@@ -19,6 +19,22 @@ function askWhy(key, words, needed, send) {  // a button that opens a box for wh
 }
 const whyBox = (key, hint, button, about = key) => `<div id="why-${key}" hidden><textarea rows="2" data-typed="${esc(about)}" aria-label="${esc(hint)}" placeholder="${esc(hint)}"></textarea>
   <div class="actions"><button class="primary wide">${esc(button)}</button></div></div>`;
+
+/* Lifting a hold. One for work is its person's to lift, once they are clear. Anyone else is asked how they know that nobody is
+   at the equipment, and Helm tells whose hold it was. */
+function lifts(h, viewer) {
+  if (!h.for_work) return ["Lift", "Why is it safe to go on?", "Lift the hold", "Say why it is safe to go on"];
+  if (h.by === viewer) return ["I'm done", "Anything to add? You can leave this empty", "I'm clear of it: lift the hold", ""];
+  return [`Lift it for ${h.by}`, `Ask ${h.by} first. How do you know that nobody is at it?`, "Nobody is at it: lift the hold", "Say how you know that nobody is at it"];
+}
+function liftBox(h, i, viewer) {
+  const [button, hint, sure] = lifts(h, viewer);
+  return `<div class="actions"><button id="lift-${i}">${esc(button)}</button></div>${whyBox("lift-" + i, hint, sure, "lift " + h.id)}`;
+}
+const askLift = (holds, viewer) => holds.forEach((h, i) => {
+  const words = lifts(h, viewer)[3], other = h.for_work && h.by !== viewer;
+  askWhy("lift-" + i, words, !!words, reason => act("lift_hold", h.id, {reason: reason || "I'm clear of it", ...(other ? {override: true} : {})}));
+});
 
 // The values an action needs, and those a command was given: whoever approves it reads them first.
 const PARAMS = {temperature: "Temperature", target_temp_low: "Heat to", target_temp_high: "Cool to"};
@@ -47,14 +63,14 @@ async function commandView(id) {
     ${(c.reasons || []).length && !waits ? `<div class="card">${c.reasons.map(r => `<p class="err">${esc(r)}</p>`).join("")}</div>` : ""}
     ${c.error ? `<p class="err">${esc(c.error)}</p>` : ""}
     ${holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h)}${holdWords(h)}</p>
-      <div class="actions"><button id="lift-${i}">Lift</button></div>${whyBox("lift-" + i, "Why is it safe to go on?", "Lift the hold", "lift " + h.id)}</div>`).join("")}
+      ${liftBox(h, i, v.viewer)}</div>`).join("")}
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
     ${waits ? `<div class="actions">${holds.length ? "" : `<button class="primary" id="approve">Approve</button>`}${mine ? `<button id="withdraw">Withdraw</button>` : `<button id="reject">Reject</button>`}
       ${c.holds ? `<button id="pause">Pause</button>` : ""}</div>
       ${mine ? "" : whyBox("reject", "Why shouldn't it run?", "Reject it")}${whyBox("pause", "Why? You can leave this empty", "Pause this command")}` : ""}
     ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}
     <p class="note">${esc(c.target)}</p>`;
-  holds.forEach((h, i) => askWhy("lift-" + i, "Say why it is safe to go on", true, reason => act("lift_hold", h.id, {reason})));
+  askLift(holds, v.viewer);
   if (waits) {
     const yes = document.getElementById("approve");
     if (yes) yes.onclick = () => act("approve_command", c.id);
@@ -78,13 +94,13 @@ async function commandsView() {
   main.innerHTML = `<h1>Commands</h1>
     ${v.holds.length ? `<h2>On hold</h2>` + v.holds.map((h, i) => `<div class="card"><p><b>${esc(h.what)}</b></p>
       <p class="meta"><span>${holdWords(h)}</span><span>${when(h.at)}</span></p>
-      <div class="actions"><button id="lift-${i}">Lift</button></div>${whyBox("lift-" + i, "Why is it safe to go on?", "Lift the hold", "lift " + h.id)}</div>`).join("") : ""}
+      ${liftBox(h, i, v.viewer)}</div>`).join("") : ""}
     <h2>Waiting for approval</h2>${v.waiting.map(c => commandRow(c, called(c))).join("") || `<p class="note">Nothing is waiting.</p>`}
     ${free.length ? `<h2>Stop everything</h2>${free.map((s, i) => `<div class="actions"><button class="wide" id="site-${i}">Pause everything at ${esc(s)}</button></div>
       ${whyBox("site-" + i, "Why? You can leave this empty", "Pause it", "pause " + s)}`).join("")}<p class="note">No command to anything there runs until an approver lifts it.</p>` : ""}
     ${v.recent.length ? `<h2>Before</h2>${v.recent.map(c => commandRow(c, called(c))).join("")}` : ""}
     ${errors(v.errors)}`;
-  v.holds.forEach((h, i) => askWhy("lift-" + i, "Say why it is safe to go on", true, reason => act("lift_hold", h.id, {reason})));
+  askLift(v.holds, v.viewer);
   free.forEach((s, i) => askWhy("site-" + i, "", false, reason => act("hold", s, {on: "site", reason})));
   putTyped();
 }
@@ -115,16 +131,25 @@ function paramValue(p, said) {
   return x;
 }
 
+function refusals(actions) {  // why some can't be asked for now, each reason once
+  const why = new Map();
+  for (const a of actions) if (!a.allowed) for (const r of a.reasons) why.set(r, [...new Set([...(why.get(r) || []), verbOf(a.action)])]);
+  return [...why].map(([r, verbs]) => `${verbs.join(", ")}: ${r}`);
+}
+
 async function thingView(id) {  // one thing: its last value, what can be asked of it, and what was
   const here = turn, v = await api("/api/thing/" + encodeURIComponent(id));
+  const works = await helmHere() && !v.errors.helm && !v.holds.some(h => h.for_work && h.by === v.viewer);
   if (here !== turn) return;
   main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${values(v.state)}
     ${v.holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h)}${holdWords(h)}</p>
-      <div class="actions"><button id="lift-${i}">Lift</button></div>${whyBox("lift-" + i, "Why is it safe to go on?", "Lift the hold", "lift " + h.id)}</div>`).join("")}
+      ${liftBox(h, i, v.viewer)}</div>`).join("")}
     ${v.actions.length ? `<h2>Ask for</h2><div class="actions">${v.actions.map((a, i) => `<button id="do-${i}"${a.allowed ? "" : " disabled"}>${esc(verbOf(a.action))}</button>`).join("")}</div>
-      ${[...new Set(v.actions.filter(a => !a.allowed).flatMap(a => a.reasons.map(r => `${verbOf(a.action)}: ${r}`)))].map(r => `<p class="err">${esc(r)}</p>`).join("")}
+      ${refusals(v.actions).map(r => `<p class="err">${esc(r)}</p>`).join("")}
       <div id="sure" hidden class="card"></div>` : `<p class="note">There is nothing to ask of it here.</p>`}
     ${v.holds.length || !v.actions.length ? "" : `<div class="actions"><button id="pause">Pause it</button></div>${whyBox("pause", "Why? You can leave this empty", "Let nothing switch it")}`}
+    ${works ? `<div class="actions"><button id="work">I'm working on it</button></div>${whyBox("work", "What are you doing? You can leave this empty", "Hold it and its parts")}
+      <p class="note">Nothing in Ops OS switches it or its parts until you say you're done, or someone lifts it for you. It is not a lock: a switch on the wall still works, so isolate it first.</p>` : ""}
     ${v.commands.length ? `<h2>Before</h2>${v.commands.map(c => commandRow(c, verbOf(c.action))).join("")}` : ""}
     ${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
   v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
@@ -143,8 +168,9 @@ async function thingView(id) {  // one thing: its last value, what can be asked 
       ask(v.id, a, document.getElementById("for").value.trim(), params);
     };
   });
-  v.holds.forEach((h, i) => askWhy("lift-" + i, "Say why it is safe to go on", true, reason => act("lift_hold", h.id, {reason})));
+  askLift(v.holds, v.viewer);
   if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", v.id, {on: "thing", reason}));
+  if (works) askWhy("work", "", false, reason => act("hold", v.id, {on: "thing", for_work: true, reason}));
   putTyped();
 }
 // Asked for, and approved too where your own yes is enough: only if the page said so before the tap, and Helm still says it. Then its

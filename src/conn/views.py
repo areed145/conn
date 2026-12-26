@@ -214,6 +214,15 @@ async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
         names(n, [target]), live(n, [target], errors), helm("/actions", target=target, **({"by": viewer} if viewer else {})),
         helm("/commands", target=target, limit=5), helm("/holds")
     )  # fmt: skip
+    if work := [h["target"] for h in held if h.get("for_work")]:  # it can be on something this is part of: say what in words
+        words = {i: name for i, name in (called | await names(n, work)).items() if name}
+
+        def said(reason: Any) -> str:
+            for i, name in words.items():
+                reason = str(reason).replace(i, name)
+            return str(reason)
+
+        actions = [a | {"reasons": [said(r) for r in a.get("reasons") or []]} for a in actions]
     return {"id": target, "name": called.get(target), "state": state, "actions": actions, "commands": last,
             "holds": [h for h in held if h.get("target") == target], "errors": errors}
 

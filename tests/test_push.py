@@ -609,7 +609,7 @@ def test_a_reason_about_a_command_stays_too() -> None:
       type("t", "it is safe"); main.innerHTML = main.html; putTyped(); return shown("t");"""
     assert answering(steps) == ["it is safe", False]
     script = (STATIC / "commands.js").read_text()
-    assert script.count("  putTyped();") == 3 and script.count('"lift " + h.id') == 3
+    assert script.count("  putTyped();") == 3 and script.count('"lift " + h.id') == 1
 
 
 @needs_node

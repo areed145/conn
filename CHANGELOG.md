@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Hold equipment while you work on it (#151): **I'm working on it** on a thing's page of the phone stops every command to it and its parts
+  until you say you're done. Everyone sees who is. Someone who may approve can lift it for them, after saying how they know that
+  nobody is at it. The actions `hold` and `lift_hold` take `for_work` and `override`. It needs a Helm with holds for work; an older one
+  pauses the thing alone, and Conn says so.
 - Who has an alarm's area, and whose mode holds it back (#144), in the terminal console and on the phone. An alarm says which roles hear
   by where it is, a case says which area sent it to who has it or why none did, and one held back by a well's workover names the well.
   The alarm form offers a thing's own modes apart from its site's, from the new route `GET /api/modes/things`. A site with neither looks as it did.

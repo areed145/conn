@@ -210,6 +210,7 @@ async function act(action, target) {
   }
   if (action === "cancel_command" && !confirm(`Withdraw ${it}? It has to be asked for again.`)) return;
   if (action === "hold") { const why = prompt(`Pause ${it}? Say why, if you like.`); if (why === null) return; fields.reason = why; }
+  if (action === "lift_hold" && row.for_work) { location.href = "/m/#/commands"; return; }  // it asks who is clear of the equipment
   if (action === "lift_hold") {
     const why = prompt(`Lift ${it}. Why is it safe to go on?`); if (why === null) return;
     if (!why.trim()) return toast("Not lifted: say why");
