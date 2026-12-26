@@ -365,6 +365,8 @@ def _looked_into(v: Row | None) -> list[RenderableType]:
     for h in v.get("hypotheses") or []:
         word, look = VERDICTS.get(str(h.get("verdict")), (str(h.get("verdict")), DIM))
         out.append(Text.assemble((f"{word}  ", look), (str(h.get("cause")), INK)))
+        if h.get("why"):
+            out.append(Text(f"  {h['why']}"))
         out += [Text(f"  · {facts[k]}", style=DIM) for k in h.get("evidence") or [] if k in facts]
         if h.get("check"):
             out.append(Text(f"  to settle it: {h['check']}"))

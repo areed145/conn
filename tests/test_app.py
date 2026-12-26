@@ -130,6 +130,7 @@ def test_case_view_brings_what_seer_found(cfg: Config, conn: Conn, fake: Fake) -
     drawn.print(case_view(v))
     said = drawn.export_text()
     assert "supported  The compressor stopped" in said and "· Plug, which this depends on, has an open case" in said
+    assert "  Its plug is off." in said
     assert "ruled out  Someone turned it off" in said and "not looked at: mode changes (Relay didn't answer)" in said
     drawn.print(case_view(v | {"investigation": INVESTIGATION | {"hypotheses": [], "note": "Nobody weighed them."}}))
     said = drawn.export_text()
