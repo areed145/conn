@@ -18,7 +18,7 @@ import json
 import logging
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from html import escape
 from typing import Annotated, Any
@@ -186,6 +186,17 @@ class Door:
         except SignInError as e:
             raise HTTPException(401, f"sign in again: {e}") from e
         return Viewer(name, got)
+
+    async def signed_in(self, cookies: Mapping[str, str]) -> tuple[str, str, float] | None:
+        """Who a browser's cookies say is signed in, their token, and when it stops counting (Unix time), or None."""
+        token = cookies.get(COOKIE)
+        if self.provider is None or not token:
+            return None
+        try:
+            name, claims = await self.provider.person(token)
+        except SignInError:
+            return None
+        return name, token, float(claims["exp"]) + LEEWAY
 
     def _from_our_page(self, request: Request) -> None:
         """A cookie goes along with any page's request to this host, so an action must come from Conn's own page."""

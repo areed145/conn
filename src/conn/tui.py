@@ -505,6 +505,8 @@ class ConnConsole(Switching[None]):
                 await asyncio.sleep(3)
                 continue
             tabs = self._base("#tabs", TabbedContent)
+            if self.is_web:  # a page starts without the focus, and the footer would hide the row's keys until a tap
+                self.app_focus = True  # before the tabs are added: it goes back to Home, which would open over the tab asked for
             self.layout = tabs_for(self.panels)
             self._sort()  # before the tabs are there: a key can open one while the others are added
             # Trends comes after Places, or last of the tabs that are always the same
@@ -522,8 +524,6 @@ class ConnConsole(Switching[None]):
                 if name == before:
                     await self._add_trends(tabs, info, len(self.ids) + 1)
             self.info = info
-            if self.is_web:  # a page starts without the focus, and the footer would hide the row's keys until a tap
-                self.app_focus = True
             self.where = self.sub_title = f"{site} · {viewer}"
         self._draw_home()
         self._summary()
