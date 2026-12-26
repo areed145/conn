@@ -72,7 +72,7 @@ def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
     if not cfg.http.console or (cfg.sign_in and not cfg.http.token):  # it reads with the token, and there is none
         return False
     try:
-        from .tabs import JOINED
+        from .tabs import JOINED, TRENDS
         from .terminal import mount
         from .tui import HOME
     except ImportError as e:
@@ -85,7 +85,7 @@ def _serve_terminal(app: FastAPI, cfg: Config) -> bool:
         command.append("--no-approvals" if cfg.http.console_act else "--read-only")
     mount(app, piece="conn", command=command, env={"CONN_TOKEN": cfg.http.token} if cfg.http.token else {},
           token=cfg.http.token, sign_in=cfg.http.console_sign_in, limit=cfg.http.consoles,
-          tabs=[HOME, *JOINED, *cfg.panels, *(f"{p}-panel" for p in cfg.panels)])
+          tabs=[HOME, TRENDS, *JOINED, *cfg.panels, *(f"{p}-panel" for p in cfg.panels)])
     return True
 
 
@@ -115,7 +115,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     @app.get("/api/info")
     async def info(who: Looking) -> dict[str, Any]:
         return {"version": __version__, "site": cfg.site, "viewer": who.name or cfg.viewer, "neighbors": c.neighbors.names(),
-                "panels": [p.name for p in c.panels], "actions": sorted(ACTIONS), "live": c.live.enabled}
+                "panels": [p.name for p in c.panels], "actions": sorted(ACTIONS), "live": c.live.enabled,
+                "trends": [t.model_dump() for t in cfg.trends]}
 
     @app.get("/api/live")
     async def live(who: Looking, request: Request) -> StreamingResponse:
@@ -240,6 +241,18 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def readings(who: Looking, entity: str, namespace: str | None = None) -> Any:
         """What Sigint can watch about a thing: each reading, its unit and what it is now."""
         return await asked(alarms.readings(c.neighbors.as_person(who.token), entity, namespace))
+
+    @app.get("/api/trends")
+    async def past(who: Looking, tag: list[str] = Query(), since: str = "1D") -> Any:  # noqa: B008
+        """The past of some tags to chart, each with its last reading and the limits its alarms have, from Sigint."""
+        n = c.neighbors.as_person(who.token)
+        try:
+            asked_for = {"tag": tag, "since": since}
+            return await n.call("sigint", "GET", "/ops/history", params=asked_for, timeout=18)  # the console waits 20
+        except NeighborError as e:
+            if e.status == 404:
+                raise HTTPException(502, "this Sigint is too old to show the past of a reading: update it") from e
+            raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
 
     @app.get("/api/pace")
     async def pace(who: Looking) -> Any:
