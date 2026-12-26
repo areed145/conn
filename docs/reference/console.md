@@ -50,6 +50,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `a`, `x`, `p`, `w` | On a command: approve it, reject it and say why, pause it, or withdraw your own |
 | `l` | On something on hold: lift that, and say why |
 | `a` | On Seer's answers: ask a question |
+| `n` | In Alarms: make [a new alarm](#a-new-alarm) |
 | `e`, `o`, `u`, `l`, `x` | On an [alarm](#alarms): change it, turn it off or on, go back to the original, run a trial another week, remove it |
 | `c` | On a thing in Places: chart one of its readings in [Trends](#trends) |
 | `→`, `←`, `enter` | On a thing in [Places](#where-things-are): open it, close it, or whichever it isn't |
@@ -88,6 +89,7 @@ alarm now is under **Alerts**.
 
 | Key | Does |
 |---|---|
+| `n` | Make [a new one](#a-new-alarm) |
 | `e` | Change it: its limit, how long it waits, how the page is worded, who hears. What can change depends on the alarm. A door or a switch has no number to set |
 | `o` | Turn it off or on. Off first says what else goes quiet with it. On an alarm on trial, it ends the trial and turns it on |
 | `u` | Go back to the original. There when somebody changed it |
@@ -97,8 +99,30 @@ alarm now is under **Alerts**.
 The owner of each keeps the change, and refuses one that nobody would hear or that somebody else changed first. The form then says why
 and keeps what you typed. The site's own setup is never written over.
 
-An alarm that a person made is only removed or taken out of its trial here. Making one, or changing its limit, is on the
-[phone's page](#alarms-on-the-phone).
+### A new alarm
+
+![The form for a new alarm](../assets/screens/terminal-alarm-new.png)
+
+`n` makes an alarm. Pick what it watches by part of its name, then say when it is wrong, what that means and who hears. The page's words
+fill themselves in until you type your own. Without **What to do** it is a quiet page, with no sound and no case.
+
+`enter` tries it on the past week and shows when it would have gone off:
+
+![The past week with the limit, and the one time it would have gone off](../assets/screens/terminal-alarm-try.png)
+
+Nothing is saved until you choose there:
+
+- **Turn it on.** It counts from now.
+- **Quiet trial for a week.** It watches and nobody is told. `enter` lands here instead when the alarm couldn't be tried, or would go off
+  more than once a day.
+- **Save as a draft.** It does nothing until you finish it with `e`.
+- **Change it.** Back to the form, as you left it.
+
+`esc` leaves the form, and `n` goes on where you left it until you close the console. A draft stays.
+
+`e` on an alarm that a person made opens the same form, and saving it keeps the alarm on. An alarm with several conditions shows them, but
+adding or changing the others is on the [phone's page](#alarms-on-the-phone), and so is Seer's draft of a new one. One made over Sigint's
+API that says more than the form can show isn't changed here, because saving would lose the rest.
 
 ## Trends
 

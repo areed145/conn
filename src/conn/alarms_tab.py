@@ -366,7 +366,8 @@ def takes(row: Row, v: Row, allowed: set[str]) -> dict[str, str]:
         if not v["told"]:  # who hears can't be looked after, so nothing is changed
             return {}
         trial = of.get("stage") == "trial"
-        found = {"remove": "remove_alarm"} | ({"on": "save_alarm", "longer": "save_alarm"} if trial else {})
+        found = {"change": "save_alarm", "remove": "remove_alarm"}
+        found |= {"on": "save_alarm", "longer": "save_alarm"} if trial else {}
     else:
         change, restore = f"change_{CHANGES[kind]}", f"restore_{CHANGES[kind]}"
         can = kind != RULE or bool(of.get("can"))

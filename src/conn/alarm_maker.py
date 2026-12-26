@@ -1,0 +1,457 @@
+"""Making or changing an alarm in the terminal (areed145/conn#119): one form for what it watches, when it is wrong, what that
+means and who hears, then what it would have done in the past week. Nothing is saved until a person has seen that, except a
+draft, which does nothing. How it is saved is :mod:`conn.alarm_draft`.
+"""
+
+from __future__ import annotations
+
+import contextlib
+from typing import Any
+
+from rich.console import Group, RenderableType
+from rich.text import Text
+from textual import on, work
+from textual.app import ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, VerticalScroll
+from textual.events import Resize
+from textual.widgets import Button, Input, Label, Select, SelectionList, Static
+
+from . import alarm_draft as D
+from . import alarm_words as W
+from .alarms_tab import times_with
+from .chart import chart, number
+from .console import BAD, DIM, GOOD, INK, WARN, Row, Server, Unreachable, cell, clock, dim, grid
+from .forms import Paper
+
+WORDS = ("name", "site", "role", "unit", "summary", "consequence", "response", "lasting", "within", "severity", "to", "trigger")
+KINDS = {
+    "below": "below a limit", "above": "above a limit", "falling": "falling toward a limit", "rising": "rising toward a limit",
+    "on": "on or open too long", "off": "off or shut too long", "silent": "silent",
+}  # fmt: skip
+HOW = {
+    "limit": ("0min", "5min", "10min", "15min", "30min", "1h", "2h", "6h", "12h", "1D"),
+    "trend": ("1h", "2h", "4h", "6h", "12h", "1D", "2D", "3D"),
+    "silent": ("30min", "1h", "2h", "6h", "12h", "1D", "2D"),
+}
+WITHIN = ("15min", "30min", "1h", "2h", "4h", "8h", "1D", "2D")
+SEVERITY = (("minor", "minor"), ("major", "major"), ("severe", "severe"))
+OFTEN = 7  # more times in a week than this is more than once a day
+
+
+def sort_of(kind: Any) -> str:
+    return "silent" if kind == "silent" else "trend" if kind in D.TRENDS else "limit"
+
+
+# -- what it starts from --
+async def new_draft(server: Server, tag: str, where: Row) -> Row:
+    """A new alarm on one reading. ``where`` is the thing it was picked from, as ``/api/readings`` gives it. The reading is
+    watched as a thing of its own: a role of the whole can go to another sensor when one is added or gone."""
+    space = {"namespace": where["namespace"]} if where.get("namespace") else {}
+    v = await server.get("/api/readings", entity=f"{where['tag_scheme']}={tag}", **space)
+    r = next((x for x in v["readings"] if x["tag"] == tag), None)
+    if r is None:
+        raise Unreachable("Sigint can't watch that one by itself")
+    # Before the first reading nobody knows whether it is on or off, and then one without a unit most likely is
+    flips = r["steps"] if r.get("steps") is not None else not r.get("unit") and not v.get("note")
+    now = "nothing read lately"
+    if r.get("now") is not None:
+        is_now = ("on or open" if r["now"] else "off or shut") if flips else f"{number(r['now'])} {r.get('unit') or ''}".strip()
+        now = f"{is_now} now"
+    return {
+        "watch": {"entity": v["entity"]}, "thing": {k: v[k] for k in ("entity", "namespace", "tag_scheme", "role_attribute")},
+        "name": W.bare(v["name"]), "site": v.get("site"), "role": r["role"], "unit": r.get("unit") or "", "now": now,
+        "steps": r["steps"] if r.get("steps") is not None else False if r.get("unit") else None,  # None: nobody knows yet
+        "kind": "on" if flips else "below", "limit": "", "lasting": "10min", "summary": "", "consequence": "", "response": "",
+        "severity": "major", "within": "2h", "modes": [], "to": None, "trigger": None, "quiet": False,
+    }  # fmt: skip
+
+
+async def draft_from(server: Server, alarm_id: str) -> Row | None:
+    """An alarm that is there, to change. None when it says more than the form can show."""
+    got = await server.get(D.alarm_at(alarm_id))
+    if why := got.get("errors", {}).get("dispatch"):  # who hears can't be looked after, so nothing is changed
+        raise Unreachable(f"who hears about it isn't known: {why}")
+    g = got["alarm"]
+    await _named(server, g)
+    try:
+        d = D.draft_of(g, got.get("rule"))
+        if d is None or any(not isinstance(d.get(k), str | None) for k in WORDS):
+            return None
+        if not isinstance(d.get("limit"), int | float | str | None):
+            return None
+        kind = d.get("kind")
+        d["steps"] = (False if d.get("unit") else None) if kind in (None, "silent") else kind in D.FLIPS
+        D.alarm_of(d)
+        W.lasts(d.get("lasting"))
+        return d
+    except (AttributeError, KeyError, TypeError, ValueError):  # Sigint keeps a draft as it was sent, whatever it says
+        return None
+
+
+async def _named(server: Server, g: Row) -> None:
+    """Sigint doesn't look up what a draft watches until it is on, so ask what it is: its words, its site's people and modes
+    and the unit all go by that."""
+    a, space = g["alarm"], {}
+    if a.get("namespace"):
+        space = {"namespace": a["namespace"]}
+
+    async def read(entity: Any, role: Any) -> Row:
+        v = await server.get("/api/readings", entity=entity, **space)
+        unit = next((r.get("unit") for r in v["readings"] if r["role"] == role), None)
+        return {"name": v["name"], "site": v.get("site"), "unit": unit}
+
+    if a.get("entity") and not g.get("name"):
+        g |= await read(a["entity"], a.get("role"))
+    if a.get("conditions") and not g.get("conditions"):
+        each = _leaves(a["conditions"])
+        g["conditions"] = [await read(x["entity"], x.get("role")) if x.get("entity") else {"name": x.get("place")} for x in each]
+
+
+def _leaves(c: Any) -> list[Row]:
+    if not isinstance(c, dict):
+        return []
+    some = next((c[k] for k in ("all", "any") if isinstance(c.get(k), list)), [c["not"]] if c.get("not") else None)
+    return [c] if some is None else [x for one in some for x in _leaves(one)]
+
+
+def missing(d: Row) -> str:
+    """What a person still has to say before it can be tried."""
+    if not d.get("kind"):
+        return "When is it wrong?"
+    if D.lacks_limit(d):
+        return "What is the limit? Give it as a number."
+    if any(D.lacks_limit(m) for m in d.get("more") or []):
+        return "One of the conditions has no limit yet: say it on the phone's page."
+    if not (d.get("summary") or "").strip():
+        return "What should the page say?"
+    if not d.get("severity"):
+        return "How bad is it if nobody acts?"
+    if not d.get("trigger"):
+        return "Nothing in Dispatch listens to alarms here, so nobody would hear. Set the site up first."
+    return "" if d.get("to") else "Who should hear?"
+
+
+class Maker(Paper["Row | None"]):
+    """The form. Gives what was saved, or None. What was filled in stays in ``draft`` either way."""
+
+    BINDINGS = [Binding("escape", "cancel", "leave it")]
+
+    def __init__(self, server: Server, draft: Row, hears: Row, modes: list[str]) -> None:
+        super().__init__()
+        self.server, self.draft, self.hears = server, draft, hears
+        self.modes = list(dict.fromkeys([*modes, *(draft.get("modes") or [])]))
+        d = draft
+        triggers = list(hears.get("triggers") or [])
+        if d.get("trigger") and all(t["name"] != d["trigger"] for t in triggers):
+            triggers.append({"name": d["trigger"], "process": "as it is now", "when": {}})
+        self.triggers = triggers
+        t = next((x for x in triggers if x["name"] == d.get("trigger")), None) or next(
+            (x for x in triggers if "alarm" in str(x.get("when"))), triggers[0] if triggers else None
+        )
+        d["trigger"] = t["name"] if t else None
+        usual = t.get("to") if t else None
+        roles = [r for r in hears.get("roles") or [] if r["people"] or r["role"] in (d.get("to"), usual)]
+        if not d.get("to") and any(r["role"] == usual for r in roles):
+            d["to"] = usual
+        if d.get("to") and all(r["role"] != d["to"] for r in roles):
+            roles.append({"role": d["to"], "people": []})
+        self.roles = roles
+        D.reword(d)
+
+    @property
+    def there(self) -> bool:
+        """Whether it is an alarm that is on or on trial: it would fall silent as a draft, and nobody would see why."""
+        return bool(self.draft.get("was")) and self.draft.get("stage") != "draft"
+
+    def compose(self) -> ComposeResult:
+        d = self.draft
+        head = "Change alarm" if self.there else "Finish alarm" if d.get("was") else "New alarm"
+        with VerticalScroll(can_focus=False):
+            what = "" if W.name_of(d["name"], d["role"]) == d["name"] else f" · {W.role_says(d['role']).lower()}"
+            about = f"  {d['name']}{what}"
+            yield Static(Text.assemble((head, f"bold {INK}"), about, (f"  {d.get('now') or ''}", DIM)), classes="title")
+            kinds = [k for k in KINDS if k in D.LIMITS or not D.joined(d)]
+            if (steps := d.get("steps")) is not None:  # a door has no limit, and a temperature isn't open
+                kinds = [k for k in kinds if k == "silent" or (k in D.FLIPS) == steps]
+            yield Static("When", classes="heading")
+            yield self.row("It is wrong when it is", self.pick("kind", [(KINDS[k], k) for k in kinds], d.get("kind")))
+            limit = W.num(d["limit"]) if isinstance(d.get("limit"), (int, float)) else str(d.get("limit") or "")
+            yield self.row(f"Limit ({d['unit']})" if d.get("unit") else "Limit", self.box("limit", limit))
+            yield self.row("", self.pick("lasting", self._times(), d.get("lasting")))
+            if D.joined(d):
+                yield Static(id="joined", classes="note")
+            if self.modes:
+                some = [(Text(m), m, m in (d.get("modes") or [])) for m in self.modes]
+                yield self.row("Only in these modes", SelectionList(*some, id="modes", classes="field", compact=True))
+                yield Static("None picked is all of them.", classes="note")
+            yield Static("What it means", classes="heading")
+            yield self.row("What the page says", self.box("summary", d.get("summary"), max_length=200))
+            yield self.row("Why it matters", self.box("consequence", d.get("consequence"), "The food spoils"))
+            yield self.row("What to do", self.box("response", d.get("response"), "Check the door is shut and it has power"))
+            yield self.row("How bad if nobody acts", self.pick("severity", list(SEVERITY), d.get("severity")))
+            within = [("no hurry", ""), *times_with(d.get("within"), WITHIN)]
+            yield self.row("Time to act", self.pick("within", within, d.get("within") or ""))
+            yield Static("Who hears", classes="heading")
+            yield self.row("Who", self.pick("to", [(self._who(r), r["role"]) for r in self.roles], d.get("to")))
+            loud = [("a loud page, and a case", False), ("a quiet page: no sound, no case", True)]
+            yield self.row("How", self.pick("quiet", loud, bool(d.get("quiet"))))
+            yield Static("", id="how", classes="note")
+            if len(self.triggers) > 1:
+                ways = [(f"{t['process']} ({t['name']})", t["name"]) for t in self.triggers]
+                yield self.row("How the case is worked", self.pick("trigger", ways, d["trigger"]))
+            yield Static(id="why")
+            with Horizontal(classes="buttons"):
+                yield Button("Try it on the past week", variant="primary", id="try")
+                if not self.there:
+                    yield Button("Save as a draft", id="later")
+                yield Button("Cancel", id="cancel")
+
+    @staticmethod
+    def _who(r: Row) -> str:
+        return f"{r['role']}, " + (f"now {', '.join(r['people'])}" if r["people"] else "nobody at this hour")
+
+    def _times(self) -> list[tuple[str, Any]]:
+        d = self.draft
+        return list(times_with(d.get("lasting"), HOW[sort_of(d.get("kind"))]))
+
+    def on_mount(self) -> None:
+        self._follow()
+        self.query_one("#kind" if not self.draft.get("kind") or self.draft["kind"] in (*D.FLIPS, "silent") else "#limit").focus()
+
+    # -- what is filled in --
+    @on(Select.Changed)
+    def _chosen(self, ev: Select.Changed) -> None:
+        name, value, d = str(ev.select.id), ev.value, self.draft
+        if value is Select.NULL or d.get(name) == value:
+            return
+        before = sort_of(d.get("kind"))
+        d[name] = value
+        if name == "kind" and ((now := sort_of(value)) != before or not d.get("lasting")):  # how far ahead isn't how long
+            if d.get("lasting") not in HOW[now]:
+                d["lasting"] = "10min" if now == "limit" else "6h"
+            times = self.query_one("#lasting", Select)
+            with self.prevent(Select.Changed):
+                times.set_options([(Text(says), x) for says, x in self._times()])
+                times.value = d["lasting"]
+        self._follow()
+
+    @on(Input.Changed)
+    def _typed(self, ev: Input.Changed) -> None:
+        name = str(ev.input.id)
+        if name == "limit":
+            self.draft["limit"] = ev.value.strip()
+        else:
+            self.draft[name] = ev.value
+        if name != "summary":
+            self._follow()
+
+    @on(SelectionList.SelectedChanged)
+    def _modes(self, ev: SelectionList.SelectedChanged[str]) -> None:
+        self.draft["modes"] = [m for m in self.modes if m in ev.selection_list.selected]
+
+    def _follow(self) -> None:
+        """What follows from the rest: which fields there are, and the form's own words until a person has theirs."""
+        d = self.draft
+        limited = d.get("kind") not in (*D.FLIPS, "silent")
+        self.query_one("#limit-row").display = limited
+        sort = sort_of(d.get("kind"))
+        says = {"trend": "Within", "silent": "For at least", "limit": "And has been so for"}[sort]
+        self.query_one("#lasting-says", Label).update(says)
+        D.reword(d)
+        box = self.query_one("#summary", Input)
+        if box.value != d["summary"]:
+            with self.prevent(Input.Changed):
+                box.value = d["summary"]
+        silent = not (d.get("response") or "").strip()
+        self.query_one("#quiet-row").display = not silent
+        self.query_one("#how", Static).update(
+            "One quiet page, without a sound or a case. To page out loud, say what to do about it." if silent else ""
+        )
+        if D.joined(d):
+            whole = W.says_when(D.alarm_of(d), "", D.seen_of(d))
+            self.query_one("#joined", Static).update(Text(f"{whole}. The other conditions are changed on the phone's page."))
+
+    # -- what is done with it --
+    @on(Input.Submitted)
+    @on(Button.Pressed, "#try")
+    def _enter(self) -> None:
+        if self.busy or not self.is_current:
+            return
+        if lacks := missing(self.draft):
+            return self.why(lacks)
+        self.hold("trying it on the past week")
+        self._try()
+
+    @work(group="maker")
+    async def _try(self) -> None:
+        got, why, mind = None, "", list[str]()
+        try:
+            alarm, d = D.alarm_of(self.draft), self.draft
+            try:
+                got = await self.server.attempt(alarm)
+            except Unreachable as e:
+                why = str(e)
+            fields = {"rule": D.rule_of(d), "version": d.get("ruleVersion"), "dry_run": True}
+            try:  # what Dispatch would say about who hears, while it can still be changed
+                said = await self.server.act("save_recipient", d.get("id") or D.id_of(alarm["summary"]), fields)
+                mind = [str(x) for x in (said or {}).get("warnings") or []]
+            except Unreachable as e:
+                mind = [] if e.status == 409 else [str(e)]
+        finally:
+            self.let_go()
+        if self.is_current and (stage := await self.app.push_screen_wait(Tried(self.draft, got, why, mind))):
+            self.hold("saving")
+            await self._save(stage)
+
+    @on(Button.Pressed, "#later")
+    def _later(self) -> None:
+        if not self.busy and self.is_current:
+            self.hold("saving")
+            self._save_draft()
+
+    @work(group="maker")
+    async def _save_draft(self) -> None:
+        await self._save("draft")
+
+    async def _save(self, stage: str) -> None:
+        says = "it wasn't saved"
+        try:
+            got = await D.turn_on(self.draft, self.server.act, self.server.get, stage)
+        except Unreachable as e:
+            says = str(e)
+            self.draft["moved"] = getattr(e, "moved", False)  # it can't be saved any more, so it isn't one to go on with
+        else:
+            says = ""
+            self.dismiss(got | {"stage": stage})
+        finally:
+            if says and self.is_attached:
+                self.let_go(says)
+
+    @on(Button.Pressed, "#cancel")
+    def action_cancel(self) -> None:
+        if self.is_current and not self.busy:
+            self.dismiss(None)
+
+
+def saved_says(got: Row, changed: bool) -> str:
+    """What became of it, for a person."""
+    if got["stage"] == "draft":
+        return f"draft saved, but not who hears: {got['lost']}" if got["lost"] else "draft saved"
+    if got["saved"].get("status") not in (None, "active"):
+        return "saved, but it isn't watching yet"
+    return "on trial: nobody is told" if got["stage"] == "trial" else "saved" if changed else "it's on"
+
+
+class Tried(Paper["str | None"]):
+    """What it would have done in the past week, and what to do with it: ``on``, ``trial``, ``draft``, or None to change it."""
+
+    BINDINGS = [Binding("escape", "back", "change it")]
+
+    def __init__(self, draft: Row, got: Row | None, why: str, mind: list[str]) -> None:
+        super().__init__()
+        self.draft, self.got, self.no, self.mind = draft, got, why, mind
+
+    def compose(self) -> ComposeResult:
+        d = self.draft
+        there, on_now = bool(d.get("was")) and d.get("stage") != "draft", bool(d.get("was")) and d.get("stage") == "on"
+        with VerticalScroll(can_focus=False):
+            yield Static(id="tried")
+            with Horizontal(classes="buttons"):
+                yield Button("Save the change" if on_now else "Turn it on", variant="primary", id="on")
+                if not on_now:
+                    yield Button("Quiet trial for a week", id="trial")
+                if not there:
+                    yield Button("Save as a draft", id="draft")
+                yield Button("Change it", id="back")
+
+    def on_mount(self) -> None:
+        # Enter turns nothing on that wasn't tried, or that would go off all the time
+        v = self.got
+        unsure = v is None or len(v.get("times") or []) > OFTEN or not (v.get("times") or count_of(v))
+        first = "#on" if not unsure else "#trial" if self.query("#trial") else "#back"
+        self.query_one(first).focus()
+
+    def on_resize(self, _: Resize) -> None:  # as well as the sheet's own
+        self.call_after_refresh(self._draw)
+
+    def _draw(self) -> None:
+        view = self.query_one("#tried", Static)
+        view.update(tried_view(self.draft, self.got, self.no, self.mind, max(view.content_size.width, 20)))
+
+    @on(Button.Pressed)
+    def _pressed(self, ev: Button.Pressed) -> None:
+        if self.is_current:
+            self.dismiss(None if ev.button.id == "back" else ev.button.id)
+
+    def action_back(self) -> None:
+        if self.is_current:
+            self.dismiss(None)
+
+
+def tried_view(d: Row, v: Row | None, why: str, mind: list[str], width: int) -> RenderableType:
+    a = D.alarm_of(d)
+    unit = d.get("unit") or ((v or {}).get("readings") or {}).get("unit") or ""
+    out: list[RenderableType] = [
+        Text(a["summary"], style=f"bold {INK}"),
+        grid(("goes off when", W.says_when(a, unit, D.seen_of(d))), ("who hears", W.says_who({"rule": D.rule_of(d)})),
+             *([("priority", cell("priority", v.get("priority")))] if v else [])),
+        Text(""),
+    ]  # fmt: skip
+    if v is None:
+        out.append(Text(f"It couldn't be tried: {why}", style=BAD))
+    else:
+        out += _past(d, a, v, width)
+    out += [Text(W.upper(x), style=BAD) for x in mind]
+    return Group(*out)
+
+
+def count_of(v: Row) -> int:
+    """How many readings there were to try it on."""
+    return sum(r.get("count") or 0 for r in ([c["readings"] for c in v.get("conditions") or []] or [v["readings"]]))
+
+
+def _past(d: Row, a: Row, v: Row, width: int) -> list[RenderableType]:
+    times, parts = v.get("times") or [], v.get("conditions")
+    n = len(times)
+    count = count_of(v)
+    out: list[RenderableType] = []
+    if not count and not n:
+        out.append(Text("There is nothing to try it on", style=WARN))
+    elif n:
+        often = {1: "once", 2: "twice"}.get(n, f"{n} times")
+        out.append(Text(f"It would have gone off {often} this week", style=f"bold {WARN}"))
+    else:
+        out.append(Text("It wouldn't have gone off this week", style=f"bold {GOOD}"))
+    if n > OFTEN:
+        out.append(Text("That is more than once a day. People stop looking at an alarm like that.", style=BAD))
+    pairs = [(c["readings"], {"limit": c}, f"{W.bare(c.get('name') or c.get('entity'))} · {c.get('role')}") for c in parts or []]
+    for r, of, name in pairs or [(v["readings"], a, "")]:
+        out += [dim(name)] if name else []
+        out += chart(_row(r, of), v["since"], v["until"], width, 10)
+    out += [
+        grid(*((clock(t["start"]), f"until {clock(t['end'])}" if t.get("end") else "still going on") for t in times[::-1][:6]))
+    ] if times else []  # fmt: skip
+    out += [dim(f"and {n - 6} before that")] if n > 6 else []
+    out.append(dim("Nothing was sent." + ("" if count else " No reading came in the past week.") + (
+        f" This counts every mode; it will only go off in {' or '.join(d['modes'])}." if d.get("modes") else "")))  # fmt: skip
+    return out
+
+
+def _row(r: Row, a: Row) -> Row:
+    """The readings of a try as :mod:`conn.chart` draws them. An older Sigint doesn't say what each stretch ended at."""
+    drawn = [[t, lo, hi, *(more or [hi])][:4] for t, lo, hi, *more in r.get("drawn") or []]
+    x = a.get("limit") or a.get("forecast") or {}
+    limit = {"kind": "limits" if a.get("limit") else "forecast", "low": x.get("low"), "high": x.get("high")}
+    if x.get("holds") and 0.5 in (x.get("low"), x.get("high")):
+        limit = {"kind": "conditions", "low": None, "high": None}  # a door is drawn as on and off
+    return {"unit": r.get("unit"), "now": drawn[-1][3] if drawn else None, "drawn": drawn, "limits": [limit]}
+
+
+async def modes_at(server: Server, site: Any) -> list[str]:
+    """The operating modes a site has. The alarm can be made without."""
+    with contextlib.suppress(Unreachable):
+        for m in await server.get("/api/modes"):
+            if m.get("site") == site:
+                return [str(x) for x in m.get("modes") or []]
+    return []

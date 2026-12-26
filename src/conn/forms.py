@@ -1,0 +1,95 @@
+"""What the terminal's bigger forms have in common: a sheet over the screen with a label beside each field, that holds still while
+what is on it is sent."""
+
+from __future__ import annotations
+
+from typing import Any, TypeVar
+
+from rich.text import Text
+from textual.containers import Horizontal, VerticalScroll
+from textual.events import DescendantFocus, Resize
+from textual.screen import ModalScreen
+from textual.widget import Widget
+from textual.widgets import Input, Label, Select, Static
+
+from .console import ACCENT, BAD, CANVAS, DIM, LINE, PANEL
+
+T = TypeVar("T")
+NARROW = 70  # fewer columns than this is a phone: labels go above their fields, and buttons under each other
+
+
+class Paper(ModalScreen[T]):
+    """One ``VerticalScroll`` with rows of :meth:`row`, headings and notes, a ``#why``, and a ``Horizontal`` of ``.buttons``."""
+
+    DEFAULT_CSS = f"""
+    Paper {{ align: center middle; background: {CANVAS} 60%; }}
+    Paper > VerticalScroll {{ width: 84; max-width: 96%; height: auto; max-height: 96%; padding: 1 2; background: {PANEL};
+                              border: round {ACCENT}; }}
+    Paper .buttons {{ height: auto; margin-top: 1; }}
+    Paper Button {{ margin-right: 1; min-width: 10; }}
+    Paper #why {{ color: {BAD}; height: auto; }}
+    Paper .row {{ height: auto; margin: 0; }}
+    Paper .row > Label {{ width: 24; color: {DIM}; }}
+    Paper .row.here > Label {{ color: {ACCENT}; }}
+    Paper .row > .field {{ width: 1fr; }}
+    Paper .heading {{ color: {ACCENT}; text-style: bold; margin-top: 1; }}
+    Paper .note {{ color: {DIM}; margin-left: 24; }}
+    Paper Input, Paper SelectCurrent, Paper SelectionList {{ background: {CANVAS}; }}
+    Paper Input:focus, Paper Select:focus > SelectCurrent {{ background: {LINE}; }}
+    Paper SelectionList {{ height: auto; }}
+    Paper SelectionList > .selection-list--button {{ color: {LINE}; background: {LINE}; }}
+    Paper SelectionList > .selection-list--button-highlighted {{ color: {LINE}; background: {LINE}; }}
+    Paper SelectionList > .selection-list--button-selected {{ color: {ACCENT}; background: {LINE}; }}
+    Paper SelectionList > .selection-list--button-selected-highlighted {{ color: {ACCENT}; background: {LINE}; }}
+    Paper.narrow .row {{ layout: vertical; margin-bottom: 1; }}
+    Paper.narrow .row > Label, Paper.narrow .row > .field {{ width: 100%; }}
+    Paper.narrow .note {{ margin-left: 0; }}
+    Paper.narrow .buttons {{ layout: vertical; }}
+    Paper.narrow Button {{ width: 100%; margin: 0; }}
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.busy = False
+        self.at: Widget | None = None  # what had the focus before it was busy
+
+    # -- its parts --
+    @staticmethod
+    def pick(name: str, choices: list[tuple[str, Any]], now: Any) -> Select[Any]:
+        some = [(Text(says), x) for says, x in choices]
+        known = any(x == now and type(x) is type(now) for _, x in choices)
+        value = now if known else Select.NULL
+        return Select(some, value=value, prompt="choose", allow_blank=not known, id=name, classes="field", compact=True)
+
+    @staticmethod
+    def box(name: str, now: Any, hint: str = "", max_length: int = 0) -> Input:
+        return Input(now or "", placeholder=hint, id=name, classes="field", compact=True, max_length=max_length)
+
+    @staticmethod
+    def row(says: str, field: Widget) -> Horizontal:
+        return Horizontal(Label(Text(says), id=f"{field.id}-says"), field, classes="row", id=f"{field.id}-row")
+
+    # -- what it does by itself --
+    def on_resize(self, ev: Resize) -> None:
+        self.set_class(ev.size.width < NARROW, "narrow")
+
+    def on_descendant_focus(self, ev: DescendantFocus) -> None:
+        for row in self.query(".row"):
+            row.set_class(ev.widget.parent is row, "here")
+
+    def why(self, text: str, look: str = BAD) -> None:
+        self.query_one("#why", Static).update(Text(text, style=look))
+        self.query_one("#why").scroll_visible(animate=False)
+
+    def hold(self, says: str) -> None:
+        """Nothing on the form changes or is pressed until this is over, so what is tried or saved is what it shows."""
+        self.busy, self.at = True, self.focused or self.at
+        self.query_one(VerticalScroll).disabled = True
+        self.why(says, DIM)
+
+    def let_go(self, says: str = "") -> None:
+        self.busy = False
+        self.query_one(VerticalScroll).disabled = False
+        if self.at:
+            self.at.focus()
+        self.why(says)

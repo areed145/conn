@@ -13,7 +13,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   `GET /api/case/{id}` has `cut_off`. It needs a Dispatch with `sites`; without one nothing changes.
 - **Alarms** in the terminal console (#119): everything that can page you or open a case, by name, with when it goes off, who hears and
   the steps of the case it opens. `e` moves a limit or changes who hears, `o` turns one off or on and first says what else goes quiet,
-  `u` goes back to the original, and `l`, `o` and `x` end or extend a trial. A new alarm is still made on the phone's page.
+  `u` goes back to the original, and `l`, `o` and `x` end or extend a trial.
+- A new alarm from the terminal console (#119): `n` in Alarms asks what it watches, when it is wrong and who hears, and shows what it
+  would have done in the past week before anything is saved. `e` changes one that a person made. Several conditions, and Seer's draft,
+  are still on the phone's page.
 - Looking back on a big case once it is over (areed145/relay#59), and its lesson on the next case like it. In the terminal console `b`
   shows what happened and asks what you learned, `n` says there is nothing to learn, and `g` says which cases are big. The phone has the
   same on the case's page, above the triage queue and under **How cases are worked**. A case shows under **Learned before** what earlier
