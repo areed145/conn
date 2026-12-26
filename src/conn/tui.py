@@ -890,7 +890,7 @@ class ConnConsole(Switching[None]):
     # -- keys --
     def _focus(self) -> None:
         if self.tab == TRENDS and self.trends:
-            return None if self.trends.current else self.trends.focus_one()
+            return self.trends.focus_one()
         self._base("#home-page" if self.tab == HOME else f"#{self.ids[self.tab]}-rows", Widget).focus()
 
     def action_tab(self, name: str) -> None:

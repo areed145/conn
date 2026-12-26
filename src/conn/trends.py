@@ -25,6 +25,7 @@ from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, VerticalScroll
+from textual.events import DescendantFocus
 from textual.screen import ModalScreen
 from textual.widgets import Input, OptionList, Static, TabPane
 from textual.widgets.option_list import Option
@@ -378,6 +379,7 @@ class TrendsPane(TabPane):
         self.next_at = 0.0  # when to read again, unless what was asked for changes
         self.asked: tuple[set[str], str] = (set(), "")
         self.across = 1
+        self.at = 0  # the panel with the focus, or that had it last
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(can_focus=False):
@@ -422,9 +424,15 @@ class TrendsPane(TabPane):
         empty.display = not n
         empty.update("No panels yet. Press a to add a reading, or c on a thing in Places.")
 
-    def focus_one(self, at: int = 0) -> None:
+    def on_descendant_focus(self, event: DescendantFocus) -> None:
+        if event.widget in (panels := self.panels):
+            self.at = panels.index(event.widget)
+
+    def focus_one(self, at: int | None = None) -> None:
+        """Go to a panel, or back to the one that had the focus last. It has it a moment later."""
         panels = self.panels
-        (panels[min(max(at, 0), len(panels) - 1)] if panels else self.query_one(VerticalScroll)).focus()
+        self.at = max(min(self.at if at is None else at, len(panels) - 1), 0)
+        (panels[self.at] if panels else self.query_one(VerticalScroll)).focus()
 
     # -- reading --
     def _due(self) -> bool:
