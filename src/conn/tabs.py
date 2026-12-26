@@ -35,7 +35,8 @@ def title_of(row: Row) -> str:
         return f"{row['case']}: {row.get('title')}"
     if row.get("action"):
         found = f" ({row['acts_on']})" if row.get("acts_on") else ""
-        return f"{row.get('name') or row.get('target')}{found}: {row['action']}"
+        given = f" ({row['with']})" if row.get("with") else ""
+        return f"{row.get('name') or row.get('target')}{found}: {row['action']}{given}"
     if row.get("what") and row.get("by"):
         return f"{row['what']}, on hold by {row['by']}" + (f": {row['reason']}" if row.get("reason") else "")
     return str(row.get("title") or row.get("question") or row.get("offered") or key_of(row))

@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Asking for a temperature (#123). Where Helm says an action needs values, a thing's page on the phone says what each is now and asks for the new
+  one, within the lowest and highest Helm gave. A command shows the values it was given on every screen, also in the question before it is
+  approved. It needs a Helm whose `/actions` has `params` (areed145/helm#51); with an older one nothing changes.
 - A case in the terminal console lists its steps (#118): who did each and when, the one it is on, and what is still to come.
 - **Trends** in the terminal console (#117): a panel for each reading you pick, with its value now, a chart of the last hour, day or week,
   and its alarm limits. `a` adds one, `x` removes it, `<` and `>` move it, `enter` shows it large, and `c` in Places charts a thing
