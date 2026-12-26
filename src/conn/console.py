@@ -134,6 +134,10 @@ class Server:
         body = {"action": action, "target": target, "fields": fields, "viewer": self.viewer}
         return await self._call("POST", "/api/act", json=body, timeout=patience)
 
+    async def attempt(self, alarm: Row, since: str = "7D") -> Any:
+        """When an alarm that isn't saved would have gone off. Nothing is saved or sent."""
+        return await self._call("POST", "/api/alarms/try", json={"alarm": alarm, "since": since}, timeout=75)
+
     async def live(self) -> AsyncIterator[Row]:
         """What Conn says to read again, until the connection ends."""
         try:

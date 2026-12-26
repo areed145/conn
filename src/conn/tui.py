@@ -31,7 +31,7 @@ from textual.theme import Theme
 from textual.widget import Widget
 from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static, TabbedContent, TabPane
 
-from . import alarms_tab
+from . import alarm_maker, alarms_tab
 from . import console as C
 from .alarm_words import upper
 from .console import (
@@ -168,8 +168,8 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
         if TRENDS in tabs:
             out[-1] += ", [b]c[/] chart it in Trends"
     if "alarms" in tabs and "change_alarm" in allowed:
-        out.append("[b]Alarms[/], what can page you\n       [b]e[/] change, [b]o[/] turn off or on, [b]u[/] undo the change,"
-                   "\n       [b]l[/] another week of a trial, [b]x[/] remove")
+        out.append("[b]Alarms[/], what can page you\n       [b]n[/] new, [b]e[/] change, [b]o[/] turn off or on,"
+                   "\n       [b]u[/] undo the change, [b]l[/] another week of a trial, [b]x[/] remove")
     if TRENDS in tabs:
         out.append("[b]Trends[/], a panel\n       [b]a[/] add, [b]x[/] remove, [b]<[/] [b]>[/] move it, [b]enter[/] large,"
                    "\n       [b]t[/] an hour, a day or a week")
@@ -194,8 +194,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
 ROWS
 
 [b {ACCENT}]Alarms[/]
-Make one on Conn's phone page:
-/m/#/alarms, at this address.
+Several conditions in one alarm: on Conn's
+phone page, /m/#/alarms, at this address.
 
 Conn sends each to the piece that owns it,
 and shows what that piece answers.
@@ -359,6 +359,7 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
     if name == "places":
         keys.append(Binding("c", "app.chart", "chart"))
     if name == "alarms":
+        keys.append(Binding("n", "app.new_alarm", "new"))
         keys += [Binding(key, f"app.alarm('{what}')", says) for what, (key, says) in alarms_tab.KEYS.items()]
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
     kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
@@ -419,6 +420,8 @@ class ConnConsole(Switching[None]):
         self.allowed: set[str] = set()  # the actions offered here
         self.every_value = False  # whether the last values under Places are open
         self.were_open = False  # and whether they were before a filter opened them
+        self.making: Row | None = None  # an alarm that was left half made
+        self.partly: dict[str, Row] = {}  # changes to alarms that may be saved only in part, by the alarm
         self.trends: TrendsPane | None = None  # the tab of charts, when there is a Sigint to read
         self.on_call: list[Row] = []  # who holds each role, and whether pages reach them, for Home
         self.ids: dict[str, str] = {HOME: HOME}  # each tab's widget id, by its name: a panel's can be anything
@@ -758,6 +761,8 @@ class ConnConsole(Switching[None]):
             return BIG.name in self.allowed
         if action == "chart" and self.tab in self.layout:
             return bool(self.trends and (line := self._line()) and (line.row.get("id") or line.row.get("entity")))
+        if action == "new_alarm":
+            return self.tab == "alarms" and {"save_alarm", "save_recipient"} <= self.allowed
         if action == "alarm":
             return str(parameters[0]) in self._alarm_takes()
         if action == "filter" and self.tab in (HOME, TRENDS):
@@ -912,7 +917,53 @@ class ConnConsole(Switching[None]):
     def action_alarm(self, what: str) -> None:
         takes, line = self._alarm_takes(), self._line()
         if line and what in takes:
-            self._alarm(what, takes[what], line.row)
+            if what == "change" and line.row["kind"] == alarms_tab.MADE:
+                self._make(line.row["of"]["id"])
+            else:
+                self._alarm(what, takes[what], line.row)
+
+    def action_new_alarm(self) -> None:
+        self._make(None)
+
+    @work(group="act")
+    async def _make(self, alarm_id: str | None) -> None:
+        """Make an alarm, or change one that a person made. A new one that was left half filled in is there again."""
+        draft, server = None if alarm_id else self.making, self.server
+        try:
+            if alarm_id and (draft := self.partly.get(alarm_id)) is None:
+                draft = await alarm_maker.draft_from(server, alarm_id)
+                if draft is None:
+                    says = "it says more than this form can show, so changing it here would lose some of it"
+                    self.notify(says, title="can't be changed here", severity="warning", timeout=12)
+                    return
+            elif draft is None:
+                pick = Pick(server, title="What should the alarm watch?")
+                if (got := await self.push_screen_wait(pick)) is None:
+                    return
+                draft = await alarm_maker.new_draft(server, got.tag, pick.where)
+            site = {"site": draft["site"]} if draft.get("site") else {}
+            hears = await server.get("/api/hears", **site)
+            modes = await alarm_maker.modes_at(server, draft.get("site"))
+        except Unreachable as e:
+            self.notify(str(e), title="can't start", severity="error", timeout=12, markup=False)
+            return
+        if self.tab != "alarms" or len(self.screen_stack) > 1:  # they went on to something else
+            return
+        saved = await self.push_screen_wait(alarm_maker.Maker(server, draft, hears, modes))
+        if not alarm_id:
+            self.making = None if saved or draft.get("moved") else draft
+            if self.making:
+                self.notify("n goes on where you left it", timeout=6)
+        elif saved or draft.get("moved") or not draft.get("tries"):
+            self.partly.pop(alarm_id, None)
+        else:
+            self.partly[alarm_id] = draft
+            says = "it may be saved only in part: check who hears about it, or press e to go on where you left it"
+            self.notify(says, severity="warning", timeout=15)
+        if saved:
+            says = alarm_maker.saved_says(saved, draft.get("stage") == "on")
+            self.notify(says, timeout=5 if len(says) < 60 else 15, markup=False)
+        self.poll(now=True)
 
     @work(group="act")
     async def _alarm(self, what: str, action: str, row: Row) -> None:

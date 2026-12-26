@@ -243,6 +243,7 @@ class Pick(ModalScreen["Reading | None"]):
         self.server, self.entity, self.title_says = server, entity, title
         self.things: list[Row] = []
         self.readings: list[Reading] = []
+        self.where: Row = {}  # the thing they are of, as Sigint gave it
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(can_focus=False):
@@ -289,6 +290,7 @@ class Pick(ModalScreen["Reading | None"]):
             got = await self.server.get("/api/readings", entity=thing["id"], **where)
         except Unreachable as e:
             return self.say(str(e), bad=True)
+        self.where = got
         name = str(got.get("name") or thing.get("name") or "").removeprefix(f"{got.get('site')}/")
         rows = [r for r in got.get("readings") or [] if r.get("tag")]
         self.readings = [Reading(str(r["tag"]), _called(name, str(r["role"])), r.get("unit")) for r in rows]

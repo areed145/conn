@@ -186,8 +186,8 @@ def test_what_can_be_done_goes_by_what_it_is() -> None:
     every = {"change_alarm", "restore_alarm", "change_rule", "change_piece", "restore_piece", "remove_alarm", "save_alarm"}
     assert A.takes(row("Bedroom is cold"), WHOLE, every) == {"off": "change_alarm", "change": "change_alarm"}
     assert A.takes(row("Sigint alarms"), WHOLE, every) == {"off": "change_rule"}  # a trigger is only on or off
-    assert set(A.takes(row("Attic is hot"), WHOLE, every)) == {"on", "longer", "remove"}
-    assert set(A.takes(row("Front door open"), WHOLE, every)) == {"remove"}
+    assert set(A.takes(row("Attic is hot"), WHOLE, every)) == {"change", "on", "longer", "remove"}
+    assert set(A.takes(row("Front door open"), WHOLE, every)) == {"change", "remove"}
     assert A.takes(row("Bedroom is cold"), WHOLE, set()) == {}  # a console that only looks
     old = WHOLE | {"errors": {"dispatch": "too old to list its rules"}}  # who hears of a made one is still known
     assert "remove" in A.takes(row("Attic is hot"), old, every)
