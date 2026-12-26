@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Who has an alarm's area, and whose mode holds it back (#144), in the terminal console and on the phone. An alarm says which roles hear
+  by where it is, a case says which area sent it to who has it or why none did, and one held back by a well's workover names the well.
+  The alarm form offers a thing's own modes too, from the new route `GET /api/modes/things`. A site with neither looks as it did.
 - **Alarms** in the terminal console (#119): everything that can page you or open a case, by name, with when it goes off, who hears and
   the steps of the case it opens. `e` moves a limit or changes who hears, `o` turns one off or on and first says what else goes quiet,
   `u` goes back to the original, and `l`, `o` and `x` end or extend a trial. A new alarm is still made on the phone's page.

@@ -147,7 +147,7 @@ def _made(g: Row, v: Row) -> list[RenderableType]:
         silent = "; ".join(f"{name} is silent" + (f" since {clock(at)}" if at else "") for name, at in W.says_silent(g))
         out.append(Text(f"It can't tell whether to go off. {silent}", style=BAD))
     elif active and (held := g.get("suppressed")):
-        mode = f"{g.get('site')} is in mode {W.text(held.get('mode'))} since {clock(held.get('since'))}"
+        mode = f"{W.says_held(g)} since {clock(held.get('since'))}"
         out.append(Text(f"Held back: {mode}, so nothing new is told. What it finds is kept.", style=WARN))
     elif active and W.modes_of(a) and g.get("note"):  # such as when the site's mode isn't known
         out.append(Text(str(g["note"]), style=BAD))

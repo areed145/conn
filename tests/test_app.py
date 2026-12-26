@@ -321,3 +321,18 @@ def test_a_case_has_what_earlier_ones_taught(cfg: Config, conn: Conn, fake: Fake
     fake.down = {"seer"}
     v = c.get("/api/case/case_9").json()
     assert v["lessons"] == [] and v["errors"]["seer"]
+
+
+def test_a_case_says_which_area_sent_it(cfg: Config, conn: Conn) -> None:
+    v = TestClient(create_app(cfg, conn)).get("/api/case/case_9").json()
+
+    def said() -> str:
+        drawn = Console(width=110, record=True, file=io.StringIO())
+        drawn.print(case_view(v))
+        return drawn.export_text()
+
+    assert "area" not in said()  # a site without them
+    v["case"]["area"] = {"id": "lt-n", "name": "North", "role": "north-pumper", "why": None}
+    assert "North, which north-pumper has" in said()
+    v["case"]["area"] = {"id": None, "name": None, "role": None, "why": "it is in no area"}
+    assert "It went where its process says: it is in no area" in said()

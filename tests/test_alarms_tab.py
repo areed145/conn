@@ -16,7 +16,7 @@ from textual.widgets import DataTable, Input, Select, Static
 from conn import alarm_words as W
 from conn import alarms_tab as A
 from conn.app import Conn, create_app
-from conn.console import Server
+from conn.console import Server, says_area
 from conn.neighbors import Neighbors
 from conn.settings import Config
 from conn.tabs import alarms
@@ -85,10 +85,19 @@ def test_the_terminal_says_what_the_phone_says() -> None:
     ]  # fmt: skip
     assert [W.says_stage(g) for g in stages] == js(f"{json.dumps(stages)}.map(saysStage)")
 
+    areas = [{"id": "lt-n", "name": "North", "role": "north-pumper", "why": None}, {"id": "lt-n", "role": "x"},
+             {"why": "it is in no area"}, {"id": "lt-n", "name": "North", "why": "nobody holds north-pumper"}]  # fmt: skip
+    assert [says_area(a) for a in areas] == js(f"{json.dumps(areas)}.map(saysArea)")
+    assert says_area(areas[0]) == "North, which north-pumper has"
+    held = [{"site": "field", "suppressed": s} for s in ({"mode": "home"}, {"mode": "workover", "of": "GL-12"})]
+    assert [W.says_held(g) for g in held] == js(f"{json.dumps(held)}.map(saysHeld)")
+    assert W.says_held(held[1]) == "GL-12 is in mode workover"
+
     rules = [
         NOTE, HEARS, HEARS | {"on": False}, HEARS | {"match": ["sigint.lake.alert.opened"], "to": None},
         HEARS | {"when": [{"data.severity": "major"}]}, HEARS | {"alarms": {"room-cold": {"to": "ops"}}},
         NOTE | {"match": ["ha.>", "sigint.>"], "when": [{}, {"site": ["lake", "hewie"]}]}, HEARS | {"when": []},
+        HEARS | {"areas": [{"place": "r=N", "to": "north"}, {"place": "r=M", "to": "north"}, {"place": "r=S", "to": "south"}]},
         HEARS | {"id": "trigger:p", "name": "stopped-pieces", "match": ["relay.*.piece.stopped"]},
     ]  # fmt: skip
     site: list[dict[str, Any]] = [

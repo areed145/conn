@@ -248,7 +248,9 @@ def starts_for(r: Row, g: Row | None = None) -> Row:
 def says_hearing(r: Row, g: Row | None = None) -> str:
     if r.get("kind") == "trigger":
         s = starts_for(r, g)
-        return f"Opens a case for {s.get('person') or s.get('to') or 'whoever its process says'}"
+        to = f"Opens a case for {s.get('person') or s.get('to') or 'whoever its process says'}"
+        roles = list(dict.fromkeys(str(a.get("to")) for a in r.get("areas") or []))
+        return f"{to}, or whoever has the area it is in ({', '.join(roles)})" if roles else to
     return f"{'One quiet page to' if r.get('quiet') else 'Pages'} {r.get('to') or 'whoever has the case'}"
 
 
@@ -261,6 +263,12 @@ def says_heard(g: Row, rules: list[Row]) -> str:
     if on:
         return ". ".join([says_hearing(r, g) for r in on] + ([f"{may} too"] if may else []))
     return may or ("Nobody: what tells people about it is off" if sure else "Kept, and nobody is told")
+
+
+def says_held(g: Row) -> str:
+    """Whose mode holds an alarm back: the site's, or that of one thing, such as a well in workover."""
+    held = g["suppressed"]
+    return f"{text(held.get('of')) or text(g.get('site'))} is in mode {text(held.get('mode'))}"
 
 
 def says_title(r: Row) -> str:

@@ -116,6 +116,10 @@ def test_the_modes_an_alarm_can_apply_in(c: TestClient, owners: Owners) -> None:
     lake = {"site": "lake", "mode": "home", "since": "2026-12-20T08:00:00Z", "modes": ["home", "away"]}
     owners.answers["GET", "sigint/ops/modes"] = httpx.Response(200, json=[lake])
     assert c.get("/api/modes").json() == [lake]
+    assert c.get("/api/modes/things").json() == []  # a Sigint without those
+    well = lake | {"entity": "lt-gl12", "mode": "workover", "modes": ["producing", "workover"]}
+    owners.answers["GET", "sigint/ops/modes/things"] = httpx.Response(200, json=[well])
+    assert c.get("/api/modes/things").json() == [well]
     owners.answers["GET", "sigint/ops/modes"] = httpx.Response(500)
     assert c.get("/api/modes").status_code >= 500
 

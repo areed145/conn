@@ -418,6 +418,8 @@ def case_view(v: Row) -> RenderableType:
         about.insert(1, ("outcome", str(c["outcome"])))
     if now:
         about.insert(1, ("step", Text.assemble((str(now.get("title")), INK), (f"  {holder(now)}  ", DIM), due(now.get("due")))))
+    if c.get("area"):
+        about.append(("area", says_area(c["area"])))
     if c.get("impact"):
         about.append(("affects", ", ".join(str(x.get("name") or x.get("id")) for x in c["impact"])))
     out += [Text(""), grid(*about), *_decided(c), *_looked_into(v.get("investigation"))]
@@ -426,6 +428,14 @@ def case_view(v: Row) -> RenderableType:
         out += [Text(""), heading(f"Set off with it ({len(joined)})")]
         out.append(grid(*((str(a.get("state")), str(a.get("title") or a.get("id"))) for a in joined)))
     return Group(*out, *_now(v.get("state") or []), *_happened(v.get("timeline") or []), *_errors(v.get("errors") or {}))
+
+
+def says_area(area: Row) -> str:
+    """The area that sent a case to who has it, or why it went where its process says."""
+    place = area.get("name") or area.get("id")
+    if why := area.get("why"):
+        return f"{f'{place}, but it' if place else 'It'} went where its process says: {why}"
+    return f"{place}, which {area.get('role')} has"
 
 
 def _steps(c: Row) -> list[RenderableType]:
