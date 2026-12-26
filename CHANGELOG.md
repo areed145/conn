@@ -9,6 +9,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - `sign_in.only_for: [helm]`: only what changes equipment takes a sign-in, and cases work without one, as when the provider can't be reached
   (#113). `GET /api/thing/{id}` says with `sign_in` when someone has to sign in before they can ask, and the phone shows it.
+- **Trends** in the terminal console (#117): a panel for each reading you pick, with its value now, a chart of the last hour, day or week,
+  and its alarm limits. `a` adds one, `x` removes it, `<` and `>` move it, `enter` shows it large, and `c` in Places charts a thing
+  there. Your browser keeps the panels, or a file of your own in a shell. New route `GET /api/trends` and config key `trends`. It needs a
+  Sigint with `/ops/history`.
 - Saying what you decided on a case, and why (areed145/relay#52): `v` in the terminal console, and buttons for a step's options on the
   phone. A case shows its decisions, what each rests on and whether it followed the playbook. The new `undecided` panel, a line on Home
   and the top of the phone's page list cases that closed before you said. New action `decide_case`, and `complete_task` takes a
@@ -32,7 +36,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- The project pages say what is built and what is on at the lake house (areed145/relay#290).
+- The project pages say what is built and what is on at the lake house (areed145/relay#290, areed145/relay#336, areed145/relay#31).
 - The terminal console has a tab for each question instead of one for each panel: Home, Cases, Alerts, Places, Approvals and System, and
   Seer's answers when that panel is on. Cases lists what is open in one place, with yours first, and System puts what doesn't work at the top. The
   footer has only the keys the highlighted row takes, a line under **Needs a look** opens its tab, and empty columns are gone. A
@@ -46,6 +50,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The `cases` and `triage` panels show every open case, up to 1,000. They stopped at the newest 50, so on a busy day the oldest waited
+  unseen (areed145/relay#341).
 - A line on the terminal console's Home clears a filter left on the tab it opens, which could hide the rows it is about (#108).
 - The terminal console's Home says when Conn has a link to a piece but doesn't read it. It showed only what the piece
   is for. What happened to a case or a command is in words, such as "command requested", instead of a message's kind (#106).

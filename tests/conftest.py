@@ -141,7 +141,8 @@ class Fake:
             ("dispatch", "GET", "/cases/case_5"): next(iter(self.owed), None),
             ("dispatch", "POST", "/cases/case_5/decisions"): next(iter(self.owed), None),
             ("dispatch", "GET", "/cases"): self.owed if req.url.params.get("decision_owed_by") else [
-                c for c in self.cases if req.url.params.get("triage") in (None, c.get("triage", "pending"))],
+                c for c in self.cases if req.url.params.get("triage") in (None, c.get("triage", "pending"))
+            ][: int(req.url.params.get("limit", 100))],
             ("dispatch", "POST", "/tasks/tsk_1/claim"): TASK | {"state": "claimed", "assignee": body.get("person")},
             ("helm", "GET", "/commands"): [COMMAND],
             ("helm", "GET", "/holds"): self.holds,

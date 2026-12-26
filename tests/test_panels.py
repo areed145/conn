@@ -122,6 +122,13 @@ def test_heartbeats_do_not_redraw_anything() -> None:
         assert not any(matches(w, "relay.hewie.site.heartbeat") for w in watches(p, {}))
 
 
+async def test_every_open_case_is_listed_the_oldest_too(conn: Conn, fake: Fake) -> None:
+    fake.cases = [CASE | {"id": f"case_{n}", "title": f"Low pressure at GL-{n}"} for n in range(121, 0, -1)]  # newest first
+    for p in build_panels(["cases", "triage"]):
+        rows = await p.rows(conn.neighbors, "kate")
+        assert len(rows) == 121 and rows[-1]["id"] == "case_1"
+
+
 async def test_every_piece_has_its_health_and_where_to_open_it(conn: Conn, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPS_OS_LINKS", "conn=:8110,relay=:8096,sigint=:8098,helm=https://helm.example.net")
     fake.down = {"helm"}
