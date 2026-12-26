@@ -51,6 +51,8 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "test_reach": ("relay", "/api/reach/{id}/test"),
     "confirm_reach": ("relay", "/api/reach/{id}/arrived"),
 }
+# Dispatch also asks Helm to give the next person the commands that wait, so these need whatever a command does.
+MOVES_COMMANDS = ("offer_handover", "accept_handover")
 OWN = ("save_reach", "clear_reach", "test_reach", "confirm_reach")  # on the viewer, whatever the target: nobody changes another's
 # What an owner keeps under an id is put there or taken away; everything else is a POST. Both name the version they change.
 METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE",

@@ -161,6 +161,13 @@ def test_an_accept_that_didnt_go_through_opens_the_case(act: str) -> None:
 
 
 @needs_node
+def test_accept_says_whose_it_is_so_it_is_never_someone_elses() -> None:
+    ran_out = 'new Response("", {status: o.headers["Conn-Signed-In"] === "bea" ? 401 : 200})'
+    out = asked('kept.set("/m/signed-in", "bea"); await press("accept"); return out.at(-1);', act=ran_out)
+    assert out == ["open", "/m/#/case/7"]
+
+
+@needs_node
 def test_an_accept_that_didnt_go_through_never_leaves_nothing() -> None:
     steps = 'self.clients.openWindow = async () => { throw 0; }; await press("accept"); return shown.at(-1).title;'
     assert asked(steps, act='new Response("", {status: 409})') == "Not accepted yet. Tap to open it"
@@ -276,7 +283,7 @@ def test_a_home_screen_has_the_worker_without_notifications() -> None:
 ])  # fmt: skip
 def test_an_action_says_when_conn_cant_be_reached(answer: str) -> None:
     found = PHONE[PHONE.index("const unreached") : PHONE.index("function esc(")]
-    fakes = f"""const session = Promise.resolve({{}}), signIn = false, token = () => "";
+    fakes = f"""const session = Promise.resolve({{}}), signIn = false, signedIn = "", token = () => "";
       globalThis.sessionStorage = {{removeItem() {{}}}}; globalThis.fetch = {answer};"""
     got = run(f"{fakes}{found}\n(async () => api('/api/act', {{method: 'POST'}}).catch(e => e.message))()")
     assert got.startswith("Conn can't be reached, so this may not have gone through")
@@ -312,7 +319,7 @@ def test_a_sign_in_that_ran_out() -> None:
     """Something in front of Conn answers with its sign-in, which the page sees as a redirect."""
     found = PHONE[PHONE.index("async function signInAgain(") : PHONE.index("function esc(")]
     fakes = """
-      let leaving = false; const store = {}, session = Promise.resolve({}), signIn = false, token = () => "";
+      let leaving = false; const store = {}, session = Promise.resolve({}), signIn = false, signedIn = "", token = () => "";
       globalThis.sessionStorage = {getItem: k => store[k], setItem: (k, v) => store[k] = v, removeItem: k => delete store[k]};
       const location = {hash: "#/case/7", reload: () => out.push("reload")}, keepLanding = async h => { out.push(h); };
       globalThis.fetch = async (path, o) => { out.push(o.redirect); return {type: "opaqueredirect"}; };

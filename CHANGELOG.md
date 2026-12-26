@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `sign_in.only_for: [helm]`: only what changes equipment takes a sign-in, and cases work without one, as when the provider can't be reached
+  (#113). `GET /api/thing/{id}` says with `sign_in` when someone has to sign in before they can ask, and the phone shows it.
 - Saying what you decided on a case, and why (areed145/relay#52): `v` in the terminal console, and buttons for a step's options on the
   phone. A case shows its decisions, what each rests on and whether it followed the playbook. The new `undecided` panel, a line on Home
   and the top of the phone's page list cases that closed before you said. New action `decide_case`, and `complete_task` takes a

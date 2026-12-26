@@ -94,7 +94,8 @@ async function open(hash, tap) {
 async function accept(hash, title, tag) {
   let ok = false;
   try {
-    ok = (await fetch("/api/act", {method: "POST", redirect: "manual", signal: AbortSignal.timeout(5000), headers: {"Content-Type": "application/json"},
+    const kept = await (await caches.open(LANDING)).match("/m/signed-in"), who = kept ? await kept.text() : "";
+    ok = (await fetch("/api/act", {method: "POST", redirect: "manual", signal: AbortSignal.timeout(5000), headers: {"Content-Type": "application/json", ...(who ? {"Conn-Signed-In": who} : {})},
       body: JSON.stringify({action: "accept_case", target: caseOf(hash), fields: {}})})).ok;
   } catch (e) { /* not sent, or not answered: the case shows which */ }
   const say = (words, silent) => self.registration.showNotification(words, {body: title, tag: tag || "", silent, icon: "/static/icon-192.png", data: {hash, title}});

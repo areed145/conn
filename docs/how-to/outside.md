@@ -37,8 +37,8 @@ VPN. Conn's phone page says so when it is opened over `https` and a link isn't.
 Access decides who gets in, and Conn isn't told who that was: without [`sign_in`](sign-in.md) everyone acts as the configured
 `viewer`. When a sign-in to Access runs out while the phone's page is open, the page goes through the
 sign-in and comes back to where it was. An action isn't sent again by itself. The page at `/web` shows errors until you reload it.
-Before Helm is among the `neighbors` of a Conn that can be reached from outside, have people sign in, so that an approval is
-somebody's.
+Before Helm is among the `neighbors` of a Conn that can be reached from outside, have people sign in, at least
+[for what they do at Helm](sign-in.md#ask-only-for-what-changes-equipment), so that an approval is somebody's.
 
 ## What Conn needs from the proxy
 

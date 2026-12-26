@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
 
+from conn.actions import ACTIONS, MOVES_COMMANDS
 from conn.app import Conn, create_app
 from conn.settings import Config
 from conn.signin import COOKIE, FLOW, local_path
@@ -203,3 +204,88 @@ def test_without_sign_in_nothing_changes(cfg: Config, conn: Conn, fake: Fake) ->
     assert c.get("/login").status_code == 404
     assert c.post("/api/act", json=APPROVE | {"viewer": "sam"}).status_code == 200
     assert fake.calls[-1][3]["by"] == "sam"
+
+
+@pytest.fixture
+def partly(cfg: Config, conn: Conn, provider: Provider) -> TestClient:
+    """Only Helm's actions take a sign-in."""
+    raw = cfg.model_dump()
+    raw["sign_in"] = {"issuer": ISSUER, "client_id": "conn-id", "client_secret": "s3", "url": URL, "only_for": ["helm"]}
+    raw["neighbors"]["helm"] |= {"sign_in": True, "token": "conn-t"}
+    full = Config.model_validate(raw)
+    conn.cfg = conn.neighbors.cfg = full
+    conn.neighbors._clients["helm"].headers["Authorization"] = "Bearer conn-t"
+    return TestClient(create_app(full, conn, transport=httpx.MockTransport(provider)), follow_redirects=False,
+                      headers={"Origin": URL})
+
+
+HELMS = sorted({a for a, (piece, _) in ACTIONS.items() if piece == "helm"} | set(MOVES_COMMANDS))
+
+
+def test_a_case_takes_no_sign_in_when_it_is_only_for_helm(partly: TestClient, cfg: Config, fake: Fake) -> None:
+    assert partly.get("/api/overview").status_code == 200
+    assert partly.post("/api/act", json={"action": "claim_task", "target": "tsk_1"}).status_code == 200
+    assert fake.calls[-1][3] == {"person": cfg.viewer}
+
+
+@pytest.mark.parametrize("action", HELMS)
+def test_nothing_goes_to_helm_without_a_sign_in(partly: TestClient, fake: Fake, provider: Provider, action: str) -> None:
+    fields = {"on": "command", "action": "light.turn_on", "note": "n", "reason": "r"}
+    act = {"action": action, "target": "cmd_1", "fields": fields}
+    for headers in ({}, {"Authorization": "Bearer conn-t"}, {"Cookie": f"{COOKIE}={provider.token(exp=1)}"}):
+        before = len(fake.calls)
+        r = partly.post("/api/act", json=act | {"viewer": "adam"}, headers=headers)
+        assert r.status_code == 401 and len(fake.calls) == before
+
+
+def test_a_signed_in_persons_command_is_theirs(partly: TestClient, provider: Provider, fake: Fake) -> None:
+    assert partly.get("/api/thing/ent_1").json()["sign_in"] is True
+    sign_in(partly, provider)
+    assert partly.get("/api/thing/ent_1").json()["sign_in"] is False
+    assert partly.post("/api/act", json=APPROVE).status_code == 200
+    assert fake.calls[-1][3]["by"] == "bea" and fake.auth[-1] == f"Bearer {partly.cookies[COOKIE]}"
+    partly.post("/api/act", json={"action": "claim_task", "target": "tsk_1"})
+    assert fake.calls[-1][3] == {"person": "bea"}
+    r = partly.post("/api/act", json=APPROVE, headers={"Origin": "https://elsewhere.example"})
+    assert r.status_code == 403
+
+
+def test_a_provider_that_is_down_stops_no_case(partly: TestClient, provider: Provider, fake: Fake) -> None:
+    provider.down = True
+    cookie = {"Cookie": f"{COOKIE}={provider.token()}"}
+    assert partly.post("/api/act", json={"action": "claim_task", "target": "tsk_1"}, headers=cookie).status_code == 200
+    before = len(fake.calls)
+    r = partly.post("/api/act", json=APPROVE, headers=cookie)  # said, and not a sign-in that can't work
+    assert r.status_code == 503 and "did not answer" in r.json()["detail"] and len(fake.calls) == before
+    shown = cookie | {"Conn-Signed-In": "bea"}
+    assert partly.get("/api/overview", headers=shown).status_code == 200  # reading goes on
+    r = partly.post("/api/act", json={"action": "claim_task", "target": "tsk_1"}, headers=shown)
+    assert r.status_code == 503 and "did not answer" in r.json()["detail"]
+
+
+def test_without_a_sign_in_nobody_is_anyone_but_the_viewer(partly: TestClient, cfg: Config, fake: Fake) -> None:
+    before = len(fake.calls)
+    claim = {"action": "claim_task", "target": "tsk_1"}
+    assert partly.post("/api/act", json=claim | {"viewer": "bea"}).status_code == 401
+    assert partly.post("/api/act", json=claim, headers={"Conn-Signed-In": "bea"}).status_code == 401  # hers ran out
+    assert partly.get("/api/reach", params={"viewer": "bea"}).status_code == 401
+    assert len(fake.calls) == before
+    assert partly.post("/api/act", json=claim | {"viewer": cfg.viewer}, headers={"Conn-Signed-In": cfg.viewer}).status_code == 200
+
+
+def test_the_terminal_console_has_no_token_to_need(partly: TestClient) -> None:
+    assert partly.get("/").status_code == 200
+
+
+@pytest.mark.parametrize(("change", "says"), [
+    ({"only_for": ["helm", "nobody"]}, "nobody"), ({"only_for": ["dispatch", "helm"]}, "dispatch"),
+    ({"token": "t"}, "http.token"),
+    ({"only_for": ["dispatch"], "dispatch": True}, "helm checks sign-ins")])
+def test_a_config_that_would_guard_less_than_it_says(cfg: Config, change: dict[str, Any], says: str) -> None:
+    raw = cfg.model_dump()
+    raw["sign_in"] = {"issuer": ISSUER, "client_id": "c", "url": URL, "only_for": change.get("only_for", ["helm"])}
+    raw["neighbors"]["helm"]["sign_in"] = True
+    raw["neighbors"]["dispatch"]["sign_in"] = change.get("dispatch", False)
+    raw["http"]["token"] = change.get("token")
+    with pytest.raises(ValueError, match=says):
+        Config.model_validate(raw)

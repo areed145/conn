@@ -61,6 +61,8 @@ class SignInConfig(Model):
     url: str = Field(description="Where people open Conn; the provider sends them back to <url>/login/callback")
     scopes: list[str] = Field(default_factory=lambda: ["openid", "profile", "groups"])
     name_claim: str = "preferred_username"
+    only_for: list[str] = Field(default_factory=list, description="Neighbors whose actions take a signed-in person, when the "
+                                                                  "rest is open to whoever reaches Conn; none: everything does")
     timeout: float = 5.0
 
     @field_validator("client_secret")
@@ -125,6 +127,25 @@ class Config(Model):
         if not _TOKEN.match(v):
             raise ValueError(f"{v!r} must be lowercase letters, digits, '-' or '_'")
         return v
+
+    @model_validator(mode="after")
+    def _only_for(self) -> Config:
+        """``only_for`` leaves the rest open, so it has to say exactly what it guards."""
+        if self.sign_in is None or not (only := self.sign_in.only_for):
+            return self
+        checks = {name for name, n in self.neighbors.items() if n.sign_in}
+        if unchecked := sorted(set(only) - checks):
+            raise ValueError(f"sign_in.only_for names {', '.join(unchecked)}, which isn't a neighbor with sign_in: true")
+        if left := sorted(checks - set(only)):
+            raise ValueError(f"{', '.join(left)} checks sign-ins, so sign_in.only_for must name it too")
+        if self.http.token:
+            raise ValueError("with sign_in.only_for the rest is open to whoever reaches Conn, so http.token would guard nothing: "
+                             "leave out one of them")
+        return self
+
+    def takes_a_person(self, neighbor: str) -> bool:
+        """Whether an action on ``neighbor`` takes someone who has signed in."""
+        return self.sign_in is not None and (not self.sign_in.only_for or neighbor in self.sign_in.only_for)
 
 
 ENV = {"CONN_SITE": ("site",), "CONN_TOKEN": ("http", "token"), "CONN_PORT": ("http", "port"), "CONN_VIEWER": ("viewer",),

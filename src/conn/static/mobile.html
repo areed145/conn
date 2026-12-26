@@ -152,8 +152,9 @@
 const main = document.getElementById("main");
 /* Where people sign in, the sign-in is in a cookie this script can't read, and a 401 goes through /login and back here. */
 const session = fetch("/api/session").then(r => r.json()).catch(() => ({}));
-let signIn = false;
-session.then(s => { signIn = !!s.sign_in; if (s.name) { document.getElementById("me").hidden = false; document.getElementById("me-name").textContent = s.name; } });
+let signIn = false, signedIn = "";  // whose name the page shows: when their sign-in ran out, nothing is done as someone else
+session.then(s => { signIn = !!s.sign_in; if (s.name) { signedIn = s.name; keepName(s.name); document.getElementById("me").hidden = false; document.getElementById("me-name").textContent = s.name; } });
+document.getElementById("me").addEventListener("submit", () => keepName(""));
 const token = () => signIn ? "" : localStorage.getItem("conn-token") || "";
 async function login() {
   if (tapped && !leaving) { leaving = true; await keepLanding(location.hash); }  // so the answers are up again after it
@@ -175,7 +176,8 @@ async function signInAgain(stay) {
 const unreached = opts => `Conn can't be reached${(opts.method || "GET") === "GET" ? "" : ", so this may not have gone through"}. Check your connection, then try again`;
 async function api(path, opts = {}) {
   await session;
-  const headers = Object.assign({"Content-Type": "application/json"}, token() ? {Authorization: "Bearer " + token()} : {});
+  const headers = Object.assign({"Content-Type": "application/json"}, token() ? {Authorization: "Bearer " + token()} : {},
+    signedIn ? {"Conn-Signed-In": encodeURIComponent(signedIn)} : {});
   const r = await fetch(path, Object.assign({headers, redirect: "manual"}, opts)).catch(() => { throw new Error(unreached(opts)); });
   if (r.type === "opaqueredirect") return signInAgain(opts.stay || (opts.method || "GET") !== "GET");
   sessionStorage.removeItem("signed-out");
@@ -333,16 +335,17 @@ async function handoverDraft() {
   main.innerHTML = (yours.length ? `<h1>Offered to you</h1>${offers(yours)}` : "") + `<h1>Hand over your work</h1>
     <p class="meta">It stays yours until the next person accepts it.</p>${offers(mine)}
     ${shift ? "" : !d ? `<p class="err">${esc(v.errors.dispatch)}</p><p class="note">Your work couldn't be listed. Try again in a minute.</p>` : `<label class="label" for="to">To</label>
-      <input id="to" list="people" autocapitalize="off" autocomplete="off" value="${esc((d.next || [])[0] || "")}" placeholder="Who is next?">
+      <input id="to" data-typed="to" list="people" autocapitalize="off" autocomplete="off" value="${esc((d.next || [])[0] || "")}" placeholder="Who is next?">
       <datalist id="people">${v.people.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
-      <label class="label" for="summary">What they need to know</label><textarea id="summary" rows="5">${esc(d.note.summary)}</textarea>
-      <label class="label" for="watch">Keep an eye on</label><textarea id="watch" rows="2"></textarea>
-      <label class="label" for="unusual">Anything unusual</label><textarea id="unusual" rows="2"></textarea>
+      <label class="label" for="summary">What they need to know</label><textarea id="summary" data-typed="summary" rows="5">${esc(d.note.summary)}</textarea>
+      <label class="label" for="watch">Keep an eye on</label><textarea id="watch" data-typed="watch" rows="2"></textarea>
+      <label class="label" for="unusual">Anything unusual</label><textarea id="unusual" data-typed="unusual" rows="2"></textarea>
       <div class="actions"><button class="primary wide" id="offer">Offer it</button></div>${scope(d)}`}
     ${d && (d.queued || []).length ? `<p class="note">${d.queued.length} more waiting in a queue. Whoever is on call has those.</p>` : ""}`;
   const b = document.getElementById("offer"), val = id => document.getElementById(id).value.trim();
   if (b) b.onclick = () => act("offer_handover", null,
     {person: val("to"), note: {summary: val("summary"), watch: val("watch"), unusual: val("unusual")}});
+  putTyped();
 }
 async function handoverView(id) {
   const here = turn, v = await api("/api/handover/" + encodeURIComponent(id));
