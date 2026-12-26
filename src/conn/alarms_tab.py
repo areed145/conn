@@ -331,8 +331,9 @@ def fields_of(kind: str, of: Row, roles: list[Row]) -> list[Ask]:
             out.append(Ask("message", "under it", W.text(of.get("message")), note="What is in { } is filled in from the event."))
         return out
     s, unit, out = of["settings"], f" ({of['unit']})" if of.get("unit") else "", []
-    if not of.get("holds"):  # a door or a switch is open or not: there is no number to set
-        out += [Ask(k, f"goes off {word}{unit}", s[k], "number") for k, word in (("low", "below"), ("high", "above")) if k in s]
+    for k, word in (("low", "below"), ("high", "above")):
+        if k in s and not (of.get("holds") and s[k] == 0.5):  # a door or a switch is open or not: there is no number to set
+            out.append(Ask(k, f"goes off {word}{unit}", s[k], "number"))
     numbers = bool(out)
     if str(of.get("monitor")).startswith(("limits:", "forecast:")):
         now = s.get("on_delay") or "0min"

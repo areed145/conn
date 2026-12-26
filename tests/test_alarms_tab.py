@@ -19,6 +19,7 @@ from conn.app import Conn, create_app
 from conn.console import Server
 from conn.neighbors import Neighbors
 from conn.settings import Config
+from conn.tabs import alarms
 from conn.tui import Ask, ConnConsole
 
 from .test_alarms import HEARS, JOINED, KEPT, NOTE, RULE, SEEN, SITE_ALARM
@@ -165,6 +166,22 @@ def test_a_draft_that_makes_no_sense_is_listed_and_hides_no_other(odd: dict[str,
     assert "draft" in said(next(r for r in rows if r["id"] == "alarm/odd"), v)
 
 
+def test_a_long_name_is_cut_in_the_list_only() -> None:
+    long = "Bedroom Temperature has stopped reporting: check it in Home Assistant, and its battery"
+    rows = A.rows_of(WHOLE | {"site": [SITE_ALARM | {"settings": {"low": 60, "summary": long}}]})
+    line = next(x for x in alarms({A.ALARMS: rows}, False) if x.row["title"] == long)
+    assert line.cells["title"] == "Bedroom Temperature has stopped reporting…"
+    assert long in said(line.row, WHOLE)
+
+
+def test_a_limit_has_a_number_and_a_door_has_none() -> None:
+    """A sensor that only sends changes ``holds`` too, and its limit is still a number."""
+    kitchen = SITE_ALARM | {"holds": True, "settings": {"low": 60, "on_delay": "15min", "summary": "Cold"}}
+    assert [f.name for f in A.fields_of(A.SITE, kitchen, [])] == ["low", "on_delay", "summary"]
+    door = SITE_ALARM | {"holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": "Open"}}
+    assert [f.name for f in A.fields_of(A.SITE, door, [])] == ["on_delay", "summary"]
+
+
 def test_what_can_be_done_goes_by_what_it_is() -> None:
     every = {"change_alarm", "restore_alarm", "change_rule", "change_piece", "restore_piece", "remove_alarm", "save_alarm"}
     assert A.takes(row("Bedroom is cold"), WHOLE, every) == {"off": "change_alarm", "change": "change_alarm"}
@@ -243,7 +260,7 @@ async def go_to(p: Pilot[Any], app: ConnConsole, title: str) -> None:
     await until(p, lambda: app.screen_stack[0].query("#alarms-rows"))
     table = app.screen_stack[0].query_one("#alarms-rows", DataTable)
     await until(p, lambda: table.row_count == 6)
-    at = [str(table.get_row_at(i)[0]) for i in range(6)].index(title)
+    at = [title in map(str, table.get_row_at(i)) for i in range(6)].index(True)
     table.move_cursor(row=at)
     await until(p, lambda: title in says(app, "#alarms-detail"))
 

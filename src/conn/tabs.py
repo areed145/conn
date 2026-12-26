@@ -136,10 +136,18 @@ def _case_acts(case: Row, waiting: bool = False) -> tuple[tuple[str, Row], ...]:
 
 
 def alarms(got: Rows, _: bool) -> list[Line]:
-    """Everything that can page a person or open a case, by name."""
+    """Everything that can page a person or open a case, by name. A long text is cut, so who hears stays on the screen: the
+    highlighted one is in full below."""
     from .alarms_tab import state_cell
 
-    return [Line(ALARMS, r, r | {"state": state_cell(r["state"])}, ((ALARMS, r),)) for r in got.get(ALARMS, [])]
+    def cut(says: str, most: int) -> str:
+        return says if len(says) <= most else says[: most - 1].rstrip(" ,:;") + "…"
+
+    return [
+        Line(ALARMS, r, r | {"title": cut(r["title"], 44), "goes_off": cut(r["goes_off"], 32), "state": state_cell(r["state"])},
+             ((ALARMS, r),))
+        for r in got.get(ALARMS, [])
+    ]  # fmt: skip
 
 
 def places(got: Rows, every: bool) -> list[Line]:
@@ -224,7 +232,7 @@ JOINED: dict[str, Tab] = {
     "cases": Tab("Cases", ("work", "handovers", "undecided", "triage", "cases", "on_call"),
                  ("title", "next", "priority", "due", "site", "mark", "no_news_since"), ("due", "state", "title"), cases),
     "alerts": Tab("Alerts", ("alerts",), few=("summary", "state", "time")),
-    "alarms": Tab("Alarms", (ALARMS,), ("title", "goes_off", "who_hears", "state"), ("title", "state"), alarms),
+    "alarms": Tab("Alarms", (ALARMS,), ("title", "goes_off", "who_hears", "state"), ("state", "title"), alarms),
     "places": Tab("Places", ("hierarchy", "state"), ("name", "value", "quality", "age_s"), ("name", "value"), places),
     "approvals": Tab("Approvals", ("commands", "holds"), ("what", "state", "by", "reason", "since"),
                      ("what", "state"), approvals),
