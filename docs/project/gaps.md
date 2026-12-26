@@ -5,15 +5,12 @@ What Conn doesn't cover yet, and the questions still open. Gaps that span pieces
 
 ## Not covered yet
 
-- **Who is looking.** There is no sign-in: `viewer` is a config value, so one Conn serves one person, and Helm and
-  Dispatch take the approver or claimer from the request body. They should take it from a verified token instead
-  ([relay#35](https://github.com/areed145/relay/issues/35)).
-- **Entities.** Nothing on the screen reads Lattice yet, so there is no way to see everything about one entity
-  ([relay#32](https://github.com/areed145/relay/issues/32)).
-- **Forms.** A task whose step has a form can't be completed from the screen, and a command can't be requested from
-  it ([relay#33](https://github.com/areed145/relay/issues/33)).
-- **Not running anywhere.** Conn has been tested against fakes and against real Dispatch, Helm and Seer on one
-  machine, not at the houses ([relay#34](https://github.com/areed145/relay/issues/34)).
+- **Sign-in isn't on everywhere.** Conn can sign people in and ask Helm and Dispatch as them, but it is off by default. Until it
+  is on, `viewer` is a config value and one Conn serves one person ([relay#35](https://github.com/areed145/relay/issues/35)).
+- **Entities.** A thing's page has its last value, what Helm lets a person ask of it and its latest commands. It doesn't
+  have its cases, alerts and lessons yet ([relay#32](https://github.com/areed145/relay/issues/32)).
+- **Commands from outside the house.** The Conn at the lake opens from anywhere, so it isn't linked to Helm until that
+  is safe ([relay#265](https://github.com/areed145/relay/issues/265)).
 - **Watching the pieces.** Relay tells a person when one stops, and Conn lists and changes those watches. One that runs but
   falls behind raises nothing yet ([relay#293](https://github.com/areed145/relay/issues/293)).
 

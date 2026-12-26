@@ -28,4 +28,4 @@ another piece.
 | Whether an alert is real | Sigint |
 | Which records are the same pump | Lattice |
 | Keeping history | Relay's streams, and each piece's own store |
-| Sign-in and who someone is | The shared sign-in, still to come (see [Project](../project/index.md)) |
+| Sign-in and who someone is | The sign-in provider, such as Pocket ID (see [Sign-in](../how-to/sign-in.md)) |

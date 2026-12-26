@@ -30,6 +30,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The project pages say what is built and what is on at the lake house (areed145/relay#290).
 - The terminal console has a tab for each question instead of one for each panel: Home, Cases, Alerts, Places, Approvals and System, and
   Seer's answers when that panel is on. Cases lists what is open in one place, with yours first, and System puts what doesn't work at the top. The
   footer has only the keys the highlighted row takes, a line under **Needs a look** opens its tab, and empty columns are gone. A
