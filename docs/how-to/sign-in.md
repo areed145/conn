@@ -53,7 +53,7 @@ sign-in itself. So does handing work over, because the commands that wait go alo
 the same thing.
 
 Everything else is as open as [without sign-in](#sign-people-in): **whoever reaches Conn is the `viewer`** for cases, alarms, processes, page
-rules, how the `viewer` is reached and questions to Seer. They can't be anyone else without a sign-in. The terminal console is served at `/`
+rules, how the `viewer` is reached and questions to Seer. They can't be anyone else without a sign-in, so make `viewer` the name that person signs in with. The terminal console is served at `/`
 too, and does [what it may without a token](../reference/console.md#in-the-browser). So use this where one person's Conn is on a private
 network, or behind [a proxy that signs people in](outside.md), and not where several people answer cases. It must name every neighbor with
 `sign_in: true`, and it can't be used with `http.token`, so there is no shared token.

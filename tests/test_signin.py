@@ -257,6 +257,10 @@ def test_a_provider_that_is_down_stops_no_case(partly: TestClient, provider: Pro
     before = len(fake.calls)
     r = partly.post("/api/act", json=APPROVE, headers=cookie)  # said, and not a sign-in that can't work
     assert r.status_code == 503 and "did not answer" in r.json()["detail"] and len(fake.calls) == before
+    shown = cookie | {"Conn-Signed-In": "bea"}
+    assert partly.get("/api/overview", headers=shown).status_code == 200  # reading goes on
+    r = partly.post("/api/act", json={"action": "claim_task", "target": "tsk_1"}, headers=shown)
+    assert r.status_code == 503 and "did not answer" in r.json()["detail"]
 
 
 def test_without_a_sign_in_nobody_is_anyone_but_the_viewer(partly: TestClient, cfg: Config, fake: Fake) -> None:

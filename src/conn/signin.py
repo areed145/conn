@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from html import escape
 from typing import Annotated, Any
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 import httpx
 import jwt
@@ -203,9 +203,11 @@ class Door:
     def _nobody(self, request: Request, unchecked: str | None = None) -> Viewer:
         """Someone who hasn't signed in where that is only for some things: the configured viewer, and never anyone else. The
         page says in ``Conn-Signed-In`` whose name it shows, so that when their sign-in ran out nothing is done as the viewer."""
-        for name in (request.query_params.get("viewer"), request.headers.get("conn-signed-in")):
-            if name and name != quote(self.viewer) and name != self.viewer:
-                raise HTTPException(401, f"sign in first: without a sign-in this is {self.viewer}'s")
+        shown = request.headers.get("conn-signed-in", "") if request.method != "GET" else ""
+        for name in (request.query_params.get("viewer"), unquote(shown)):
+            if name and name != self.viewer:
+                why = unchecked or f"sign in first: without a sign-in this is {self.viewer}'s"
+                raise HTTPException(503 if unchecked else 401, why)
         return Viewer(unchecked=unchecked)
 
     def _from_our_page(self, request: Request) -> None:

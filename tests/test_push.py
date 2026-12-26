@@ -161,6 +161,13 @@ def test_an_accept_that_didnt_go_through_opens_the_case(act: str) -> None:
 
 
 @needs_node
+def test_accept_says_whose_it_is_so_it_is_never_someone_elses() -> None:
+    ran_out = 'new Response("", {status: o.headers["Conn-Signed-In"] === "bea" ? 401 : 200})'
+    out = asked('kept.set("/m/signed-in", "bea"); await press("accept"); return out.at(-1);', act=ran_out)
+    assert out == ["open", "/m/#/case/7"]
+
+
+@needs_node
 def test_an_accept_that_didnt_go_through_never_leaves_nothing() -> None:
     steps = 'self.clients.openWindow = async () => { throw 0; }; await press("accept"); return shown.at(-1).title;'
     assert asked(steps, act='new Response("", {status: 409})') == "Not accepted yet. Tap to open it"

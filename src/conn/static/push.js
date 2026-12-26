@@ -56,6 +56,11 @@ async function keepLanding(hash) {
     await kept.put("/m/landing", new Response(JSON.stringify({hash, tap: tapped && tapped.hash === hash ? tapped.how : "", at: Date.now()})));
   } catch (e) { /* it opens on the first page */ }
 }
+/* Who signed in here last, for the worker: it answers as them or, once that sign-in ran out, not at all. */
+async function keepName(name) {
+  try { const kept = await caches.open(LANDING); await (name ? kept.put("/m/signed-in", new Response(encodeURIComponent(name))) : kept.delete("/m/signed-in")); }
+  catch (e) { /* not on https, where there are no notifications either */ }
+}
 async function landing() {
   try {
     const kept = await caches.open(LANDING), r = await kept.match("/m/landing");
