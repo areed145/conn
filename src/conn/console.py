@@ -488,7 +488,7 @@ def _decided(c: Row) -> list[RenderableType]:
         facts: list[tuple[str, RenderableType]] = [("why", str(d["why"]))] if d.get("why") else []
         if rule := d.get("rule"):
             how = "followed" if rule["followed"] else "not followed"
-            facts.append(("playbook", f"{rule['process']}, {rule['title']!r}: {how}"))
+            facts.append(("steps", f"{rule['process']}, {rule['title']!r}: {how}"))
         if others := [o for o in d.get("options") or [] if o != d["decided"]]:
             facts.append(("instead of", ", ".join(others)))
         facts += [("going by", f"{e['text']}  ({e['source']})") for e in d.get("evidence") or []]

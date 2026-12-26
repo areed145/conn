@@ -290,7 +290,7 @@ function decided(c) {
     const others = (d.options || []).filter(o => o !== d.decided), rule = d.rule;
     return `<div class="card"><p><b>${esc(d.decided)}</b><span class="label">${esc(d.by)} · ${when(d.at)}</span></p>
       ${d.why ? `<p><span class="label">Why</span>${esc(d.why)}</p>` : ""}${others.length ? `<p><span class="label">Instead of</span>${others.map(esc).join(", ")}</p>` : ""}
-      ${rule ? `<p><span class="label">Playbook</span>${esc(rule.title)}: ${rule.followed ? "followed" : "not followed"}</p>` : ""}
+      ${rule ? `<p><span class="label">Steps</span>${esc(rule.title)}: ${rule.followed ? "followed" : "not followed"}</p>` : ""}
       ${(d.evidence || []).length ? `<p class="label">Going by</p><ul class="facts">${d.evidence.map(e => `<li>${source(e)}</li>`).join("")}</ul>` : ""}</div>`;
   }).join("");
 }
