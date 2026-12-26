@@ -45,10 +45,18 @@ class HttpConfig(Model):
         return got if v else None
 
 
+_REF = re.compile(r"\$\{(\w+)\}")
+
+
 def env(value: str | None) -> str | None:
-    """``${NAME}`` reads the environment, so secrets stay out of config files."""
-    if value and value.startswith("${") and value.endswith("}"):
-        return os.environ.get(value[2:-1]) or None
+    """``${NAME}`` reads the environment, so secrets stay out of the file. Unset is the same as no secret.
+
+    It has to be the whole value. With anything around it, the text itself would be the secret.
+    """
+    if value and (ref := _REF.fullmatch(value)):
+        return os.environ.get(ref[1]) or None
+    if value and "${" in value:
+        raise ValueError('a variable has to be the whole value, as in "${NAME}", with nothing around it and no default')
     return value
 
 
