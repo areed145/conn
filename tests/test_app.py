@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import re
 from typing import Any
 
 import httpx
@@ -136,6 +137,31 @@ def test_case_view_brings_what_seer_found(cfg: Config, conn: Conn, fake: Fake) -
     drawn.print(case_view(v | {"investigation": INVESTIGATION | {"hypotheses": [], "note": "Nobody weighed them."}}))
     said = drawn.export_text()
     assert "Nobody weighed them." in said and "· Nobody asked for a command" in said
+
+
+def test_a_case_lists_its_steps_with_who_did_each(cfg: Config, conn: Conn, fake: Fake) -> None:
+    v = client(cfg, conn).get("/api/case/case_9").json()
+    names = ["triage", "check_the_heat", "call", "write-up"]
+    v["case"] |= {"about": "Keep the pipes from freezing", "state": "open", "steps": [{"name": n} for n in names[:3]] + [
+        {"name": "write-up", "title": "Say what it was"}], "tasks": [
+        {"step": "triage", "state": "cancelled", "title": "Triage"},
+        {"step": "triage", "state": "done", "title": "Triage", "assignee": "adam", "updated": "2026-01-02T12:00:00Z"},
+        {"step": "check_the_heat", "state": "ready", "title": "Check the heat", "queue": "on-call"}]}  # fmt: skip
+
+    def said() -> str:
+        page = Console(width=110, record=True, file=io.StringIO())
+        page.print(case_view(v))
+        return page.export_text()
+
+    lines = [x.rstrip() for x in said().splitlines()]
+    at = lines.index("Steps")
+    assert lines[at + 1] == "Keep the pipes from freezing"
+    assert re.fullmatch(r"✓ Triage  adam, Jan 02 \d\d:00", lines[at + 2])
+    assert lines[at + 3 : at + 6] == ["› Check the heat  now, queue on-call", "· Call", "· Say what it was"]
+    v["case"]["steps"] = v["case"]["steps"][:1]
+    assert "Steps" not in said()  # the only step is the one above
+    del v["case"]["steps"]
+    assert "Steps" not in said()  # an older Dispatch
 
 
 def test_case_view_brings_the_chain_and_live_values(cfg: Config, conn: Conn, fake: Fake) -> None:

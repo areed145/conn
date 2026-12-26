@@ -400,6 +400,7 @@ def case_view(v: Row) -> RenderableType:
         out += [Text(""), grid(*facts)]
     before = _learned(v.get("lessons") or [])  # to act on while it is open; after that, what this one taught comes first
     out += before if c.get("state") == "open" else [*_looked_back(c), *before]
+    out += _steps(c)
     about: list[tuple[str, RenderableType]] = [
         ("state", Text.assemble(cell("state", c.get("state")), ("  ", ""), cell("triage", c.get("triage")))),
         ("priority", cell("priority", c.get("priority"))),
@@ -419,6 +420,34 @@ def case_view(v: Row) -> RenderableType:
         out += [Text(""), heading(f"Set off with it ({len(joined)})")]
         out.append(grid(*((str(a.get("state")), str(a.get("title") or a.get("id"))) for a in joined)))
     return Group(*out, *_now(v.get("state") or []), *_happened(v.get("timeline") or []), *_errors(v.get("errors") or {}))
+
+
+def _steps(c: Row) -> list[RenderableType]:
+    """Every step a case goes through, in order: who did it and when, the one it is on, and what is still to come."""
+    steps = c.get("steps") or []
+    if len(steps) < 2:  # there is only the one it is on
+        return []
+    latest = {t.get("step"): t for t in c.get("tasks") or []}  # a step that is worked again has a task for each time
+    out: list[RenderableType] = [Text(""), heading("Steps")]
+    if c.get("about"):
+        out.append(dim(c["about"]))
+    rows = Table.grid(padding=(0, 1))
+    rows.add_column(no_wrap=True)
+    rows.add_column(overflow="fold")
+    for s in steps:
+        t = latest.get(s.get("name")) or {}
+        title = str(s.get("title") or str(s.get("name")).replace("_", " ").replace("-", " ").capitalize())
+        when = clock(t.get("updated"))
+        if t.get("state") == "done":
+            mark, says, style = Text("✓", style=GOOD), ", ".join(x for x in (t.get("assignee"), when) if x), DIM
+        elif t.get("state") == "cancelled":
+            mark, says, style = Text("–", style=DIM), "not done", DIM
+        elif t:
+            mark, says, style = Text("›", style=f"bold {ACCENT}"), f"now, {holder(t)}", f"bold {INK}"
+        else:
+            mark, says, style = Text("·", style=DIM), "", INK if c.get("state") == "open" else DIM
+        rows.add_row(mark, Text.assemble((title, style), (f"  {says}" if says else "", DIM)))
+    return [*out, rows]
 
 
 def _decided(c: Row) -> list[RenderableType]:
