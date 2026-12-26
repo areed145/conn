@@ -178,8 +178,9 @@ def case_site(case: dict[str, Any]) -> str | None:
 
 
 async def open_cases(n: Neighbors, **query: Any) -> list[dict[str, Any]]:
-    """Dispatch's open cases. One about a site that has gone quiet also says there has been no news since."""
-    cases, quiet = await asyncio.gather(n.get("dispatch", "/cases", state="open", limit=50, **query), quiet_sites(n))
+    """Dispatch's open cases, as many as it gives at once: a short list would drop the oldest (relay#341). One about a
+    site that has gone quiet also says there has been no news since."""
+    cases, quiet = await asyncio.gather(n.get("dispatch", "/cases", state="open", limit=1000, **query), quiet_sites(n))
     return [c | {"no_news_since": quiet[site]} if (site := case_site(c)) in quiet else c for c in cases]
 
 
