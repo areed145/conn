@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import re
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -9,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from rich.console import Console
 
+import conn.app as conn_app
 from conn.app import Conn, create_app
 from conn.console import case_view, command_view
 from conn.settings import Config, SignInConfig
@@ -188,6 +190,8 @@ def test_a_case_names_the_queues_its_step_can_go_to(cfg: Config, conn: Conn) -> 
 def test_a_waiting_command_shows_what_it_acts_on(cfg: Config, conn: Conn) -> None:
     c = client(cfg, conn)
     [panel] = [p for p in c.get("/api/overview").json() if p["name"] == "commands"]
+    assert "with" in panel["columns"]
+    assert "row.with" in (Path(conn_app.__file__).parent / "static" / "console.html").read_text()  # asked before a yes
     assert "acts_on" in panel["columns"] and "esc(c.acts_on)" in c.get("/static/commands.js").text
     seen = Console(width=100, record=True, file=io.StringIO())
     for acts_on in ("lock.front_door", None):  # None: a command with no such thing, or an older Helm
