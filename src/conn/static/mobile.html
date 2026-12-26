@@ -429,7 +429,7 @@ async function caseView(id) {
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
     ${open ? learned(v.lessons) : ""}
     ${open && pending ? `<div id="answer"${up ? ` class="over" data-at="${esc(location.hash)}"` : ""}><div${up ? ` class="sheet" role="dialog" aria-modal="true" aria-label="Answer it"` : ""}>
-        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${v.no_news ? `<p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}, so this may have changed.</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}</div>` : ""}
+        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${tapped.how === "accept" ? `<p class="err">Your Accept on the notification didn't go through. Tap it here.</p>` : ""}${v.no_news ? `<p class="err">No news from ${esc(v.no_news.site)} since ${when(v.no_news.since)}, so this may have changed.</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}</div>` : ""}
         <div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>
         <button id="decline">False alarm</button><button id="merge">Part of another</button></div>

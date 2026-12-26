@@ -99,7 +99,7 @@ async function accept(hash, title, tag) {
   } catch (e) { /* not sent, or not answered: the case shows which */ }
   const say = (words, silent) => self.registration.showNotification(words, {body: title, tag: tag || "", silent, icon: "/static/icon-192.png", data: {hash, title}});
   if (ok) return say("Accepted", true);
-  try { await open(hash, "open"); } catch (e) { await say("Not accepted yet. Tap to open it", false); }  // a browser lets a page open only so long after a tap
+  try { await open(hash, "accept"); } catch (e) { await say("Not accepted yet. Tap to open it", false); }  // a browser lets a page open only so long after a tap
 }
 self.addEventListener("notificationclick", e => {
   const {hash = "", title = ""} = e.notification.data || {};

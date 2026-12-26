@@ -65,6 +65,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Accept** on a notification that didn't go through, such as after the sign-in ran out, opened the case without a word. The case says it
+  now, over its answers (#131).
 - A reload of the terminal console in the browser comes back to its tab again, not to Home, also after a new sign-in (#134).
 - After a sign-in ran out, a tap went through the provider and back to the same page without being sent, and nothing said so. The phone and
   the web page say it now, and to do it once more (#130).
