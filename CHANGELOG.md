@@ -8,9 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - A case that another site works says when that site can't be reached, and since when (areed145/relay#356): on the phone, in the overview
-  and in the terminal console. It can only be answered or looked back on at that site then, so neither is offered here, nor on its notification. When
-  the site goes away in between, Dispatch's own words say that nothing was changed. `no_news` in `GET /api/case/{id}` has `cut_off`. It
-  needs a Dispatch with `sites`; without one nothing changes.
+  and in the terminal console. It can only be answered, or looked back on, at that site then, so there are no buttons for that, nor on its
+  notification. When the site goes away in between, Dispatch's own words say that nothing was changed. `no_news` in
+  `GET /api/case/{id}` has `cut_off`. It needs a Dispatch with `sites`; without one nothing changes.
 - Looking back on a big case once it is over (areed145/relay#59), and its lesson on the next case like it. In the terminal console `b`
   shows what happened and asks what you learned, `n` says there is nothing to learn, and `g` says which cases are big. The phone has the
   same on the case's page, above the triage queue and under **How cases are worked**. A case shows under **Learned before** what earlier
