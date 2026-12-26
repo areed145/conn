@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case that another site works says when that site can't be reached, and since when (areed145/relay#356): on the phone, in the overview
+  and in the terminal console. It can only be answered, or looked back on, at that site then, so there are no buttons for that, nor on its
+  notification. When the site goes away in between, Dispatch's own words say that nothing was changed. `no_news` in
+  `GET /api/case/{id}` has `cut_off`. It needs a Dispatch with `sites`; without one nothing changes.
 - **Alarms** in the terminal console (#119): everything that can page you or open a case, by name, with when it goes off, who hears and
   the steps of the case it opens. `e` moves a limit or changes who hears, `o` turns one off or on and first says what else goes quiet,
   `u` goes back to the original, and `l`, `o` and `x` end or extend a trial. A new alarm is still made on the phone's page.

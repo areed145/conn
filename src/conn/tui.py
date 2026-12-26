@@ -51,6 +51,7 @@ from .console import (
     Server,
     Unreachable,
 )
+from .panels import cut_off
 from .switcher import Switching
 from .tabs import ALARMS, JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
 from .trends import Pick, Reading, Shelf, TrendsPane
@@ -746,9 +747,8 @@ class ConnConsole(Switching[None]):
         if name == "ask" and self.tab == "answers":  # it needs no row
             return next(((a, {"title": "Seer answers from what the other pieces know."}) for a in self._offered("answers")), None)
         line = self._line()
-        return (
-            next(((a, row) for panel, row in line.acts for a in self._offered(panel) if a.name == name), None) if line else None
-        )
+        acts = [(panel, row) for panel, row in line.acts if not cut_off(row)] if line else []
+        return next(((a, row) for panel, row in acts for a in self._offered(panel) if a.name == name), None)
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Show and take only the keys that do something to the highlighted row."""
