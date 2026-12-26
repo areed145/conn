@@ -9,10 +9,10 @@ from fastapi.testclient import TestClient
 from rich.console import Console
 
 from conn.app import Conn, create_app
-from conn.console import command_view
+from conn.console import case_view, command_view
 from conn.settings import Config, SignInConfig
 
-from .conftest import ANSWER, Fake
+from .conftest import ANSWER, INVESTIGATION, Fake
 
 
 def client(cfg: Config, conn: Conn) -> TestClient:
@@ -117,6 +117,23 @@ def test_triage_state_and_sources_panels(cfg: Config, conn: Conn, fake: Fake) ->
     assert (row["name"], row["component"], row["value"], row["quality"]) == (
         "sensor.chest_freezer_temperature", "temperature", "-4.5 °C", "good")
     assert c.get("/api/panels/sources").json()["rows"][0]["status"] == "online"
+
+
+def test_case_view_brings_what_seer_found(cfg: Config, conn: Conn, fake: Fake) -> None:
+    c = TestClient(create_app(cfg, conn))
+    v = c.get("/api/case/case_9").json()
+    assert v["investigation"] is None and "seer" not in v["errors"]  # an older Seer has no such list
+    fake.investigations = [INVESTIGATION]
+    v = c.get("/api/case/case_9").json()
+    assert v["investigation"] == INVESTIGATION
+    drawn = Console(width=110, record=True, file=io.StringIO())
+    drawn.print(case_view(v))
+    said = drawn.export_text()
+    assert "supported  The compressor stopped" in said and "· Plug, which this depends on, has an open case" in said
+    assert "ruled out  Someone turned it off" in said and "not looked at: mode changes (Relay didn't answer)" in said
+    drawn.print(case_view(v | {"investigation": INVESTIGATION | {"hypotheses": [], "note": "Nobody weighed them."}}))
+    said = drawn.export_text()
+    assert "Nobody weighed them." in said and "· Nobody asked for a command" in said
 
 
 def test_case_view_brings_the_chain_and_live_values(cfg: Config, conn: Conn, fake: Fake) -> None:

@@ -353,6 +353,27 @@ def step(c: Row) -> Row | None:
     return next((t for t in c.get("tasks") or [] if t.get("state") not in ("done", "cancelled")), None)
 
 
+VERDICTS = {"validated": ("supported", GOOD), "invalidated": ("ruled out", DIM), "inconclusive": ("possible", WARN)}
+
+
+def _looked_into(v: Row | None) -> list[RenderableType]:
+    """What Seer found about a case: its advice, and the facts each cause rests on, or all of them when there is no cause."""
+    if not v:
+        return []
+    facts = {e["key"]: str(e.get("text")) for e in v.get("evidence") or []}
+    out: list[RenderableType] = [Text(""), heading("What could have caused it"), Text("Seer's advice. You decide.", style=DIM)]
+    for h in v.get("hypotheses") or []:
+        word, look = VERDICTS.get(str(h.get("verdict")), (str(h.get("verdict")), DIM))
+        out.append(Text.assemble((f"{word}  ", look), (str(h.get("cause")), INK)))
+        out += [Text(f"  · {facts[k]}", style=DIM) for k in h.get("evidence") or [] if k in facts]
+        if h.get("check"):
+            out.append(Text(f"  to settle it: {h['check']}"))
+    if not v.get("hypotheses"):
+        out.append(Text(str(v.get("note") or "Seer found nothing that points to a cause.")))
+        out += [Text(f"  · {x}", style=DIM) for x in facts.values()]
+    return out + [Text(f"not looked at: {what} ({why})", style=BAD) for what, why in (v.get("unread") or {}).items()]
+
+
 def case_view(v: Row) -> RenderableType:
     c = v["case"]
     d = c.get("data") or {}
@@ -388,7 +409,7 @@ def case_view(v: Row) -> RenderableType:
         about.insert(1, ("step", Text.assemble((str(now.get("title")), INK), (f"  {holder(now)}  ", DIM), due(now.get("due")))))
     if c.get("impact"):
         about.append(("affects", ", ".join(str(x.get("name") or x.get("id")) for x in c["impact"])))
-    out += [Text(""), grid(*about)]
+    out += [Text(""), grid(*about), *_looked_into(v.get("investigation"))]
     joined = [a for a in c.get("alerts") or [] if a.get("joined") != "opened"]
     if joined:
         out += [Text(""), heading(f"Set off with it ({len(joined)})")]

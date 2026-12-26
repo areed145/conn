@@ -114,6 +114,9 @@
   button.place[aria-expanded="true"] .turn::before { content: "▾"; } .place.part { min-height: 40px; padding-left: calc(30px + var(--deep) * 14px); border-top-style: dashed; }
   .q-stale { color: var(--muted); }
   ol.steps { margin: 0 0 8px; padding-left: 22px; } ol.steps li { padding: 4px 0; } ol.steps li.done, ol.steps li.not-done { color: var(--muted); }
+  ul.facts { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; } ul.facts li { padding: 3px 0; overflow-wrap: anywhere; }
+  .cause { padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; } .cause.out { color: var(--muted); }
+  .seer summary { cursor: pointer; padding: 10px 0; color: var(--muted); }
   ol.steps li.now { font-weight: 600; }
   .over { position: fixed; inset: 0; z-index: 2; display: grid; align-items: end; background: rgba(0,0,0,.45); }
   .sheet { background: var(--bg); border-radius: 18px 18px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); width: 100%; max-width: 640px;
@@ -270,6 +273,24 @@ function impact(rows) {
   const names = rows.map(x => esc(x.name || x.id)), more = names.length - 5;
   return `<div class="card"><p><span class="label">Affects</span>${names.slice(0, 5).join(", ")}${more > 0 ? ` and ${more} more` : ""}</p></div>`;
 }
+/* What Seer found when it looked into the case: its advice, with the evidence each cause rests on. The facts themselves stay
+   folded while there are causes, and open once unfolded, because the page draws itself again. */
+const VERDICTS = {validated: ["supported", ""], invalidated: ["ruled out", ""], inconclusive: ["possible", "normal"]}, unfolded = new Set();
+function fact(e, id) {
+  const to = e.source === "dispatch" && e.ref !== id ? "case" : e.source === "helm" ? "command" : e.kind === "value" ? "thing" : "";
+  return `${e.ref && to ? `<a href="#/${to}/${encodeURIComponent(e.ref)}">${esc(e.text)}</a>` : esc(e.text)}${e.at ? ` <span class="label">${when(e.at)}</span>` : ""}`;
+}
+function investigation(v, id) {
+  if (!v) return "";
+  const facts = new Map((v.evidence || []).map(e => [e.key, e])), list = rows => `<ul class="facts">${rows.map(e => `<li>${fact(e, id)}</li>`).join("")}</ul>`;
+  const causes = v.hypotheses || [], unread = Object.entries(v.unread || {});
+  const cause = h => { const [word, look] = VERDICTS[h.verdict] || [h.verdict, ""]; return `<div class="cause ${h.verdict === "invalidated" ? "out" : ""}"><p><b>${esc(h.cause)}</b> <span class="chip ${look}">${esc(word)}</span></p>
+    ${h.why ? `<p>${esc(h.why)}</p>` : ""}${list((h.evidence || []).map(k => facts.get(k)).filter(Boolean))}${h.check ? `<p><span class="label">To settle it</span>${esc(h.check)}</p>` : ""}</div>`; };
+  return `<h2>What could have caused it</h2><div class="card seer"><p class="meta">Seer's advice from ${when(v.at)}. You decide.</p>
+    ${causes.map(cause).join("") || `<p>${esc(v.note || "Seer found nothing that points to a cause.")}</p>`}
+    ${unread.length ? `<p class="err">Not looked at: ${unread.map(([what, why]) => `${esc(what)} (${esc(why)})`).join(", ")}</p>` : ""}
+    <details id="facts" ${!causes.length || unfolded.has(v.id) ? "open" : ""}><summary>All that Seer looked at (${facts.size})</summary>${list([...facts.values()])}</details></div>`;
+}
 function timeline(rows) {
   if (!rows.length) return "";
   return `<h2>What happened</h2><div class="card"><ol class="timeline">` + rows.map(m => `<li><span class="k">${esc(m.kind)}</span><br>
@@ -402,9 +423,10 @@ async function caseView(id) {
         <datalist id="queues">${(v.queues || []).map(q => `<option value="${esc(q)}">`).join("")}</datalist>
         <textarea id="told" data-typed="told ${now}" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
-    ${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
-  const answer = document.getElementById("answer");
+  const answer = document.getElementById("answer"), folded = document.getElementById("facts");
+  if (folded) folded.ontoggle = () => folded.open ? unfolded.add(v.investigation.id) : unfolded.delete(v.investigation.id);
   const see = () => {  // what was typed stays, in its place on the page
     if (tapped && tapped.hash === answer.dataset.at) tapped = null;
     answer.removeAttribute("class");

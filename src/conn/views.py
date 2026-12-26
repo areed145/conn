@@ -72,6 +72,19 @@ async def answers(n: Neighbors, case_id: str, errors: dict[str, str]) -> dict[st
     return {a["id"]: next((line.strip() for line in str(a.get("text") or "").splitlines() if line.strip()), "") for a in got}
 
 
+async def investigation(n: Neighbors, case_id: str, errors: dict[str, str]) -> dict[str, Any] | None:
+    """What Seer last found when it looked into a case. None when it hasn't, or is too old to."""
+    if not n.has("seer"):
+        return None
+    try:
+        got = await n.get("seer", "/investigations", case_id=case_id, limit=1)
+    except NeighborError as e:
+        if e.status != 404:
+            errors["seer"] = str(e)
+        return None
+    return dict(got[0]) if got else None
+
+
 async def chain(
     n: Neighbors, correlation: str | None, errors: dict[str, str], said: dict[str, str] | None = None
 ) -> list[dict[str, Any]]:
@@ -112,8 +125,8 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live
-    values of what it is about, the ``queues`` somebody holds, for handing a step on, and, while its site is quiet, which
-    site that is and when it was last heard (``no_news``)."""
+    values of what it is about, what Seer found when it looked into it (``investigation``), the ``queues`` somebody holds, for
+    handing a step on, and, while its site is quiet, which site that is and when it was last heard (``no_news``)."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
@@ -126,12 +139,13 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         except NeighborError:  # they are only suggestions
             return []
 
-    timeline, state, quiet, roles = await asyncio.gather(
-        told(), live(n, c.get("entities") or [], errors), quiet_sites(n), queues()
+    timeline, state, quiet, roles, looked = await asyncio.gather(
+        told(), live(n, c.get("entities") or [], errors), quiet_sites(n), queues(), investigation(n, case_id, errors)
     )
     site = case_site(c)
     no_news = {"site": site, "since": quiet[site]} if site in quiet and c.get("state") == "open" else None
-    return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "queues": roles, "errors": errors}
+    return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "queues": roles,
+            "errors": errors}
 
 
 async def offers(n: Neighbors, viewer: str) -> dict[str, Any]:
