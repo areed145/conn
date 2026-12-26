@@ -160,7 +160,8 @@ def test_an_accept_that_didnt_go_through_opens_the_case(act: str) -> None:
     out, landing, notes = asked(
         'await press("accept"); return [out.at(-1), JSON.parse(kept.get("/m/landing")), shown.length];', act=act
     )
-    assert out == ["open", "/m/#/case/7"] and landing["tap"] == "open" and notes == 1
+    assert out == ["open", "/m/#/case/7"] and landing["tap"] == "accept" and notes == 1
+    assert 'tapped.how === "accept"' in PHONE  # and the case says so, over its answers
 
 
 @needs_node
