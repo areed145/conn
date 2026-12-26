@@ -360,15 +360,15 @@ async def test_an_alarm_left_half_filled_in_outlives_one_made_from_here(console,
     async def new_draft(server: Any, tag: str, where: dict[str, Any]) -> Any:
         return {"tag": tag}
 
-    async def modes_at(server: Any, site: Any) -> Any:
-        return []
+    async def modes_for(server: Any, draft: Any) -> Any:
+        return {"own": [], "site": []}
 
     class Maker(Which):
         def __init__(self, server: Any, draft: Any, hears: Any, modes: Any) -> None:
             super().__init__("the form", [])
 
     monkeypatch.setattr("conn.alarm_maker.new_draft", new_draft)
-    monkeypatch.setattr("conn.alarm_maker.modes_at", modes_at)
+    monkeypatch.setattr("conn.alarm_maker.modes_for", modes_for)
     monkeypatch.setattr("conn.alarm_maker.Maker", Maker)
     app = console()
     async with app.run_test(size=(120, 40)) as p:
