@@ -424,9 +424,9 @@ async function caseView(id) {
         <div id="into" hidden><input id="into-id" data-typed="into" placeholder="The other case's id">
         <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div></div>
         ${up ? `<div class="actions"><button class="wide" id="see">See the case first</button></div>` : ""}</div></div>` : ""}
-    ${open && !pending && !away && step ? `${step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
+    ${open && !pending && step && step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
-      <div class="actions"><button class="primary wide" id="done">Done: ${esc(step.title)}</button>
+    ${open && !pending && !away && step ? `<div class="actions"><button class="primary wide" id="done">Done: ${esc(step.title)}</button>
         ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button>
         ${step.decision ? "" : `<button class="wide" id="say">Say what you decided</button>`}</div>

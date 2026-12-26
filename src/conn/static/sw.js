@@ -45,7 +45,8 @@ self.addEventListener("fetch", e => {
 });
 
 /* The buttons for a page about a case, where the browser shows any (an iPhone doesn't). Conn says whether it is still to be
-   answered, and there are none while the site that works it can't be reached; when that can't be asked, as with a sign-in that ran out, there are none and a tap goes to the case. */
+   answered, and there are none while the site that works it can't be reached; when that can't be asked, as with a sign-in that
+   ran out, there are none and a tap goes to the case. */
 const caseOf = hash => { const m = /^#\/case\/([^/]+)$/.exec(hash); return m && decodeURIComponent(m[1]); };
 async function buttons(hash) {
   try {

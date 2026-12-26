@@ -57,6 +57,9 @@ METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT
            "save_process": "PUT", "restore_process": "DELETE", "save_reach": "PUT", "clear_reach": "DELETE",
            "change_alarm": "PUT", "restore_alarm": "DELETE", "change_rule": "PUT", "restore_rule": "DELETE",
            "change_piece": "PUT", "restore_piece": "DELETE"}
+# Dispatch passes an answer about another site's case on to that site, and waits 10 seconds for it. Giving up sooner would lose
+# what it says then: that the answer may or may not have been done. The terminal console waits 20.
+PASSED_ON = 16.0
 # What a hold is on, and Helm's name for it.
 HOLDS = {"command": "command_id", "thing": "target", "site": "site"}
 # The field that has what to keep.
@@ -169,4 +172,6 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
             raise ValueError("draft_process needs a target: the process's name")
         sent = {"process": target} | body(action, viewer, fields)
         return await n.call(neighbor, "POST", path, json=sent, timeout=DRAFTING)
+    if neighbor == "dispatch" and path.startswith(("/cases/", "/tasks/")):
+        return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=PASSED_ON)
     return await n.post(neighbor, path, body(action, viewer, fields))

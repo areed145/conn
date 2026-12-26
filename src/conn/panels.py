@@ -106,10 +106,14 @@ def when(at: Any) -> datetime:
     return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 
+# A site going quiet or coming back, but not its heartbeats, which would redraw a panel every few seconds.
+SITE_CHANGES = ["relay.*.site.quiet", "relay.*.site.back"]
+
+
 class Work:
     name, title, needs = "work", "My work", "dispatch"
     columns = ["case", "title", "queue", "priority", "due", "state", "offered", "mark"]
-    watches = ["work.*.task.>", "work.*.handover.>"]
+    watches = ["work.*.task.>", "work.*.handover.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         tasks, cases = await asyncio.gather(n.get("dispatch", "/work", **{"for": viewer}), case_titles(n))
@@ -153,10 +157,6 @@ class OnCall:
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         return await on_call(n)
-
-
-# A site going quiet or coming back, but not its heartbeats, which would redraw a panel every few seconds.
-SITE_CHANGES = ["relay.*.site.quiet", "relay.*.site.back"]
 
 
 async def quiet_sites(n: Neighbors) -> dict[str, str | None]:
@@ -205,7 +205,7 @@ class Undecided:
 
     name, title, needs = "undecided", "Closed before you decided", "dispatch"
     columns = ["title", "process", "priority", "closed"]
-    watches = ["work.*.case.>", "work.*.decision.>"]
+    watches = ["work.*.case.>", "work.*.decision.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         rows = await n.get("dispatch", "/cases", decision_owed_by=viewer, limit=50)

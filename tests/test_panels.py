@@ -148,7 +148,7 @@ async def test_a_step_at_a_site_that_cant_be_reached_says_so(conn: Conn, fake: F
 def test_heartbeats_do_not_redraw_anything() -> None:
     from conn.live import matches
 
-    for p in build_panels(["cases", "triage", "state", "sites"]):
+    for p in build_panels(["cases", "triage", "work", "undecided", "state", "sites"]):
         assert any(matches(w, "relay.lake.site.quiet") for w in watches(p, {}))
         assert not any(matches(w, "relay.hewie.site.heartbeat") for w in watches(p, {}))
 

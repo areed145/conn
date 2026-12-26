@@ -93,6 +93,7 @@ class Fake:
         self.cases: list[dict[str, Any]] = [CASE]
         self.owed: list[dict[str, Any]] = []  # closed before somebody said what they decided
         self.investigations: list[dict[str, Any]] | None = None  # Seer's; None: it is too old to have them
+        self.waits: list[float] = []
         self.task: dict[str, Any] = TASK  # the viewer's
         self.holds: list[dict[str, Any]] = []  # Helm's
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
@@ -102,6 +103,7 @@ class Fake:
         body = json.loads(req.content) if req.content else {}
         self.calls.append((host, req.method, req.url.path, body))
         self.auth.append(req.headers.get("authorization"))
+        self.waits.append(req.extensions["timeout"]["read"])
         if host in self.down:
             raise httpx.ConnectError("refused", request=req)
         if (host, req.url.path) in self.text:
