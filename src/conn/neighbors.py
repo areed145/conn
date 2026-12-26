@@ -18,6 +18,9 @@ log = logging.getLogger("conn.neighbors")
 # What an owner answers when it understood the request and won't do it. A 401 is not one: it means Conn's own token is
 # wrong, which the person asking can't put right by signing in to Conn again.
 REFUSALS = {400, 403, 404, 409, 422, 429}
+# Dispatch's 503 is a refusal too, when it says why: the site that works the case can't be reached, so nothing was changed.
+# Its 504 isn't one, because the site may have done it.
+AWAY = ("dispatch", 503)
 
 
 class NeighborError(RuntimeError):
@@ -42,7 +45,7 @@ def _refusal(name: str, r: httpx.Response) -> NeighborError:
     except (ValueError, KeyError, TypeError):
         detail = None
     message = f"{name} answered {r.status_code}: {(detail if isinstance(detail, str) else r.text)[:200]}"
-    if r.status_code not in REFUSALS:
+    if r.status_code not in REFUSALS and not ((name, r.status_code) == AWAY and isinstance(detail, str)):
         return NeighborError(message)
     if detail is None:
         detail = r.text[:200] or message

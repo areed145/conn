@@ -70,6 +70,19 @@ def test_actions_go_to_the_owner_with_who_is_asking(cfg: Config, conn: Conn, fak
     assert ("helm", "POST", "/commands/cmd_1/approve", {"by": "sam", "note": "ok"}) in fake.calls
 
 
+def test_a_site_that_cant_be_reached_is_the_owners_refusal(cfg: Config, conn: Conn, fake: Fake) -> None:
+    c, asked = client(cfg, conn), {"action": "claim_task", "target": "tsk_1"}
+    said = "hewie can't be reached, so nothing was changed."
+    fake.answer = httpx.Response(503, json={"detail": said})
+    r = c.post("/api/act", json=asked)
+    assert (r.status_code, r.json()) == (503, {"detail": said})
+    fake.answer = httpx.Response(503, text="<html>no server</html>")  # what stands before a Dispatch that is down
+    assert c.post("/api/act", json=asked).status_code == 502
+    fake.answer = httpx.Response(504, json={"detail": said})  # the site may have done it
+    r = c.post("/api/act", json=asked)
+    assert r.status_code == 502 and said in r.json()["detail"]
+
+
 def test_the_owners_refusal_comes_back(cfg: Config, conn: Conn) -> None:
     c = client(cfg, conn)
     r = c.post("/api/act", json={"action": "reject_command", "target": "cmd_1", "fields": {"note": " "}})

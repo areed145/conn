@@ -12,7 +12,7 @@ from typing import Any
 
 from .names import names
 from .neighbors import NeighborError, Neighbors
-from .panels import case_site, components, holds, quiet_sites
+from .panels import case_site, components, cut_off, holds, quiet_sites
 
 
 def _line(m: dict[str, Any]) -> dict[str, Any]:
@@ -127,7 +127,8 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live
     values of what it is about, what Seer found when it looked into it (``investigation``), the ``queues`` somebody holds, for
-    handing a step on, and, while its site is quiet, which site that is and when it was last heard (``no_news``)."""
+    handing a step on, and, while its site is quiet, which site that is and when it was last heard (``no_news``). That says
+    ``cut_off`` too when the site works the case and Dispatch can't reach it, so nothing here can answer it."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
@@ -144,7 +145,11 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         told(), live(n, c.get("entities") or [], errors), quiet_sites(n), queues(), investigation(n, case_id, errors)
     )
     site = case_site(c)
-    no_news = {"site": site, "since": quiet[site]} if site in quiet and c.get("state") == "open" else None
+    no_news = None
+    if cut_off(c) and (c.get("state") == "open" or c.get("decision_owed_by")):
+        no_news = {"site": c["copied"].get("site"), "since": c["copied"].get("heard"), "cut_off": True}
+    elif site in quiet and c.get("state") == "open":
+        no_news = {"site": site, "since": quiet[site], "cut_off": False}
     return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "queues": roles,
             "errors": errors}
 

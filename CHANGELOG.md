@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case that another site works says when that site can't be reached, and since when (areed145/relay#356): on the phone, in the overview
+  and in the terminal console. It can only be answered at that site then, so no answer is offered here, nor on its notification. When
+  the site goes away in between, Dispatch's own words say that nothing was changed. `no_news` in `GET /api/case/{id}` has `cut_off`. It
+  needs a Dispatch with `sites`; without one nothing changes.
 - **Trends** in the terminal console (#117): a panel for each reading you pick, with its value now, a chart of the last hour, day or week,
   and its alarm limits. `a` adds one, `x` removes it, `<` and `>` move it, `enter` shows it large, and `c` in Places charts a thing
   there. Your browser keeps the panels, or a file of your own in a shell. New route `GET /api/trends` and config key `trends`. It needs a

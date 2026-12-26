@@ -114,7 +114,7 @@ class Work:
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         tasks, cases = await asyncio.gather(n.get("dispatch", "/work", **{"for": viewer}), case_titles(n))
         return [t | {"case": cases.get(t.get("case_id"))} | ({"offered": offered(t["offer"])} if t.get("offer") else {})
-                for t in tasks]
+                | ({"no_news_since": t["copied"].get("heard")} if cut_off(t) else {}) for t in tasks]
 
 
 async def case_titles(n: Neighbors) -> dict[Any, str]:
@@ -177,11 +177,18 @@ def case_site(case: dict[str, Any]) -> str | None:
     return source.get("site") or case.get("site")
 
 
+def cut_off(row: dict[str, Any]) -> bool:
+    """Whether a case or a step is another site's, and Dispatch can't reach that site now. Dispatch refuses every answer to
+    it until it can, so none is offered."""
+    return (row.get("copied") or {}).get("reachable") is False
+
+
 async def open_cases(n: Neighbors, **query: Any) -> list[dict[str, Any]]:
     """Dispatch's open cases, as many as it gives at once: a short list would drop the oldest (relay#341). One about a
-    site that has gone quiet also says there has been no news since."""
+    site that has gone quiet, or that Dispatch can't reach, also says there has been no news since."""
     cases, quiet = await asyncio.gather(n.get("dispatch", "/cases", state="open", limit=1000, **query), quiet_sites(n))
-    return [c | {"no_news_since": quiet[site]} if (site := case_site(c)) in quiet else c for c in cases]
+    return [c | {"no_news_since": c["copied"].get("heard")} if cut_off(c)
+            else c | {"no_news_since": quiet[site]} if (site := case_site(c)) in quiet else c for c in cases]
 
 
 class Cases:

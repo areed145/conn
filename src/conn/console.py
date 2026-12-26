@@ -150,6 +150,8 @@ class Server:
             kind = Refused if r.status_code in (400, 403, 404, 409, 422) else Unreachable
             try:
                 detail = clean(json.loads(body)["detail"])
+                if r.status_code == 503 and isinstance(detail, str):  # it says why nothing was done: a proxy's 503 doesn't
+                    kind = Refused
                 if isinstance(detail, list):  # what a request got wrong, a line each
                     detail = "; ".join(f"{e['loc'][-1]}: {e['msg']}" for e in detail)
             except (ValueError, LookupError, TypeError):
@@ -383,7 +385,12 @@ def case_view(v: Row) -> RenderableType:
     out: list[RenderableType] = [Text(str(c.get("title")), style=f"bold {INK}")]
     if v.get("no_news"):
         quiet = v["no_news"]
-        out.append(Text(f"No news from {quiet['site']} since {clock(quiet['since'])}, so this may have changed", style=BAD))
+        since = f" since {clock(quiet['since'])}" if quiet["since"] else ""
+        if quiet.get("cut_off"):
+            says = f"{quiet['site']} can't be reached{since}, so this may have changed and can only be answered there"
+        else:
+            says = f"No news from {quiet['site']}{since}, so this may have changed"
+        out.append(Text(says, style=BAD))
     if now and now.get("mark"):
         out.append(Text(str(now["mark"]), style=WARN))
     facts: list[tuple[str, RenderableType]] = [

@@ -53,6 +53,30 @@ def test_a_rejection_is_sent_only_with_its_reason(why: str, sent: list[dict[str,
 
 
 @pytest.mark.skipif(NODE is None, reason="needs node")
+@pytest.mark.parametrize(
+    ("panel", "reached", "offers"),
+    [("triage", "true", ["accept_case", "decline_case", "open_case"]), ("triage", "false", ["open_case"]),
+     ("work", "true", ["claim_task", "complete_task"]), ("work", "false", [])],
+)
+def test_a_case_whose_site_cant_be_reached_can_only_be_opened(panel: str, reached: str, offers: list[str]) -> None:
+    at = PAGE.index("function cutOff(r)")
+    script = f"""
+      const grid = {{querySelectorAll: () => []}}, document = {{getElementById: () => grid}}, esc = String, field = () => "";
+      const ROW_ACTIONS = {PAGE.split("const ROW_ACTIONS = ")[1].split("};")[0]}}};
+      let sel = -1, focus = 0, panels = [{{name: "{panel}", title: "Work", columns: ["title"], error: null,
+        rows: [{{id: "case_9", copied: {{site: "hewie", reachable: {reached}}}}}]}}];
+      {PAGE[at:PAGE.index("/*", at)]}
+      {PAGE[PAGE.index("function draw()"):PAGE.index("function pick(n)")]}
+      draw(); console.log(JSON.stringify([...grid.innerHTML.matchAll(/data-a="(\\w+)"/g)].map(m => m[1])));
+      console.log(grid.innerHTML.includes("hewie can't be reached"));
+    """
+    assert NODE
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    has, says = out.stdout.splitlines()
+    assert json.loads(has) == offers and json.loads(says) is (not offers)
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
 @pytest.mark.parametrize(("given", "color"), [("low", ""), ("normal", ""), ("high", "high"), ("urgent", "urgent"), ("<b>", "")])
 def test_a_priority_says_that_it_is_one(given: str, color: str) -> None:
     script = "\n".join(line for line in PHONE.splitlines() if line.startswith(("function esc(", "function priority(")))

@@ -88,7 +88,9 @@ def cases(got: Rows, _: bool) -> list[Line]:
     out, mine = [], set()
     for t in got.get("work", []):
         case_id = t.get("case_id")
-        case: Row = known.get(case_id) or ({"id": case_id, "title": t.get("case") or t.get("title")} if case_id else {})
+        case: Row = known.get(case_id) or (
+            {"id": case_id, "title": t.get("case") or t.get("title"), "copied": t.get("copied")} if case_id else {}
+        )
         mine.add(case_id)
         word = "yours" if t.get("assignee") else "to claim"  # one that waits in a queue is anyone's there
         offer = f"  offered {t['offered']}" if t.get("offered") else ""
@@ -96,7 +98,7 @@ def cases(got: Rows, _: bool) -> list[Line]:
         cells = {
             "title": t.get("case") or case.get("title") or t.get("title"), "next": says, "state": Text(word, style=ACCENT),
             "priority": t.get("priority"), "due": t.get("due"), "mark": t.get("mark"),
-            "site": case.get("site") if sites else None, "no_news_since": case.get("no_news_since"),
+            "site": case.get("site") if sites else None, "no_news_since": case.get("no_news_since") or t.get("no_news_since"),
         }  # fmt: skip
         out.append(Line("work", t, cells, (("work", t), *(_case_acts(case) if case else ()))))
     for h in got.get("handovers", []):

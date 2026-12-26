@@ -93,6 +93,7 @@ class Fake:
         self.cases: list[dict[str, Any]] = [CASE]
         self.owed: list[dict[str, Any]] = []  # closed before somebody said what they decided
         self.investigations: list[dict[str, Any]] | None = None  # Seer's; None: it is too old to have them
+        self.task: dict[str, Any] = TASK  # the viewer's
         self.holds: list[dict[str, Any]] = []  # Helm's
         self.tail: dict[str, list[str]] = {}  # subject pattern -> subjects Relay's tail sends, then it ends
 
@@ -125,7 +126,7 @@ class Fake:
             ("dispatch", "POST", "/cases/case_9/decline"): FREEZER | {"triage": "declined", "state": "closed"},
             ("dispatch", "POST", "/cases/case_9/merge"): FREEZER | {"triage": "merged", "state": "closed"},
             ("helm", "GET", "/commands/cmd_1"): COMMAND | {"state": "pending", "correlation": "m_open"},
-            ("dispatch", "GET", "/work"): [TASK],
+            ("dispatch", "GET", "/work"): [self.task],
             ("dispatch", "GET", "/handovers"): [HANDOVER],
             ("dispatch", "GET", "/handovers/draft"): {"by": req.url.params.get("for"), "tasks": [TASK], "next": ["kate"]},
             ("dispatch", "GET", "/handovers/handover_1"): HANDOVER,

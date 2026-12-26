@@ -112,6 +112,7 @@ globalThis.fetch = async (path, o) => { out.push([o.method || "GET", path, o.bod
   return o.redirect !== "manual" ? null : o.method ? ACT : CASE; };
 """
 WAITING = 'Response.json({case: {state: "open", triage: "pending"}})'
+CUT_OFF = 'Response.json({case: {state: "open", triage: "pending", copied: {site: "hewie", reachable: REACHED}}})'
 
 
 def asked(steps: str, most: int = 2, case: str = WAITING, act: str = "Response.json({})") -> Any:
@@ -127,6 +128,8 @@ def asked(steps: str, most: int = 2, case: str = WAITING, act: str = "Response.j
         ({}, ["accept", "decline"]),
         ({"most": 0}, []),  # an iPhone: nothing is asked either
         ({"case": 'Response.json({case: {state: "open", triage: "accepted"}})'}, []),
+        ({"case": CUT_OFF.replace("REACHED", "true")}, ["accept", "decline"]),
+        ({"case": CUT_OFF.replace("REACHED", "false")}, []),  # its site can't be reached, so no answer would be taken
         ({"case": '{type: "opaqueredirect", ok: false}'}, []),  # a sign-in that ran out
         ({"case": 'Promise.reject(new TypeError("offline"))'}, []),
     ],
@@ -427,7 +430,7 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
       const document = {{getElementById: id => main.innerHTML.includes(`id="${{id}}"`) ? el(id) : null,
         querySelector: () => over}};
       const esc = x => String(x ?? ""), when = esc, mins = esc, toast = () => {{}}, act = (...a) => acts.push(a);
-      const priority = () => "", steps = priority;
+      const priority = () => "", steps = priority, stepForm = priority;
       const investigation = priority, impact = priority, decided = priority, decisionForm = priority, wireDecision = priority;
       const alerts = priority, values = priority, timeline = priority, errors = priority;
       let api = async () => ({{case: {{id: "7", title: "Freezer", state: "open", triage: "{triage}",
@@ -448,6 +451,21 @@ def test_the_answers_come_up_over_a_case_that_waits_and_was_tapped() -> None:
         assert "sheet" not in got and ('id="accept"' in got) is (triage == "pending")
     asks = 'return [els.why.hidden, main.innerHTML.includes("sheet")];'
     assert case_page(HERE.replace("open", "decline"), then=asks) == [False, True]
+
+
+@needs_node
+@pytest.mark.parametrize("triage", ["pending", "accepted"])
+def test_a_case_whose_site_cant_be_reached_offers_no_answer(triage: str) -> None:
+    """relay#356: Dispatch would refuse every one. It says so, and where to answer it."""
+    page = """const was = await api(); was.case.tasks = [{id: "t", state: "claimed", title: "Look"}];
+      was.case.copied = {site: "hewie", reachable: REACHED}; was.no_news = NEWS; api = async () => was;
+      await caseView("7"); return main.innerHTML;"""
+    there = case_page(HERE, triage, page.replace("REACHED", "true").replace("NEWS", "null"))
+    assert "<button" in there and "can't be reached" not in there
+    news = '{site: "hewie", since: "8:00", cut_off: true}'
+    away = case_page(HERE, triage, page.replace("REACHED", "false").replace("NEWS", news))
+    assert "<button" not in away.split('id="saying"')[0] and "sheet" not in away
+    assert "hewie can't be reached since 8:00, so this may have changed and can only be answered there." in away
 
 
 @needs_node
