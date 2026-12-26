@@ -11,6 +11,7 @@ from rich.console import Console
 from conn.app import Conn, create_app
 from conn.console import case_view, command_view
 from conn.settings import Config, SignInConfig
+from conn.views import _line
 
 from .conftest import ANSWER, INVESTIGATION, Fake
 
@@ -226,3 +227,26 @@ def test_who_is_on_call(cfg: Config, conn: Conn) -> None:
     cfg.panels = ["on_call"]
     [row] = client(cfg, Conn(cfg, conn.neighbors)).get("/api/panels/on_call").json()["rows"]
     assert row["people"] == ["adam"] and row["next"] == ["kate"]
+
+
+def test_a_decision_goes_to_dispatch(cfg: Config, conn: Conn, fake: Fake) -> None:
+    c = client(cfg, conn)
+    fake.owed = [{"id": "case_5", "title": "Kitchen is cold"}]
+    said = {"decided": "Drive out", "why": "It is freezing", "options": ["Wait"], "other": 1}
+    assert c.post("/api/act", json={"action": "decide_case", "target": "case_5", "fields": said}).status_code == 200
+    said = {"by": "adam", "decided": "Drive out", "why": "It is freezing", "options": ["Wait"]}
+    assert ("dispatch", "POST", "/cases/case_5/decisions", said) in fake.calls
+    r = c.post("/api/act", json={"action": "decide_case", "target": "case_5", "fields": {"decided": " "}})
+    assert r.status_code == 422 and "what was decided" in r.json()["detail"]
+
+
+def test_the_undecided_panel_has_only_the_viewers_own(cfg: Config, conn: Conn, fake: Fake) -> None:
+    cfg.panels = ["undecided"]
+    c = client(cfg, Conn(cfg, conn.neighbors))
+    fake.owed = [{"id": "case_5", "decision_owed_by": "adam"}, {"id": "case_6"}]  # an older Dispatch gives every case
+    assert [r["id"] for r in c.get("/api/panels/undecided").json()["rows"]] == ["case_5"]
+
+
+def test_a_decision_in_the_chain_says_what_was_decided() -> None:
+    m = {"kind": "work.decision.made", "data": {"title": "Kitchen is cold", "decided": "Drive out", "by": "adam"}}
+    assert (_line(m)["what"], _line(m)["by"]) == ("Drive out", "adam")

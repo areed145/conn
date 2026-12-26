@@ -411,12 +411,34 @@ def case_view(v: Row) -> RenderableType:
         about.insert(1, ("step", Text.assemble((str(now.get("title")), INK), (f"  {holder(now)}  ", DIM), due(now.get("due")))))
     if c.get("impact"):
         about.append(("affects", ", ".join(str(x.get("name") or x.get("id")) for x in c["impact"])))
-    out += [Text(""), grid(*about), *_looked_into(v.get("investigation"))]
+    out += [Text(""), grid(*about), *_decided(c), *_looked_into(v.get("investigation"))]
     joined = [a for a in c.get("alerts") or [] if a.get("joined") != "opened"]
     if joined:
         out += [Text(""), heading(f"Set off with it ({len(joined)})")]
         out.append(grid(*((str(a.get("state")), str(a.get("title") or a.get("id"))) for a in joined)))
     return Group(*out, *_now(v.get("state") or []), *_happened(v.get("timeline") or []), *_errors(v.get("errors") or {}))
+
+
+def _decided(c: Row) -> list[RenderableType]:
+    """What was decided on a case, by whom and why, with what it rests on; and who still has to say."""
+    owed = c.get("decision_owed_by")
+    if not c.get("decisions") and not owed:
+        return []
+    out: list[RenderableType] = [Text(""), heading("Decided")]
+    for d in c.get("decisions") or []:
+        out.append(Text.assemble((str(d["decided"]), f"bold {INK}"), (f"  {d['by']}, {clock(d['at'])}", DIM)))
+        facts: list[tuple[str, RenderableType]] = [("why", str(d["why"]))] if d.get("why") else []
+        if rule := d.get("rule"):
+            how = "followed" if rule["followed"] else "not followed"
+            facts.append(("playbook", f"{rule['process']}, {rule['title']!r}: {how}"))
+        if others := [o for o in d.get("options") or [] if o != d["decided"]]:
+            facts.append(("instead of", ", ".join(others)))
+        facts += [("going by", f"{e['text']}  ({e['source']})") for e in d.get("evidence") or []]
+        if facts:
+            out.append(grid(*facts))
+    if owed:
+        out.append(Text(f"It closed before {owed} said what they decided", style=WARN))
+    return out
 
 
 def took_effect(c: Row) -> Text | None:
@@ -472,6 +494,9 @@ def attention(panels: dict[str, Row], on_call: list[Row]) -> list[tuple[str, Tex
             for s in rows("sources") if s.get("status") == "offline"]  # fmt: skip
     if n := len(rows("triage")):
         out.append(("triage", Text(many(n, "case waits for triage", "cases wait for triage"), style=WARN)))
+    if n := len(rows("undecided")):
+        says = many(n, "case closed before you said what you decided", "cases closed before you said what you decided")
+        out.append(("undecided", Text(says, style=WARN)))
     if n := len(rows("commands")):
         out.append(("commands", Text(many(n, "command waits for approval", "commands wait for approval"), style=WARN)))
     if n := len(rows("holds")):

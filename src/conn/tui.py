@@ -98,8 +98,10 @@ TRIAGE = (
            "What was it? Sigint learns from this"),
     Action("m", "merge_case", "part of another", "Which case is this one part of?", "into", "the other case's id", True),
 )
+DECIDED, WHY = "what_was_decided", "why_it_was_decided"  # names no step's form has
 ACTIONS: dict[str, tuple[Action, ...]] = {
     "triage": TRIAGE,
+    "undecided": (Action("v", "decide_case", "decide", "What was decided on this case?"),),
     "cases": (
         Action("o", "handoff_task", "hand off", "Hand this case's step to whom?", "to",
                "a person, queue:NAME or agent:NAME", True, step=True),
@@ -133,7 +135,8 @@ APPROVALS = {"approve_command", "reject_command", "cancel_command", "request_com
 def help_for(tabs: list[str], actions: Callable[[str], list[Action]]) -> str:
     """The keys, and under each tab only the ones this console offers there."""
     where = {
-        "triage": ("Cases", "a case to triage"), "cases": ("Cases", "any case"), "work": ("Cases", "a step of yours"),
+        "triage": ("Cases", "a case to triage"), "cases": ("Cases", "any case"),
+        "undecided": ("Cases", "a case after triage, or that closed before you decided"), "work": ("Cases", "a step of yours"),
         "handovers": ("Cases", "a handover"), "commands": ("Approvals", "a command"), "holds": ("Approvals", "something on hold"),
         "answers": ("Seer's answers", "ask, any time"),
     }  # fmt: skip
@@ -318,7 +321,7 @@ class PlaceRows(Rows):
 def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
     """The tab: its table over the highlighted row in full. Its actions are keys in both, and come first in the
     footer, because a phone's footer shows only a few. Only those the highlighted row takes show (``check_action``)."""
-    acts = [a for panel in ("work", "triage", "cases", *tab.panels) for a in ACTIONS.get(panel, ())
+    acts = [a for panel in ("work", "undecided", "triage", "cases", *tab.panels) for a in ACTIONS.get(panel, ())
             if MOVED.get(panel, panel) == MOVED.get(tab.panels[0], tab.panels[0])]  # fmt: skip
     keys = [Binding(a.key, f"app.act('{a.name}')", a.says) for a in dict.fromkeys(acts)]
     if "health" in tab.panels:
@@ -631,7 +634,7 @@ class ConnConsole(Switching[None]):
 
     def _whole(self, line: Line) -> tuple[str, Callable[[Row], RenderableType]] | None:
         name, row = line.panel, line.row
-        if name == "cases" and row.get("id"):
+        if name in ("cases", "undecided") and row.get("id"):
             return f"/api/case/{row['id']}", C.case_view
         if name == "work" and row.get("case_id"):
             return f"/api/case/{row['case_id']}", C.case_view
@@ -703,13 +706,22 @@ class ConnConsole(Switching[None]):
             return
         fields = [(action.ask, action.hint, action.needed)] if action.ask else []
         form = _form(row) if name == "complete_task" else []
+        asked = row.get("decision") if name == "complete_task" else {} if name == "decide_case" else None
+        if asked is not None:
+            fields = _decision_fields(asked)
         target = None if name == "ask" else str(row["id"])
 
         def answered(got: dict[str, str] | None) -> None:
-            if got is not None:
-                self._send(action, target, {"result": _typed(row, got)} if form else dict(got))
+            if got is None:
+                return
+            made = _decision(asked, got) if asked is not None else {}  # leaves what the form asked for in got
+            if name != "complete_task":
+                self._send(action, target, made or dict(got))
+            else:
+                self._send(action, target, ({"result": _typed(row, got)} if form else {}) | ({"decision": made} if made else {}))
 
-        self.push_screen(Ask(action.question, title_of(row), action.says, form or fields), answered)
+        options = [f"{i} {o}" for i, o in enumerate((asked or {}).get("options") or [], 1)]  # a line each: a phone is narrow
+        self.push_screen(Ask(action.question, "\n".join([title_of(row), *options]), action.says, fields + form), answered)
 
     async def _open_steps(self, case_id: str) -> tuple[list[Row], list[str]]:
         """A case's open steps, and the queues somebody holds."""
@@ -953,6 +965,21 @@ def _to(got: dict[str, str]) -> Row:
     kind, _, name = got["to"].partition(":")
     to = {kind: name.strip()} if kind in ("queue", "agent") and name.strip() else {"person": got["to"]}
     return to | {"note": got.get("note", "")}
+
+
+def _decision_fields(decision: Row) -> list[tuple[str, str, bool]]:
+    """What to ask of a person who decides: one of the step's options, by its number, or words of their own."""
+    options = decision.get("options") or []
+    if not options:
+        return [(DECIDED, "what you chose to do, or that nothing was needed", True), (WHY, "what made you choose that", True)]
+    return [(DECIDED, f"1 to {len(options)}, or your own words", True), (WHY, "why it isn't one of those, if it isn't", False)]
+
+
+def _decision(decision: Row, got: dict[str, str]) -> Row:
+    """The typed decision, taken out of the rest of what was typed."""
+    options = {str(i): o for i, o in enumerate(decision.get("options") or [], 1)}
+    said = got.pop(DECIDED)
+    return {"decided": options.get(said, said), "why": got.pop(WHY, "")}
 
 
 def _form(task: Row) -> list[tuple[str, str, bool]]:

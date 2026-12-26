@@ -637,3 +637,45 @@ async def test_my_work_names_the_problem_on_a_desk_and_a_phone(console: Any, fak
         await settle(app, p)
         says = ["Boiler pressure low", "to claim: Check the boiler"] if width == 120 else ["", "to claim", "Boiler pressure low"]
         assert cells(app, "cases")[0][: len(says)] == says
+
+
+async def test_a_step_that_decides_takes_an_option_by_its_number(console: Any, fake: Fake, monkeypatch: Any) -> None:
+    monkeypatch.setitem(conftest.TASK, "decision", {"options": ["Drive out", "Stay home"]})
+    monkeypatch.setitem(conftest.TASK, "form", {"type": "object", "properties": {"hours": {"type": "number"}}})
+    app = console(tab="cases")
+    async with app.run_test(size=(120, 45)) as p:
+        await settle(app, p)
+        await p.press("d")
+        assert isinstance(app.screen, Ask) and app.screen.about.endswith("\n1 Drive out\n2 Stay home")
+        await p.press("2", "tab", "tab", "3", "enter")
+        await settle(app, p)
+        await p.press("d")
+        await p.press(*"Call Kate", "tab", *"She is near", "enter")
+        await settle(app, p)
+    sent = [body for host, _, path, body in fake.calls if path == "/tasks/tsk_1/complete"]
+    assert sent == [
+        {"by": "adam", "result": {"hours": 3}, "decision": {"decided": "Stay home", "why": ""}},
+        {"by": "adam", "result": {}, "decision": {"decided": "Call Kate", "why": "She is near"}},
+    ]
+
+
+async def test_a_case_that_closed_before_its_decision_asks_for_it(console: Any, fake: Fake, cfg: Any) -> None:
+    owed = CASE | {"id": "case_5", "title": "Kitchen is cold", "state": "closed", "decision_owed_by": "adam"}
+    fake.owed = [owed]
+    app = console(tab="cases", panels=[*ALL, "undecided"])
+    async with app.run_test(size=(140, 45)) as p:
+        await settle(app, p)
+        assert ["Kitchen is cold", "say what you decided"] in [r[:2] for r in cells(app, "cases")]
+        await p.press("down", "down")
+        await settle(app, p)
+        assert "decide" in keys(app) and "hand off" not in keys(app)
+        assert "It closed before adam said what they decided" in shown(app, "#cases-detail")
+        await p.press("v", "enter")
+        assert isinstance(app.screen, Ask)  # both are needed: there are no options to choose from
+        await p.press(*"Nothing", "tab", *"It warmed up", "enter")
+        await settle(app, p)
+        assert ("dispatch", "POST", "/cases/case_5/decisions",
+                {"by": "adam", "decided": "Nothing", "why": "It warmed up"}) in fake.calls
+        await p.press("1")
+        await settle(app, p)
+        assert "1 case closed before you said what you decided" in shown(app, "#home-view")

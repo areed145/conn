@@ -21,6 +21,7 @@ def _line(m: dict[str, Any]) -> dict[str, Any]:
     src = m.get("source") or {}
     what = (
         data.get("mark")
+        or data.get("decided")
         or data.get("summary")
         or data.get("title")
         or data.get("decision")

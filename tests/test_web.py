@@ -117,3 +117,22 @@ def test_a_case_shows_every_step_and_which_one_it_is_at() -> None:
     shown, older = json.loads(out.stdout)
     assert [re.sub("<[^>]*>", "", x) for x in re.findall("<li.*?</li>", shown)] == ["TRIAGE done", "HEAT now", "CONSTRUCTOR"]
     assert "Keep the pipes from freezing" in shown and older == ""
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+@pytest.mark.parametrize(("tapped", "words", "why", "got"), [
+    (1, "", "", {"made": {"decided": "Stay home", "why": ""}}),
+    (None, "Call Kate", "She is near", {"made": {"decided": "Call Kate", "why": "She is near"}}),
+    (None, "Call Kate", " ", {"missing": "why"}),
+    (None, "", "x", {"missing": "what you decided"}),
+])  # fmt: skip
+def test_a_decision_on_the_phone_is_an_option_or_words_with_a_why(tapped: int | None, words: str, why: str, got: Any) -> None:
+    script = f"""{(STATIC / "forms.js").read_text()}
+      const tapped = {json.dumps(tapped)}, values = {json.dumps({"#s-decided": words, "#s-because": why})};
+      const option = tapped === null ? null : {{dataset: {{option: String(tapped)}}}};
+      const el = {{querySelector: q => q in values ? {{value: values[q]}} : option}};
+      console.log(JSON.stringify(decidedIn({{options: ["Drive out", "Stay home"]}}, el, "s")));
+    """
+    assert NODE
+    said = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
+    assert json.loads(said) == got

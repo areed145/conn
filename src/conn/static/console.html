@@ -114,6 +114,7 @@
 const ROW_ACTIONS = {
   triage: [["accept_case", "Accept"], ["decline_case", "Decline"], ["open_case", "Open"]],
   cases: [["open_case", "Open"]],
+  undecided: [["open_case", "Decide"]],
   work: [["claim_task", "Claim"], ["complete_task", "Done"]],
   handovers: [["open_handover", "Open"]],
   hierarchy: [["open_places", "Open"]],
@@ -186,6 +187,7 @@ async function act(action, target) {
   const fields = {};
   const row = panels.flatMap(p => p.rows).find(r => r.id === target) || {};  // named in the question: rows move under a click
   const it = row.what ? `${row.what}, on hold by ${row.by}` : row.name ? `${row.name}: ${row.action}` : target;
+  if (action === "complete_task" && row.decision) { location.href = "/m/#/case/" + encodeURIComponent(row.case_id); return; }  // it asks what was decided
   if (action === "decline_case") { const why = prompt("Why is it a false alarm?"); if (why === null) return; fields.reason = why; }
   if (action === "approve_command" || action === "reject_command") {
     const no = action === "reject_command";

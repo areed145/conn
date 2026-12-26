@@ -31,3 +31,23 @@ function filledIn(form, el) {
   }
   return {result};
 }
+
+/* What was decided (areed145/relay#52): one of a step's options with a tap, or words of one's own. ``id`` tells two forms on a page apart. */
+function decisionForm(decision, id) {
+  const options = (decision || {}).options || [];
+  return `<div class="field"><span class="label">What did you decide?</span>${options.map((o, i) => `<button type="button" class="pick" aria-pressed="false" data-option="${i}">${esc(o)}</button>`).join("")}
+    <textarea id="${id}-decided" rows="1" aria-label="What did you decide?" placeholder="${options.length ? "Something else" : "What to do, or nothing"}"></textarea></div>
+    <div class="field"><label class="label" for="${id}-because">Why?${options.length ? " (needed for something else)" : ""}</label><textarea id="${id}-because" rows="2"></textarea></div>`;
+}
+/* An option and words of one's own put each other away: what is sent is what shows. */
+function wireDecision(el, id) {
+  const words = el.querySelector(`#${id}-decided`), options = [...el.querySelectorAll("[data-option]")];
+  options.forEach(b => b.onclick = () => { words.value = ""; options.forEach(o => o.setAttribute("aria-pressed", String(o === b))); });
+  if (words) words.oninput = () => { if (words.value.trim()) options.forEach(o => o.setAttribute("aria-pressed", "false")); };
+}
+/* The decision as it was given: {made}, or {missing} with what still has to be said. */
+function decidedIn(decision, el, id) {
+  const pressed = el.querySelector('[data-option][aria-pressed="true"]'), why = el.querySelector(`#${id}-because`).value.trim();
+  const decided = pressed ? decision.options[+pressed.dataset.option] : el.querySelector(`#${id}-decided`).value.trim();
+  return !decided ? {missing: "what you decided"} : !pressed && !why ? {missing: "why"} : {made: {decided, why}};
+}
