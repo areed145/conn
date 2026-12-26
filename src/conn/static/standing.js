@@ -136,6 +136,9 @@ function stepsFor(g, v, processes) {
     <p><a href="${processLink(p.name)}">Change the steps</a></p></div>`).join("");
 }
 
+/* Its limits that are a number. A door or a switch is open or not, which Sigint has as 0.5 on a reading that ``holds``. */
+const numbersOf = g => ["low", "high"].filter(k => k in g.settings && !(g.holds && g.settings[k] === 0.5));
+
 async function siteAlarmView(id) {
   const mine = turn, [v, processes] = await Promise.all([everything(), api("/api/processes").catch(() => [])]);  // without them the alarm still shows
   if (!v || mine !== turn) return;
@@ -144,10 +147,7 @@ async function siteAlarmView(id) {
   const s = g.settings, shown = [], fields = [], has = k => k in s && k !== "summary";
   const add = (k, label, html) => { shown.push(k); fields.push(field(label, html)); };
   const unit = g.unit ? ` (${esc(g.unit)})` : "", number = `type="number" step="any" inputmode="text"`;
-  if (!g.holds) {  // a door or a switch is open or not: there is no number to set
-    if (has("low")) add("low", "Goes off below" + unit, input("low", s.low, number));
-    if (has("high")) add("high", "Goes off above" + unit, input("high", s.high, number));
-  }
+  for (const k of numbersOf(g)) add(k, `Goes off ${k === "low" ? "below" : "above"}` + unit, input(k, s[k], number));
   const choose = (k, times, now) => `<select id="set-${k}">${options(timesWith(times, now), now)}</select>`;
   if (/^(limits|forecast):/.test(g.monitor)) { s.on_delay = s.on_delay || "0min"; add("on_delay", "Once it has been so for", choose("on_delay", TIMES, s.on_delay)); }
   const {"0min": _, ...some} = TIMES;
