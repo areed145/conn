@@ -1,0 +1,1900 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The unified console: one screen over Lattice, Relay, Sigint, Dispatch, Helm and Seer.">
+      
+      
+      
+        <link rel="canonical" href="https://areed145.github.io/conn/reference/console/">
+      
+      
+        <link rel="prev" href="../">
+      
+      
+        <link rel="next" href="../cli/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Console - Conn</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=DM+Sans:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"DM Sans";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/brand.css">
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#console" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Conn" class="md-header__button md-logo" aria-label="Conn" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Conn
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Console
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/areed145/conn" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    areed145/conn
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../how-to/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  How-to guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../explanation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Explanation
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../project/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Project
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Conn" class="md-nav__button md-logo" aria-label="Conn" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    Conn
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/areed145/conn" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    areed145/conn
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../tutorials/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../how-to/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-to guides
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-to guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-a-panel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a panel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/sign-in/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sign people in
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/outside/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Open Conn from outside
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/notifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Get notifications from Conn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/connect-an-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connect an agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Console
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Console
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#where-things-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where things are
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-browser" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the browser
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-web-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The web pages
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The web pages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#alarms-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alarms on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-cases-are-worked-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How cases are worked, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../explanation/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/scope/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Principle and scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/panels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Panels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/live/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Live updates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../project/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Project
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/gaps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gaps
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#where-things-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where things are
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-browser" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the browser
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-web-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The web pages
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The web pages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#alarms-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alarms on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-cases-are-worked-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How cases are worked, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="console">Console<a class="headerlink" href="#console" title="Permanent link">&para;</a></h1>
+<p><code>conn serve</code> serves Conn's terminal console in the browser at <code>/</code>: open <code>http://&lt;host&gt;:8090/</code> on a computer or a phone. The
+same console opens in a shell with <code>conn</code> (see <a href="../cli/">Command line</a>). It reads Conn's own HTTP API, and sends each
+<a href="../../explanation/actions/">action</a> to the piece that owns it.</p>
+<p><img alt="Cases, with the highlighted one in full" src="../../assets/screens/terminal-cases.png" /></p>
+<p><img alt="Home, with what needs a look, every piece and the first cases" src="../../assets/screens/terminal-home.png" /></p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>Shows</th>
+<th>From the <a href="../../explanation/panels/">panels</a></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Home</strong></td>
+<td>What needs a person, each line a link to its tab, then every piece with its health, then the first rows of the other tabs</td>
+<td>all of them</td>
+</tr>
+<tr>
+<td><strong>Cases</strong></td>
+<td>Every open case: your own steps first, a row each and <strong>to claim</strong> while nobody has it, then handovers, cases that closed before you said what you decided, what waits for triage, and the rest. Who is on call is at the end. A case in full says who has its steps</td>
+<td><code>work</code>, <code>handovers</code>, <code>undecided</code>, <code>triage</code>, <code>cases</code>, <code>on_call</code></td>
+</tr>
+<tr>
+<td><strong>Alerts</strong></td>
+<td>What is in alarm now, then what cleared lately</td>
+<td><code>alerts</code></td>
+</tr>
+<tr>
+<td><strong>Places</strong></td>
+<td><a href="#where-things-are">Where things are</a>, with their last values. <strong>Every last value</strong> at the end opens to what Relay has from every sensor, also those Lattice doesn't know</td>
+<td><code>hierarchy</code>, <code>state</code></td>
+</tr>
+<tr>
+<td><strong>Approvals</strong></td>
+<td>Commands that wait for a yes, then what people have on hold</td>
+<td><code>commands</code>, <code>holds</code></td>
+</tr>
+<tr>
+<td><strong>System</strong></td>
+<td>Whether everything works, with what doesn't at the top: people whom pages don't reach, sites, pieces and sources</td>
+<td><code>health</code>, <code>sites</code>, <code>sources</code></td>
+</tr>
+<tr>
+<td><strong>Seer's answers</strong></td>
+<td>Seer's latest answers</td>
+<td><code>answers</code></td>
+</tr>
+</tbody>
+</table>
+<p>A tab is there when the config has at least one of its panels. A panel from another package has a tab of its own, after these. A
+column with nothing in it isn't shown.</p>
+<p><strong>Home</strong> is the front door to Ops OS: a click or tap on a piece's name goes to that piece's
+own console. The links come from <a href="../configuration/"><code>OPS_OS_LINKS</code></a>, and <code>0</code> lists them from any tab, here and in every
+other piece's console. A hollow dot is a piece Conn has a link to and doesn't read, so it can't say whether that one is up.</p>
+<p>The highlighted row is shown in full below its table. For a case or a step that is the whole case: what to do and why
+it matters, the step it is on, what set off with it, the live values of what it is about, and what happened, from Relay. For a
+command it is the same from Helm.</p>
+<p>The keys at the bottom are the ones the highlighted row takes.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1</code> to <code>9</code>, <code>[</code> <code>]</code></td>
+<td>A tab; the one before, the one after</td>
+</tr>
+<tr>
+<td><code>↑</code> <code>↓</code>, <code>tab</code></td>
+<td>Move; to the detail, to scroll it, and back</td>
+</tr>
+<tr>
+<td><code>/</code>, <code>esc</code></td>
+<td>Show only rows with these words; clear that</td>
+</tr>
+<tr>
+<td><code>0</code></td>
+<td>Go to another piece</td>
+</tr>
+<tr>
+<td><code>r</code>, <code>?</code>, <code>q</code></td>
+<td>Refresh, show the keys, quit</td>
+</tr>
+<tr>
+<td><code>a</code>, <code>x</code>, <code>m</code></td>
+<td>On a case to triage: accept it, decline it as a false alarm, or merge it into another</td>
+</tr>
+<tr>
+<td><code>o</code></td>
+<td>On an open case: hand off its step, whoever has it. To <code>queue:NAME</code> or <code>agent:NAME</code> it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person</td>
+</tr>
+<tr>
+<td><code>c</code>, <code>d</code></td>
+<td>On a step of yours: claim it, or complete it with what its form asks for. A step that asks what you decided lists its options: type one's number, or your own words and why</td>
+</tr>
+<tr>
+<td><code>v</code></td>
+<td>On a case after triage, or one that closed before you said: say <a href="https://areed145.github.io/dispatch/explanation/cases/#decisions">what you decided</a> and why. The case then shows it, with what it rests on and whether it followed the playbook</td>
+</tr>
+<tr>
+<td><code>a</code>, <code>x</code>, <code>w</code></td>
+<td>On a handover: accept it, decline it, or withdraw your own</td>
+</tr>
+<tr>
+<td><code>a</code>, <code>x</code>, <code>p</code>, <code>w</code></td>
+<td>On a command: approve it, reject it and say why, pause it, or withdraw your own</td>
+</tr>
+<tr>
+<td><code>l</code></td>
+<td>On something on hold: lift that, and say why</td>
+</tr>
+<tr>
+<td><code>a</code></td>
+<td>On Seer's answers: ask a question</td>
+</tr>
+<tr>
+<td><code>→</code>, <code>←</code>, <code>enter</code></td>
+<td>On a thing in <a href="#where-things-are">Places</a>: open it, close it, or whichever it isn't</td>
+</tr>
+<tr>
+<td><code>o</code>, <code>enter</code></td>
+<td>On a piece: open its console</td>
+</tr>
+</tbody>
+</table>
+<p>Each action asks before it is sent. The owner's refusal is shown in its own words, and an owner that doesn't
+answer in time is not taken for one that refused.</p>
+<p>The console redraws a panel when Relay says it changed (<a href="../../explanation/live/">Live updates</a>), and every 15 seconds.</p>
+<h2 id="where-things-are">Where things are<a class="headerlink" href="#where-things-are" title="Permanent link">&para;</a></h2>
+<p>The <code>hierarchy</code> panel is Lattice's hierarchy (a house, its floors, rooms, devices and sensors, say), with Relay's last value of
+each thing and how long ago it came. It is here and on the phone, at <code>/m/#/places</code>.</p>
+<p><img alt="Where things are, on the phone" src="../../assets/screens/phone-places.png" width="320" /></p>
+<table>
+<thead>
+<tr>
+<th>It says</th>
+<th>It means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>good</strong>, <strong>uncertain</strong>, <strong>bad</strong></td>
+<td>What Relay makes of the value, with its reason. A sensor Home Assistant calls unavailable is bad, until that expires too; one whose site is quiet, or that is later than expected, is uncertain</td>
+</tr>
+<tr>
+<td><strong>no news</strong></td>
+<td>Nothing came for so long that Relay's value has expired, or all of them for a thing that measures several. The last one still shows, in gray. Many things only send a value when it changes, so a light that stayed off says this too</td>
+</tr>
+<tr>
+<td><strong>no value yet</strong></td>
+<td>Relay has none under this thing's Lattice id, though other things of its kind send them. When Relay has no values for anything here, everything at the end of a branch says it</td>
+</tr>
+</tbody>
+</table>
+<p>A closed place counts what is inside, so a room says that one of its sensors is bad before you open it. A filter looks only at what is open. A thing with two parents, such as
+a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened until you
+close the tab.</p>
+<h2 id="in-the-browser">In the browser<a class="headerlink" href="#in-the-browser" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Addresses.</strong> Each tab has its own (<code>/#cases</code>, <code>/#system</code>), for bookmarks and links. A reload comes back to it. A panel's name
+  works too: <code>/#triage</code> opens Cases.</li>
+<li><strong>Times</strong> are in the browser's time zone.</li>
+<li><strong>On a phone,</strong> tap a tab, a row or a key in the footer, and swipe to scroll. The bar at the bottom has the keys a phone
+  lacks. <code>?fontsize=11</code> in the address fits more on the screen.</li>
+<li><strong>Sign-in.</strong> When Conn has a <code>CONN_TOKEN</code>, the page asks for it once and stays signed in for 30 days.</li>
+<li><strong>Open to anyone.</strong> <code>http.console_sign_in: false</code> skips that, for a network where everyone may look, and so does
+  having no token at all. Such a console only shows things. With <code>http.console_act: true</code> whoever opens it can also
+  accept, decline, merge, claim, complete, hand off, answer handovers and ask, all as Conn's <code>viewer</code>. It never offers to approve,
+  reject, pause or lift: for those use the web page, the phone's page, or <code>conn</code> in a shell.</li>
+<li><strong>Where people <a href="../../how-to/sign-in/">sign in</a> with a provider,</strong> the terminal console only reads, because the token it uses may
+  only read there. People act from the web page and the phone's page. With no <code>CONN_TOKEN</code> it can't read either, so it isn't
+  served and <code>/</code> goes to the web page.</li>
+<li><strong>Behind a proxy,</strong> pass WebSockets and the <code>Host</code> header on. See <a href="../../how-to/outside/">Open Conn from outside</a>.</li>
+</ul>
+<p><img alt="The console on a phone" src="../../assets/screens/terminal-phone.png" width="320" /></p>
+<p><code>http.consoles</code> limits how many can be open at once, and <code>http.console: false</code> turns the served console off (see
+<a href="../configuration/">Configuration</a>).</p>
+<h2 id="the-web-pages">The web pages<a class="headerlink" href="#the-web-pages" title="Permanent link">&para;</a></h2>
+<p>The web page is at <code>/web</code>, with every panel on one page. The phone's page is at <code>/m/</code>: the triage queue, and one case or command
+from a page's link. Both list the pieces with their health and a link to each.</p>
+<p>On the phone, a step that asks what you decided has a button for each of its options, and room for something else. <strong>Say what you
+decided</strong> is on any case you work, and cases that closed before you said are listed above the triage queue.</p>
+<p><img alt="A step that asks what you decided" src="../../assets/screens/phone-decision.png" width="320" /></p>
+<h3 id="alarms-on-the-phone">Alarms on the phone<a class="headerlink" href="#alarms-on-the-phone" title="Permanent link">&para;</a></h3>
+<p><strong>Alarms</strong>, first in the list under the phone's triage queue (<code>/m/#/alarms</code>), lists everything that can page you or open a case, in one
+list by name, with when it goes off and who hears. It doesn't matter where each came from: made on this page, set in Sigint's
+assets file or a site's setup, or one of Dispatch's page rules and triggers. "Door opened" is one of those, and so is what turns
+Sigint's alarms into cases.</p>
+<p>The pieces of Ops OS are in it too: "Sigint stopped" goes off when Sigint hasn't worked for two minutes. Relay
+<a href="https://areed145.github.io/relay/how-to/operate/#when-a-piece-stops">watches them</a>. For most, Dispatch opens a case. Relay pages
+by itself for what no case can be opened about, such as Dispatch.</p>
+<p><img alt="Everything that can page you" src="../../assets/screens/phone-alarms.png" width="320" /></p>
+<p>Tap one to change it: turn it off or on, move a limit, wait longer, word the page differently or send it to someone else. What
+can change depends on the alarm. A door or a switch has no number to set, and a trigger can only be on or off. <strong>Turn it off</strong> asks once
+more, and says what else goes quiet with it. <strong>Go back to the original</strong> takes your change away. The site's own setup is
+never written over, so sending it again keeps your change. The owner of each keeps the change, and refuses one that nobody would hear
+or that somebody else changed first.</p>
+<p><img alt="An alarm that somebody changed" src="../../assets/screens/phone-site-alarm.png" width="320" /></p>
+<p>What reaches you some other way isn't here, such as a notification that Home Assistant sends by itself.</p>
+<p><strong>New alarm</strong> asks for:</p>
+<ol>
+<li><strong>What.</strong> A thing, by name, then one of its readings if it has several, then when it's wrong: below or above a limit, falling or rising toward one,
+   on or open (or off or shut) too long, or silent. A lamp, a switch or a door that said nothing yet
+   is taken for on or off, and anything with a unit for a number; a link below changes it. The form says how much later than your time a
+   page can come, which is how often Sigint looks.</li>
+<li><strong>What it means.</strong> What the page says, why it matters, what to do, how bad it is and how long there is. With nothing to do,
+   it can only be a quiet page.</li>
+<li><strong>Who hears.</strong> A loud page, which opens a case, or a quiet one, to a role that somebody holds.</li>
+</ol>
+<p>With Seer among the pieces, the first step also has <strong>Describe it</strong>: "tell me if the front door is open for an hour while we're
+away". Seer turns that into a <a href="https://areed145.github.io/seer/explanation/drafts/">draft</a>, which opens in the same form. What you
+didn't say is marked <strong>not said</strong>, what Seer chose or worded is marked <strong>Seer's guess</strong>, and a mark goes once you set the field.
+What isn't in the alarm is listed at the top, and again before you turn it on. The marks last while the form is open. Seer can't turn the draft on: you go through the steps and do that. If Seer didn't find
+what to watch, you pick it and the rest is filled in. If Seer is away the page says so, and the form works without it.</p>
+<p><img alt="The form as Seer filled it in" src="../../assets/screens/phone-alarm-seer.png" width="320" /></p>
+<p>Then it says how often the alarm would have gone off in the past week, and when. Nothing is saved until you
+choose what to do with it:</p>
+<ul>
+<li><strong>Turn it on.</strong></li>
+<li><strong>Run a quiet trial for a week.</strong> It runs on live readings and nobody is told. Its page lists when it would have gone off, and
+  there you turn it on, run it another week, change it or remove it. It never turns itself on, even once the week is over.</li>
+<li><strong>Save as a draft</strong>, also from each step before. Sigint keeps it as far as it came, and it does nothing until you finish it.
+  While it is a draft, <strong>Watch something else</strong> changes what it is about.</li>
+</ul>
+<p>When one reading isn't enough, <strong>Add a condition</strong> joins another to it: "front door open for 10 minutes, and below 32 °F outside,
+unless the heat tape is on". The alarm goes off when all of them are so, or any. Each has its own time. The try draws every
+reading, and the alarm's page shows each condition as Sigint last saw it. A number counts for 2 hours after it was read, and a door or a switch
+until it says otherwise. A sensor that has been silent for longer neither sets the alarm off nor clears it, and the page says so.</p>
+<p><img alt="An alarm with more than one condition" src="../../assets/screens/phone-alarm-conditions.png" width="320" /></p>
+<p>An alarm that is on can't go back to a draft or a trial, because it would fall silent unseen. Until you save it, a half-made alarm
+stays in the browser tab.</p>
+<p><img alt="Trying an alarm on the past week" src="../../assets/screens/phone-alarm-try.png" width="320" /></p>
+<p><img alt="An alarm on trial" src="../../assets/screens/phone-alarm-trial.png" width="320" /></p>
+<p><strong>Only in these modes</strong> makes an alarm for some of the site's operating modes, such as motion inside while it is away. The names are the
+site's own, and are there once Relay has said which mode it is in; with none picked the alarm always counts. In any other mode what it
+finds is kept and nobody is told, and the alarm's page says it is held back. What still goes on when the mode changes is told then.</p>
+<p><img alt="An alarm for one operating mode" src="../../assets/screens/phone-alarm-modes.png" width="320" /></p>
+<p>An alarm made over Sigint's API that says more than the form can show, such as a band with two limits or conditions within conditions, is listed and can be removed
+but not changed here. It needs <code>lattice</code>, <code>sigint</code> and <code>dispatch</code> under <code>neighbors:</code>
+(see <a href="../../explanation/actions/#an-alarm-has-two-owners">An alarm has two owners</a>).</p>
+<h3 id="how-cases-are-worked-on-the-phone">How cases are worked, on the phone<a class="headerlink" href="#how-cases-are-worked-on-the-phone" title="Permanent link">&para;</a></h3>
+<p><code>/m/#/processes</code> lists the processes a person may change, and each is drawn from top to bottom: who has each step, for how long, and
+what happens when time runs out. Tap a step to change it, or <strong>+</strong> to add one. Changes go into a
+<a href="https://areed145.github.io/dispatch/explanation/processes/#changing-one-on-a-screen">draft</a> in Dispatch, which no case follows until
+you turn it on.</p>
+<p>With Seer among the pieces, <strong>Describe a change</strong> is under the picture: "after the first step, have ops check the house within 30
+minutes". Seer turns that into the <a href="https://areed145.github.io/seer/explanation/drafts/#how-cases-are-worked">draft</a>, and the picture
+shows what is new or changed. What you didn't say is marked <strong>not said</strong>, what Seer chose is marked <strong>Seer's guess</strong>, and what no step can say is listed at the top. A step's marks go once you save it,
+and all of them when the page is reloaded. Another sentence adds to Seer's draft. Once you change the draft yourself it is yours, and Seer leaves it alone
+until you turn it on or drop it. Seer can't turn one on. Whoever may use this screen can have Seer write a draft; turning it on takes the same right as
+changing a step by hand.</p>
+<p><img alt="Two sentences as a draft of the steps" src="../../assets/screens/phone-process-seer.png" width="320" /></p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../" class="md-footer__link md-footer__link--prev" aria-label="Previous: Reference">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Reference
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../cli/" class="md-footer__link md-footer__link--next" aria-label="Next: Command line">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Command line
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.indexes", "navigation.footer", "content.code.copy", "content.tabs.link", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/vendor/svg-pan-zoom.min.js"></script>
+      
+        <script src="../../javascripts/diagrams.js"></script>
+      
+    
+<script>
+  (function () {
+    var title = document.querySelector(".md-header__title");
+    if (!title || document.querySelector(".ar-home")) return;
+    var a = document.createElement("a");
+    a.className = "ar-home";
+    a.href = "https://areed145.github.io/";
+    a.title = "All of areed145's projects";
+    a.innerHTML = '<img src="https://areed145.github.io/assets/avatar.png" alt="" width="20" height="20"><span>All projects</span>';
+    title.after(a);
+  })();
+</script>
+
+  </body>
+</html>
