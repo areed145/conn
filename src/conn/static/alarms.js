@@ -43,12 +43,13 @@ function limitOf(d) {
   const flips = d.kind === "on" || d.kind === "off", l = {[d.kind === "below" || d.kind === "off" ? "low" : "high"]: flips ? 0.5 : +d.limit};
   if (d.lasting && d.lasting !== "0min") l.on_delay = d.lasting;
   if (flips || d.holds) l.holds = true;
+  else if (d.unheld) l.holds = false;  // somebody said so over the API, and leaving it out means the opposite
   return l;
 }
 /* And back: the kind, the limit and how long, for the form. */
 function wordsOf(l) {
   const low = l.low != null, flips = l.holds && (low ? l.low : l.high) === 0.5;
-  return {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !!l.holds, lasting: l.on_delay || "0min"};
+  return {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !!l.holds, ...(l.holds === false ? {unheld: true} : {}), lasting: l.on_delay || "0min"};
 }
 /* From a number to on or off, or back: what it was on the other side is there again. "Above" must not come back as "below". */
 function flipped(x, first) { if (x.kind !== "silent") [x.kind, x.other] = [x.other || first, x.kind]; }
@@ -483,7 +484,7 @@ async function readingsOf(d, thing, found, current) {
     if (d.seer && lasting !== d.lasting) d.seer.missing.push("minutes");
     const said = d.id || d.seer ? {kind: sort, limit: goesOn ? d.limit : "", lasting, first: {kind: sort, lasting}} : {first: null};
     if (d.seer && !d.id && String(d.limit ?? "") !== "") d.seer.guessed.push("limit");  // Seer didn't know the unit
-    Object.assign(d, {was: null, flip: false, other: null, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
+    Object.assign(d, {was: null, flip: false, other: null, unheld: false, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
       role: r.role, tag: r.tag, unit: r.unit || "", steps: flips, now: now(r), kind: flips ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
     keep(); location.hash = "#/make/what";
   };
