@@ -298,11 +298,14 @@ function values(rows) {
     <b class="q-${esc(v.quality)}" title="${esc(v.why || v.quality)}">${esc(v.value)}</b></div>`).join("") + `</div>`;
 }
 function alerts(rows) {  // the alarms that joined this case: knock-ons Sigint marked, and cases a person merged in
-  const more = (rows || []).filter(a => a.joined !== "opened");
-  if (!more.length) return "";
-  const open = more.filter(a => a.state === "open").length;
-  return `<h2>Set off with it (${more.length}${open ? `, ${open} still open` : ", all cleared"})</h2><div class="card alerts">` +
-    more.map(a => `<div><span>${esc(a.title || a.id)}</span><span class="chip ${a.state === "open" ? "normal" : ""}">${esc(a.state)}</span></div>`).join("") + `</div>`;
+  const block = (heading, some) => {
+    if (!some.length) return "";
+    const open = some.filter(a => a.state === "open").length;
+    return `<h2>${heading} (${some.length}${open ? `, ${open} still open` : ", all cleared"})</h2><div class="card alerts">` +
+      some.map(a => `<div><span>${esc(a.title || a.id)}</span><span class="chip ${a.state === "open" ? "normal" : ""}">${esc(a.state)}</span></div>`).join("") + `</div>`;
+  };
+  const more = (rows || []).filter(a => a.joined !== "opened");  // "same": an alarm that is here already, raised by another system too
+  return block("Set off with it", more.filter(a => a.joined !== "same")) + block("Seen a second way", more.filter(a => a.joined === "same"));
 }
 /* Every step the case goes through, and where it is: a person sees what is coming before they get to it. */
 function steps(c) {
