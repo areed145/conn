@@ -314,8 +314,8 @@ const saysPace = every => { const t = lasts(every); return `The page can come up
    of the two, the one that has all the names, so names of both at once would hold nothing back. A sensor without a mode goes by the
    nearest thing it is part of that has one, such as its well, and whose says its name. */
 async function ownModes(d, ask) {
-  const of = (joined(d) ? [d.was, d.watch, d.thing] : [d.watch, d.thing, d.was]).filter(x => x && x.entity);
-  const ids = [...new Set(of.map(x => x.entity))], space = of.map(x => x.namespace).find(Boolean);
+  const of = (joined(d) ? [d.was, d.watch, d.thing] : [d.watch, d.thing, d.was]).filter(x => x && (x.entity || x.place));
+  const ids = [...new Set(of.map(x => x.entity || x.place))], space = of.map(x => x.namespace).find(Boolean);
   for (const id of ids) {
     const near = (await ask(id, space).catch(() => [])).find(m => (m.modes || []).length);
     if (near) return {...near, whose: ids.includes(near.entity) ? null : near.name};

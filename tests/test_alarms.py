@@ -238,6 +238,9 @@ def test_the_form_offers_a_things_own_modes_apart_from_its_sites() -> None:
     casing = {"watch": {"entity": "lt-casing"}, "thing": {"entity": "lt-casing", "namespace": "wells"}}
     near = js(f"ownModes({json.dumps(DRAFT | casing)}, async (id, space) => space === 'wells' ? [{json.dumps(above)}] : [])")
     assert near == above | {"whose": "field/GL-12"}
+    room = DRAFT | {"thing": None, "watch": {"place": "ha_area=lake/nursery"}, "was": {"place": "ha_area=lake/nursery"}}
+    of_it = js(f"ownModes({json.dumps(room)}, async id => id === 'ha_area=lake/nursery' ? [{json.dumps(above)}] : [])")
+    assert of_it == near  # an alarm on a place goes by the place's own
     theirs = js(f"(globalThis.esc = String, modeField)({{}}, {json.dumps(site)}, {json.dumps(near)})")
     assert "Of GL-12" in theirs and "Its own" not in theirs and "GL-12 is in mode workover now" in theirs
     assert "Pick GL-12's or the site's, not both." in theirs

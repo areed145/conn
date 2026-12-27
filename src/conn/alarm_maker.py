@@ -549,7 +549,7 @@ async def modes_for(server: Server, d: Row) -> Row:
     with contextlib.suppress(Unreachable):
         rows = await server.get("/api/modes")
         out["site"] = next((_names(m) for m in rows if m.get("site") == d.get("site")), [])
-    ids = list(dict.fromkeys(str(x["entity"]) for x in of if x.get("entity")))
+    ids = list(dict.fromkeys(str(x.get("entity") or x["place"]) for x in of if x.get("entity") or x.get("place")))
     space = next(({"namespace": x["namespace"]} for x in of if x.get("namespace")), {})
     for entity in ids:
         with contextlib.suppress(Unreachable):
