@@ -99,7 +99,7 @@ def cases(got: Rows, _: bool) -> list[Line]:
         says = Text.assemble((f"{word}: ", ACCENT), str(t.get("title")), (offer, WARN))
         cells = {
             "title": t.get("case") or case.get("title") or t.get("title"), "next": says, "state": Text(word, style=ACCENT),
-            "priority": t.get("priority"), "due": t.get("due"), "mark": t.get("mark"),
+            "priority": t.get("priority"), "loss": case.get("loss"), "due": t.get("due"), "mark": t.get("mark"),
             "site": case.get("site") if sites else None, "no_news_since": case.get("no_news_since") or t.get("no_news_since"),
         }  # fmt: skip
         out.append(Line("work", t, cells, (("work", t), *(_case_acts(case) if case else ()))))
@@ -239,7 +239,7 @@ class Tab:
 
 JOINED: dict[str, Tab] = {
     "cases": Tab("Cases", ("work", "handovers", "undecided", "retrospectives", "triage", "cases", "on_call"),
-                 ("title", "next", "priority", "due", "site", "mark", "no_news_since"), ("due", "state", "title"), cases),
+                 ("title", "next", "priority", "loss", "due", "site", "mark", "no_news_since"), ("due", "state", "title"), cases),
     "alerts": Tab("Alerts", ("alerts",), few=("summary", "state", "time")),
     "alarms": Tab("Alarms", (ALARMS,), ("title", "goes_off", "who_hears", "state"), ("state", "title"), alarms),
     "places": Tab("Places", ("hierarchy", "state"), ("name", "value", "quality", "age_s"), ("name", "value"), places),

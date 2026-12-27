@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -185,17 +186,36 @@ def cut_off(row: dict[str, Any]) -> bool:
     return (row.get("copied") or {}).get("reachable") is False
 
 
+RANK = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
+
+
+def costliest_first(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Cases by priority, and those of one priority by what they are losing now (relay#350); the rest stays in the order it came
+    in. Two units can't be compared, so what counts is the unit that most of the cases have."""
+    units = Counter(c["loss"]["unit"] for c in cases if c.get("loss"))
+    unit = units.most_common(1)[0][0] if units else None
+
+    def key(c: dict[str, Any]) -> tuple[int, float]:
+        loss = c.get("loss") or {}
+        rank = RANK.get(c.get("priority") or "", RANK["normal"])
+        return rank, -loss["value"] if unit and loss.get("unit") == unit else 0.0
+
+    return sorted(cases, key=key)
+
+
 async def open_cases(n: Neighbors, **query: Any) -> list[dict[str, Any]]:
-    """Dispatch's open cases, as many as it gives at once: a short list would drop the oldest (relay#341). One about a
-    site that has gone quiet, or that Dispatch can't reach, also says there has been no news since."""
+    """Dispatch's open cases, the most urgent and then the costliest first. As many as it gives at once: a short list would
+    drop the oldest (relay#341). One about a site that has gone quiet, or that Dispatch can't reach, also says there has been
+    no news since."""
     cases, quiet = await asyncio.gather(n.get("dispatch", "/cases", state="open", limit=1000, **query), quiet_sites(n))
+    cases = costliest_first(cases)
     return [c | {"no_news_since": c["copied"].get("heard")} if cut_off(c)
             else c | {"no_news_since": quiet[site]} if (site := case_site(c)) in quiet else c for c in cases]
 
 
 class Cases:
     name, title, needs = "cases", "Open cases", "dispatch"
-    columns = ["title", "process", "priority", "due", "occurrences", "no_news_since"]
+    columns = ["title", "process", "priority", "loss", "due", "occurrences", "no_news_since"]
     watches = ["work.*.case.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
@@ -228,7 +248,7 @@ class Retrospectives:
 
 class Triage:
     name, title, needs = "triage", "To triage", "dispatch"
-    columns = ["title", "priority", "site", "opened", "due", "no_news_since"]
+    columns = ["title", "priority", "loss", "site", "opened", "due", "no_news_since"]
     watches = ["work.*.case.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:

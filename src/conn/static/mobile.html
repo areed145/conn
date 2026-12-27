@@ -207,7 +207,8 @@ async function api(path, opts = {}) {
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])); }
 /* Named in full: "normal" alone, under the title of an alarm, reads as if nothing is wrong. */
-function priority(c) { const p = String(c.priority || ""); return p && `<span class="chip ${p === "high" || p === "urgent" ? p : ""}">${esc(p)} priority</span>`; }
+/* How urgent it is, and what a case is losing now, which orders those of one priority. */
+function priority(c) { const p = String(c.priority || ""); return (p && `<span class="chip ${p === "high" || p === "urgent" ? p : ""}">${esc(p)} priority</span>`) + (c.loss ? `<span>losing ${Number(c.loss.value).toLocaleString()} ${esc(c.loss.unit)}</span>` : ""); }
 function when(t) { if (!t) return ""; const d = new Date(t); return isNaN(d) ? esc(t) : d.toLocaleString([], {dateStyle: "short", timeStyle: "short"}); }
 function ago(s) { if (s == null) return ""; s = +s; return s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`; }
 function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`; }
