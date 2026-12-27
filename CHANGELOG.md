@@ -157,6 +157,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - A case and an alert say the site they are about (areed145/relay#453). One Sigint can watch several sites, and the airport's case said "lake",
   where Dispatch runs. The alerts panel's `site` is the one the alert names, and an alert's `id` still begins with whose Sigint raised it.
+  That a site went quiet is still news from the Relay that noticed, so its case doesn't say "no news" of itself (#245).
 - The automatic review of a pull request waits for the agents it starts, and no longer ends with nothing reviewed (areed145/relay#427).
 - The terminal's details read as words (#208). A site or a source says "every 20 s, quiet after 2 missed" where it had "interval s 20.0" and
   "grace 2", an answer of Seer's names the lessons it recalled and why where it had JSON, and a reading with nothing in it says "no value",

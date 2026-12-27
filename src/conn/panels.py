@@ -303,6 +303,12 @@ def case_site(case: dict[str, Any]) -> str | None:
     return ((case.get("data") or {}).get("_source") or {}).get("about_site") or said_by(case)
 
 
+def news_from(case: dict[str, Any]) -> str | None:
+    """The site that news about a case comes from: the one it is about, but Relay itself says when a site is quiet or back."""
+    source = (case.get("data") or {}).get("_source") or {}
+    return said_by(case) if source.get("service") == "relay" else case_site(case)
+
+
 def said_by(case: dict[str, Any]) -> str | None:
     """The site whose piece opened a case, which isn't always where Dispatch runs, nor the one that the case is about."""
     return ((case.get("data") or {}).get("_source") or {}).get("site") or case.get("site")
@@ -321,7 +327,7 @@ async def open_cases(n: Neighbors, **query: Any) -> list[dict[str, Any]]:
     cases, quiet = await asyncio.gather(n.get("dispatch", "/cases", state="open", limit=1000, **query), quiet_sites(n))
     cases = [marked(c) for c in costliest_first(cases)]
     return [c | {"no_news_since": c["copied"].get("heard")} if cut_off(c)
-            else c | {"no_news_since": quiet[site]} if (site := case_site(c)) in quiet else c for c in cases]
+            else c | {"no_news_since": quiet[site]} if (site := news_from(c)) in quiet else c for c in cases]
 
 
 class Cases:

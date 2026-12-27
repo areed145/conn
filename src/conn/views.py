@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 from .names import names
 from .neighbors import NeighborError, Neighbors
-from .panels import case_site, components, cut_off, holds, marked, named, quiet_sites, real_first
+from .panels import components, cut_off, holds, marked, named, news_from, quiet_sites, real_first
 from .readings import beside, measured, readings
 
 
@@ -241,7 +241,7 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
         asyncio.gather(held(), rest()), investigation(n, case_id, errors),
         asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])])),
     )
-    site = case_site(c)
+    site = news_from(c)
     no_news = None
     if cut_off(c):  # a closed one too: what was decided or learned can't be written there either
         no_news = {"site": c["copied"].get("site"), "since": c["copied"].get("heard"), "cut_off": True}
