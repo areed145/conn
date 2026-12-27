@@ -763,10 +763,10 @@ async def test_a_part_of_a_large_thing_is_not_all_of_it(console: Any, house: Hou
     app = console(trends=[{"entity": "lt-1", "name": "Chest Freezer"}])
     async with app.run_test(size=(120, 40)) as p:
         await until(p, ready(app, 1))
-        assert str(about(app).border_subtitle) == "1 of the first 1 watched"
+        await until(p, lambda: str(about(app).border_subtitle) == "1 of the first 1 watched")
         await p.press("enter")
         await until(p, lambda: isinstance(app.screen, AboutLarge))
-        assert more in says(app.screen.query_one("#about-one", Static))
+        await until(p, lambda: more in says(app.screen.query_one("#about-one", Static)))
 
 
 async def test_the_large_one_says_that_the_past_cant_be_read(console: Any, house: House) -> None:

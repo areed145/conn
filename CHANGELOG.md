@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Alarms with several conditions, and Seer's draft of one, in the terminal console (#140). The form adds, changes and leaves out conditions,
+  joined by all or any. `d` in Alarms describes an alarm to Seer, and the draft opens in the form with what you didn't say and what Seer
+  guessed marked.
 - A case on the phone links to what you can ask of the things it is about, where there is a Helm. A command asked for there says which case
   it is for (#127), so Dispatch counts it in the case, and its own page links back. `request_command` takes `fields.case_id`, and
   `GET /api/case/{id}` has `things`.

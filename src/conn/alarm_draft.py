@@ -201,6 +201,31 @@ def _said(x: Any) -> Any:
     return {} if x is None else x
 
 
+# What Seer made of a sentence: the fields it didn't say anything about, and those Seer chose or worded. The names on the left are
+# the form's, on the right Seer's.
+SEERS = {"kind": "kind", "limit": "limit", "lasting": "minutes", "modes": "modes", "consequence": "consequence",
+         "response": "response", "severity": "severity", "within": "respond_minutes"}  # fmt: skip
+
+
+def mark_of(d: Row, name: str) -> str:
+    seer = d.get("seer") or {}
+    if SEERS[name] in seer.get("missing", ()):
+        return "not said"
+    return "Seer's guess" if SEERS[name] in seer.get("guessed", ()) else ""
+
+
+def settled(d: Row, name: str) -> None:
+    """A mark goes once a person has set the field."""
+    if d.get("seer") and name in SEERS:
+        for k in ("missing", "guessed"):
+            d["seer"][k] = [x for x in d["seer"][k] if x != SEERS[name]]
+
+
+def typed(x: Any) -> str:
+    """What a box says for it."""
+    return "" if x is None else W.num(x).strip()
+
+
 def seen_of(d: Row) -> list[Row]:
     return [{"name": x.get("name"), "unit": x.get("unit")} for x in (d, *(d.get("more") or []))]
 

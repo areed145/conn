@@ -51,6 +51,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `l` | On something on hold: lift that, and say why. For [someone else's work](#working-on-equipment), say how you know that nobody is at it |
 | `a` | On Seer's answers: ask a question |
 | `n` | In Alarms: make [a new alarm](#a-new-alarm) |
+| `d` | In Alarms: [describe an alarm to Seer](#describe-it-to-seer), which drafts it |
 | `y` | In Cases and Alerts: [why](#why-an-alarm-went-off), what moved around the alarm and what moved first |
 | `s` | In Cases and Alarms: [how each kind of case is worked](#workflows), and change it |
 | `e`, `o`, `u`, `l`, `x` | On an [alarm](#alarms): change it, turn it off or on, go back to the original, run a trial another week, remove it |
@@ -121,10 +122,30 @@ Nothing is saved until you choose there:
 - **Save as a draft.** It does nothing until you finish it with `e`.
 - **Change it.** Back to the form, as you left it.
 
-`esc` leaves the form, and `n` goes on where you left it until you close the console. A draft stays.
+### More than one condition
 
-`e` on an alarm that a person made opens the same form, and saving it keeps the alarm on. An alarm with several conditions shows them, but
-adding or changing the others is on the [phone's page](#alarms-on-the-phone), and so is Seer's draft of a new one. One made over Sigint's
+**Add a condition**, under when it goes off, asks for another reading and when it counts: above or below a limit, on or off, and for how
+long. It can also be when that is *not* so: a warm freezer, unless its lid is open. Each one is a line in the form, and `enter` on it changes
+it or leaves it out. With more than one, **It goes off when** says whether all of them have to be so or any one is enough. An alarm watches
+things in one namespace, and holds up to 12 conditions.
+
+![A freezer that is too warm, unless the door is open](../assets/screens/terminal-alarm-conditions.png)
+
+### Describe it to Seer
+
+`d` in Alarms, with Seer among the pieces, takes a sentence: "tell me if the front door is open for an hour while we're away". Seer turns
+it into a [draft](https://areed145.github.io/seer/explanation/drafts/), which opens in the same form. That can take a minute. What you didn't
+say is marked **not said**, what Seer chose or worded is marked **Seer's guess**, and a mark goes once you set the field. A condition with
+something to look at says **check it**. What isn't in the alarm is at the top of the form, and again before you turn it on. If Seer didn't find what to watch, you
+pick it and the rest is filled in. Seer can't turn it on. If Seer is away you keep the sentence, and `n` works without it.
+
+![The form as Seer filled it in](../assets/screens/terminal-alarm-seer.png)
+
+### Leaving and changing
+
+`esc` leaves the form, and `n` goes on where you left it, the newest first, until you close the console. A saved draft stays.
+
+`e` on an alarm that a person made opens the same form, and saving it keeps the alarm on. One made over Sigint's
 API that says more than the form can show isn't changed here, because saving would lose the rest.
 
 ## Why an alarm went off

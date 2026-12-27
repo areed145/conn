@@ -373,8 +373,8 @@ async def test_an_alarm_left_half_filled_in_outlives_one_made_from_here(console,
     monkeypatch.setattr("conn.alarm_maker.Maker", Maker)
     app = console()
     async with app.run_test(size=(120, 40)) as p:
-        for before, after in ((None, POWER), ({"tag": "mine"}, "mine")):
-            app.making = before
+        for before in ([], [{"tag": "mine"}]):  # what was left half made before is there still
+            app.making = list(before)
             await opened(p, app)
             await p.press("w")
             await until(p, lambda: isinstance(app.screen, Which))
@@ -383,4 +383,4 @@ async def test_an_alarm_left_half_filled_in_outlives_one_made_from_here(console,
             await p.press("escape")
             await until(p, lambda: len(app.screen_stack) == 1)
             await p.pause(0.05)
-            assert app.making["tag"] == after
+            assert [d["tag"] for d in app.making] == [*(d["tag"] for d in before), POWER]
