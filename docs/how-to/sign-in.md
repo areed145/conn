@@ -46,7 +46,7 @@ Open a case link on the phone: it goes through Pocket ID and comes back to the c
   signs the last person in at that tap, so on a shared browser sign out of the provider too.
 - **The terminal console** opens with the same sign-in, and acts as you. It
   [starts again](../reference/console.md#in-the-browser) when the hour is over.
-- **The shared token only reads** once sign-in is on. Agents and wall screens keep using it.
+- **The shared token only reads** once sign-in is on, and not how anybody is reached. Agents and wall screens keep using it.
 - **Actions are only taken from the page at `url`.** Opened at another address, such as the machine's IP, Conn sends you to
   `url` when you sign in.
 - **Use HTTPS** anywhere but a private network. Conn marks its cookie `Secure` when `url` starts with `https://`.

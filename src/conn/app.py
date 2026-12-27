@@ -241,6 +241,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def ways(who: Looking, viewer: str | None = None) -> Any:
         """How the viewer is reached, how each way is doing, and the channels they can choose from, from Relay."""
         me = viewer or who.name or cfg.viewer
+        if cfg.sign_in and who.name is None:  # the shared token doesn't say whose it is
+            raise HTTPException(403, "sign in to see how you are reached: the shared token can't")
         if who.name and me != who.name:  # an address is its person's to see
             raise HTTPException(403, f"you are signed in as {who.name}, so you can't see how {me} is reached")
         return await asked(reach.mine(c.neighbors.as_person(who.token), me))

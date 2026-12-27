@@ -416,6 +416,8 @@ def case_view(v: Row) -> RenderableType:
         out.append(Text(says, style=BAD))
     if now and now.get("mark"):
         out.append(Text(str(now["mark"]), style=WARN))
+    if v.get("asked"):
+        out.append(Text(says_asked(v["asked"]), style=WARN))
     facts: list[tuple[str, RenderableType]] = [
         (k, str(x))
         for k, x in (
@@ -452,6 +454,23 @@ def case_view(v: Row) -> RenderableType:
         out += [Text(""), heading(f"Set off with it ({len(joined)})")]
         out.append(grid(*((str(a.get("state")), str(a.get("title") or a.get("id"))) for a in joined)))
     return Group(*out, *_now(v.get("state") or []), *_happened(v.get("timeline") or []), *_errors(v.get("errors") or {}))
+
+
+HELM_HAS_IT = {
+    "new": "Dispatch hasn't heard back about it yet.",
+    "pending": "It waits for approval, in Approvals.",
+    "running": "It is running.",
+    "confirming": "It was sent, and Helm is checking that it worked.",
+}
+
+
+def says_asked(a: Row) -> str:
+    """What a step asked Helm for, and how far that is."""
+    params = ", ".join(f"{k.replace('_', ' ')} {x}" for k, x in (a.get("params") or {}).items())
+    what = f"{a.get('action')} on {a.get('name') or a.get('target')}" + (f", {params}" if params else "")
+    if a.get("state") == "triage":
+        return f"Accepting this case asks Helm for {what}."
+    return f"This step asked Helm for {what}. {HELM_HAS_IT.get(str(a.get('state')), '')}".rstrip()
 
 
 def says_area(area: Row) -> str:
