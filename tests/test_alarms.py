@@ -60,6 +60,9 @@ class Owners:
             ("GET", "lattice/api"): {"namespaces": [{"name": n} for n in THINGS]},
             **{("GET", f"lattice/api/ns/{n}/entities"): {"entities": rows} for n, rows in THINGS.items()},
             ("GET", "sigint/ops/alarms"): [KEPT, KEPT | {"id": "other"}],
+            ("GET", "sigint/ops/events"): [
+                {"asset": "bedroom", "monitor": "limits:temperature", "start": "2026-12-20T08:00:00Z", "open": True}
+            ],
             ("GET", "sigint/ops/alarms/door-open"): KEPT,
             ("GET", "sigint/ops/readings"): {"entity": "lt-door", "readings": []},
             ("POST", "sigint/ops/alarms/try"): {"times": []},

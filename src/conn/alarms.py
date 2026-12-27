@@ -127,16 +127,30 @@ async def ask(n: Neighbors, errors: dict[str, str], owner: str, path: str, what:
         return []
 
 
+async def going_off(n: Neighbors, errors: dict[str, str]) -> dict[tuple[str, str | None], dict[str, Any]]:
+    """What Sigint has an open alert about and tells people of: since when (``since``), and since when its site is silent
+    (``stale``). By the asset and the monitor, and by the asset alone, which is all that an alarm made on its own has."""
+    out: dict[tuple[str, str | None], dict[str, Any]] = {}
+    for e in await ask(n, errors, "sigint", "/ops/events?open=true&limit=1000", "what is going off"):
+        held = e.get("suppressed") and "until" not in e["suppressed"]
+        if e.get("sent", True) and not held:
+            now = {"since": e.get("start"), "stale": e.get("stale_since")}
+            out[e["asset"], e.get("monitor")] = out[e["asset"], None] = now
+    return out
+
+
 async def listing(n: Neighbors) -> dict[str, Any]:
-    """Every alarm made one at a time, each with its recipient rule (null: its trigger's process says who hears). What one
-    owner can't say is empty."""
+    """Every alarm made one at a time, each with its recipient rule (null: its trigger's process says who hears) and, while it
+    is ``going_off``, since when. What one owner can't say is empty."""
     errors: dict[str, str] = {}
-    alarms, told = await asyncio.gather(
+    alarms, told, now = await asyncio.gather(
         ask(n, errors, "sigint", "/ops/alarms", "alarms"),
         ask(n, errors, "dispatch", "/api/recipients", "who hears about an alarm"),
+        going_off(n, errors),
     )
     by_alarm = {r["alarm"]: r for r in told}
-    return {"alarms": [{**a, "rule": by_alarm.get(a["id"])} for a in alarms], "errors": errors}
+    rows = [{**a, "rule": by_alarm.get(a["id"]), "going_off": now.get((a.get("asset") or "", None))} for a in alarms]
+    return {"alarms": rows, "errors": errors}
 
 
 async def came_with(n: Neighbors) -> dict[str, Any]:
@@ -147,11 +161,13 @@ async def came_with(n: Neighbors) -> dict[str, Any]:
     async def watches() -> list[dict[str, Any]]:
         return await ask(n, errors, "relay", "/api/pieces", "what it watches") if n.has("relay") else []
 
-    site, rules, pieces = await asyncio.gather(
+    site, rules, pieces, now = await asyncio.gather(
         ask(n, errors, "sigint", "/ops/site-alarms", "all of its alarms"),
         ask(n, errors, "dispatch", "/api/standing-rules", "its page rules and triggers"),
         watches(),
+        going_off(n, errors),
     )
+    site = [{**g, "going_off": now.get((g["asset"], g.get("monitor")))} for g in site]
     return {"site": site, "rules": rules, "pieces": pieces, "errors": errors}
 
 

@@ -49,6 +49,7 @@ from .tabs import ALARMS
 
 MADE, SITE, RULE, PIECE = "alarm", "site-alarm", "rule", "piece"
 OWNER = {MADE: "sigint", SITE: "sigint", RULE: "dispatch", PIECE: "relay"}
+GOING = ("going off", "going off, no news", "stopped now")  # the states of one that is going off
 CHANGES = {SITE: "alarm", RULE: "rule", PIECE: "piece"}  # change_alarm, restore_alarm and so on in conn.actions
 TRIAL = timedelta(days=7)
 LONGEST = timedelta(days=31)  # Sigint's
@@ -73,7 +74,8 @@ async def _processes(server: Server) -> list[Row]:
 
 
 def rows_of(v: Row) -> list[Row]:
-    """A row for each, by name: what it is called, when it goes off, who hears, and how far along it is."""
+    """A row for each, by name: what it is called, when it goes off, who hears, and how far along it is. Those that are going off
+    come first, and the rules that say who hears about them last."""
     rules: list[Row] = v.get("rules") or []
     known = "dispatch" not in v["errors"]
     out: list[Row] = []
@@ -94,14 +96,14 @@ def rows_of(v: Row) -> list[Row]:
         state = "off" if not p.get("on") else "stopped now" if p.get("status") == "stopped" else ""
         who = W.says_piece_heard(p, rules) if p.get("on") and (known or p.get("to")) else ""
         add(PIECE, p, str(p["title"]), W.says_piece(p), who, state)
-    return sorted(out, key=lambda r: str(r["title"]).casefold())
+    return sorted(out, key=lambda r: (r["kind"] == RULE, r["state"] not in GOING, str(r["title"]).casefold()))
 
 
 def state_cell(state: str) -> Text:
     """How far along it is, in the color that says whether it is as it should be."""
     if state in ("off", "paused", "draft", "on trial", "trial paused"):
         return Text(state, style=DIM)
-    return Text(state, style=BAD if state in ("not watching", "stopped now") else WARN)
+    return Text(state, style=BAD if state in ("not watching", *GOING) else WARN)
 
 
 # -- one in full --
@@ -257,7 +259,7 @@ def _rule(r: Row, v: Row) -> list[RenderableType]:
             ("what it does", W.says_hearing(r) if r.get("on") else "Nothing: it is off"), ("when it hears", "\nor ".join(match)),
             ("how it is worked", W.wordy(r["process"]) if r.get("process") else ""),
             ("with their own steps", ", ".join(W.wordy(x) for x in r.get("alarms") or {})),
-            ("the page says", W.text(r.get("title"))), ("under it", W.text(r.get("message"))),
+            ("the page says", W.filled(r.get("title"))), ("under it", W.filled(r.get("message"))),
             ("the original", was if r.get("change") else ""), ("alarms", W.upper(says) if heard else ""),
             ("comes from", f"{r['site']}'s setup" if r.get("site") else "Dispatch's config file"),
         ),

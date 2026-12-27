@@ -189,11 +189,13 @@ function saysWho(rule) {
 
 /* One of its things is gone from Lattice, and Sigint judges it on the rest. */
 const partly = g => g.status === "review" && (g.conditions || []).some(c => c.true != null);
+/* Whether it is going off now, by Sigint's open alert. Of a site that is silent, nobody knows if it still is. */
+const going = g => !g.going_off ? "" : g.going_off.stale ? "going off, no news" : "going off";
 /* How far along it is, when it isn't simply on. */
 function saysStage(g) {
   if (g.stage === "draft") return "draft";
   if (g.stage === "trial") return g.status !== "active" ? `trial ${g.status === "paused" ? "paused" : "not watching"}` : g.over ? "trial over" : "on trial";
-  return g.status === "active" ? g.unsure ? "can't tell" : g.suppressed ? `held back (${text(g.suppressed.mode)})` : "" : g.status === "paused" ? "paused" : partly(g) ? "partly watching" : "not watching";
+  return g.status === "active" ? g.unsure ? "can't tell" : g.suppressed ? `held back (${text(g.suppressed.mode)})` : going(g) : g.status === "paused" ? "paused" : partly(g) ? "partly watching" : "not watching";
 }
 /* Sigint keeps a draft as it was sent, so a text may be anything. */
 const text = x => typeof x === "string" ? x : "";
@@ -206,8 +208,11 @@ async function alarmList() {
   const v = await everything();
   if (!v) return;
   main.innerHTML = `<h1>Alarms</h1><p class="meta">Everything that can page you or open a case. Tap one to change it.</p>
-    <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}` +
-    (cards(v) || (Object.keys(v.errors).length ? "" : `<p class="note">None yet.</p>`));
+    <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}
+    <input type="search" id="find" placeholder="Find an alarm" aria-label="Find an alarm" autocomplete="off"><div id="list"></div>`;
+  const rows = rowsOf(v), find = document.getElementById("find");
+  find.oninput = () => { document.getElementById("list").innerHTML = cards(rows, find.value) || (Object.keys(v.errors).length ? "" : `<p class="note">${rows.length ? "None has these words." : "None yet."}</p>`); };
+  find.oninput();
   document.getElementById("new").onclick = () => { draft = {kind: null, severity: "major", summary: "", consequence: "", response: "", within: "2h", quiet: false}; keep(); location.hash = "#/make/thing"; };
 }
 

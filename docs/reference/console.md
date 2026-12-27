@@ -88,7 +88,8 @@ close the tab.
 
 ![Everything that can page you, with one in full](../assets/screens/terminal-alarms.png)
 
-Everything that can page you or open a case is in one list by name, with when it goes off and who hears. It doesn't matter where each
+Everything that can page you or open a case is in one list by name, with when it goes off and who hears. What is going off now comes
+first, and the rules that say who hears come last. It doesn't matter where each
 came from: made by a person, set in Sigint's assets file or a site's setup, one of Dispatch's page rules and triggers, or Relay's watch
 on a piece of Ops OS. The highlighted one in full also has why it matters, what to do, and the steps of the case it opens. What is in
 alarm now is under **Alerts**.
@@ -328,10 +329,13 @@ before**. Which cases are big is under **How cases are worked**, and you can cha
 
 ### Alarms on the phone
 
-**Alarms**, in the list at the foot of the phone's first page (`/m/#/alarms`), lists everything that can page you or open a case, in one
-list by name, with when it goes off and who hears. It doesn't matter where each came from: made on this page, set in Sigint's
-assets file or a site's setup, or one of Dispatch's page rules and triggers. "Door opened" is one of those, and so is what turns
-Sigint's alarms into cases.
+**Alarms**, in the list at the foot of the phone's first page (`/m/#/alarms`), lists everything that can page you or open a case, by
+name, with when it goes off and who hears. **Going off now** is on top. The alarms come next, and it doesn't matter where each came
+from: made on this page, or set in Sigint's assets file or a site's setup. **Who is told** is last: Dispatch's page rules and triggers,
+each of which tells someone when it hears something. "Door opened" is one of those, and so is what turns Sigint's alarms into cases.
+
+The same alarm on four things or more, such as a limit on every well's casing pressure, is one card that opens to each of them. **Find an
+alarm** looks in the names, what they watch, when they go off and who hears, and shows each by itself.
 
 The pieces of Ops OS are in it too: "Sigint stopped" goes off when Sigint hasn't worked for two minutes. Relay
 [watches them](https://areed145.github.io/relay/how-to/operate/#when-a-piece-stops). For most, Dispatch opens a case. Relay pages

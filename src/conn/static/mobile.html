@@ -121,7 +121,8 @@
   ol.steps { margin: 0 0 8px; padding-left: 22px; } ol.steps li { padding: 4px 0; } ol.steps li.done, ol.steps li.sent, ol.steps li.not-done { color: var(--muted); }
   ul.facts { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; } ul.facts li { padding: 3px 0; overflow-wrap: anywhere; }
   .cause { padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; } .cause.out { color: var(--muted); }
-  .seer summary { cursor: pointer; padding: 10px 0; color: var(--muted); }
+  .many summary { padding: 0; } .many summary b { color: var(--fg); } .many summary .meta { margin-top: 6px; } .many a.case { background: none; border: 0; box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; margin: 0; padding: 10px 0; }
+  .many[open] summary { margin-bottom: 10px; } .seer summary { cursor: pointer; padding: 10px 0; color: var(--muted); }
   ol.steps li.now { font-weight: 600; }
   .over { position: fixed; inset: 0; z-index: 2; display: grid; align-items: end; background: rgba(0,0,0,.45); }
   .sheet { background: var(--bg); border-radius: 18px 18px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); width: 100%; max-width: 640px;

@@ -182,6 +182,12 @@ def partly(g: Row) -> bool:
     return g.get("status") == "review" and any(c.get("true") is not None for c in g.get("conditions") or [])
 
 
+def going(g: Row) -> str:
+    """Whether it is going off now, by Sigint's open alert. Of a site that is silent, nobody knows if it still is."""
+    now = g.get("going_off")
+    return "" if not now else "going off, no news" if now.get("stale") else "going off"
+
+
 def says_stage(g: Row) -> str:
     """How far along it is, when it isn't simply on."""
     status = g.get("status")
@@ -194,7 +200,7 @@ def says_stage(g: Row) -> str:
     if status == "active":
         if g.get("unsure"):
             return "can't tell"
-        return f"held back ({text(g['suppressed'].get('mode'))})" if g.get("suppressed") else ""
+        return f"held back ({text(g['suppressed'].get('mode'))})" if g.get("suppressed") else going(g)
     return "paused" if status == "paused" else "partly watching" if partly(g) else "not watching"
 
 
@@ -234,7 +240,7 @@ def level_of(a: Row) -> str | None:
 
 
 def watching(g: Row) -> str:
-    return "off" if not g.get("on") else {"paused": "paused", "review": "not watching"}.get(str(g.get("status")), "")
+    return "off" if not g.get("on") else {"paused": "paused", "review": "not watching"}.get(str(g.get("status")), going(g))
 
 
 # -- who hears, through Dispatch's rules --
@@ -303,6 +309,11 @@ def says_title(r: Row) -> str:
     """What a rule's page says, with a gap for each thing that the event fills in."""
     said = re.sub(r"\{[^{}]*\}", "…", text(r.get("title")))
     return f"“{said}”" if re.search(r"[^…\s]", said) else ""
+
+
+def filled(template: Any) -> str:
+    """A text of a rule with the name of each thing that the event fills in: "(action) on (target)"."""
+    return re.sub(r"\{[^{}]*?(\w+)\W*\}", lambda m: f"({wordy(m[1]).lower()})", text(template))
 
 
 def says_fields(when: Row) -> str:

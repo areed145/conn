@@ -82,6 +82,8 @@ def test_the_terminal_says_what_the_phone_says() -> None:
         {"stage": "trial", "status": "review"}, {"stage": "trial", "status": "active", "over": True}, {"status": "active"},
         {"status": "active", "unsure": True}, {"status": "active", "suppressed": {"mode": "home"}}, {"status": "paused"},
         {"status": "review"}, {"status": "review", "conditions": [{"true": False}]},
+        *({"status": "active", "going_off": {"since": "x", "stale": s}} for s in (None, "y")),
+        {"status": "active", "suppressed": {"mode": "home"}, "going_off": {"since": "x", "stale": None}},
     ]  # fmt: skip
     assert [W.says_stage(g) for g in stages] == js(f"{json.dumps(stages)}.map(saysStage)")
 
@@ -101,6 +103,7 @@ def test_the_terminal_says_what_the_phone_says() -> None:
         HEARS | {"id": "trigger:p", "name": "stopped-pieces", "match": ["relay.*.piece.stopped"]},
     ]  # fmt: skip
     site: list[dict[str, Any]] = [
+        SITE_ALARM | {"going_off": {"since": "x", "stale": None}},
         SITE_ALARM, SITE_ALARM | {"class": "event"}, SITE_ALARM | {"site": None}, SITE_ALARM | {"site": "x", "on": False},
         SITE_ALARM | {"holds": True, "settings": {"high": 0.5, "summary": ""}, "role": "door", "name": "lake/Front Door"},
         SITE_ALARM | {"monitor": "silent:t", "settings": {"silent_after": "6h"}},
@@ -133,12 +136,24 @@ def test_every_one_is_in_one_list_by_name() -> None:
         ("Attic is hot", "Above 110 °F", "Pages owner", "on trial"),
         ("Bedroom is cold", "Below 60 °F", "Opens a case for on-call", ""),
         ("Dispatch stopped", "Not working for 2 minutes", "Relay at lake pages adam itself", ""),
-        ("Door opened", "“… opened”", "One quiet page to on-call", ""),
         ("Front door open", "Open for 10 minutes", "Pages owner", ""),
+        ("Door opened", "“… opened”", "One quiet page to on-call", ""),
         ("Sigint alarms", "", "Opens a case for on-call", ""),
     ]
     away = A.rows_of(WHOLE | {"rules": [], "errors": {"dispatch": "no answer"}, "told": False})
     assert [r["who_hears"] for r in away] == ["", "", "Relay at lake pages adam itself", ""]
+
+
+def test_one_that_is_going_off_is_on_top() -> None:
+    v = WHOLE | {"site": [SITE_ALARM | {"going_off": {"since": "2026-12-20T08:00:00Z", "stale": None}}]}
+    first = A.rows_of(v)[0]
+    assert (first["title"], first["state"]) == ("Bedroom is cold", "going off")
+
+
+def test_a_rule_names_what_the_event_fills_in() -> None:
+    page = said(row("Door opened"), WHOLE)
+    assert "(name) opened" in page and "{data" not in page
+    assert W.filled("{data[action]} on {data[target]}") == "(action) on (target)" and W.filled(None) == ""
 
 
 def test_one_in_full_has_its_steps_and_its_original() -> None:
