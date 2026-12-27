@@ -239,6 +239,11 @@ def compact(data: Any) -> str:
 TIMES = {"time", "at", "opened", "closed", "ended", "since", "last_seen", "until", "created", "updated", "accepted"}
 
 
+def says_loss(loss: Any) -> str:
+    """What a case is losing now, such as 1,230 bbl/d."""
+    return f"{loss['value']:,.10g} {loss['unit']}"
+
+
 def cell(column: str, v: Any) -> Text:
     """One value of a row, by its column's name: a person's words stay plain text, never Rich markup."""
     if v is None or v == "" or v == []:
@@ -249,6 +254,8 @@ def cell(column: str, v: Any) -> Text:
         return Text(clock(v) or str(v), style=BAD)
     if column in TIMES:
         return dim(clock(v) or v)
+    if column == "loss":
+        return Text(says_loss(v))
     if isinstance(v, bool):
         word = "yes" if v else "no"
         return Text(word, style=STATE[word] if column == "ok" else "")
@@ -283,7 +290,7 @@ def place_cell(column: str, r: Row) -> Text:
 
 
 def label(column: str) -> str:
-    return {"age_s": "age", "no_news_since": "no news since"}.get(column, column.replace("_", " "))
+    return {"age_s": "age", "loss": "losing", "no_news_since": "no news since"}.get(column, column.replace("_", " "))
 
 
 def grid(*rows: tuple[str, RenderableType]) -> Table:
@@ -492,6 +499,8 @@ def case_view(v: Row) -> RenderableType:
         about.insert(1, ("step", Text.assemble((str(now.get("title")), INK), (f"  {holder(now)}  ", DIM), due(now.get("due")))))
     if c.get("area"):
         about.append(("area", says_area(c["area"])))
+    if c.get("loss"):
+        about.append(("losing", says_loss(c["loss"])))
     if c.get("impact"):
         names = [str(x.get("name") or x.get("id")) for x in c["impact"]]
         cut = c.get("impact_truncated")  # Lattice stopped counting, so there are more than it lists

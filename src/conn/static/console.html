@@ -156,6 +156,7 @@ function ago(s) { return s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.roun
 function cell(col, v) {
   if (v === null || v === undefined) return "";
   if (col === "age_s") return ago(v);
+  if (col === "loss") return `${Number(v.value).toLocaleString()} ${esc(v.unit)}`;
   if (col === "quality") return esc({stale: "no news", none: "no value yet"}[v] || v);
   if (col === "ok") return v ? '<span class="ok">●</span>' : '<span class="no">●</span>';
   if (Array.isArray(v)) return v.map(x => `<span class="chip">${esc(typeof x === "object" ? JSON.stringify(x) : x)}</span>`).join(" ");
@@ -184,8 +185,9 @@ function draw() {
   const grid = document.getElementById("grid");
   grid.innerHTML = panels.map((p, i) => {
     const any = (ROW_ACTIONS[p.name] || []).length, id = r => p.name === "alerts" ? r.case_id : r.id;
-    const head = "<tr>" + p.columns.map(c => `<th>${esc(c === "age_s" ? "age" : c.replace(/_/g, " "))}</th>`).join("") + (any ? "<th></th>" : "") + "</tr>";
-    const body = shown(p).map((r, n) => `<tr data-p="${i}" data-n="${n}">` + p.columns.map(c => `<td>${field(c, r)}</td>`).join("") +
+    const columns = p.columns.filter(c => c !== "loss" || p.rows.some(r => r.loss));  // most sites count no loss
+    const head = "<tr>" + columns.map(c => `<th>${esc(c === "age_s" ? "age" : c === "loss" ? "losing" : c.replace(/_/g, " "))}</th>`).join("") + (any ? "<th></th>" : "") + "</tr>";
+    const body = shown(p).map((r, n) => `<tr data-p="${i}" data-n="${n}">` + columns.map(c => `<td>${field(c, r)}</td>`).join("") +
       (any ? '<td class="acts">' + (acts(p, r).map(([a, l]) => `<button data-a="${a}" data-id="${esc(id(r) || "")}">${cutOff(r) ? "Open" : l}</button>`).join("") || (cutOff(r) ? `${esc(r.copied.site)} can't be reached` : "")) + "</td>" : "") + "</tr>").join("");
     const note = p.error ? `<div class="note err">${esc(p.error)}</div>` : (p.rows.length ? "" : '<div class="note">Nothing here.</div>');
     return `<section class="card ${i === focus ? "focus" : ""}" data-name="${esc(p.name)}"><h2>${esc(p.title)} <span class="n">${p.rows.length}</span><kbd>${i + 1}</kbd></h2>
