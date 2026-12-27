@@ -17,7 +17,7 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 | **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
 | **Trends** | A panel for each [thing or reading you pick](#trends), with what each reading is now, what watches it and a chart of its past. There when Conn reads Sigint | none: it is your own |
 | **Approvals** | Commands that wait for a yes, then what people have on hold | `commands`, `holds` |
-| **System** | Whether everything works, with what doesn't at the top: people whom pages don't reach, sites, pieces and sources | `health`, `sites`, `sources` |
+| **System** | Whether everything works, with what doesn't at the top: people whom pages don't or might not reach (each once, with their roles), sites, pieces and sources | `health`, `sites`, `sources` |
 | **Seer's answers** | Seer's latest answers | `answers` |
 
 A tab is there when the config has at least one of its panels. A panel from another package has a tab of its own, after these. A

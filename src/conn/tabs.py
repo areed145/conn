@@ -132,8 +132,7 @@ def cases(got: Rows, _: bool) -> list[Line]:
     for r in got.get("on_call", []):
         who = ", ".join(map(str, r.get("people") or [])) or "nobody"
         until = f" until {at}" if (at := C.clock(r.get("until"))) else ""
-        warning = f"  {r['warning']}" if r.get("warning") else ""
-        says = Text.assemble((who, "" if r.get("people") else BAD), (until, DIM), (warning, BAD))
+        says = Text.assemble((who, "" if r.get("people") else BAD), (until, DIM))
         title = Text.assemble((f"On call: {r.get('role')}", DIM))
         out.append(Line("on_call", r, {"title": title, "next": says, "state": Text(who, style="" if r.get("people") else BAD)}))
     return out
@@ -208,10 +207,14 @@ def approvals(got: Rows, _: bool) -> list[Line]:
 
 def system(got: Rows, _: bool) -> list[Line]:
     """Whether everything works, what doesn't first: pages, sites, pieces and sources."""
-    lost = {p: why for r in got.get("on_call", []) for p, why in (r.get("unreached") or {}).items()}
-    found = [(0, Line("on_call", {"person": p, "why": why},
-                      {"kind": "pages", "name": p, "state": Text("don't arrive", style=BAD), "why": why}))
-             for p, why in lost.items()]  # fmt: skip
+    on_call = got.get("on_call", [])
+    found: list[tuple[int, Line]] = []
+    for p, why in {p: why for r in on_call for p, why in (r.get("doubts") or r.get("unreached") or {}).items()}.items():
+        roles = ", ".join(str(r.get("role")) for r in on_call if p in (r.get("people") or []))
+        lost = any(p in (r.get("unreached") or {}) for r in on_call)
+        state = Text("don't arrive", style=BAD) if lost else Text("might not arrive", style=WARN)
+        found.append((0 if lost else 1, Line("on_call", {"person": p, "on_call_as": roles, "why": why},
+                                             {"kind": "pages", "name": p, "state": state, "why": why})))  # fmt: skip
     for s in got.get("sites", []):
         wrong = s.get("status") == "quiet"
         why = s.get("reason") or (f"last heard {C.clock(s.get('last_seen'))}" if wrong else "")
