@@ -53,7 +53,8 @@ def took(name: str, t: dict[str, Any], within: str | None = None) -> dict[str, A
     enough = t["count"] >= FEW
     if within and not enough:
         note += ": too few to go by"
-    return row(name, span(t["median_s"]), target=target, ok=t["median_s"] <= seconds(within) if within and enough else None, note=note)
+    ok = t["median_s"] <= seconds(within) if within and enough else None
+    return row(name, span(t["median_s"]), target=target, ok=ok, note=note)
 
 
 def alarms(m: dict[str, Any], want: MeasuresConfig) -> list[dict[str, Any]]:
