@@ -457,7 +457,7 @@ def case_view(v: Row) -> RenderableType:
 
 
 HELM_HAS_IT = {
-    "new": "It hasn't got there yet.",
+    "new": "Dispatch hasn't heard back about it yet.",
     "pending": "It waits for approval, in Approvals.",
     "running": "It is running.",
     "confirming": "It was sent, and Helm is checking that it worked.",
@@ -468,6 +468,8 @@ def says_asked(a: Row) -> str:
     """What a step asked Helm for, and how far that is."""
     params = ", ".join(f"{k.replace('_', ' ')} {x}" for k, x in (a.get("params") or {}).items())
     what = f"{a.get('action')} on {a.get('name') or a.get('target')}" + (f", {params}" if params else "")
+    if a.get("state") == "triage":
+        return f"Accepting this case asks Helm for {what}."
     return f"This step asked Helm for {what}. {HELM_HAS_IT.get(str(a.get('state')), '')}".rstrip()
 
 

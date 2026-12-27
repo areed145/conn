@@ -428,9 +428,9 @@ async function caseView(id) {
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
-    ${open ? learned(v.lessons) : ""}
+    ${open ? (up ? "" : askedFor(v.asked)) + learned(v.lessons) : ""}
     ${open && pending && !away ? `<div id="answer"${up ? ` class="over" data-at="${esc(location.hash)}"` : ""}><div${up ? ` class="sheet" role="dialog" aria-modal="true" aria-label="Answer it"` : ""}>
-        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${tapped.how === "accept" ? `<p class="err">Your Accept on the notification didn't go through. Tap it here.</p>` : ""}${v.no_news ? `<p class="err">${noNews(v.no_news)}</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}</div>` : ""}
+        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${tapped.how === "accept" ? `<p class="err">Your Accept on the notification didn't go through. Tap it here.</p>` : ""}${v.no_news ? `<p class="err">${noNews(v.no_news)}</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}${askedFor(v.asked)}</div>` : ""}
         <div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>
         <button id="decline">False alarm</button><button id="merge">Part of another</button></div>
@@ -441,7 +441,6 @@ async function caseView(id) {
         ${up ? `<div class="actions"><button class="wide" id="see">See the case first</button></div>` : ""}</div></div>` : ""}
     ${open && !pending && step && step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
-    ${open && !pending ? askedFor(v.asked) : ""}
     ${open && !pending && !away && step ? `<div class="actions"><button class="${v.asked ? "" : "primary "}wide" id="done">${v.asked ? "I did it by hand" : `Done: ${esc(step.title)}`}</button>
         ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button>

@@ -200,6 +200,14 @@ def test_a_case_shows_the_command_its_step_asked_for(cfg: Config, conn: Conn, fa
     said = "This step asked Helm for climate.set_temperature on ent_THERMOSTAT, temperature 68. It waits for approval,"
     assert said in page.export_text()
     assert got("confirming")["asked"]["state"] == "confirming"
+    steps = [{"name": "triage"}, {"name": "heat", "command": {"action": "light.turn_off"}}]
+    first = {"id": "tsk_1", "step": "triage", "state": "ready"}
+    fake.cases = [FREEZER | {"entities": ["ent_THERMOSTAT"], "tasks": [first], "steps": steps}]
+    v = c.get("/api/case/case_9").json()  # accepting it opens that step, so the person should know before they do
+    assert (v["asked"]["state"], v["asked"]["id"], v["asked"]["target"]) == ("triage", None, "ent_THERMOSTAT")
+    page = Console(width=160, record=True, file=io.StringIO())
+    page.print(case_view(v))
+    assert "Accepting this case asks Helm for light.turn_off on ent_THERMOSTAT." in page.export_text()
     assert got("blocked")["asked"] is None and got("confirmed", "done")["asked"] is None
 
 

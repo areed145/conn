@@ -151,12 +151,23 @@ ON_ITS_WAY = {"new", "pending", "running", "confirming"}
 
 
 def _asked(c: dict[str, Any]) -> dict[str, Any] | None:
-    """The command that the open step of a case asked Helm for, while nobody knows yet what comes of it."""
-    for t in c.get("tasks") or []:
-        k = t.get("command") or {}
-        if t.get("state") in ("ready", "claimed") and k.get("state") in ON_ITS_WAY:
-            return {"task_id": t.get("id")} | {f: k.get(f) for f in ("id", "state", "action", "params", "target")}
-    return None
+    """The command that the open step of a case asked Helm for, while nobody knows yet what comes of it. While the case is in
+    triage it is the one that accepting asks for, and its state is ``triage``: that step's own, or the next one's."""
+    task = next((t for t in c.get("tasks") or [] if t.get("state") in ("ready", "claimed")), None)
+    if task is None:
+        return None
+    k, state = task.get("command") or {}, None
+    if c.get("triage") == "pending":
+        steps = c.get("steps") or []
+        at = next((i for i, s in enumerate(steps) if s.get("name") == task.get("step")), None)
+        following = steps[at + 1].get("command") if at is not None and at + 1 < len(steps) else None
+        k, state = k or following or {}, "triage"
+        k = k | {"target": k.get("target") or next(iter(c.get("entities") or []), None)} if k else k
+    if not k or (state is None and k.get("state") not in ON_ITS_WAY):
+        return None
+    return {"task_id": task.get("id")} | {f: k.get(f) for f in ("id", "state", "action", "params", "target")} | (
+        {"state": state} if state else {}
+    )
 
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
