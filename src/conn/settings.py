@@ -153,7 +153,8 @@ class MeasuresConfig(Model):
     repeating: float | None = Field(0, ge=0, description="Alarms that went off 3 times or more within a day")
     accept_within: dict[str, str] = Field(
         default_factory=lambda: {"urgent": "5m", "high": "15m", "normal": "2h", "low": "1d"},
-        description="How soon half the alarms of a priority should be accepted; a priority left out has no target")
+        description="How soon half the alarms of a priority should be accepted, and the longest one may still be waiting; "
+        "a priority left out has no target")
     undecided: float | None = Field(0, ge=0, description="Cases that closed with nobody saying what they decided")
     steps_late: float | None = Field(0, ge=0)
     unrouted: float | None = Field(0, ge=0, description="Pages that reached nobody")

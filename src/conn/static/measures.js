@@ -14,6 +14,7 @@ function measuresPage(m) {
     <div class="picks three">${DAYS.map(([d, x]) => `<button data-days="${d}" aria-pressed="${d === m.days}">${x}</button>`).join("")}</div>${m.parts.map(part).join("")}`;
 }
 async function measuresView(days) {
+  main.innerHTML = `<h1>How alarms are handled</h1><p class="meta">Counting…</p>`;
   const here = turn, m = await api("/api/measures?days=" + (+days || 7));
   if (here !== turn) return;  // something else was opened meanwhile
   main.innerHTML = measuresPage(m);
