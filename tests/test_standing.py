@@ -41,7 +41,7 @@ def js(expr: str) -> Any:
 
 def test_everything_that_can_reach_a_person_is_listed(c: TestClient) -> None:  # noqa: F811
     assert c.get("/api/site-alarms").json() == {
-        "site": [SITE_ALARM | {"going_off": {"since": "2026-12-20T08:00:00Z", "stale": None}}],
+        "site": [SITE_ALARM],
         "rules": [NOTE, HEARS],
         "pieces": [],
         "errors": {},
@@ -178,8 +178,9 @@ def field(wells: int) -> dict[str, Any]:
     rows = [SITE_ALARM | said | {"id": f"GL-{i:02}:c", "asset": f"GL-{i:02}", "name": f"field/GL-{i:02}"}
             for i in range(1, wells + 1)]  # fmt: skip
     trip = SITE_ALARM | {"id": "GLC-B:speed", "name": "field/GLC-B", "settings": {"low": 300, "summary": "GLC-B tripped"},
-                         "going_off": {"since": "2026-12-20T08:00:00Z", "stale": None}}  # fmt: skip
-    return {"alarms": [], "site": [*rows, trip], "rules": [HEARS], "errors": {}}
+                         "asset": "GLC-B", "status": "review"}  # fmt: skip
+    now = [{"asset": "GLC-B", "monitor": "limits:temperature", "since": "2026-12-20T08:00:00Z", "stale": None}]
+    return {"alarms": [], "site": [*rows, trip], "rules": [HEARS], "errors": {}, "now": now}
 
 
 @needs_node
@@ -191,7 +192,7 @@ def test_the_same_alarm_on_many_things_is_one_card_that_opens() -> None:
     assert html.count("<details") == 1 and html.count('href="#/site-alarm/') == 601
     head = html.split("<summary>")[1].split("</summary>")[0]
     assert "600 things: GL-01, GL-02, GL-03…" in head and "1 off" in head and "Casing p: below 920 psi for 30 minutes" in head
-    assert "going off" in html.split("GLC-B tripped")[1][:300]
+    assert "going off" in html.split("GLC-B tripped")[1][:300] and "not watching" in html.split("GLC-B tripped")[1][:400]
     few = js(f"cards(rowsOf({json.dumps(field(3))}))")
     assert "<details" not in few and "GL-02" in few
 
@@ -216,6 +217,21 @@ def test_alarms_that_say_different_things_stay_apart() -> None:
     html = js(f"cards(rowsOf({json.dumps(v)}))")
     assert sorted(re.findall(r"<summary><b>(.*?)</b>.*?(\d+) things", html)) == [
         ("Casing p: below 920 psi for 30 minutes", "4"), ("Casing p: no reading for 1 hour", "5")]  # fmt: skip
+
+
+@needs_node
+def test_a_group_says_only_what_is_true_of_all() -> None:
+    def tanks(*rows: tuple[str, int, str]) -> list[str]:
+        site = [SITE_ALARM | {"id": f"t{i}", "asset": f"t{i}", "name": f"field/{name}",
+                              "settings": {"high": high, "summary": says}}
+                for i, (name, high, says) in enumerate(rows)]  # fmt: skip
+        v = {"alarms": [], "site": site, "rules": [], "errors": {}}
+        return list(re.findall(r"<summary><b>(.*?)</b>", js(f"cards(rowsOf({json.dumps(v)}))")))
+
+    assert tanks(*((str(i), i * 10 + 5, "") for i in range(1, 5))) == []  # limits of 15 to 45: "1" isn't the thing in "15"
+    assert tanks(*((f"Tank {i}", i * 100, f"Over {i}00 psi") for i in range(1, 5))) == []
+    assert tanks(*((f"Tank {i}", 100, "Over 100 psi") for i in range(1, 5))) == ["Over 100 psi"]
+    assert tanks(*((f"T-{i}", 100, f"Tank {i} is full") for i in range(1, 5))) == ["Tank is full"]
 
 
 @needs_node

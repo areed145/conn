@@ -82,8 +82,6 @@ def test_the_terminal_says_what_the_phone_says() -> None:
         {"stage": "trial", "status": "review"}, {"stage": "trial", "status": "active", "over": True}, {"status": "active"},
         {"status": "active", "unsure": True}, {"status": "active", "suppressed": {"mode": "home"}}, {"status": "paused"},
         {"status": "review"}, {"status": "review", "conditions": [{"true": False}]},
-        *({"status": "active", "going_off": {"since": "x", "stale": s}} for s in (None, "y")),
-        {"status": "active", "suppressed": {"mode": "home"}, "going_off": {"since": "x", "stale": None}},
     ]  # fmt: skip
     assert [W.says_stage(g) for g in stages] == js(f"{json.dumps(stages)}.map(saysStage)")
 
@@ -103,7 +101,6 @@ def test_the_terminal_says_what_the_phone_says() -> None:
         HEARS | {"id": "trigger:p", "name": "stopped-pieces", "match": ["relay.*.piece.stopped"]},
     ]  # fmt: skip
     site: list[dict[str, Any]] = [
-        SITE_ALARM | {"going_off": {"since": "x", "stale": None}},
         SITE_ALARM, SITE_ALARM | {"class": "event"}, SITE_ALARM | {"site": None}, SITE_ALARM | {"site": "x", "on": False},
         SITE_ALARM | {"holds": True, "settings": {"high": 0.5, "summary": ""}, "role": "door", "name": "lake/Front Door"},
         SITE_ALARM | {"monitor": "silent:t", "settings": {"silent_after": "6h"}},
@@ -145,9 +142,18 @@ def test_every_one_is_in_one_list_by_name() -> None:
 
 
 def test_one_that_is_going_off_is_on_top() -> None:
-    v = WHOLE | {"site": [SITE_ALARM | {"going_off": {"since": "2026-12-20T08:00:00Z", "stale": None}}]}
+    now = [{"asset": "bedroom", "monitor": "limits:temperature", "since": "x", "stale": None}]
+    v = WHOLE | {"site": [SITE_ALARM | {"status": "review"}], "now": now}
     first = A.rows_of(v)[0]
-    assert (first["title"], first["state"]) == ("Bedroom is cold", "going off")
+    assert (first["title"], first["state"]) == ("Bedroom is cold", "going off, not watching")
+
+
+@needs_node
+def test_both_say_the_same_of_what_is_going_off() -> None:
+    now = [{"asset": "a", "monitor": "limits:p", "stale": None}, {"asset": "b", "monitor": "limits:p", "stale": "x"}]
+    for ask in (["a", "limits:p"], ["a", "silent:p"], ["a", None], ["b", "limits:p"], ["b", None], [None, None], ["c", None]):
+        assert W.going(ask[0], ask[1], now) == js(f"going(...{json.dumps(ask)}, {json.dumps(now)})"), ask
+    assert W.going("a", None, now) == "going off" and W.going("b", None, now) == "going off, no news"
 
 
 def test_a_rule_names_what_the_event_fills_in() -> None:

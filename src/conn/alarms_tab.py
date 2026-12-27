@@ -49,7 +49,6 @@ from .tabs import ALARMS
 
 MADE, SITE, RULE, PIECE = "alarm", "site-alarm", "rule", "piece"
 OWNER = {MADE: "sigint", SITE: "sigint", RULE: "dispatch", PIECE: "relay"}
-GOING = ("going off", "going off, no news", "stopped now")  # the states of one that is going off
 CHANGES = {SITE: "alarm", RULE: "rule", PIECE: "piece"}  # change_alarm, restore_alarm and so on in conn.actions
 TRIAL = timedelta(days=7)
 LONGEST = timedelta(days=31)  # Sigint's
@@ -60,11 +59,26 @@ WAITS = (30, 60, 120, 300, 600, 900, 1800, 3600)
 
 async def read(server: Server) -> Row:
     """The list as a panel, with what the owners gave (``whole``) for the detail."""
-    made, came, processes = await asyncio.gather(server.get("/api/alarms"), server.get("/api/site-alarms"), _processes(server))
+    made, came, processes, now = await asyncio.gather(
+        server.get("/api/alarms"), server.get("/api/site-alarms"), _processes(server), _going_off(server)
+    )
     errors = made["errors"] | came["errors"]
-    v = {**came, **made, "errors": errors, "processes": processes, "told": "dispatch" not in made["errors"]}
+    v = {**came, **made, "errors": errors, "processes": processes, "told": "dispatch" not in made["errors"],
+         "now": now["going_off"] or []}  # fmt: skip
     says = "; ".join(f"{owner}: {why}" for owner, why in errors.items())
+    if now["error"] and "sigint" not in errors:
+        says = "; ".join(x for x in (says, f"what is going off now isn't known: {now['error']}") if x)
     return {"name": ALARMS, "title": "Alarms", "columns": [], "rows": rows_of(v), "error": says or None, "whole": v}
+
+
+async def _going_off(server: Server) -> Row:
+    try:
+        async with asyncio.timeout(3):  # nobody waits for the alarms because of it
+            return dict(await server.get("/api/going-off"))
+    except TimeoutError:
+        return {"going_off": None, "error": "sigint didn't say in time"}
+    except Unreachable as e:
+        return {"going_off": None, "error": str(e)}
 
 
 async def _processes(server: Server) -> list[Row]:
@@ -80,30 +94,33 @@ def rows_of(v: Row) -> list[Row]:
     known = "dispatch" not in v["errors"]
     out: list[Row] = []
 
-    def add(kind: str, of: Row, title: str, when: str, who: str, state: str) -> None:
+    def add(kind: str, of: Row, title: str, when: str, who: str, state: str, now: str = "") -> None:
+        states = ", ".join(x for x in (now, state) if x)  # one that is only partly watched can go off too
         out.append({"id": f"{kind}/{of['id']}", "kind": kind, "title": title, "goes_off": when, "who_hears": who,
-                    "state": state, "of": of})  # fmt: skip
+                    "state": states, "now": bool(now), "of": of})  # fmt: skip
 
     for a in v.get("alarms") or []:
         when = W.readable(lambda a=a: W.says_when(a["alarm"], a.get("unit"), a.get("conditions"), a.get("tag")))  # type: ignore[misc]
         who = W.says_who(a.get("rule")) if v["told"] and a.get("stage") != "draft" else ""
-        add(MADE, a, W.readable(lambda a=a: W.titled(a), str(a["id"])), when, who, W.says_stage(a))  # type: ignore[misc]
+        add(MADE, a, W.readable(lambda a=a: W.titled(a), str(a["id"])), when, who, W.says_stage(a),  # type: ignore[misc]
+            W.going(a.get("asset"), None, v.get("now") or []))  # fmt: skip
     for g in v.get("site") or []:
-        add(SITE, g, W.site_title(g), W.says_site(g), W.says_heard(g, rules) if known and g.get("on") else "", W.watching(g))
+        add(SITE, g, W.site_title(g), W.says_site(g), W.says_heard(g, rules) if known and g.get("on") else "", W.watching(g),
+            W.going(g.get("asset"), g.get("monitor"), v.get("now") or []))  # fmt: skip
     for r in rules:
         add(RULE, r, W.wordy(r["name"]), W.says_title(r), W.says_hearing(r), "" if r.get("on") else "off")
     for p in v.get("pieces") or []:
-        state = "off" if not p.get("on") else "stopped now" if p.get("status") == "stopped" else ""
+        now = "stopped now" if p.get("on") and p.get("status") == "stopped" else ""
         who = W.says_piece_heard(p, rules) if p.get("on") and (known or p.get("to")) else ""
-        add(PIECE, p, str(p["title"]), W.says_piece(p), who, state)
-    return sorted(out, key=lambda r: (r["kind"] == RULE, r["state"] not in GOING, str(r["title"]).casefold()))
+        add(PIECE, p, str(p["title"]), W.says_piece(p), who, "" if p.get("on") else "off", now)
+    return sorted(out, key=lambda r: (r["kind"] == RULE, not r["now"], str(r["title"]).casefold()))
 
 
 def state_cell(state: str) -> Text:
     """How far along it is, in the color that says whether it is as it should be."""
     if state in ("off", "paused", "draft", "on trial", "trial paused"):
         return Text(state, style=DIM)
-    return Text(state, style=BAD if state in ("not watching", *GOING) else WARN)
+    return Text(state, style=BAD if state == "not watching" or state.startswith(("going off", "stopped now")) else WARN)
 
 
 # -- one in full --

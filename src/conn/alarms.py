@@ -18,6 +18,7 @@ from .neighbors import NeighborError, Neighbors
 
 FOUND = 40  # things listed for a search: more than that needs a better word
 ASKED = 80  # of what a search found, how many are looked up to list each thing once
+SLOW = 8.0  # seconds: Sigint reads all of its events to find the open ones
 PATIENCE = 60.0  # seconds: noisy readings take Sigint a while to try, and a save waits for a run that is going on
 
 
@@ -127,30 +128,32 @@ async def ask(n: Neighbors, errors: dict[str, str], owner: str, path: str, what:
         return []
 
 
-async def going_off(n: Neighbors, errors: dict[str, str]) -> dict[tuple[str, str | None], dict[str, Any]]:
-    """What Sigint has an open alert about and tells people of: since when (``since``), and since when its site is silent
-    (``stale``). By the asset and the monitor, and by the asset alone, which is all that an alarm made on its own has."""
-    out: dict[tuple[str, str | None], dict[str, Any]] = {}
-    for e in await ask(n, errors, "sigint", "/ops/events?open=true&limit=1000", "what is going off"):
-        held = e.get("suppressed") and "until" not in e["suppressed"]
-        if e.get("sent", True) and not held:
-            now = {"since": e.get("start"), "stale": e.get("stale_since")}
-            out[e["asset"], e.get("monitor")] = out[e["asset"], None] = now
-    return out
+async def going_off(n: Neighbors) -> dict[str, Any]:
+    """What Sigint has an open alert about and tells people of: its ``asset`` and ``monitor``, since when, and since when its site
+    is silent (``stale``). An alarm that a person made has an asset of its own. Asked for apart from the lists: Sigint can take
+    seconds over it, and the alarms show without it. When it can't say, ``going_off`` is null and ``error`` says why."""
+    try:
+        got = await n.call("sigint", "GET", "/ops/events", params={"open": "true"}, timeout=SLOW)
+    except NeighborError as e:
+        return {"going_off": None, "error": str(e)}
+    # one that is held back, or on trial, tells nobody
+    told = [e for e in got if e.get("open") and e.get("sent", True) and (not e.get("suppressed") or "until" in e["suppressed"])]
+    now = [
+        {"asset": e["asset"], "monitor": e.get("monitor"), "since": e.get("start"), "stale": e.get("stale_since")} for e in told
+    ]
+    return {"going_off": now, "error": None}
 
 
 async def listing(n: Neighbors) -> dict[str, Any]:
-    """Every alarm made one at a time, each with its recipient rule (null: its trigger's process says who hears) and, while it
-    is ``going_off``, since when. What one owner can't say is empty."""
+    """Every alarm made one at a time, each with its recipient rule (null: its trigger's process says who hears). What one
+    owner can't say is empty."""
     errors: dict[str, str] = {}
-    alarms, told, now = await asyncio.gather(
+    alarms, told = await asyncio.gather(
         ask(n, errors, "sigint", "/ops/alarms", "alarms"),
         ask(n, errors, "dispatch", "/api/recipients", "who hears about an alarm"),
-        going_off(n, errors),
     )
     by_alarm = {r["alarm"]: r for r in told}
-    rows = [{**a, "rule": by_alarm.get(a["id"]), "going_off": now.get((a.get("asset") or "", None))} for a in alarms]
-    return {"alarms": rows, "errors": errors}
+    return {"alarms": [{**a, "rule": by_alarm.get(a["id"])} for a in alarms], "errors": errors}
 
 
 async def came_with(n: Neighbors) -> dict[str, Any]:
@@ -161,13 +164,11 @@ async def came_with(n: Neighbors) -> dict[str, Any]:
     async def watches() -> list[dict[str, Any]]:
         return await ask(n, errors, "relay", "/api/pieces", "what it watches") if n.has("relay") else []
 
-    site, rules, pieces, now = await asyncio.gather(
+    site, rules, pieces = await asyncio.gather(
         ask(n, errors, "sigint", "/ops/site-alarms", "all of its alarms"),
         ask(n, errors, "dispatch", "/api/standing-rules", "its page rules and triggers"),
         watches(),
-        going_off(n, errors),
     )
-    site = [{**g, "going_off": now.get((g["asset"], g.get("monitor")))} for g in site]
     return {"site": site, "rules": rules, "pieces": pieces, "errors": errors}
 
 

@@ -182,10 +182,11 @@ def partly(g: Row) -> bool:
     return g.get("status") == "review" and any(c.get("true") is not None for c in g.get("conditions") or [])
 
 
-def going(g: Row) -> str:
-    """Whether it is going off now, by Sigint's open alert. Of a site that is silent, nobody knows if it still is."""
-    now = g.get("going_off")
-    return "" if not now else "going off, no news" if now.get("stale") else "going off"
+def going(asset: Any, monitor: Any, now: Sequence[Row]) -> str:
+    """Whether it is going off, by Sigint's open alerts. An alarm on its own has an asset for itself, and no ``monitor``
+    here. Of a site that is silent, nobody knows if it still is."""
+    mine = [x for x in now if asset and x["asset"] == asset and monitor in (None, x["monitor"])]
+    return "" if not mine else "going off, no news" if all(x["stale"] for x in mine) else "going off"
 
 
 def says_stage(g: Row) -> str:
@@ -200,7 +201,7 @@ def says_stage(g: Row) -> str:
     if status == "active":
         if g.get("unsure"):
             return "can't tell"
-        return f"held back ({text(g['suppressed'].get('mode'))})" if g.get("suppressed") else going(g)
+        return f"held back ({text(g['suppressed'].get('mode'))})" if g.get("suppressed") else ""
     return "paused" if status == "paused" else "partly watching" if partly(g) else "not watching"
 
 
@@ -240,7 +241,7 @@ def level_of(a: Row) -> str | None:
 
 
 def watching(g: Row) -> str:
-    return "off" if not g.get("on") else {"paused": "paused", "review": "not watching"}.get(str(g.get("status")), going(g))
+    return "off" if not g.get("on") else {"paused": "paused", "review": "not watching"}.get(str(g.get("status")), "")
 
 
 # -- who hears, through Dispatch's rules --
