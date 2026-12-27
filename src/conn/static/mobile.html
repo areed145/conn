@@ -117,7 +117,7 @@
   .place .turn { width: 12px; flex: none; color: var(--accent); font-style: normal; } button.place .turn::before { content: "▸"; }
   button.place[aria-expanded="true"] .turn::before { content: "▾"; } .place.part { min-height: 40px; padding-left: calc(30px + var(--deep) * 14px); border-top-style: dashed; }
   .q-stale { color: var(--muted); }
-  ol.steps { margin: 0 0 8px; padding-left: 22px; } ol.steps li { padding: 4px 0; } ol.steps li.done, ol.steps li.not-done { color: var(--muted); }
+  ol.steps { margin: 0 0 8px; padding-left: 22px; } ol.steps li { padding: 4px 0; } ol.steps li.done, ol.steps li.sent, ol.steps li.not-done { color: var(--muted); }
   ul.facts { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; } ul.facts li { padding: 3px 0; overflow-wrap: anywhere; }
   .cause { padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; } .cause.out { color: var(--muted); }
   .seer summary { cursor: pointer; padding: 10px 0; color: var(--muted); }
@@ -279,7 +279,9 @@ function alerts(rows) {  // the alarms that joined this case: knock-ons Sigint m
 function steps(c) {
   if (!c.steps || (c.steps.length < 3 && !c.about)) return "";  // accept it and do it: the card above and the button say that
   const latest = new Map((c.tasks || []).map(t => [t.step, t]));
-  const says = s => { const t = latest.get(s.name); return !t ? "" : t.state === "done" ? "done" : t.state === "cancelled" ? "not done" : "now"; };
+  // What Helm did can clear the alarm, which closes the case before Dispatch heard that it worked.
+  const cameOf = t => ({confirmed: "done", succeeded: "done", running: "sent", confirming: "sent"})[(t.command || {}).state] || "not done";
+  const says = s => { const t = latest.get(s.name); return !t ? "" : t.state === "done" ? "done" : t.state === "cancelled" ? cameOf(t) : "now"; };
   return `<h2>Steps</h2><div class="card">${c.about ? `<p><span class="label">Aim</span>${esc(c.about)}</p>` : ""}<ol class="steps">${c.steps.map(s =>
     `<li class="${says(s).replace(" ", "-")}">${esc(titleOf(s))}${says(s) ? ` <span class="chip ${says(s) === "now" ? "normal" : ""}">${says(s)}</span>` : ""}</li>`).join("")}</ol></div>`;
 }

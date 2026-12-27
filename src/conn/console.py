@@ -464,6 +464,10 @@ HELM_HAS_IT = {
 }
 
 
+# what to say of a step that the case closed on, by how its command went
+CAME_OF = {"confirmed": "done", "succeeded": "done", "running": "sent", "confirming": "sent"}
+
+
 def says_asked(a: Row) -> str:
     """What a step asked Helm for, and how far that is."""
     params = ", ".join(f"{k.replace('_', ' ')} {x}" for k, x in (a.get("params") or {}).items())
@@ -507,6 +511,9 @@ def _steps(c: Row) -> list[RenderableType]:
             who = ended.get(t.get("id"))
             says = ", ".join(x for x in (f"{answered} by {who}" if who else answered, when) if x)
             mark, style = Text("✓", style=GOOD), DIM
+        elif t.get("state") == "cancelled" and (came := CAME_OF.get(str((t.get("command") or {}).get("state")))):
+            # what Helm did cleared the alarm, which closed the case before Dispatch heard that it worked
+            mark, says, style = Text("✓", style=GOOD) if came == "done" else Text("›", style=ACCENT), came, DIM
         elif t.get("state") == "cancelled":
             mark, says, style = Text("–", style=DIM), "not done", DIM
         elif t:

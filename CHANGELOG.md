@@ -119,6 +119,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A step whose command cleared the alarm, and so closed the case, says sent, and done once Helm has seen it work. It said not done, on
+  the phone and in the terminal (#213). It needs a Dispatch with areed145/dispatch#124: with an older one it can stay at sent.
 - With sign-in on, only a person themselves can see how they are reached (#192). The shared token could read anybody's addresses with
   `?viewer=`.
 - Signing out holds for the whole browser (#190). A console or page open in another tab went to sign in again by itself, and a provider
