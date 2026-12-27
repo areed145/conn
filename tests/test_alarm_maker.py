@@ -511,6 +511,7 @@ async def test_a_condition_is_added_changed_and_left_out(console: Any, pieces: M
         above = {"entity": "lt-sensor.freezer", "role": "temperature", "high": 10, "on_delay": "10min"}
         lid = LID | {"high": 0.5, "holds": True}
         assert D.alarm_of(form.draft)["conditions"] == {"all": [above, {"not": lid}]}
+        assert "A number counts for 2" in says(app, "#joined")  # hours; on its own it stands until the next
         assert form.query_one("#limit", Input).value == "10" and form.query_one("#response", Input).value == "Shut the lid"
         assert not {"silent", "rising"} & {v for _, v in form.query_one("#kind", Select)._options}  # alone only
         # any of them, and for a while
