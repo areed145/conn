@@ -450,7 +450,7 @@ function yourWork(rows, cases, me) {
   const yours = rows.filter(t => t.assignee && !toMe(t));
   const free = rows.filter(t => !t.assignee && !toMe(t) && (by.get(t.case_id) || {}).triage !== "pending"), have = new Set([...yours, ...free].map(t => t.case_id));
   const later = cases.filter(c => c.triage === "accepted" && me && (c.data || {}).assignee === me && !have.has(c.id));
-  return list("Your work", [...yours, ...later.map(c => ({case_id: c.id, case: c.title, title: "You accepted it. No step of it is yours now.", priority: c.priority, loss: c.loss}))]) +
+  return list("Your work", [...yours, ...later.map(c => ({case_id: c.id, case: c.title, title: "You accepted it. No step of it is yours now.", priority: c.priority, loss: c.loss, exercise: c.exercise}))].sort((a, b) => !!a.exercise - !!b.exercise)) +
     list("For anyone with your role", free);
 }
 async function casesView() {
