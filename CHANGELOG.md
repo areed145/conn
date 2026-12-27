@@ -107,13 +107,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-<<<<<<< ours
 - What happened on a case names the step each line is about (#38). Two steps that ended with their case read as the same line, such
   as "cleared" twice. With a newer Dispatch it also says who had a step that someone else finished or handed off.
-=======
 - A case's steps in the terminal name who finished each one, not who took it first, and a case somebody declined or merged says so
   instead of *not done* (#174).
->>>>>>> theirs
 - A sign-in can wait an hour for its passkey, not ten minutes, and one that fails leads back to the case that was opened (#167). Before,
   **Sign in** went to the terminal console, and the case was lost.
 - Conn no longer says now and then that a busy piece did not answer (#162). It lets an idle connection go before the piece does,
