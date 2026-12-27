@@ -325,6 +325,38 @@ def row_view(r: Row) -> RenderableType:
     return Group(*out)
 
 
+def liveness_view(r: Row) -> RenderableType:
+    """A site or a source in full: how often it says it is there, and how many of those it may miss before it is called quiet."""
+    every = float(r.get("interval_s") or 0)
+    beat = f"every {f'{every / 60:g} min' if every >= 60 and every % 60 == 0 else f'{every:g} s'}" if every else ""
+    if beat and r.get("grace"):
+        beat += f", quiet after {r['grace']} missed"
+    return row_view({k: v for k, v in r.items() if k not in ("interval_s", "grace")} | {"heartbeat": beat})
+
+
+def answer_view(a: Row) -> RenderableType:
+    """An answer of Seer's in full: the question, what it said, the lessons it recalled and what it looked up."""
+    out: list[RenderableType] = [Text(str(a.get("question") or ""), style=f"bold {INK}"), Text("")]
+    out.append(Text(str(a.get("text") or "")))
+    if a.get("recalled"):
+        out += [Text(""), heading("Lessons it recalled")]
+        for x in a["recalled"]:
+            used = x.get("id") in (a.get("lessons") or [])
+            word = "cited" if used else "not cited" if x.get("applies", True) else "may not apply here"
+            says = str(x.get("title") or x.get("id") or "")
+            out.append(Text.assemble((says, INK), (f"  {word}{': ' + str(x['why']) if x.get('why') else ''}", DIM)))
+    elif a.get("lessons"):  # an older Seer gives their ids alone
+        out += [Text(""), heading("Lessons it cited"), Text(", ".join(map(str, a["lessons"])))]
+    if a.get("steps"):
+        out += [Text(""), heading("What it looked up")]
+        for s in a["steps"]:
+            failed = f"  failed: {s.get('note') or 'no reason given'}" if not s.get("ok", True) else ""
+            out.append(Text.assemble((str(s.get("tool") or "").replace("_", " "), INK), (failed, BAD)))
+    facts = (("asked by", a.get("asked_by")), ("at", clock(a.get("at"))), ("about", ", ".join(map(str, a.get("entities") or []))),
+             ("case", a.get("case_id")), ("model", a.get("model")))  # fmt: skip
+    return Group(*out, Text(""), grid(*((k, str(x)) for k, x in facts if x)))
+
+
 def _minutes(s: Any) -> str:
     return span(float(s)) if isinstance(s, (int, float)) and s else ""
 

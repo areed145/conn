@@ -17,7 +17,7 @@ from textual.widgets import DataTable, Input, OptionList, Static
 
 from conn import cli
 from conn.app import Conn, create_app
-from conn.console import Server, Unreachable, attention, clean, command_view
+from conn.console import Server, Unreachable, answer_view, attention, clean, command_view, liveness_view
 from conn.settings import Config
 from conn.story import Which
 from conn.tabs import MOVED
@@ -337,6 +337,32 @@ def test_what_happened_is_in_words() -> None:
     assert "start  command requested  kate" in asked
     closed = said(kind="work.case.closed", says="case closed", what="", by="")
     assert "case closed" in closed and "work.case" not in closed
+
+
+def test_details_read_as_words_not_as_fields() -> None:
+    """#208: what a row holds, without the names of its fields and without JSON."""
+
+    def said(x: Any) -> str:
+        with (rich := Console(width=140)).capture() as got:
+            rich.print(x)
+        return got.get()
+
+    site = said(liveness_view(conftest.SITES[0]))
+    assert "heartbeat  every 20 s, quiet after 2 missed" in " ".join(site.split("  ")).replace("heartbeat ", "heartbeat  ")
+    assert "interval" not in site and "grace" not in site
+    assert "every 30 s" in (source := said(liveness_view(conftest.SOURCES[0]))) and "missed" not in source
+    recalled = [{"id": "les_1", "title": "Check the coil", "why": "same freezer", "applies": True},
+                {"id": "les_2", "title": "Reset the pump", "why": "shares words", "applies": False}]  # fmt: skip
+    steps = [{"tool": "latest_values", "args": {}, "ok": True, "seconds": 1}]
+    more = {"text": "It leaks.", "recalled": recalled, "steps": steps, "usage": {"input_tokens": 9}, "asked_by": "adam"}
+    answer = said(answer_view(conftest.ANSWER | more))
+    for words in ("Why does pressure drop?", "It leaks.", "Check the coil  cited: same freezer", "latest values", "adam",
+                  "Reset the pump  may not apply here: shares words"):  # fmt: skip
+        assert words in answer, words
+    assert "{" not in answer and "input" not in answer
+    assert "les_1" in said(answer_view(conftest.ANSWER))  # an older Seer says no more of its lessons
+    for seconds, says in ((90, "every 90 s"), (0.5, "every 0.5 s"), (120, "every 2 min"), (5400, "every 90 min")):
+        assert says in said(liveness_view({"site": "lake", "interval_s": seconds}))
 
 
 async def test_an_action_asks_first_and_goes_to_the_owner(console: Any, fake: Fake) -> None:
