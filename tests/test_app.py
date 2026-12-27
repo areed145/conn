@@ -16,7 +16,7 @@ from conn.console import case_view, command_view
 from conn.settings import Config, SignInConfig
 from conn.views import _line
 
-from .conftest import ANSWER, INVESTIGATION, Fake
+from .conftest import ANSWER, FREEZER, INVESTIGATION, Fake
 
 
 def client(cfg: Config, conn: Conn) -> TestClient:
@@ -308,6 +308,19 @@ def test_a_line_about_a_step_names_it() -> None:
     assert _line({"kind": "work.task.completed", "data": done | {"assignee": "adam"}})["what"] == "look (adam had it)"
     moved = {"to_queue": "ops", "summary": "Adam is away", "assignee": "adam"}
     assert _line({"kind": "work.task.handed_off", "data": moved})["what"] == "Adam is away (adam had it)"
+
+
+def test_two_steps_that_are_claimed_are_two_different_lines(cfg: Config, conn: Conn, fake: Fake, monkeypatch: Any) -> None:
+    """Dispatch doesn't name the step when someone claims it, and the case has its steps (#38)."""
+
+    def claimed(i: int, task: str) -> dict[str, Any]:
+        return {"id": f"m{i}", "kind": "work.task.claimed", "time": f"2026-12-20T08:00:{i:02d}Z", "source": {},
+                "data": {"case_id": "case_9", "task_id": task, "assignee": "adam"}}
+
+    monkeypatch.setattr("tests.conftest.CHAIN", [claimed(1, "task_1"), claimed(2, "task_gone")])
+    fake.cases = [FREEZER | {"tasks": [{"id": "task_1", "step": "look", "title": "Look at it"}]}]
+    lines = client(cfg, conn).get("/api/case/case_9").json()["timeline"]
+    assert [m["what"] for m in lines] == ["Look at it", ""]
 
 
 def test_a_person_looks_back_on_a_big_case(cfg: Config, conn: Conn, fake: Fake) -> None:
