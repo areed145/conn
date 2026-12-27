@@ -111,6 +111,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Signing out holds for the whole browser (#190). A console or page open in another tab went to sign in again by itself, and a provider
+  that still knew the person let them straight back in. Now it takes a tap on **Sign in**, and the provider is asked to see who it is.
 - A command that waits because somebody works on other equipment says which, on the phone and in the terminal, and so do the
   question and the button that lift the hold (#188). The phone called it *This thing and its parts*, so a person could have checked the
   wrong thing and freed what somebody was still working on.

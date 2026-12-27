@@ -17,7 +17,7 @@ from jwt.algorithms import RSAAlgorithm
 
 from conn.app import Conn, create_app
 from conn.settings import Config
-from conn.signin import COOKIE, FLOW, LEEWAY, local_path
+from conn.signin import COOKIE, FLOW, LEEWAY, SIGNED_OUT, local_path
 
 from .conftest import Fake
 
@@ -93,6 +93,40 @@ def test_sign_in_and_back_to_the_page(c: TestClient, provider: Provider) -> None
     assert c.get("/api/session").json() == {"sign_in": True, "name": "bea"}
     assert c.get("/api/info").json()["viewer"] == "bea"
     assert "Signed out" in c.post("/logout").text and c.get("/api/overview").status_code == 401
+
+
+def test_only_a_person_signs_in_again_after_a_sign_out(c: TestClient, provider: Provider) -> None:
+    """The provider may still know them, and a console in another tab goes to sign in by itself (#190)."""
+    assert "prompt" not in c.get("/login").headers["location"]
+    begun = parse_qs(urlsplit(c.get("/login").headers["location"]).query)
+    sign_in(c, provider)
+    c.post("/logout")
+    r = c.get("/login", params={"next": "/m/#/case/1"})  # what an open page does
+    assert r.status_code == 200 and "Signed out" in r.text and 'href="/login?next=%2Fm%2F%23%2Fcase%2F1&amp;fresh=1"' in r.text
+    r = c.get("/login/callback", params={"code": "abc", "state": begun["state"][0]})  # one that was under way
+    assert r.status_code == 401 and COOKIE not in c.cookies
+    c.cookies.set(COOKIE, provider.token())  # one whose answer comes after the sign-out's
+    assert c.get("/api/overview").status_code == 401 and c.get("/api/session").json()["name"] is None
+    early = parse_qs(urlsplit(c.get("/login", params={"fresh": "1"}).headers["location"]).query)
+    c.post("/logout")  # once more, while that one is under way
+    assert c.get("/login/callback", params={"code": "abc", "state": early["state"][0]}).status_code == 401
+    r = c.get("/login", params={"next": "/m/#/case/1", "fresh": "1"})
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    assert q["prompt"] == ["login"]  # whoever sits there now shows who they are
+    provider.claims["nonce"] = q["nonce"][0]
+    r = c.get("/login/callback", params={"code": "abc", "state": q["state"][0]})
+    assert r.status_code == 303 and r.headers["location"] == "/m/#/case/1" and c.get("/api/info").json()["viewer"] == "bea"
+    assert "prompt" not in c.get("/login", params={"fresh": "1"}).headers["location"]  # and it is as before
+
+
+def test_signing_in_after_a_sign_out_works_behind_a_proxy_that_hides_the_address(c: TestClient) -> None:
+    c.cookies.set(SIGNED_OUT, "x")
+    for host in ("http://hidden", URL):
+        r = c.get(f"{host}/login", params={"next": "/m/", "fresh": "1"}, headers={"Cookie": f"{SIGNED_OUT}=x"})
+        if host != URL:
+            assert "fresh=1" in r.headers["location"] and "moved=1" in r.headers["location"]
+            r = c.get(f"{host}/login?" + urlsplit(r.headers["location"]).query, headers={"Cookie": f"{SIGNED_OUT}=x"})
+        assert r.headers["location"].startswith(ISSUER) and "prompt=login" in r.headers["location"]
 
 
 def test_an_action_carries_the_persons_own_sign_in(c: TestClient, provider: Provider, fake: Fake) -> None:
