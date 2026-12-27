@@ -94,6 +94,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Conn no longer says now and then that a busy piece did not answer (#162). It lets an idle connection go before the piece does,
+  so a question can't go out just as the piece hangs up.
 - Closing the terminal console just as it reads a tab again no longer ends with an error.
 - Conn won't start with a secret such as `"p-${NAME}"` or `"${NAME:-}"` (areed145/relay#231). A variable has to be the whole
   value: with anything around it, the text in the file was taken as the secret.
