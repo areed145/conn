@@ -420,6 +420,7 @@ def test_a_way_from_before_addresses_were_noted_is_known_and_the_current_ones_se
 def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = "") -> Any:
     """The case page at #/case/7, as far as its HTML and the answers over it go."""
     script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
+    script += (STATIC / "aside.js").read_text()
     route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
     fakes = f"""
       const acts = [], removed = [], putTyped = () => {{}}, els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
@@ -435,7 +436,7 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
       const investigation = priority, impact = priority, decided = priority, decisionForm = priority, wireDecision = priority;
       const learned = priority, lookBack = priority, wireLookBack = priority, toLookBackOn = priority;
       var toAsk = priority, askedFor = priority;  // commands.js, when it is there, has its own
-      const alerts = priority, values = priority, timeline = priority, errors = priority;
+      const alerts = priority, values = priority, valuesNow = priority, timeline = priority, errors = priority;
       let api = async () => ({{case: {{id: "7", title: "Freezer", state: "open", triage: "{triage}",
         data: {{response: "Look"}}}}}});
     """
@@ -507,7 +508,8 @@ def answering(steps: str) -> Any:
     script = PHONE[PHONE.index("const TYPED") : PHONE.index("function values(")]
     script += PHONE[PHONE.index("async function handoverView(") : PHONE.index("/* The way to the other pieces")]
     script += PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
-    script += PHONE[PHONE.index("const typing =") : PHONE.index("setInterval(")] + (STATIC / "commands.js").read_text()
+    script += PHONE[PHONE.index("const typing =") : PHONE.index("setInterval(")]
+    script += "".join((STATIC / name).read_text() for name in ("commands.js", "aside.js"))
     fakes = """
       const store = {}, said = [], sent = [], location = {hash: "#/case/7"}, DONE = {}, says = {};
       const does = {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; }};

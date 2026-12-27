@@ -67,6 +67,7 @@
   .val { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
   .val:first-child { border-top: 0; }
   .val b { font-family: "JetBrains Mono", monospace; font-size: 18px; }
+  .measured { flex: none; max-width: 50%; text-align: right; } .measured b { display: block; } .val .label { margin-right: 12px; }
   .q-good { color: var(--ok); } .q-uncertain { color: var(--warn); } .q-bad { color: var(--no); }
   .alerts > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 6px 0; font-size: 15px;
                   border-top: 1px solid var(--line); }
@@ -150,8 +151,10 @@
 <script src="/static/push.js"></script>
 <script src="/static/reach.js"></script>
 <script src="/static/places.js"></script>
+<script src="/static/aside.js"></script>
+<script src="/static/measures.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/commands (what waits, is on hold or ran, commands.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -213,6 +216,7 @@ function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.t
 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
+  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", resume_case: "It's back", return_alarm: "It's back",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back",
   write_retrospective: "Kept", skip_retrospective: "Nothing to learn, then", change_retrospective_rule: "Saved", restore_retrospective_rule: "As the site has it again"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
@@ -263,6 +267,31 @@ async function act(action, target, fields = {}) {
   else route();
 }
 
+/* What was wrong, in the numbers of the page about it: "0 rpm at 17:00, below 300 since 14:50". */
+function measured(r) {
+  if (!r) return "";
+  const today = t => new Date(t).toDateString() === new Date().toDateString() ? new Date(t).toLocaleTimeString([], {timeStyle: "short"}) : when(t);
+  return `<b>${esc(r.value)}</b>${r.at ? ` at ${today(r.at)}` : ""}${r.side ? `, ${esc(r.side)} ${esc(r.limit)}` : ","}${r.since ? ` since ${today(r.since)}` : ""}`.replace(/,$/, "");
+}
+/* The latest values come after the page: nobody waits for them to accept an alarm. Those it had stay while it is drawn again, and when
+   Sigint doesn't say them this time: Relay's own would show a value that is in alarm as a good one. */
+let latest = {};
+const agedNow = () => latest.rows.map(v => ({...v, age_s: v.age_s == null ? null : v.age_s + (Date.now() - latest.read) / 1000}));
+function valuesNow(id, rows) { return latest.id === id ? values(agedNow()) + errors(latest.errors) : values(rows); }
+async function readNow(id, entities) {
+  const got = await api("/api/latest?" + entities.map(e => "entity=" + encodeURIComponent(e)).join("&")).catch(e => ({errors: {conn: e.message}}));
+  const at = document.getElementById("now"), had = latest.id === id;
+  if (!at || at.dataset.of !== id || !(got.state || had)) return;
+  let rows = got.state || agedNow();
+  if (got.state && had && (got.errors || {}).sigint) {  // Relay's are new, and Sigint's the ones there were
+    const same = (a, b) => a.entity === b.entity && String(a.component).replaceAll("_", " ").toLowerCase() === String(b.component).toLowerCase();
+    const old = agedNow().filter(v => v.from === "sigint");
+    const alarms = old.filter(v => v.quality === "bad"), relay = got.state.filter(v => !alarms.some(o => same(v, o)));
+    rows = [...alarms, ...relay, ...old.filter(o => o.quality !== "bad" && !relay.some(v => same(v, o)))];
+  }
+  latest = {id, rows, errors: got.errors, read: Date.now()};
+  at.innerHTML = valuesNow(id, []);
+}
 function values(rows) {
   if (!rows.length) return "";
   return `<h2>Now</h2><div class="card">` + rows.map(v => `<div class="val"><span>${esc(v.component)}<span class="label">${esc(v.name)} · ${ago(v.age_s)}</span></span>
@@ -339,6 +368,8 @@ function scope(h) {
     list("Steps", (h.tasks || []).map(t => `<div><span>${esc(t.title)}<span class="label">${esc(t.case_title)}</span></span>${due(t)}</div>`)) +
     list("Commands waiting for approval", (h.commands || []).map(c => `<div><span><a href="#/command/${encodeURIComponent(c.id)}">${esc(c.action)}</a><span class="label">${esc(c.detail || c.reason)}</span></span>
       ${h.state === "accepted" ? `<span class="chip ${c.state === "moved" ? "" : "normal"}">${esc(c.state)}</span>` : ""}</div>`)) +
+    list(h.offered ? "Shelved or put off when it was offered" : "Shelved or put off", (h.aside || []).map(a => `<div><span>${toCase(a.case_id, a.title)}<span class="label">${esc(a.reason)}${(a.limits || []).length ? `<br>Until then: ${a.limits.map(esc).join("; ")}` : ""}${(a.still_ring || []).length ? `<br>Still rings: ${a.still_ring.map(esc).join(", ")}` : ""}</span></span><span class="label">until ${when(a.until)}</span></div>`)) +
+    ((h.aside || []).length ? `<p class="note"><a href="#/aside">What is shelved or put off now</a></p>` : "") +
     ((h.problems || []).length ? `<p class="err">${h.problems.map(esc).join("<br>")}</p>` : "");
 }
 function offers(rows) {
@@ -437,7 +468,7 @@ async function home() {
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + yourWork(work.rows || [], [...open, ...rows], viewer || about.viewer || "") + (work.error && work.error !== p.error ? `<p class="err">Your work can't be shown: ${esc(work.error)}</p>` : "") +
-    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
+    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
   onCallWarning(); commandsLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
@@ -460,11 +491,13 @@ async function caseView(id) {
     <p class="meta">${priority(c)}<span>${esc(c.state)}${c.triage ? " · " + esc(c.triage) : ""}</span>
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
+    ${asideCard(c, away)}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
+    ${v.reading ? `<div class="card"><p id="reading">${measured(v.reading)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
     ${open ? (up ? "" : askedFor(v.asked)) + learned(v.lessons) : ""}
     ${open && pending && !away ? `<div id="answer"${up ? ` class="over" data-at="${esc(location.hash)}"` : ""}><div${up ? ` class="sheet" role="dialog" aria-modal="true" aria-label="Answer it"` : ""}>
-        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${tapped.how === "accept" ? `<p class="err">Your Accept on the notification didn't go through. Tap it here.</p>` : ""}${v.no_news ? `<p class="err">${noNews(v.no_news)}</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}${askedFor(v.asked)}</div>` : ""}
+        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${tapped.how === "accept" ? `<p class="err">Your Accept on the notification didn't go through. Tap it here.</p>` : ""}${v.no_news ? `<p class="err">${noNews(v.no_news)}</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${v.reading ? `<p>${measured(v.reading)}</p>` : ""}${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}${askedFor(v.asked)}</div>` : ""}
         <div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>
         <button id="decline">False alarm</button><button id="merge">Part of another</button></div>
@@ -489,10 +522,12 @@ async function caseView(id) {
         <datalist id="queues">${(v.queues || []).map(q => `<option value="${esc(q)}">`).join("")}</datalist>
         <textarea id="told" data-typed="told ${now}" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
+    ${asideForms(c, away)}
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
+  if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");
   if (folded) folded.ontoggle = () => folded.open ? unfolded.add(v.investigation.id) : unfolded.delete(v.investigation.id);
@@ -502,7 +537,7 @@ async function caseView(id) {
     ["class", "role", "aria-modal", "aria-label"].forEach(a => answer.firstElementChild.removeAttribute(a));
     document.getElementById("gist").remove(); document.getElementById("see").parentElement.remove();
   };
-  wireLookBack(c);
+  wireLookBack(c); wireAside(c);
   if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
@@ -582,7 +617,9 @@ async function route() {
     else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && decodeURIComponent(part));
     else if (kind === "cases") await casesView();
     else if (kind === "commands") await commandsView();
+    else if (kind === "aside") await asideView();
     else if (kind === "places") await placesView();
+    else if (kind === "measures") await measuresView(id);
     else if (kind === "alarms") await alarmList();
     else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));
     else if (kind === "site-alarm" && id) await siteAlarmView(decodeURIComponent(id));
@@ -601,7 +638,7 @@ fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #deferring:not([hidden])") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures")) route(); }, 30000);
 </script>
 </body>
 </html>

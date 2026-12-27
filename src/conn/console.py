@@ -340,6 +340,11 @@ def place_view(r: Row) -> RenderableType:
     return Group(*out)
 
 
+def aged(state: list[Row], seconds: float) -> list[Row]:
+    """Values that were read a while ago, each as old as it is by now."""
+    return [v | {"age_s": v["age_s"] + seconds} if v.get("age_s") is not None else v for v in state]
+
+
 def _now(state: list[Row]) -> list[RenderableType]:
     if not state:
         return []
@@ -401,6 +406,14 @@ def _looked_into(v: Row | None) -> list[RenderableType]:
     return out + [Text(f"not looked at: {what} ({why})", style=BAD) for what, why in (v.get("unread") or {}).items()]
 
 
+def says_measured(r: Row) -> str:
+    """What was wrong, in the numbers of the page about it: ``0 rpm at 17:00, below 300 since 14:50``."""
+    said = str(r["value"]) + (f" at {clock(r['at'])}" if r.get("at") else "")
+    past = [f"{r['side']} {r['limit']}"] if r.get("side") else []
+    since = [f"since {clock(r['since'])}"] if r.get("since") else []
+    return ", ".join([said, " ".join(past + since)] if past or since else [said])
+
+
 def case_view(v: Row) -> RenderableType:
     c = v["case"]
     d = c.get("data") or {}
@@ -418,6 +431,8 @@ def case_view(v: Row) -> RenderableType:
         out.append(Text(str(now["mark"]), style=WARN))
     if v.get("asked"):
         out.append(Text(says_asked(v["asked"]), style=WARN))
+    if v.get("reading"):
+        out.append(Text(says_measured(v["reading"])))
     facts: list[tuple[str, RenderableType]] = [
         (k, str(x))
         for k, x in (

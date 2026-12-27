@@ -9,6 +9,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - A case page lists an alarm that two systems raise, such as Sigint and a field's control system, once under *Set off with it*, and its second
   alert under *Seen a second way* (areed145/relay#347). It needs a Dispatch that says `joined: same`; an older one says nothing new.
+- A case says how bad it was, in the words of the page about it (#199): "0 rpm at 17:00, below 300 since 14:50", on the phone, in what a
+  tapped notification opens and in the terminal console. **Now** has the latest readings of what an open case is about, from Sigint.
+- **Shelve its alarm** and **Put the repair off** on a case on the phone (areed145/relay#54, areed145/relay#68). Shelving takes a time and
+  a reason, and putting off a day, a reason and the limits that hold until then. The case says until when, why and by whom, and can be
+  taken up again. An alarm a person made can be shelved on its own page too, when it is about something at Conn's own site. **Shelved and
+  put off** (`#/aside`, and the `aside` panel) lists all of it, and a handover shows it to the next person. It needs a Dispatch with `GET
+  /shelved`.
+- **How alarms are handled**, on the phone at `/m/#/measures`: what Sigint, Dispatch and Helm count about the last day, week or month, each
+  number beside its target (#187). The targets are `measures` in the config. `GET /api/measures` has the same, and the
+  web page links to it. It needs a Sigint, a Dispatch and a Helm that count these.
 - The page of a command that waits says what whoever approves it goes by (#201): when it runs out, how many approvals it needs and from
   whom, what Helm checked and whether anything stops it now, the latest readings of the equipment, and the title of the case. Someone
   Helm would refuse is told why, without an Approve button. What was checked and the refusal need Helm with areed145/helm#73.
@@ -123,6 +133,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Conn doesn't start when the config file it was given isn't there (areed145/relay#422). It ran on its defaults, without the token the
+  file asks for. The image names `/etc/conn/conn.yaml`: to run it without a file, set `CONN_CONFIG` to nothing.
 - A step whose command cleared the alarm, and so closed the case, says sent, and done once Helm has seen it work. It said not done, on
   the phone and in the terminal (#213). It needs a Dispatch with areed145/dispatch#124: with an older one it can stay at sent.
 - With sign-in on, only a person themselves can see how they are reached (#192). The shared token could read anybody's addresses with

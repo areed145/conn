@@ -22,9 +22,10 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, alarms, processes, reach, views
+from . import __version__, alarms, aside, processes, reach, views
 from .actions import ACTIONS, act
 from .live import Live
+from .measures import MOST_DAYS, measures
 from .neighbors import NeighborError, Neighbors
 from .node import mount_basics
 from .panels import Hierarchy, Panel, build_panels, render
@@ -205,6 +206,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """The commands that wait, the holds, the latest that ran or didn't, and the sites that can be put on hold."""
         return await one(views.commands(c.neighbors.as_person(who.token))) | {"viewer": who.name or cfg.viewer}
 
+    @app.get("/api/latest")
+    async def latest(who: Looking, entity: list[str] = Query(max_length=100)) -> dict[str, Any]:  # noqa: B008
+        """The latest values of what a case is about, from Relay and Sigint. It can take a few seconds."""
+        return await views.latest(c.neighbors.as_person(who.token), entity)
+
     @app.get("/api/command/{command_id}")
     async def command(who: Looking, command_id: str, viewer: str | None = None) -> dict[str, Any]:
         """One command from Helm, with its chain of messages on Relay, the case it was asked for and, while it waits, the live
@@ -238,6 +244,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         h = await one(c.neighbors.as_person(who.token).get("dispatch", f"/handovers/{handover_id}"))
         return {"viewer": who.name or cfg.viewer, "handover": h}
 
+    @app.get("/api/aside")
+    async def set_aside(who: Looking) -> dict[str, Any]:
+        """The shelved alarms and the repairs put off, from Dispatch. Each is null when that is too old to say."""
+        return {"site": cfg.site} | await one(aside.listing(c.neighbors.as_person(who.token)))
+
     @app.get("/api/reach")
     async def ways(who: Looking, viewer: str | None = None) -> Any:
         """How the viewer is reached, how each way is doing, and the channels they can choose from, from Relay."""
@@ -252,6 +263,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def on_call(who: Looking) -> Any:
         """Who holds each role now, from Dispatch, with a ``warning`` when a page might not reach them."""
         return await asked(reach.on_call(c.neighbors.as_person(who.token)))
+
+    @app.get("/api/measures")
+    async def handled(who: Looking, days: int = Query(7, ge=1, le=MOST_DAYS)) -> dict[str, Any]:
+        """How well the last ``days`` of alarms were handled, from Sigint, Dispatch and Helm, each number beside its target."""
+        return await measures(c.neighbors.as_person(who.token), days)
 
     @app.get("/api/hierarchy")
     async def hierarchy(who: Looking, open: list[str] | None = Query(None)) -> dict[str, Any]:  # noqa: B008

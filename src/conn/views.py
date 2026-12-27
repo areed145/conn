@@ -10,11 +10,12 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 from .names import names
 from .neighbors import NeighborError, Neighbors
 from .panels import case_site, components, cut_off, holds, quiet_sites
-from .readings import beside, readings
+from .readings import beside, measured, readings
 
 
 def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, Any]:
@@ -41,6 +42,8 @@ def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, A
         what = f"{step}: {why}" if why else str(step)
     if kind in ("work.task.completed", "work.task.handed_off") and data.get("assignee"):  # someone else did it
         what = f"{what} ({data['assignee']} had it)".strip()
+    if kind in ("work.alarm.shelved", "work.case.deferred"):  # why says more than the case's own title
+        what = data.get("reason") or what
     by = data.get("by") or data.get("person") or data.get("actor") or src.get("service")
     if kind.startswith("work.page.") and data.get("to"):  # who was told matters more than who told them
         by = "to " + ", ".join(map(str, data["to"]))
@@ -139,7 +142,7 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 
     async def one(e: str) -> list[dict[str, Any]]:
         try:
-            return list(await n.get("relay", f"/api/state/{e}"))
+            return list(await n.get("relay", f"/api/state/{quote(e, safe='')}"))
         except NeighborError as err:
             if " 404" not in str(err):
                 errors["relay"] = str(err)
@@ -173,12 +176,13 @@ def _asked(c: dict[str, Any]) -> dict[str, Any] | None:
 
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
-    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live values of
-    what it is about, what Seer found when it looked into it (``investigation``), what earlier cases taught (``lessons``), the
-    ``queues`` somebody holds, for handing a step on, where there is a Helm the ``things`` it is about, by name, to ask for a
-    command on, the command its step ``asked`` Helm for while nobody knows what comes of it, the ``others`` it can be part of
-    while it waits for triage, and, while its site is quiet, which site that is and when it was last heard (``no_news``). That
-    says ``cut_off`` too when the site works the case and Dispatch can't reach it, so nothing here can answer it."""
+    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the ``reading``
+    it opened on, the live values of what it is about, what Seer found when it looked
+    into it (``investigation``), what earlier cases taught (``lessons``), the ``queues`` somebody holds, for handing a step on,
+    where there is a Helm the ``things`` it is about, by name, to ask for a command on, the command its step ``asked`` Helm for
+    while nobody knows what comes of it, the ``others`` it can be part of while it waits for triage, and, while its site is
+    quiet, which site that is and when it was last heard (``no_news``). That says ``cut_off`` too when the site works the case
+    and Dispatch can't reach it, so nothing here can answer it."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
@@ -202,8 +206,8 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
     asked = _asked(c)
     timeline, state, quiet, (roles, could), looked, (learned, called) = await asyncio.gather(
-        told(), live(n, c.get("entities") or [], errors), quiet_sites(n), asyncio.gather(queues(), rest()),
-        investigation(n, case_id, errors),
+        told(), live(n, c.get("entities") or [], errors), quiet_sites(n),
+        asyncio.gather(queues(), rest()), investigation(n, case_id, errors),
         asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])])),
     )
     site = case_site(c)
@@ -212,9 +216,18 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         no_news = {"site": c["copied"].get("site"), "since": c["copied"].get("heard"), "cut_off": True}
     elif site in quiet and c.get("state") == "open":
         no_news = {"site": site, "since": quiet[site]}
-    return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "lessons": learned,
+    return {"case": c, "reading": measured(c), "timeline": timeline, "state": state,
+            "no_news": no_news, "investigation": looked, "lessons": learned,
             "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
             "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
+
+
+async def latest(n: Neighbors, entities: list[str]) -> dict[str, Any]:
+    """Relay's last values for the things, and the latest readings of the first three from Sigint: a case can be about a whole
+    site. Asked for apart from the case: Sigint reads its historian for them, and nobody waits for that to accept an alarm."""
+    errors: dict[str, str] = {}
+    state, more = await asyncio.gather(live(n, entities, errors), readings(n, entities[:3], errors))
+    return {"state": beside(state, more), "errors": errors}
 
 
 async def others(n: Neighbors, c: dict[str, Any]) -> list[dict[str, Any]]:

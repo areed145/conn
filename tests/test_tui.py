@@ -265,6 +265,36 @@ async def test_a_case_shows_what_every_piece_knows_about_it(console: Any) -> Non
             assert words in detail, words
 
 
+async def test_the_latest_readings_join_the_case_and_stay_when_sigint_is_slow(console: Any, monkeypatch: Any) -> None:
+    row = {"component": "coil temperature", "name": "Chest Freezer", "value": "12.5 °F", "quality": "bad", "age_s": 5,
+           "from": "sigint"}  # fmt: skip
+    door = {"component": "door", "name": "Chest Freezer", "value": "wide open", "quality": "good", "age_s": 5}
+    answers = [{"state": [row], "errors": {}}, {"state": [door], "errors": {"sigint": "too slow"}}]
+
+    async def latest(n: Any, entities: list[str]) -> dict[str, Any]:
+        assert entities == ["lt-538b57c98d"]
+        return answers[0]
+
+    async def says(p: Any, words: str) -> str:
+        for _ in range(30):
+            if words in shown(app, "#cases-detail"):
+                break
+            await p.pause(0.1)
+        return shown(app, "#cases-detail")
+
+    monkeypatch.setattr("conn.app.views.latest", latest)
+    app = console(["triage"], tab="triage")
+    async with app.run_test(size=(120, 50)) as p:
+        await settle(app, p)
+        detail = await says(p, "coil temperature")
+        assert "12.5 °F" in detail and "Check the door" in detail
+        del answers[0]
+        name = next(iter(app.shown))
+        app._detail(name, app.shown[name])
+        detail = await says(p, "too slow")
+        assert "12.5 °F" in detail and "wide open" in detail  # what Relay says is new
+
+
 def test_what_happened_is_in_words() -> None:
     def said(**m: Any) -> str:
         with (rich := Console(width=100)).capture() as got:

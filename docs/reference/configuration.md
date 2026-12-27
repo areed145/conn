@@ -38,11 +38,12 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `hierarchies` | Which of Lattice's hierarchies the `hierarchy` panel shows, in order, such as `[location]`. Left out, it shows every one a namespace declares, so name them when one isn't about places (a network, say). |
 | `trends` | What the console's [Trends](console.md#trends) starts with, for whoever has arranged nothing there: `[{entity: ha_area=lake/garage, name: Garage}, {tag: lake/sensor.outdoor_temperature, name: Outdoor}]`, 24 at most. `entity` is a Lattice reference or id, for a panel about that thing (`namespace` when it isn't the one Sigint reads). `tag` is for one reading, as Sigint has it, which `GET /api/readings` says, and `unit` is only for one that Sigint has none for. |
 | `watch` | The Lattice kinds an alarm can be about, such as `[device, entity]`. One that is part of another of these kinds shows as that one, so each thing is listed once with what it has, and other kinds (a room) are left out. Left out, a search lists everything Lattice finds. |
+| `measures` | The targets that [how alarms are handled](../explanation/measures.md#targets) is held against |
 | `live` | `enabled` (default on when `relay` is a neighbor), `watch` to replace a panel's subject patterns, `retry` in seconds. See [Live updates](../explanation/live.md). |
 
 | Variable | Sets |
 |---|---|
-| `CONN_CONFIG` | The config file |
+| `CONN_CONFIG` | The config file. Conn doesn't start when it isn't there; leave it empty to run without one |
 | `CONN_SITE`, `CONN_PORT`, `CONN_VIEWER` | `site`, `http.port`, `viewer` |
 | `CONN_TOKEN` | `http.token`, the bearer token for Conn's own API |
 | `OPS_OS_LINKS` | Where a person opens each piece's console: `conn=:8110,relay=:8096,helm=https://helm.example.net`. A bare port is on the host the browser already has open, so give addresses in full when Conn is also [opened from outside](../how-to/outside.md). This is apart from `neighbors`, which is where Conn itself reads them. [Every piece takes the same value](https://areed145.github.io/relay/reference/console/#going-to-another-piece) |
