@@ -265,3 +265,15 @@ async def test_the_terminal_console_is_the_signed_in_persons(c: TestClient, cfg:
     assert person.name == "bea" and person.env == {"CONN_TOKEN": token} and person.until == exp + LEEWAY
     for nobody in ({}, {COOKIE: "x"}, {COOKIE: provider.token(exp=1)}):
         assert await seen["people"].who(nobody) is None
+
+
+def test_how_someone_is_reached_is_only_theirs_to_see(c: TestClient, provider: Provider, fake: Fake) -> None:
+    before = len(fake.calls)
+    shared = {"Authorization": "Bearer shared"}
+    for q in ({}, {"viewer": "bea"}):
+        r = c.get("/api/reach", params=q, headers=shared)
+        assert r.status_code == 403 and "sign in" in r.json()["detail"]
+    sign_in(c, provider)
+    assert c.get("/api/reach", params={"viewer": "adam"}).status_code == 403 and len(fake.calls) == before
+    c.get("/api/reach")
+    assert [call[:3] for call in fake.calls[before:]] == [("relay", "GET", "/api/reach/bea")]

@@ -111,6 +111,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With sign-in on, only a person themselves can see how they are reached (#192). The shared token could read anybody's addresses with
+  `?viewer=`.
 - Signing out holds for the whole browser (#190). A console or page open in another tab went to sign in again by itself, and a provider
   that still knew the person let them straight back in. Now it takes a tap on **Sign in**, and the provider is asked to see who it is.
 - A command that waits because somebody works on other equipment says which, on the phone and in the terminal, and so do the
