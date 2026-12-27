@@ -57,6 +57,7 @@ from .console import (
 from .forms import Ask
 from .layout import Kept, Reading, Shelf
 from .panels import cut_off
+from .readings import beside
 from .story import Story, Which
 from .switcher import Switching
 from .tabs import ALARMS, JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
@@ -696,13 +697,13 @@ class ConnConsole(Switching[None]):
         try:
             now = await self.server.get("/api/latest", entity=case["entities"][:100])
         except Unreachable as e:
-            now = {"state": got.get("state") or [], "errors": {"sigint": str(e)}}
+            now = {"state": got.get("state") or [], "errors": {"sigint": str(e)}}  # Relay's, as the case has them
         if self.shown.get(name) != key:
             return
-        if had and "sigint" in now["errors"]:
-            state = aged(had[1], monotonic() - had[2])
-        else:
-            self.latest, state = (path, now["state"], monotonic()), now["state"]
+        state = now["state"]
+        if had and "sigint" in now["errors"]:  # Relay's are new, and Sigint's the ones there were
+            state = beside(state, [x for x in aged(had[1], monotonic() - had[2]) if x.get("from") == "sigint"])
+        self.latest = (path, state, monotonic())
         view.update(draw(got | {"state": state, "errors": (got.get("errors") or {}) | now["errors"]}))
 
     @on(DataTable.RowHighlighted)

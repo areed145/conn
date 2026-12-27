@@ -272,18 +272,19 @@ function measured(r) {
 /* The latest values come after the page: nobody waits for them to accept an alarm. Those it had stay while it is drawn again, and when
    Sigint doesn't say them this time: Relay's own would show a value that is in alarm as a good one. */
 let latest = {};
-function valuesNow(id, rows) {
-  if (latest.id !== id) return values(rows);
-  const since = (Date.now() - latest.read) / 1000;
-  return values(latest.rows.map(v => ({...v, age_s: v.age_s == null ? null : v.age_s + since}))) + errors(latest.errors);
-}
+const agedNow = () => latest.rows.map(v => ({...v, age_s: v.age_s == null ? null : v.age_s + (Date.now() - latest.read) / 1000}));
+function valuesNow(id, rows) { return latest.id === id ? values(agedNow()) + errors(latest.errors) : values(rows); }
 async function readNow(id, entities) {
-  const got = await api("/api/latest?" + entities.map(e => "entity=" + encodeURIComponent(e)).join("&")).catch(e => ({errors: {sigint: e.message}}));
-  const at = document.getElementById("now"), late = (got.errors || {}).sigint;
-  if (!at || at.dataset.of !== id) return;
-  if (late && latest.id === id) latest.errors = got.errors;
-  else if (!got.state) return;
-  else latest = {id, rows: got.state, errors: got.errors, read: Date.now()};
+  const got = await api("/api/latest?" + entities.map(e => "entity=" + encodeURIComponent(e)).join("&")).catch(e => ({errors: {conn: e.message}}));
+  const at = document.getElementById("now"), had = latest.id === id;
+  if (!at || at.dataset.of !== id || !(got.state || had)) return;
+  let rows = got.state || agedNow();
+  if (got.state && had && (got.errors || {}).sigint) {  // Relay's are new, and Sigint's the ones there were
+    const same = (a, b) => a.entity === b.entity && String(a.component).replaceAll("_", " ").toLowerCase() === String(b.component).toLowerCase();
+    const old = agedNow().filter(v => v.from === "sigint");
+    rows = [...old.filter(v => v.quality === "bad"), ...got.state.filter(v => !old.some(o => same(v, o))), ...old.filter(v => v.quality !== "bad")];
+  }
+  latest = {id, rows, errors: got.errors, read: Date.now()};
   at.innerHTML = valuesNow(id, []);
 }
 function values(rows) {

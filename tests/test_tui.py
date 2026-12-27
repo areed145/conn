@@ -266,8 +266,10 @@ async def test_a_case_shows_what_every_piece_knows_about_it(console: Any) -> Non
 
 
 async def test_the_latest_readings_join_the_case_and_stay_when_sigint_is_slow(console: Any, monkeypatch: Any) -> None:
-    row = {"component": "coil temperature", "name": "Chest Freezer", "value": "12.5 °F", "quality": "bad", "age_s": 5}
-    answers = [{"state": [row], "errors": {}}, {"state": [], "errors": {"sigint": "too slow"}}]
+    row = {"component": "coil temperature", "name": "Chest Freezer", "value": "12.5 °F", "quality": "bad", "age_s": 5,
+           "from": "sigint"}  # fmt: skip
+    door = {"component": "door", "name": "Chest Freezer", "value": "wide open", "quality": "good", "age_s": 5}
+    answers = [{"state": [row], "errors": {}}, {"state": [door], "errors": {"sigint": "too slow"}}]
 
     async def latest(n: Any, entities: list[str]) -> dict[str, Any]:
         assert entities == ["lt-538b57c98d"]
@@ -289,7 +291,8 @@ async def test_the_latest_readings_join_the_case_and_stay_when_sigint_is_slow(co
         del answers[0]
         name = next(iter(app.shown))
         app._detail(name, app.shown[name])
-        assert "12.5 °F" in await says(p, "too slow")
+        detail = await says(p, "too slow")
+        assert "12.5 °F" in detail and "wide open" in detail  # what Relay says is new
 
 
 def test_what_happened_is_in_words() -> None:

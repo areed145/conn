@@ -108,7 +108,9 @@ def test_the_phone_says_it_in_the_same_words() -> None:
 def test_a_value_in_alarm_stays_when_sigint_is_slow_the_next_time() -> None:
     found = re.search(r"^let latest = .*?(?=^function values\()", PHONE, re.M | re.S)
     assert found
-    cold = {"value": "32.04 °F", "quality": "bad", "age_s": 5}
+    cold = {"entity": "e", "component": "temperature", "value": "32.04 °F", "quality": "bad", "age_s": 5, "from": "sigint"}
+    door, shut = ({"entity": "e", "component": "door", "value": v, "quality": "good", "age_s": 1} for v in ("open", "shut"))
+    warm = {"entity": "e", "component": "Temperature", "value": "0.02 °C", "quality": "good", "age_s": 1}  # Relay's, of the same
     script = f"""const values = rows => JSON.stringify(rows), errors = e => " " + Object.values(e || {{}}).join();
       const at = {{dataset: {{of: "c1"}}}};
       const document = {{getElementById: () => at}}, said = [];
@@ -121,9 +123,9 @@ def test_a_value_in_alarm_stays_when_sigint_is_slow_the_next_time() -> None:
       }};
       (async () => {{
         await next("no answer");
-        await next({{state: [{json.dumps(cold)}], errors: {{}}}});
+        await next({{state: {json.dumps([cold, door])}, errors: {{}}}});
         clock = 30000;
-        await next({{state: [], errors: {{sigint: "too slow"}}}});
+        await next({{state: {json.dumps([warm, shut])}, errors: {{sigint: "too slow"}}}});
         await next("no answer");
         await next({{state: [], errors: {{}}}}, "c2");
         await next({{state: [], errors: {{}}}});
@@ -132,6 +134,6 @@ def test_a_value_in_alarm_stays_when_sigint_is_slow_the_next_time() -> None:
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
     first, read, slow, away, other, well = json.loads(out.stdout)
     assert first == other == "as it was" and well == "[] "
-    assert json.loads(read) == [cold]
+    assert json.loads(read) == [cold, door]
     for later, why in ((slow, " too slow"), (away, " no answer")):
-        assert later.endswith(why) and json.loads(later.removesuffix(why)) == [cold | {"age_s": 35}]
+        assert later.endswith(why) and json.loads(later.removesuffix(why)) == [cold | {"age_s": 35}, shut]

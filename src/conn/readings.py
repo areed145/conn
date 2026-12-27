@@ -74,7 +74,7 @@ def _row(x: dict[str, Any]) -> dict[str, Any]:
     why = {"alert": (x.get("alert") or {}).get("summary") or "an alarm is open about it", "past": "past its limit"}
     return {"entity": x.get("entity"), "name": x.get("thing"), "component": x.get("label") or x.get("role"),
             "value": said + ("" if unit in ("", "%") else " ") + unit, "quality": "bad" if x.get("stands") in why else "good",
-            "why": why.get(str(x.get("stands"))), "time": x.get("at"), "age_s": age}
+            "why": why.get(str(x.get("stands"))), "time": x.get("at"), "age_s": age, "from": "sigint"}
 
 
 def measured(case: dict[str, Any]) -> dict[str, Any] | None:
