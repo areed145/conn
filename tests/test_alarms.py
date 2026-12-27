@@ -274,7 +274,7 @@ def test_several_conditions_and_back() -> None:
     assert js(f"alarmOf({json.dumps(draft)})") == JOINED
     got = f"draftOf({{id: 'a', version: 1, alarm: {json.dumps(JOINED)}, conditions: {json.dumps(SEEN)}}}, null)"
     assert js(f"alarmOf({got})") == JOINED
-    words = "Front door on or open for 10 minutes and Outside below 32 °F, unless Heat tape on or open"
+    words = "Front door open for 10 minutes and Outside below 32 °F, unless Heat tape on or open"
     assert js(f"[saysWhen({json.dumps(JOINED)}, '', {json.dumps(SEEN)}), autoSays({got})]") == [words, words]
     alone = js(f"(d => {{ d.more = []; return alarmOf(d); }})({got})")  # the others left out: an alarm on one reading again
     assert "conditions" not in alone and (alone["entity"], alone["role"]) == ("lt-1", "door")
@@ -338,7 +338,7 @@ def test_conditions_that_say_more_than_the_form_are_left_alone(change: dict[str,
 def test_an_id_and_the_words() -> None:
     assert js('[idOf("Chalet: 10 °C, à l\'aube!"), idOf("°"), idOf("Cold", 2)]') == ["chalet-10-c-a-l-aube", "alarm", "cold-2"]
     assert js('idOf("The front door has been open for 30 minutes")') == "the-front-door-has-been-open-for-30"
-    assert js(f"saysWhen({json.dumps(DOOR)})") == "On or open for 10 minutes"
+    assert js(f"saysWhen({json.dumps(DOOR)})") == "Open for 10 minutes"
     assert js('saysWhen({limit: {low: 1, high: 3}}, "°F")') == "Below 1 °F or above 3 °F"
 
 

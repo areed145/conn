@@ -21,9 +21,9 @@ from .forms import Paper
 
 KINDS = {
     "below": "below a limit", "above": "above a limit", "falling": "falling toward a limit", "rising": "rising toward a limit",
-    "on": "on or open too long", "off": "off or shut too long", "silent": "silent",
+    "on": "on too long", "off": "off too long", "silent": "silent",
 }  # fmt: skip
-ONE = {"below": "below a limit", "above": "above a limit", "on": "on or open", "off": "off or shut"}
+ONE = {"below": "below a limit", "above": "above a limit", "on": "on", "off": "off"}
 HOW = {
     "limit": ("0min", "5min", "10min", "15min", "30min", "1h", "2h", "6h", "12h", "1D"),
     "trend": ("1h", "2h", "4h", "6h", "12h", "1D", "2D", "3D"),
@@ -50,6 +50,13 @@ def steps_of(d: Row) -> bool | None:
     if "steps" in d:
         return None if d["steps"] is None else bool(d["steps"])
     return d["kind"] in D.FLIPS if d.get("kind") in D.LIMITS else False if d.get("unit") else None
+
+
+def kind_says(d: Row, kind: str, long: str = " too long") -> str:
+    """What the reading is when it is wrong, in its own words: a door is open, a lock is unlocked."""
+    if kind in D.FLIPS:
+        return W.states_of(d.get("role"), d.get("tag"))[D.FLIPS.index(kind)] + long
+    return KINDS[kind]
 
 
 def condition_says(d: Row, m: Row) -> str:
@@ -85,7 +92,7 @@ class Condition(Paper["Row | None"]):
             other = "when it isn't" if self.join == "any" else "unless it is"
             yield self.row("It counts", self.pick("not", [("when it is", False), (other, True)], bool(m.get("not"))))
             kinds = [k for k in ONE if steps is None or (k in D.FLIPS) == steps]
-            yield self.row("", self.pick("kind", [(ONE[k], k) for k in kinds], m.get("kind")))
+            yield self.row("", self.pick("kind", [(kind_says(m, k, ""), k) for k in kinds], m.get("kind")))
             yield from marked(m, "kind")
             yield self.row(f"Limit ({m['unit']})" if m.get("unit") else "Limit", self.box("limit", D.typed(m.get("limit"))))
             yield from marked(m, "limit")

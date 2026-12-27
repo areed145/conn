@@ -28,8 +28,8 @@ def _row(c: Row) -> Row:
            "lasting": c.get("lasting") or ("6h" if c.get("kind") in AT_ONCE else "0min")}  # fmt: skip
     if r:
         steps = r["steps"] if r.get("steps") is not None else False if r.get("unit") else None
-        out |= {"watch": {"entity": r["entity"]}, "role": r["role"], "name": W.bare(r["name"]), "unit": r.get("unit") or "",
-                "steps": steps}  # fmt: skip
+        out |= {"watch": {"entity": r["entity"]}, "role": r["role"], "name": W.bare(r["name"]), "tag": r.get("tag"),
+                "unit": r.get("unit") or "", "steps": steps}  # fmt: skip
         if out["kind"] in D.LIMITS and steps is not None and (out["kind"] in D.FLIPS) != steps:
             out["steps"] = None  # Seer says otherwise, so both are there to choose
     return out
@@ -67,13 +67,14 @@ def onto(d: Row, new: Row) -> Row:
     """What Seer filled in, on the reading that a person picked for it. ``new`` is a new alarm on that. What doesn't fit the
     reading is for the person to say again."""
     kind, flips, seer = d.get("kind"), new["kind"] == "on", {k: x[:] for k, x in d["seer"].items()}
-    fits = bool(kind) and (kind == "silent" or (kind in D.FLIPS) == flips)
+    lock = flips and W.states_of(new["role"], new.get("tag"))[0] in W.LOCKS  # which way round a lock reads differs
+    fits = bool(kind) and (kind == "silent" or ((kind in D.FLIPS) == flips and not lock))
     lasting = d["lasting"] if fits or kind not in AT_ONCE else "0min"  # how far ahead isn't how long
     if lasting != d["lasting"]:
         seer["missing"].append("minutes")
     if d.get("limit") not in ("", None):
         seer["guessed"].append("limit")  # Seer didn't know the unit
-    at = {k: new.get(k) for k in ("watch", "thing", "name", "site", "role", "unit", "steps", "now")}
+    at = {k: new.get(k) for k in ("watch", "thing", "name", "site", "role", "tag", "unit", "steps", "now")}
     return d | at | {"kind": kind if fits else None, "limit": d["limit"] if fits else "", "lasting": lasting, "seer": seer}
 
 

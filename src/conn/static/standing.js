@@ -7,9 +7,9 @@ const wordy = name => roleSays(String(name || "").replace(/-/g, " "));
 function shapeOf(g, s = g.settings) {
   const kind = String(g.monitor).split(":")[0], {summary, ...set} = s;
   return kind === "silent" ? {silent_after: set.silent_after} : kind === "forecast" ? {forecast: set}
-    : kind === "conditions" ? {conditions: g.conditions} : {limit: {...set, holds: g.holds}};
+    : kind === "conditions" ? {conditions: g.conditions} : {role: g.role, limit: {...set, holds: g.holds}};
 }
-const saysSite = (g, s) => readable(() => saysWhen(shapeOf(g, s), g.unit), UNREAD);
+const saysSite = (g, s) => readable(() => saysWhen(shapeOf(g, s), g.unit, g.readings, g.tag), UNREAD);
 const unworded = (g, says = saysSite(g)) => g.conditions || says === UNREAD ? says : says.replace(/^./, c => c.toLowerCase());  // conditions start with a name
 /* One that no alarm record words is named by when it goes off too: a thing can have one for its limit and one for its silence. */
 const siteTitle = g => text(g.settings.summary) || `${nameOf({name: bare(g.name), role: g.role})}: ${unworded(g)}`;
@@ -63,7 +63,7 @@ function saysPieceHeard(p, v) {
 
 /* Every one in one list, by name. Where each came from makes no difference to a person looking for the one that went off. */
 function cards(v) {
-  const made = v.alarms.map(a => [titled(a), card("alarm/" + encodeURIComponent(a.id), titled(a), [readable(() => saysWhen(a.alarm, a.unit, a.conditions), UNREAD),
+  const made = v.alarms.map(a => [titled(a), card("alarm/" + encodeURIComponent(a.id), titled(a), [readable(() => saysWhen(a.alarm, a.unit, a.conditions, a.tag), UNREAD),
     v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)], saysStage(a))]);
   const site = v.site.map(g => [siteTitle(g), card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [text(g.settings.summary) && saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g))]);
   const rules = v.rules.map(r => [wordy(r.name), card("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off")]);
