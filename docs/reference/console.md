@@ -12,7 +12,7 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 |---|---|---|
 | **Home** | What needs a person, each line a link to its tab, then every piece with its health, then the first rows of the other tabs that have any. What could go off is only under **Alarms** | all of them |
 | **Cases** | Every open case: your own steps first, a row each and **to claim** while nobody has it, then handovers, cases that closed before you said what you decided, big ones that are over and ask you to look back, what waits for triage, and the rest. Who is on call is at the end. A case in full says who has its steps | `work`, `handovers`, `undecided`, `retrospectives`, `triage`, `cases`, `on_call` |
-| **Alerts** | What is in alarm now, then what cleared lately. The alerts that one set off are counted on its row (**set off**) and listed below it, so a trip and the 24 alarms after it are one row. The case it is on is shown with it | `alerts` |
+| **Alerts** | What is in alarm now, then what cleared lately. The alerts that one set off are counted on its row (**set off**) and fold out under it, so a trip and the 24 alarms after it are one row. The case it is on is shown with it | `alerts` |
 | **Alarms** | [Everything that can page you](#alarms) or open a case, whether it is going off or not. There when Conn reads Sigint or Dispatch | none: the pieces that own them |
 | **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
 | **Trends** | A panel for each [thing or reading you pick](#trends), with what each reading is now, what watches it and a chart of its past. There when Conn reads Sigint | none: it is your own |
@@ -53,6 +53,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `n` | In Alarms: make [a new alarm](#a-new-alarm) |
 | `d` | In Alarms: [describe an alarm to Seer](#describe-it-to-seer), which drafts it |
 | `y` | In Cases and Alerts: [why](#why-an-alarm-went-off), what moved around the alarm and what moved first |
+| `→`, `←`, `enter` | On an alert that set off others: show those under it, or fold them away |
 | `o` | On an alert whose case is open: go to that case, to accept or work it |
 | `s` | In Cases and Alarms: [how each kind of case is worked](#workflows), and change it |
 | `e`, `o`, `u`, `l`, `x` | On an [alarm](#alarms): change it, turn it off or on, go back to the original, run a trial another week, remove it |

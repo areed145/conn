@@ -322,6 +322,9 @@ def _minutes(s: Any) -> str:
     return span(float(s)) if isinstance(s, (int, float)) and s else ""
 
 
+FEW = 5  # of what an alert set off, how many it lists before its case
+
+
 def alert_view(r: Row, case: Row | None = None) -> RenderableType:
     """An alert in full: what it is about, what it set off, and the case it is on, as its owner has it."""
     about: list[tuple[str, RenderableType]] = [
@@ -335,16 +338,18 @@ def alert_view(r: Row, case: Row | None = None) -> RenderableType:
         if x
     ]  # fmt: skip
     out: list[RenderableType] = [Text(str(r.get("summary")), style=f"bold {INK}"), grid(*about)]
-    listed = {a.get("id") for a in ((case or {}).get("case") or {}).get("alerts") or []}
-    if (under := r.get("knock_ons")) and not {x.get("alert_id") for x in under} <= listed:  # the case lists them too
+    if under := r.get("knock_ons"):
         out += [Text(""), heading(f"Set off by it ({r['set_off']})")]
-        out.append(grid(*((str(x.get("state")), Text.assemble(str(x.get("summary")), (f"  {x.get('name') or ''}", DIM),
-                                                             (f"  {x['reading']}" if x.get("reading") else "", DIM)))
-                          for x in under)))  # fmt: skip
+        apart = [x for x in under if x.get("case_id") and x["case_id"] != r.get("case_id")]
+        if apart:  # such as when somebody said the cause is a false alarm, and what it set off still needs someone
+            out.append(Text(f"{len(apart)} of them {'is' if len(apart) == 1 else 'are'} on another case", style=WARN))
+        shown = sorted(under, key=lambda x: x not in apart)[:FEW]
+        out.append(grid(*((str(x.get("state")), Text.assemble(
+            str(x.get("summary")), (f"  {x.get('name') or ''}", DIM), (f"  {x['reading']}" if x.get("reading") else "", DIM),
+            ("  on another case" if x in apart else "", WARN))) for x in shown)))  # fmt: skip
+        out += [dim(f"and {len(under) - FEW} more: enter lists them all")] if len(under) > FEW else []
     if case:
         out += [Text(""), heading("Its case"), case_view(case)]
-    elif not r.get("case_id"):
-        out += [Text(""), dim("No case is known for it.")]
     return Group(*out)
 
 

@@ -8,7 +8,7 @@ of its own.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -159,6 +159,16 @@ def alarms(got: Rows, _: bool) -> list[Line]:
     ]  # fmt: skip
 
 
+def alerts(got: Rows, _: bool) -> list[Line]:
+    """Each alert, then those it set off, which are ``under`` it and fold away. Another package's rows are as it has them."""
+    out = []
+    for r in got.get("alerts", []):
+        out.append(Line("alerts", r, r))
+        for x in r.get("knock_ons") or []:
+            out.append(Line("alerts", x | {"under": r["id"]}, x | {"summary": f"    {x.get('summary')}"}))
+    return out
+
+
 def places(got: Rows, every: bool) -> list[Line]:
     """Where things are. Every last value is under one row at the end, because the hierarchy only has what Lattice knows."""
     out = [Line("hierarchy", r, r) for r in got.get("hierarchy", [])]
@@ -240,7 +250,7 @@ class Tab:
 JOINED: dict[str, Tab] = {
     "cases": Tab("Cases", ("work", "handovers", "undecided", "retrospectives", "triage", "cases", "on_call"),
                  ("title", "next", "priority", "due", "site", "mark", "no_news_since"), ("due", "state", "title"), cases),
-    "alerts": Tab("Alerts", ("alerts",), few=("summary", "set_off", "state", "time")),
+    "alerts": Tab("Alerts", ("alerts",), few=("summary", "set_off", "state", "time"), lines=alerts),
     "alarms": Tab("Alarms", (ALARMS,), ("title", "goes_off", "who_hears", "state"), ("state", "title"), alarms),
     "places": Tab("Places", ("hierarchy", "state"), ("name", "value", "quality", "age_s"), ("name", "value"), places),
     "approvals": Tab("Approvals", ("commands", "holds"), ("what", "state", "by", "reason", "since"),
@@ -265,14 +275,16 @@ def tabs_for(panels: Mapping[str, Row]) -> dict[str, Tab]:
     return out
 
 
-def lines_of(tab: Tab, panels: Mapping[str, Row], on_call: Sequence[Row] = (), every: bool = False) -> list[Line]:
-    """A tab's rows. ``on_call`` is who holds each role, for System; ``every`` opens the last values in Places."""
+def lines_of(tab: Tab, panels: Mapping[str, Row], on_call: Sequence[Row] = (), every: bool = False,
+             unfolded: Set[str] = frozenset()) -> list[Line]:  # fmt: skip
+    """A tab's rows. ``on_call`` is who holds each role, for System; ``every`` opens the last values in Places, and ``unfolded``
+    are the alerts under which those they set off show."""
     got = {p: list(panels[p]["rows"]) for p in tab.panels}
     if tab.lines is None:
         return [Line(p, r, r, ((p, r),)) for p, rows in got.items() for r in rows]
     if tab.lines is system:
         got["on_call"] = list(on_call)
-    return tab.lines(got, every)
+    return [x for x in tab.lines(got, every) if not x.row.get("under") or x.row["under"] in unfolded]
 
 
 def errors_of(tab: Tab, panels: Mapping[str, Row]) -> str:

@@ -57,6 +57,8 @@ class Health:
         return list(await asyncio.gather(*(one(x) for x in [*at, *(x for x in n.names() if x not in at)])))
 
 
+CASES_WAIT = 1.5  # seconds: an alert shows sooner than the case it is on
+PRIORITIES = ("low", "normal", "high", "urgent")
 MOST_NAMED = 100  # things that one look at the alerts asks Lattice the names of
 
 
@@ -69,12 +71,20 @@ class Alerts:
     watches = ["sigint.*.alert.>", "work.*.case.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        msgs, on = await asyncio.gather(n.get("relay", "/api/messages", subject="sigint.*.alert.>", limit=1000), alert_cases(n))
-        heads = caused(alerts(msgs))
-        now = [r for r in heads if any(x["state"] == "open" for x in (r, *r["knock_ons"]))]
-        over = [r for r in heads if r not in now]
-        cleared = sorted(over, key=lambda r: max(when(x["ended"]) for x in (r, *r["knock_ons"])), reverse=True)
-        shown = now + cleared[:20]
+        msgs, (on, wrong) = await asyncio.gather(
+            n.get("relay", "/api/messages", subject="sigint.*.alert.>", limit=1000), alert_cases(n)
+        )
+        now: list[tuple[datetime, dict[str, Any]]] = []
+        over: list[tuple[datetime, dict[str, Any]]] = []
+        for r in caused(alerts(msgs)):
+            still = [when(x["time"]) for x in (r, *r["knock_ons"]) if x["state"] == "open"]
+            # what is new is on top, also when what set it off is old
+            if still:
+                now.append((max(still), r))
+            else:
+                over.append((max(when(x["ended"]) for x in (r, *r["knock_ons"])), r))
+        latest = [sorted(x, key=lambda y: y[0], reverse=True) for x in (now, over)]
+        shown = [r for _, r in latest[0] + latest[1][:20]]
         every = [*shown, *(x for r in shown for x in r["knock_ons"])]  # the causes first, when there are too many to ask about
         about = dict.fromkeys(i for r in every for i in [*r["entities"][:1], r["root_entity"]] if i)
         called = await names(n, list(about)[:MOST_NAMED])
@@ -84,27 +94,37 @@ class Alerts:
             r["name"] = called.get(first) or asset or first or None
             r["set_off_by"] = (called.get(root) or root) if r["consequence_of"] else None
             r["case_id"] = on.get((r["site"], r["alert_id"]))
+        if wrong:  # the alerts are still worth showing
+            raise Partly(f"which case an alert is on isn't known: {wrong}", shown)
         return shown
 
 
-async def alert_cases(n: Neighbors) -> dict[tuple[str | None, str], str]:
-    """The case that each alert is on, by its site and Sigint's id for it: every open one, and the latest that closed. Empty
-    when Dispatch can't say, because the alerts are still worth showing."""
+async def alert_cases(n: Neighbors) -> tuple[dict[tuple[str | None, str], str], str | None]:
+    """The case that each alert is on, by its site and Sigint's id for it: every open one, and the latest that closed. Also why
+    Dispatch can't say, when it can't."""
     if not n.has("dispatch"):
-        return {}
+        return {}, None
     try:
-        newest, opened = await asyncio.gather(
-            n.get("dispatch", "/cases", limit=200), n.get("dispatch", "/cases", state="open", limit=1000)
-        )
-    except NeighborError:
-        return {}
+        async with asyncio.timeout(CASES_WAIT):
+            newest, opened = await asyncio.gather(
+                n.get("dispatch", "/cases", limit=200), n.get("dispatch", "/cases", state="open", limit=1000)
+            )
+    except TimeoutError:
+        return {}, "dispatch didn't say in time"
+    except NeighborError as e:
+        return {}, str(e)
     # an open one says it last, and of two that closed the later: Sigint can open an alert again
-    return {(case_site(c), a): c["id"] for c in [*reversed(newest), *opened] for a in (c.get("data") or {}).get("_alerts") or {}}
+    on = {(case_site(c), a): c["id"] for c in [*reversed(newest), *opened] for a in (c.get("data") or {}).get("_alerts") or {}}
+    return on, None
 
 
 def caused(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The alerts that nothing set off, each with those it did as its ``knock_ons`` and how many they are (``set_off``). One whose
-    cause isn't among the rows stands by itself."""
+    """The alerts that nothing set off, each with those it did as its ``knock_ons`` and how many they are (``set_off``), which
+    also says when one of them is worse than itself. One whose cause isn't among the rows stands by itself."""
+
+    def worst(x: dict[str, Any]) -> int:
+        return PRIORITIES.index(x["priority"]) if x["priority"] in PRIORITIES and x["state"] == "open" else -1
+
     known = {r["id"]: r for r in rows}
     heads, under = [], {i: [] for i in known}  # type: ignore[var-annotated]
     for r in rows:
@@ -116,8 +136,11 @@ def caused(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for r in heads:
         r["knock_ons"] = under[r["id"]]
         still = sum(x["state"] == "open" for x in r["knock_ons"])
-        many = len(r["knock_ons"])
-        r["set_off"] = (f"{many} more" + (f", {still} open" if still < many else "")) if many else None
+        many, most = len(r["knock_ons"]), max(map(worst, r["knock_ons"]), default=-1)
+        says = f"{many} more" + (f", {still} open" if still < many else "")
+        if most > worst(r) and most >= PRIORITIES.index("high"):
+            says += f", {sum(worst(x) == most for x in r['knock_ons'])} {PRIORITIES[most]}"
+        r["set_off"] = says if many else None
     return heads
 
 

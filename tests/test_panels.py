@@ -286,7 +286,19 @@ async def test_what_is_still_in_alarm_stays_on_top_when_its_cause_cleared(conn: 
 async def test_the_alerts_show_without_dispatch(conn: Conn, fake: Fake) -> None:
     fake.down = {"dispatch"}
     got = await conn.panel("alerts")
-    assert got["error"] is None and got["rows"][0]["case_id"] is None
+    assert "which case an alert is on isn't known" in got["error"] and got["rows"][0]["summary"] == "Boiler pressure low"
+
+
+async def test_a_new_and_worse_alert_is_on_top_though_what_set_it_off_is_old(conn: Conn, fake: Fake) -> None:
+    old = flood(1)[0]
+    old = old | {"time": "2026-12-17T08:00:00Z", "data": old["data"] | {"priority": "low"}}  # type: ignore[operator]
+    new = flood(1)[1]
+    new = new | {"time": "2026-12-20T09:00:00Z", "data": new["data"] | {"priority": "urgent"}}  # type: ignore[operator]
+    doors = [flood(0)[0] | {"id": f"d{i}", "time": f"2026-12-20T0{i}:00:00Z", "data": {"alert_id": f"d{i}", "summary": "Door"}}
+             for i in range(1, 7)]  # fmt: skip
+    fake.alerts = [old, *doors, new]
+    row = (await conn.panel("alerts"))["rows"][0]
+    assert (row["summary"], row["set_off"]) == ("Compressor tripped", "1 more, 1 urgent")
 
 
 async def test_my_work_names_the_case_each_step_belongs_to(conn: Conn, fake: Fake) -> None:
