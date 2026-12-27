@@ -46,10 +46,10 @@ function limitOf(d) {
   else if (d.unheld) l.holds = false;  // somebody said so over the API, and leaving it out means the opposite
   return l;
 }
-/* And back: the kind, the limit and how long, for the form. */
+/* And back: the kind, the limit and how long, for the form. On and off always hold, so holds is only what a number says. */
 function wordsOf(l) {
   const low = l.low != null, flips = l.holds && (low ? l.low : l.high) === 0.5;
-  return {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !!l.holds, ...(l.holds === false ? {unheld: true} : {}), lasting: l.on_delay || "0min"};
+  return {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !flips && !!l.holds, ...(l.holds === false ? {unheld: true} : {}), lasting: l.on_delay || "0min"};
 }
 /* From a number to on or off, or back: what it was on the other side is there again. "Above" must not come back as "below". */
 function flipped(x, first) { if (x.kind !== "silent") [x.kind, x.other] = [x.other || first, x.kind]; }
@@ -486,7 +486,7 @@ async function readingsOf(d, thing, found, current) {
     if (d.seer && lasting !== d.lasting) d.seer.missing.push("minutes");
     const said = d.id || d.seer ? {kind: sort, limit: goesOn ? d.limit : "", lasting, first: {kind: sort, lasting}} : {first: null};
     if (d.seer && !d.id && String(d.limit ?? "") !== "") d.seer.guessed.push("limit");  // Seer didn't know the unit
-    Object.assign(d, {was: null, flip: false, other: null, unheld: false, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
+    Object.assign(d, {was: null, sort: null, times: null, flip: false, other: null, unheld: false, holds: false, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
       role: r.role, tag: r.tag, unit: r.unit || "", steps: flips, now: now(r), kind: flips ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
     keep(); location.hash = "#/make/what";
   };
@@ -514,7 +514,7 @@ function sayCond(d) {
   main.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { settled(m, b.dataset.set); m[b.dataset.set] = b.dataset.set === "not" ? b.dataset.to === "true" : b.dataset.to; keep(); sayCond(d); });
   if (by("limit")) by("limit").oninput = e => { m.limit = e.target.value; settled(m, "limit"); keep(); };
   by("lasting").onchange = e => { m.lasting = e.target.value; settled(m, "lasting"); keep(); };
-  by("flip").onclick = e => { e.preventDefault(); flipped(m, flips ? null : "on"); m.holds = false; keep(); sayCond(d); };
+  by("flip").onclick = e => { e.preventDefault(); flipped(m, flips ? null : "on"); keep(); sayCond(d); };
   by("drop").onclick = () => { if (d.on < 0) d.adding = null; else d.more.splice(d.on, 1); keep(); location.hash = "#/make/what"; };
   by("next").onclick = () => { if (!m.kind) return toast("When does it count?"); if (lacksLimit(m)) return toast("What is the limit?"); if (d.on < 0) { d.more = [...(d.more || []), m]; d.on = d.more.length - 1; d.adding = null; keep(); } location.hash = "#/make/what"; };
 }
@@ -529,6 +529,11 @@ async function sayWhat(d, newest) {
   const how = d.kind === "silent" ? only("30min", "1h", "2h", "6h", "12h", "1D", "2D") : trend ? only("1h", "2h", "4h", "6h", "12h", "1D", "2D", "3D")
     : only("0min", "5min", "10min", "15min", "30min", "1h", "2h", "6h", "12h", "1D");
   const sort = k => k === "silent" ? k : ["falling", "rising"].includes(k) ? "trend" : "limit";
+  if (d.sort && d.sort !== sort(d.kind)) {  // each has its own time, there again when a person comes back to it
+    d.times = {...d.times, [d.sort]: d.lasting};
+    d.lasting = d.times[sort(d.kind)] || d.lasting;
+  }
+  d.sort = sort(d.kind);
   const asItWas = d.first && d.first.lasting && sort(d.kind) === sort(d.first.kind) && d.lasting === d.first.lasting;  // a time of its own, made elsewhere
   if (!how[d.lasting] && !asItWas) d.lasting = d.kind === "silent" || trend ? "6h" : "10min";
   keep();
