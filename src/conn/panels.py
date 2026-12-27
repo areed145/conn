@@ -94,13 +94,16 @@ class Alerts:
             asset, root = r.pop("asset"), r.pop("root_entity")
             r["name"] = called.get(first) or asset or first or None
             r["set_off_by"] = (called.get(root) or root) if r["consequence_of"] else None
-            r["case_id"] = on.get((r["site"], r["alert_id"]))
+            c = on.get((r["site"], r["alert_id"]), {})
+            r["case_id"] = c.get("id")
+            if c.get("exercise"):
+                r["summary"] = f"{EXERCISE}{r['summary']}"
         if wrong:  # the alerts are still worth showing
             raise Partly(f"which case an alert is on isn't known: {wrong}", shown)
         return shown
 
 
-async def alert_cases(n: Neighbors) -> tuple[dict[tuple[str | None, str], str], str | None]:
+async def alert_cases(n: Neighbors) -> tuple[dict[tuple[str | None, str], dict[str, Any]], str | None]:
     """The case that each alert is on, by its site and Sigint's id for it: every open one, and the latest that closed. Also why
     Dispatch can't say, when it can't."""
     if not n.has("dispatch"):
@@ -115,7 +118,7 @@ async def alert_cases(n: Neighbors) -> tuple[dict[tuple[str | None, str], str], 
     except NeighborError as e:
         return {}, str(e)
     # an open one says it last, and of two that closed the later: Sigint can open an alert again
-    on = {(case_site(c), a): c["id"] for c in [*reversed(newest), *opened] for a in (c.get("data") or {}).get("_alerts") or {}}
+    on = {(case_site(c), a): c for c in [*reversed(newest), *opened] for a in (c.get("data") or {}).get("_alerts") or {}}
     return on, None
 
 
@@ -235,7 +238,7 @@ async def known_cases(n: Neighbors) -> dict[Any, dict[str, Any]]:
     """Each open case by its id, for what its steps don't say: a step such as "Accept or decline" reads the same for every
     one. Empty when Dispatch can't say, because the steps are still worth showing."""
     try:
-        return {c["id"]: c for c in await n.get("dispatch", "/cases", state="open", limit=1000)}
+        return {c["id"]: marked(c) for c in await n.get("dispatch", "/cases", state="open", limit=1000)}
     except NeighborError:
         return {}
 
@@ -281,6 +284,15 @@ async def quiet_sites(n: Neighbors) -> dict[str, str | None]:
     return {s["site"]: s.get("last_seen") for s in sites if s.get("status") == "quiet"}
 
 
+EXERCISE = "Exercise: "  # as Dispatch begins the page about one
+
+
+def marked(case: dict[str, Any]) -> dict[str, Any]:
+    """A case with its title as Conn shows it: one about a project that isn't real says so first, as its page does, so that
+    nobody takes it for a real one (relay#455)."""
+    return case | {"title": f"{EXERCISE}{case.get('title')}"} if case.get("exercise") else case
+
+
 def case_site(case: dict[str, Any]) -> str | None:
     """The site a case is about: where the event that opened it came from, which isn't always where Dispatch runs."""
     source = (case.get("data") or {}).get("_source") or {}
@@ -298,7 +310,7 @@ async def open_cases(n: Neighbors, **query: Any) -> list[dict[str, Any]]:
     drop the oldest (relay#341). One about a site that has gone quiet, or that Dispatch can't reach, also says there has been
     no news since."""
     cases, quiet = await asyncio.gather(n.get("dispatch", "/cases", state="open", limit=1000, **query), quiet_sites(n))
-    cases = costliest_first(cases)
+    cases = [marked(c) for c in costliest_first(cases)]
     return [c | {"no_news_since": c["copied"].get("heard")} if cut_off(c)
             else c | {"no_news_since": quiet[site]} if (site := case_site(c)) in quiet else c for c in cases]
 
@@ -321,7 +333,7 @@ class Undecided:
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         rows = await n.get("dispatch", "/cases", decision_owed_by=viewer, limit=1000)
-        return [c for c in rows if c.get("decision_owed_by") == viewer]  # an older Dispatch gives every case
+        return [marked(c) for c in rows if c.get("decision_owed_by") == viewer]  # an older Dispatch gives every case
 
 
 class Retrospectives:
@@ -333,7 +345,7 @@ class Retrospectives:
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         rows = await n.get("dispatch", "/cases", retrospective_owed_by=viewer, limit=1000)
-        return [c for c in rows if c.get("retrospective_owed_by") == viewer]  # an older Dispatch gives every case
+        return [marked(c) for c in rows if c.get("retrospective_owed_by") == viewer]  # an older Dispatch gives every case
 
 
 class Triage:

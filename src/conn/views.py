@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 from .names import names
 from .neighbors import NeighborError, Neighbors
-from .panels import case_site, components, cut_off, holds, quiet_sites
+from .panels import case_site, components, cut_off, holds, marked, quiet_sites
 from .readings import beside, measured, readings
 
 
@@ -213,7 +213,7 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     while nobody knows what comes of it, the ``others`` it can be part of while it waits for triage, and, while its site is
     quiet, which site that is and when it was last heard (``no_news``). That says ``cut_off`` too when the site works the case
     and Dispatch can't reach it, so nothing here can answer it."""
-    c = await n.get("dispatch", f"/cases/{case_id}")
+    c = marked(await n.get("dispatch", f"/cases/{case_id}"))
     errors: dict[str, str] = {}
 
     async def told() -> list[dict[str, Any]]:
@@ -278,7 +278,7 @@ async def others(n: Neighbors, c: dict[str, Any]) -> list[dict[str, Any]]:
 
     rows = await n.get("dispatch", "/cases", state="open", limit=1000)
     can = [x for x in rows if x["id"] != c["id"] and works(x) == works(c)]
-    return [{k: x.get(k) for k in ("id", "title", "opened")} for x in sorted(can, key=far)]
+    return [{k: marked(x).get(k) for k in ("id", "title", "opened")} for x in sorted(can, key=far)]
 
 
 async def offers(n: Neighbors, viewer: str) -> dict[str, Any]:
@@ -388,7 +388,7 @@ async def command(n: Neighbors, command_id: str, viewer: str = "") -> dict[str, 
         title = None
         if n.has("dispatch"):
             try:
-                title = (await n.get("dispatch", f"/cases/{c['case_id']}")).get("title")
+                title = marked(await n.get("dispatch", f"/cases/{c['case_id']}")).get("title")
             except NeighborError as e:
                 errors["dispatch"] = str(e)
         return {"id": c["case_id"], "title": title}
