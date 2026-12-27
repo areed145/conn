@@ -98,6 +98,7 @@ nav:
       - explanation/index.md
       - Principle and scope: explanation/scope.md
       - Panels: explanation/panels.md
+      - How alarms are handled: explanation/measures.md
       - Actions: explanation/actions.md
       - Live updates: explanation/live.md
   - Project:

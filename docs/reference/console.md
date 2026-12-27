@@ -404,6 +404,8 @@ but not changed here. It needs `lattice`, `sigint` and `dispatch` under `neighbo
 
 ### How cases are worked, on the phone
 
+`/m/#/measures`, **How alarms are handled** on the phone, shows [how the last day, week or month went](../explanation/measures.md).
+
 `/m/#/processes` lists the processes a person may change, and each is drawn from top to bottom: who has each step, for how long, and
 what happens when time runs out. Tap a step to change it, or **+** to add one. Changes go into a
 [draft](https://areed145.github.io/dispatch/explanation/processes/#changing-one-on-a-screen) in Dispatch, which no case follows until

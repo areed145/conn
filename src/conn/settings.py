@@ -133,6 +133,43 @@ class TrendReading(Model):
         return self
 
 
+_SPAN = re.compile(r"(\d+(?:\.\d+)?)\s*(s|m|min|h|d)")
+
+
+def seconds(span: str) -> float:
+    """``15m``, ``2h`` or ``1d`` in seconds."""
+    if (m := _SPAN.fullmatch(span.strip())) is None:
+        raise ValueError(f"{span!r} is not a time, such as 15m, 2h or 1d")
+    return float(m[1]) * {"s": 1, "m": 60, "min": 60, "h": 3600, "d": 86400}[m[2]]
+
+
+class MeasuresConfig(Model):
+    """What is good enough here, from the site's alarm philosophy. Null: the number shows, and nothing says whether it is good."""
+
+    alarms_per_day: float | None = Field(10, ge=0, description="For one person who has other things to do")
+    most_in_10min: float | None = Field(10, ge=0, description="More is a flood, as ISA-18.2 has it")
+    in_flood_pct: float | None = Field(1, ge=0, description="Percent of the time")
+    standing: float | None = Field(0, ge=0, description="Alarms on for more than a day")
+    repeating: float | None = Field(0, ge=0, description="Alarms that went off 3 times or more within a day")
+    accept_within: dict[str, str] = Field(
+        default_factory=lambda: {"urgent": "5m", "high": "15m", "normal": "2h", "low": "1d"},
+        description="How soon half the alarms of a priority should be accepted, and the longest one may still be waiting; "
+        "a priority left out has no target")
+    undecided: float | None = Field(0, ge=0, description="Cases that closed with nobody saying what they decided")
+    steps_late: float | None = Field(0, ge=0)
+    unrouted: float | None = Field(0, ge=0, description="Pages that reached nobody")
+    handover_notes: bool = Field(True, description="Whether every shift's handover should have something written in it")
+    unconfirmed: float | None = Field(0, ge=0, description="Commands that weren't seen to work")
+    expired: float | None = Field(0, ge=0, description="Commands that nobody approved in time")
+
+    @field_validator("accept_within")
+    @classmethod
+    def _times(cls, v: dict[str, str]) -> dict[str, str]:
+        for span in v.values():
+            seconds(span)
+        return v
+
+
 class Config(Model):
     site: str = "local"
     viewer: str = Field("me", description="Whose work the console shows, for whoever hasn't signed in")
@@ -145,6 +182,7 @@ class Config(Model):
                                        description="What Trends starts with, for whoever has arranged nothing there")
     watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
+    measures: MeasuresConfig = Field(default_factory=MeasuresConfig, description="The targets beside how alarms are handled")
 
     @field_validator("site")
     @classmethod

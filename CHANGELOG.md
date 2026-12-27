@@ -9,6 +9,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - A case says how bad it was, in the words of the page about it (#199): "0 rpm at 17:00, below 300 since 14:50", on the phone, in what a
   tapped notification opens and in the terminal console. **Now** has the latest readings of what an open case is about, from Sigint.
+- **How alarms are handled**, on the phone at `/m/#/measures`: what Sigint, Dispatch and Helm count about the last day, week or month, each
+  number beside its target (#187). The targets are `measures` in the config. `GET /api/measures` has the same, and the
+  web page links to it. It needs a Sigint, a Dispatch and a Helm that count these.
 - The page of a command that waits says what whoever approves it goes by (#201): when it runs out, how many approvals it needs and from
   whom, what Helm checked and whether anything stops it now, the latest readings of the equipment, and the title of the case. Someone
   Helm would refuse is told why, without an Approve button. What was checked and the refusal need Helm with areed145/helm#73.
