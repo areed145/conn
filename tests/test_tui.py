@@ -839,3 +839,14 @@ async def test_a_case_shows_what_the_last_one_like_it_taught(console: Any, fake:
         page = shown(app, "#cases-detail")
         assert page.index("Learned before") < page.index("Shut the lid hard") < page.index("Why it happened: Frost")
         assert "it is from the same alarm" in page and page.index("Shut the lid hard") < page.index("priority")
+
+
+async def test_a_reading_that_is_due_while_the_console_closes_does_nothing(console: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The widgets go before the reading stops, and it looked for them once more."""
+    app = console(tab="cases")
+    async with app.run_test(size=(140, 60)) as p:
+        await settle(app, p)
+        with monkeypatch.context() as closing:
+            closing.setattr(app, "_running", False)
+            await app.query_one("#tabs").remove()
+            await app.poll(now=True).wait()  # it raised NoMatches
