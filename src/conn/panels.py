@@ -209,7 +209,7 @@ class Undecided:
     watches = ["work.*.case.>", "work.*.decision.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        rows = await n.get("dispatch", "/cases", decision_owed_by=viewer, limit=50)
+        rows = await n.get("dispatch", "/cases", decision_owed_by=viewer, limit=1000)
         return [c for c in rows if c.get("decision_owed_by") == viewer]  # an older Dispatch gives every case
 
 
@@ -221,7 +221,7 @@ class Retrospectives:
     watches = ["work.*.case.>", "work.*.retrospective.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        rows = await n.get("dispatch", "/cases", retrospective_owed_by=viewer, limit=50)
+        rows = await n.get("dispatch", "/cases", retrospective_owed_by=viewer, limit=1000)
         return [c for c in rows if c.get("retrospective_owed_by") == viewer]  # an older Dispatch gives every case
 
 
