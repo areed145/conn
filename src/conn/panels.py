@@ -94,7 +94,7 @@ class Alerts:
             asset, root = r.pop("asset"), r.pop("root_entity")
             r["name"] = called.get(first) or asset or first or None
             r["set_off_by"] = (called.get(root) or root) if r["consequence_of"] else None
-            c = on.get((r["site"], r["alert_id"]), {})
+            c = on.get(r["id"], {})
             r["case_id"] = c.get("id")
             if c.get("exercise"):
                 r["summary"] = f"{EXERCISE}{r['summary']}"
@@ -103,9 +103,9 @@ class Alerts:
         return shown
 
 
-async def alert_cases(n: Neighbors) -> tuple[dict[tuple[str | None, str], dict[str, Any]], str | None]:
-    """The case that each alert is on, by its site and Sigint's id for it: every open one, and the latest that closed. Also why
-    Dispatch can't say, when it can't."""
+async def alert_cases(n: Neighbors) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """The case that each alert is on, by the alert's id as :func:`alerts` has it: every open one, and the latest that closed.
+    Also why Dispatch can't say, when it can't."""
     if not n.has("dispatch"):
         return {}, None
     try:
@@ -118,7 +118,7 @@ async def alert_cases(n: Neighbors) -> tuple[dict[tuple[str | None, str], dict[s
     except NeighborError as e:
         return {}, str(e)
     # an open one says it last, and of two that closed the later: Sigint can open an alert again
-    on = {(case_site(c), a): c for c in [*reversed(newest), *opened] for a in (c.get("data") or {}).get("_alerts") or {}}
+    on = {f"{said_by(c)}/{a}": c for c in [*reversed(newest), *opened] for a in (c.get("data") or {}).get("_alerts") or {}}
     return on, None
 
 
@@ -132,7 +132,7 @@ def caused(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     known = {r["id"]: r for r in rows}
     heads, under = [], {i: [] for i in known}  # type: ignore[var-annotated]
     for r in rows:
-        cause = f"{r['site']}/{r['consequence_of']}"
+        cause = f"{r['id'].removesuffix(r['alert_id'])}{r['consequence_of']}"  # of the same Sigint
         if r["consequence_of"] and cause != r["id"] and cause in known and not known[cause]["consequence_of"]:
             under[cause].append(r)
         else:
@@ -157,9 +157,9 @@ def alerts(msgs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         d = m.get("data") or {}
         if d.get("monitor") == "test" and str(d.get("alert_id")).startswith("test-"):
             continue
-        site = (m.get("source") or {}).get("site")
+        source = (m.get("source") or {}).get("site")
         alert_id = str(d.get("alert_id") or m.get("id"))
-        key = f"{site}/{alert_id}"  # each site has a Sigint of its own
+        key = f"{source}/{alert_id}"  # each Sigint has ids of its own
         was = got.pop(key, {})
         kind = str(m.get("kind"))
         ends = kind.endswith(".closed")
@@ -174,7 +174,7 @@ def alerts(msgs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "time": opened,
             "ended": d.get("ended") or (m.get("time") if ends else was.get("ended")) if closed else None,
             "priority": d.get("priority") or was.get("priority"),
-            "site": site,
+            "site": d.get("site") or was.get("site") or source,  # one Sigint can watch several sites (relay#453)
             "entities": m.get("entities") or was.get("entities") or [],
             "asset": d.get("asset") or was.get("asset"),
             "reading": past(measured({"data": d}) or {}) or was.get("reading"),
@@ -288,15 +288,22 @@ EXERCISE = "Exercise: "  # as Dispatch begins the page about one
 
 
 def marked(case: dict[str, Any]) -> dict[str, Any]:
-    """A case with its title as Conn shows it: one about a project that isn't real says so first, as its page does, so that
-    nobody takes it for a real one (relay#455)."""
+    """A case as Conn shows it. Its ``site`` is the one it is about, where Dispatch says the one that works it (relay#453). The
+    title of one about a project that isn't real says so first, as its page does, so that nobody takes it for a real one
+    (relay#455)."""
+    if (site := case_site(case)) != case.get("site"):
+        case = case | {"site": site}
     return case | {"title": f"{EXERCISE}{case.get('title')}"} if case.get("exercise") else case
 
 
 def case_site(case: dict[str, Any]) -> str | None:
-    """The site a case is about: where the event that opened it came from, which isn't always where Dispatch runs."""
-    source = (case.get("data") or {}).get("_source") or {}
-    return source.get("site") or case.get("site")
+    """The site a case is about: the one that the event that opened it names, or else where that came from."""
+    return ((case.get("data") or {}).get("_source") or {}).get("about_site") or said_by(case)
+
+
+def said_by(case: dict[str, Any]) -> str | None:
+    """The site whose piece opened a case, which isn't always where Dispatch runs, nor the one that the case is about."""
+    return ((case.get("data") or {}).get("_source") or {}).get("site") or case.get("site")
 
 
 def cut_off(row: dict[str, Any]) -> bool:
