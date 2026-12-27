@@ -14,7 +14,7 @@ import asyncio
 import contextlib
 import json
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from time import monotonic
 from typing import Any, TypeVar
@@ -437,7 +437,18 @@ class ConnConsole(Switching[None]):
 
     def _base(self, selector: str, kind: type[W]) -> W:
         """A widget of the main screen, also while the splash, the keys or a question cover it."""
+        if not self.screen_stack:
+            raise NoMatches(f"the screen with {selector} is gone")
         return self.screen_stack[0].query_one(selector, kind)
+
+    @contextlib.contextmanager
+    def _till_closed(self) -> Iterator[None]:
+        """For what can still be under way as the console closes: its widgets and its screen go first, and only then this."""
+        try:
+            yield
+        except NoMatches:
+            if self.is_running:
+                raise
 
     def say(self, what: str, style: str = "") -> None:
         line = Text.assemble(
@@ -449,15 +460,20 @@ class ConnConsole(Switching[None]):
         self.call_after_refresh(self._redraw)
 
     def _redraw(self) -> None:
-        if self.tab == HOME:
-            self._draw_home()
-        elif self.tab in self.layout:
-            self._draw(self.tab)
+        with self._till_closed():
+            if self.tab == HOME:
+                self._draw_home()
+            elif self.tab in self.layout:
+                self._draw(self.tab)
 
     # -- reading --
     @work(exclusive=True, group="start")
     async def start(self) -> None:
         """Ask which panels this Conn has, for as long as it takes, then add a tab for each and keep them up to date."""
+        with self._till_closed():
+            await self._start()
+
+    async def _start(self) -> None:
         while not self.info:
             try:
                 info = await self.server.get("/api/info")
@@ -524,7 +540,7 @@ class ConnConsole(Switching[None]):
     @work(exclusive=True, group="poll")
     async def poll(self, now: bool = False) -> None:
         """Read the current tab now and then every few seconds, and sooner when Conn says it changed."""
-        try:
+        with self._till_closed():
             while True:
                 if self.tab == TRENDS and self.trends:
                     await self.trends.read()
@@ -537,9 +553,6 @@ class ConnConsole(Switching[None]):
                     here = self.layout[self.tab].panels if self.tab in self.layout else ()
                     if self.stale and (self.tab == HOME or self.stale & set(here)):
                         break
-        except NoMatches:
-            if self.is_running:
-                raise  # else the console is closing: its widgets go first, and then this
 
     async def _read(self, name: str) -> None:
         try:
@@ -690,6 +703,10 @@ class ConnConsole(Switching[None]):
     @work(exclusive=True, group="detail")
     async def _fetch(self, name: str, key: str, path: str, draw: Callable[[Row], RenderableType]) -> None:
         await asyncio.sleep(0.15)  # rows passed on the way to another aren't read
+        with self._till_closed():
+            await self._show(name, key, path, draw)
+
+    async def _show(self, name: str, key: str, path: str, draw: Callable[[Row], RenderableType]) -> None:
         try:
             got = await self.server.get(path)
         except Unreachable as e:
@@ -1325,6 +1342,10 @@ class ConnConsole(Switching[None]):
 
     @on(TabbedContent.TabActivated)
     def _tab_changed(self) -> None:
+        with self._till_closed():
+            self._opened()
+
+    def _opened(self) -> None:
         self._close_filter()
         if not self.info:
             return
