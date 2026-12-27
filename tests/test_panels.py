@@ -155,6 +155,10 @@ async def test_every_open_case_is_listed_the_oldest_too(conn: Conn, fake: Fake) 
     for p in build_panels(["cases", "triage"]):
         rows = await p.rows(conn.neighbors, "kate")
         assert len(rows) == 121 and rows[-1]["id"] == "case_1"
+    fake.owed = fake.big = [c | {"decision_owed_by": "kate", "retrospective_owed_by": "kate"} for c in fake.cases]
+    for p in build_panels(["undecided", "retrospectives"]):
+        rows = await p.rows(conn.neighbors, "kate")
+        assert len(rows) == 121 and rows[-1]["id"] == "case_1"
 
 
 async def test_every_piece_has_its_health_and_where_to_open_it(conn: Conn, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
