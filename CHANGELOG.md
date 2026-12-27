@@ -143,6 +143,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Home in the terminal counts one new case once (#206). It said "1 case waits for triage" and "1 task for you" about the same step.
 - A case that affects more things than Lattice lists says "500 or more", on the phone and in the terminal (areed145/relay#349). It said 500,
   as if that were the count. It needs a Dispatch that gives `impact_truncated`.
 - The terminal no longer ends in an error now and then as it closes (#215, #222). A tab change or an answer that was still on its way

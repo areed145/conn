@@ -715,8 +715,17 @@ def attention(panels: dict[str, Row], on_call: list[Row]) -> list[tuple[str, Tex
             for h in rows("health") if h.get("ok") is False]  # fmt: skip
     out += [("sources", Text(f"source {s['source']} at {s['site']} is offline: {s.get('reason') or 'no reason'}", style=BAD))
             for s in rows("sources") if s.get("status") == "offline"]  # fmt: skip
-    if n := len(rows("triage")):
-        out.append(("triage", Text(many(n, "case waits for triage", "cases wait for triage"), style=WARN)))
+    # The step to accept or decline a case is the case that waits, so it isn't one of your tasks as well.
+    waits = {c.get("id") for c in rows("triage")}
+    first = [t for t in rows("work") if t.get("case_id") in waits]
+    yours = [t for t in rows("work") if t not in first]
+
+    def late(tasks: list[Row]) -> str:
+        n = sum(1 for t in tasks if (m := moment(t.get("due"))) and m < datetime.now(UTC))
+        return f", {n} late" if n else ""
+
+    if n := len(waits):
+        out.append(("triage", Text(many(n, "case waits for triage", "cases wait for triage") + late(first), style=WARN)))
     if n := len(rows("undecided")):
         says = many(n, "case closed before you said what you decided", "cases closed before you said what you decided")
         out.append(("undecided", Text(says, style=WARN)))
@@ -727,9 +736,8 @@ def attention(panels: dict[str, Row], on_call: list[Row]) -> list[tuple[str, Tex
         out.append(("commands", Text(many(n, "command waits for approval", "commands wait for approval"), style=WARN)))
     if n := len(rows("holds")):
         out.append(("holds", Text(many(n, "thing is on hold", "things are on hold"), style=WARN)))
-    if n := len(rows("work")):
-        late = sum(1 for t in rows("work") if (m := moment(t.get("due"))) and m < datetime.now(UTC))
-        out.append(("work", Text(many(n, "task for you", "tasks for you") + (f", {late} late" if late else ""), style=WARN)))
+    if n := len(yours):
+        out.append(("work", Text(many(n, "task for you", "tasks for you") + late(yours), style=WARN)))
     return out
 
 
