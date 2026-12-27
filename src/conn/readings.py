@@ -49,9 +49,17 @@ def _order(x: dict[str, Any]) -> int:
 
 
 def beside(state: list[dict[str, Any]], more: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Relay's last values and the readings that aren't among them already."""
-    have = {(x.get("entity"), str(x.get("component")).replace("_", " ").lower()) for x in state}
-    return [*state, *(x for x in more if (x.get("entity"), str(x.get("component")).lower()) not in have)]
+    """Relay's last values and the readings, each value once and those in alarm first. Of one both have, Sigint's says that
+    it is in alarm, and else Relay's is the newer."""
+
+    def which(x: dict[str, Any]) -> tuple[Any, str]:
+        return x.get("entity"), str(x.get("component")).replace("_", " ").lower()
+
+    alarms = [x for x in more if x["quality"] == "bad"]
+    shown = {which(x) for x in alarms}
+    relay = [x for x in state if which(x) not in shown]
+    shown |= {which(x) for x in relay}
+    return [*alarms, *relay, *(x for x in more if which(x) not in shown)]
 
 
 def _row(x: dict[str, Any]) -> dict[str, Any]:
