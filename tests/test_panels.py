@@ -10,7 +10,7 @@ import pytest
 from conn import app as conn_app
 from conn import views
 from conn.app import Conn
-from conn.panels import build_panels, watches
+from conn.panels import build_panels, components, watches
 from conn.settings import Config
 from conn.tabs import JOINED, drawn
 
@@ -369,3 +369,10 @@ async def test_my_work_names_the_case_each_step_belongs_to(conn: Conn, fake: Fak
     fake.cases = []  # a case Dispatch no longer lists
     row = (await conn.panel("work"))["rows"][0]
     assert (row["case"], row["title"]) == (None, "Check the boiler")
+
+
+def test_a_reading_with_nothing_in_it_has_no_value() -> None:
+    """What Relay's OPC UA bridge sends for a transmitter that failed."""
+    v = {"value": None, "quality": "bad", "why": "sensor failure", "attributes": {"unit_of_measurement": "°F"}}
+    [row] = components([{"site": "lake", "entity": "lt-1", "components": {"temperature": v}}])
+    assert row["value"] == "no value" and row["why"] == "sensor failure"

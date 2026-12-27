@@ -145,6 +145,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The terminal's details read as words (#208). A site or a source says "every 20 s, quiet after 2 missed" where it had "interval s 20.0" and
+  "grace 2", an answer of Seer's names the lessons it recalled and why where it had JSON, and a reading with nothing in it says "no value",
+  not "None".
 - "A page might not arrive" names each person once with their roles (#207). On the phone your own comes first, with a link to put it right, and
   the others' are folded; it had a row for each role. In the terminal they are on Home and System, and no longer in the table of cases.
 - "Hand it to someone" offers the people to pick from, on the phone and in the terminal: who is on call, then who is next (#205). It was an

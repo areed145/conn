@@ -378,10 +378,11 @@ def components(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for e in entities:
         for comp, v in (e.get("components") or {}).items():
             unit = ((v.get("attributes") or {}).get("unit_of_measurement")) or ""
-            if v.get("quality") == "bad":  # "unavailable" has no unit
+            if v.get("quality") == "bad" or v.get("value") is None:  # "unavailable" has no unit
                 unit = ""
+            said = "no value" if v.get("value") is None else v["value"]  # not "yet": a failed transmitter had one
             out.append({"site": e.get("site"), "entity": e.get("entity"), "name": (e.get("refs") or [e.get("entity")])[0],
-                        "component": comp, "value": f"{v.get('value')} {unit}".strip(), "quality": v.get("quality"),
+                        "component": comp, "value": f"{said} {unit}".strip(), "quality": v.get("quality"),
                         "why": v.get("why"), "time": v.get("time"), "age_s": v.get("age_s")})
     return out
 

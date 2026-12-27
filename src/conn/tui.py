@@ -674,7 +674,9 @@ class ConnConsole(Switching[None]):
         line = self.lines[name][key]
         self.about[name] = line.about
         row, whole = line.row, self._whole(line)
-        views: dict[str, Callable[[Row], RenderableType]] = {"hierarchy": C.place_view, "alerts": C.alert_view}
+        views: dict[str, Callable[[Row], RenderableType]] = {
+            "hierarchy": C.place_view, "alerts": C.alert_view, "answers": C.answer_view, "sites": C.liveness_view,
+            "sources": C.liveness_view}  # fmt: skip
         draw = _every_view if key == VALUES else views.get(line.panel, C.row_view)
         if line.panel == ALARMS:
             draw = self._alarm_view
