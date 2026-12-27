@@ -143,8 +143,8 @@ def test_an_alarm_says_when_it_goes_off_and_who_hears() -> None:
     assert js(f"hears({{...{row}, site: 'hewie'}}, {json.dumps(here)})") is False
     silent = {"monitor": "silent:temperature", "settings": {"silent_after": "6h", "summary": ""}, "name": "Bedroom"}
     assert js(f"saysSite({json.dumps(silent)})") == "No reading for 6 hours"
-    door = SITE_ALARM | {"holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": ""}}
-    assert js(f"saysSite({json.dumps(door)})") == "On or open for 10 minutes"
+    door = SITE_ALARM | {"role": "door", "holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": ""}}
+    assert js(f"saysSite({json.dumps(door)})") == "Open for 10 minutes"
     assert js(f"saysTitle({json.dumps(NOTE)})") == "“… opened”" and js(f"saysTitle({json.dumps(HEARS)})") == ""
 
 
@@ -177,7 +177,7 @@ def test_two_alarms_of_one_thing_dont_look_the_same() -> None:
     left = door | {"holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": ""}}
     quiet = door | {"id": "d:silent:door", "monitor": "silent:door", "settings": {"silent_after": "1d", "summary": ""}}
     html = js(f"cards({json.dumps({'alarms': [], 'site': [left, quiet], 'rules': [], 'errors': {}})})")
-    assert re.findall(r"<b>(.*?)</b>", html) == ["Front Door: no reading for 1 day", "Front Door: on or open for 10 minutes"]
+    assert re.findall(r"<b>(.*?)</b>", html) == ["Front Door: no reading for 1 day", "Front Door: open for 10 minutes"]
     assert js("['2min', '1d', '1D', '1h', '1min', '30s'].map(lasts)") == [
         "2 minutes", "1 day", "1 day", "1 hour", "1 minute", "30 seconds"]  # fmt: skip
     assert '<option value="2min" selected>2 minutes</option>' in js("options(only('10min'), '2min')")

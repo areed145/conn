@@ -134,7 +134,7 @@ def test_every_one_is_in_one_list_by_name() -> None:
         ("Bedroom is cold", "Below 60 °F", "Opens a case for on-call", ""),
         ("Dispatch stopped", "Not working for 2 minutes", "Relay at lake pages adam itself", ""),
         ("Door opened", "“… opened”", "One quiet page to on-call", ""),
-        ("Front door open", "On or open for 10 minutes", "Pages owner", ""),
+        ("Front door open", "Open for 10 minutes", "Pages owner", ""),
         ("Sigint alarms", "", "Opens a case for on-call", ""),
     ]
     away = A.rows_of(WHOLE | {"rules": [], "errors": {"dispatch": "no answer"}, "told": False})

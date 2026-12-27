@@ -20,7 +20,7 @@ from textual.widgets import Button, Input, Label, Select, SelectionList, Static
 from . import alarm_draft as D
 from . import alarm_seer
 from . import alarm_words as W
-from .alarm_parts import HOW, KINDS, MOST, Condition, condition_line, marked, settle
+from .alarm_parts import HOW, KINDS, MOST, Condition, condition_line, kind_says, marked, settle
 from .alarms_tab import times_with
 from .chart import chart, number
 from .console import BAD, DIM, GOOD, INK, WARN, Row, Server, Unreachable, cell, clock, dim, grid
@@ -51,11 +51,12 @@ async def new_draft(server: Server, tag: str, where: Row) -> Row:
     flips = r["steps"] if r.get("steps") is not None else not r.get("unit") and not v.get("note")
     now = "nothing read lately"
     if r.get("now") is not None:
-        is_now = ("on or open" if r["now"] else "off or shut") if flips else f"{number(r['now'])} {r.get('unit') or ''}".strip()
+        state = W.states_of(r["role"], tag)[0 if r["now"] else 1]
+        is_now = state if flips else f"{number(r['now'])} {r.get('unit') or ''}".strip()
         now = f"{is_now} now"
     return {
         "watch": {"entity": v["entity"]}, "thing": {k: v[k] for k in ("entity", "namespace", "tag_scheme", "role_attribute")},
-        "name": W.bare(v["name"]), "site": v.get("site"), "role": r["role"], "unit": r.get("unit") or "", "now": now,
+        "name": W.bare(v["name"]), "site": v.get("site"), "role": r["role"], "tag": tag, "unit": r.get("unit") or "", "now": now,
         "steps": r["steps"] if r.get("steps") is not None else False if r.get("unit") else None,  # None: nobody knows yet
         "kind": "on" if flips else "below", "limit": "", "lasting": "10min", "summary": "", "consequence": "", "response": "",
         "severity": "major", "within": "2h", "modes": [], "to": None, "trigger": None, "quiet": False,
@@ -93,8 +94,8 @@ async def _named(server: Server, g: Row) -> None:
 
     async def read(entity: Any, role: Any) -> Row:
         v = await server.get("/api/readings", entity=entity, **space)
-        unit = next((r.get("unit") for r in v["readings"] if r["role"] == role), None)
-        return {"name": v["name"], "site": v.get("site"), "unit": unit}
+        one: Row = next((r for r in v["readings"] if r["role"] == role), {})
+        return {"name": v["name"], "site": v.get("site"), "tag": one.get("tag"), "unit": one.get("unit")}
 
     if a.get("entity") and not g.get("name"):
         g |= await read(a["entity"], a.get("role"))
@@ -180,7 +181,7 @@ class Maker(Paper["Row | None"]):
             if (steps := d.get("steps")) is not None:  # a door has no limit, and a temperature isn't open
                 kinds = [k for k in kinds if k == "silent" or (k in D.FLIPS) == steps]
             yield Static("When", classes="heading")
-            yield self.row("It is wrong when it is", self.pick("kind", [(KINDS[k], k) for k in kinds], d.get("kind")))
+            yield self.row("It is wrong when it is", self.pick("kind", [(kind_says(d, k), k) for k in kinds], d.get("kind")))
             yield from marked(d, "kind")
             limit = D.typed(d.get("limit"))
             yield self.row(f"Limit ({d['unit']})" if d.get("unit") else "Limit", self.box("limit", limit))
@@ -340,7 +341,7 @@ class Maker(Paper["Row | None"]):
             space, its = (d.get("was") or d.get("thing") or {}).get("namespace"), new["thing"].get("namespace")
             if space and its != space:
                 return self.why(f"{new['name']} is in another namespace, and one alarm can only watch things in one.")
-            m = {k: new[k] for k in ("watch", "name", "role", "unit", "now", "steps", "kind")}
+            m = {k: new[k] for k in ("watch", "name", "role", "tag", "unit", "now", "steps", "kind")}
             m |= {"limit": "", "lasting": "0min", "not": False}
         else:
             m = more[at]
@@ -482,7 +483,8 @@ def tried_view(d: Row, v: Row | None, why: str, mind: list[str], width: int) -> 
     unit = d.get("unit") or ((v or {}).get("readings") or {}).get("unit") or ""
     out: list[RenderableType] = [
         Text(a["summary"], style=f"bold {INK}"),
-        grid(("goes off when", W.says_when(a, unit, D.seen_of(d))), ("who hears", W.says_who({"rule": D.rule_of(d)})),
+        grid(("goes off when", W.says_when(a, unit, D.seen_of(d), d.get("tag"))),
+             ("who hears", W.says_who({"rule": D.rule_of(d)})),
              *([("priority", cell("priority", v.get("priority")))] if v else [])),
         Text(""),
     ]  # fmt: skip

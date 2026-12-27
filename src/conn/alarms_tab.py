@@ -83,7 +83,7 @@ def rows_of(v: Row) -> list[Row]:
                     "state": state, "of": of})  # fmt: skip
 
     for a in v.get("alarms") or []:
-        when = W.readable(lambda a=a: W.says_when(a["alarm"], a.get("unit"), a.get("conditions")))  # type: ignore[misc]
+        when = W.readable(lambda a=a: W.says_when(a["alarm"], a.get("unit"), a.get("conditions"), a.get("tag")))  # type: ignore[misc]
         who = W.says_who(a.get("rule")) if v["told"] and a.get("stage") != "draft" else ""
         add(MADE, a, W.readable(lambda a=a: W.titled(a), str(a["id"])), when, who, W.says_stage(a))  # type: ignore[misc]
     for g in v.get("site") or []:
@@ -155,7 +155,8 @@ def _made(g: Row, v: Row) -> list[RenderableType]:
         out.append(Text(g.get("note") or "It isn't watching", style=BAD))
     said_who = v["told"] and (stage != "draft" or g.get("rule"))
     out += _facts(
-        ("goes off when", W.says_when(a, g.get("unit"), g.get("conditions"))), ("only in mode", ", ".join(W.modes_of(a))),
+        ("goes off when", W.says_when(a, g.get("unit"), g.get("conditions"), g.get("tag"))),
+        ("only in mode", ", ".join(W.modes_of(a))),
         ("watches", "" if a.get("conditions") else _watches(g.get("name") or a.get("entity") or a.get("place"), a.get("role"))),
         ("why it matters", a.get("consequence")), ("what to do", a.get("response")),
         ("time to act", W.lasts(a.get("respond_within"))),
@@ -197,7 +198,7 @@ def _condition(c: Row, a: Row) -> tuple[str, RenderableType]:
     if value is None:
         now = "nothing read yet"
     elif c.get("holds") and 0.5 in (c.get("low"), c.get("high")):
-        now = "on or open" if value else "off or shut"
+        now = W.states_of(c.get("role"), c.get("tag"))[0 if value else 1]
     else:
         now = f"{W.num(round(float(value), 2))} {c.get('unit') or ''}".strip()
     at = f", read {clock(c['at'])}" if c.get("at") else ""

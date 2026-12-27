@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An alarm on a lock says **locked** and **unlocked**, one on a door **open** and **shut**, and one on a switch or a lamp **on** and
+  **off** (#61), on the phone and in the terminal console. Which state of a lock is which goes by its tag, since a `lock.` and a
+  `binary_sensor.` on one read the other way round. For alarms that are saved already it needs a Sigint that names their `tag`; with an
+  older one a lock says on and off there.
 - Alarms with several conditions, and Seer's draft of one, in the terminal console (#140). The form adds, changes and leaves out conditions,
   joined by all or any. `d` in Alarms describes an alarm to Seer, and the draft opens in the form with what you didn't say and what Seer
   guessed marked.

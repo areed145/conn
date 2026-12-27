@@ -346,7 +346,9 @@ What reaches you some other way isn't here, such as a notification that Home Ass
 **New alarm** asks for:
 
 1. **What.** A thing, by name, then one of its readings if it has several, then when it's wrong: below or above a limit, falling or rising toward one,
-   on or open (or off or shut) too long, or silent. A lamp, a switch or a door that said nothing yet
+   on or off too long, or silent. A door is worded open or shut, and a lock locked or unlocked, for a lock of its own (`lock.front`) and
+   for a sensor on one (`binary_sensor.front`), which read the other way round. In the list, a draft on a
+   lock says on or off until it is opened to be finished. A lamp, a switch or a door that said nothing yet
    is taken for on or off, and anything with a unit for a number; a link below changes it. The form says how much later than your time a
    page can come, which is how often Sigint looks.
 2. **What it means.** What the page says, why it matters, what to do, how bad it is and how long there is. With nothing to do,
