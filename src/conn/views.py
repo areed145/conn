@@ -44,6 +44,11 @@ def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, A
         what = f"{what} ({data['assignee']} had it)".strip()
     if kind in ("work.alarm.shelved", "work.case.deferred"):  # why says more than the case's own title
         what = data.get("reason") or what
+    if kind == "work.case.message" and data.get("message") in ("retired", "returned"):  # what the case is about left Lattice
+        thing = data.get("data") or {}
+        now = "was retired" if data["message"] == "retired" else "is back"
+        what = f"{thing.get('name') or thing.get('entity')} {now} in Lattice"
+        data = data | {"by": thing.get("by")}
     by = data.get("by") or data.get("person") or data.get("actor") or src.get("service")
     if kind.startswith("work.page.") and data.get("to"):  # who was told matters more than who told them
         by = "to " + ", ".join(map(str, data["to"]))

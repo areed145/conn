@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case says when a thing it is about was retired in Lattice, by whom and why (areed145/relay#381), on the phone and in the terminal
+  console. It needs a Dispatch that says so (`retired` on the case).
 - A case says how bad it was, in the words of the page about it (#199): "0 rpm at 17:00, below 300 since 14:50", on the phone, in what a
   tapped notification opens and in the terminal console. **Now** has the latest readings of what an open case is about, from Sigint.
 - **Shelve its alarm** and **Put the repair off** on a case on the phone (areed145/relay#54, areed145/relay#68). Shelving takes a time and
