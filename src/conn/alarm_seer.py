@@ -44,10 +44,12 @@ async def from_seer(server: Server, v: Row) -> Row:
     def own(x: Row) -> Row:
         return {k: list(x.get(k) or []) for k in ("missing", "guessed")}
 
-    rest = {k: [x for x in v.get(k) or [] if x not in IN_ONE] for k in ("missing", "guessed")}  # each condition has its own
+    old = {"consequence_level": "severity"}  # the form's name for it
+    whole = {k: [x for x in v.get(k) or [] if x not in IN_ONE] for k in ("missing", "guessed")}  # each condition has its own
+    rest = {k: [old.get(x, x) for x in xs] for k, xs in whole.items()}
     d: Row = {
         "summary": a.get("summary") or "", "consequence": a.get("consequence") or "", "response": a.get("response") or "",
-        "severity": a.get("severity"), "within": a.get("respond_within") or "", "modes": W.modes_of(a), "quiet": False,
+        "severity": W.level_of(a), "within": a.get("respond_within") or "", "modes": W.modes_of(a), "quiet": False,
         "to": None, "trigger": None, **_row(c), "join": "any" if (a.get("conditions") or {}).get("any") is not None else "all",
         "more": [_row(x) | {"not": bool(x.get("not")), "seer": own(x)} for x in more],
         "seer": {"text": v["text"], "left_out": v.get("left_out") or "", **{k: own(c)[k] + rest[k] for k in rest}},

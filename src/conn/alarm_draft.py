@@ -156,7 +156,7 @@ def draft_of(got: Row, rule: Row | None) -> Row | None:
         "version": got["version"], "stage": got.get("stage") or "on", "was": a, "role": a.get("role"),
         "ruleVersion": rule["version"] if rule else None, "summary": a.get("summary") or "",
         "consequence": a.get("consequence") or "", "response": a.get("response") or "",
-        "severity": a.get("severity") or (None if got.get("stage") == "draft" else "major"),
+        "severity": W.level_of(a) or (None if got.get("stage") == "draft" else "major"),
         "within": a.get("respond_within") or "", "modes": W.modes_of(a),
         **(dict.fromkeys(("to", "trigger")) | {"quiet": False}),
         **({k: rule["rule"].get(k) for k in ("to", "trigger", "quiet")} if rule else {}),

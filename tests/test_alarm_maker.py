@@ -552,8 +552,9 @@ SEERS = {
 }  # fmt: skip
 
 
-async def test_seers_draft_opens_in_the_form_with_its_marks(console: Any, pieces: Making) -> None:
-    pieces.seer = SEERS
+@pytest.mark.parametrize("level", ["severity", "consequence_level"])  # what Seer calls how bad it is, now and later
+async def test_seers_draft_opens_in_the_form_with_its_marks(console: Any, pieces: Making, level: str) -> None:
+    pieces.seer = SEERS | {"missing": ["limit", level, "modes"]}
     app = console(seer=True)
     async with app.run_test(size=(120, 60)) as p:
         await described(p, app)
