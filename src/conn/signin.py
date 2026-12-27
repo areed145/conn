@@ -41,7 +41,7 @@ RETRY = 5  # seconds to leave a provider alone after it failed to answer
 FRESH = 3600  # seconds after which the keys are read again, so one the provider withdrew stops counting
 COOKIE = "conn_sign_in"
 FLOW = "conn_sign_in_flow_"  # what a sign-in under way must come back with
-FLOW_S = 600
+FLOW_S = 3600  # a page opened at night can wait a while for its passkey; Pocket ID gives up after an hour too
 COOKIE_MAX = 3900  # browsers drop a cookie over 4096 bytes, name and attributes included
 
 
@@ -214,12 +214,13 @@ async def _viewer(request: Request) -> Viewer:
 Looking = Annotated[Viewer, Depends(_viewer)]
 
 
-def _page(title: str, text: str, status: int) -> HTMLResponse:
+def _page(title: str, text: str, status: int, to: str = "") -> HTMLResponse:
+    again = "/login" + (f"?{urlencode({'next': to})}" if to else "")
     return HTMLResponse(
         f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Conn</title><style>body {{ background: #111217; color: #f3f1ee; font: 16px/1.5 "DM Sans", sans-serif; margin: 15vh auto;
 max-width: 420px; padding: 0 20px; }} p {{ color: #9fa1ab; }} a {{ color: #36e8ff; }}</style>
-<h1>{escape(title)}</h1><p>{escape(text)}</p><p><a href="/login">Sign in</a></p></html>""",
+<h1>{escape(title)}</h1><p>{escape(text)}</p><p><a href="{escape(again)}">Sign in</a></p></html>""",
         status_code=status,
     )
 
@@ -294,7 +295,8 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
         if not begun:
             r: Response = _page("That sign-in didn't start here", f"Start again from {home}, in the same browser.", 400)
         elif error or not code:
-            r = _page("Not signed in", error_description or error or "The sign-in provider sent no code.", 401)
+            r = _page("Not signed in", error_description or error or "The sign-in provider sent no code.", 401,
+                      local_path(str(flow["next"])))
         else:
             try:
                 token = await token_for(code, str(flow["verifier"]))
@@ -307,7 +309,7 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
                 keep(r, COOKIE, token, max(int(claims["exp"] - time.time()), 1), "/")
             except SignInError as e:
                 log.warning("a sign-in was not accepted: %s", e)
-                r = _page("Not signed in", f"That sign-in was not accepted: {e}.", 401)
+                r = _page("Not signed in", f"That sign-in was not accepted: {e}.", 401, local_path(str(flow["next"])))
         if begun:
             r.delete_cookie(mine, path="/login")
         return r
