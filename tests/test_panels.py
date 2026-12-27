@@ -107,6 +107,7 @@ async def test_cases_about_a_quiet_site_say_there_is_no_news(conn: Conn, fake: F
     # Dispatch runs at the lake; the alarm came from hewie.
     freezer = FREEZER | {"data": FREEZER["data"] | {"_source": {"site": "hewie", "service": "sigint"}}}
     fake.cases = [CASE, freezer]
+    freezer = freezer | {"site": "hewie"}  # what it is about, not where it is worked
     cases = build_panels(["cases", "triage", "sites"])
     for p in cases[:2]:
         assert "no_news_since" in p.columns
