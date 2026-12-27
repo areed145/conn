@@ -496,9 +496,11 @@ def case_view(v: Row) -> RenderableType:
         about.append(("affects", ", ".join(str(x.get("name") or x.get("id")) for x in c["impact"])))
     out += [Text(""), grid(*about), *_decided(c), *_looked_into(v.get("investigation"))]
     joined = [a for a in c.get("alerts") or [] if a.get("joined") != "opened"]
-    if joined:
-        out += [Text(""), heading(f"Set off with it ({len(joined)})")]
-        out.append(grid(*((str(a.get("state")), str(a.get("title") or a.get("id"))) for a in joined)))
+    again = [a for a in joined if a.get("joined") == "same"]  # an alarm that is here already, raised by another system too
+    for says, some in (("Set off with it", [a for a in joined if a not in again]), ("Seen a second way", again)):
+        if some:
+            out += [Text(""), heading(f"{says} ({len(some)})")]
+            out.append(grid(*((str(a.get("state")), str(a.get("title") or a.get("id"))) for a in some)))
     return Group(*out, *_now(v.get("state") or []), *_happened(v.get("timeline") or []), *_errors(v.get("errors") or {}))
 
 
