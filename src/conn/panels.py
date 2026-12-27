@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -199,22 +200,42 @@ def when(at: Any) -> datetime:
 SITE_CHANGES = ["relay.*.site.quiet", "relay.*.site.back"]
 
 
+RANK = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
+
+
+def costliest_first(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Cases, or a person's steps, by priority, and those of one priority by what their case is losing now (relay#350); the
+    rest stays in the order it came in. As Dispatch has it, a step that is late comes before all of them, and one that is set
+    aside after. Two units can't be compared, so what counts is the unit that most of them have."""
+    units = Counter(r["loss"]["unit"] for r in rows if r.get("loss"))
+    unit = units.most_common(1)[0][0] if units else None
+
+    def key(r: dict[str, Any]) -> tuple[bool, bool, int, float]:
+        loss, step = r.get("loss") or {}, "case_id" in r
+        rank = RANK.get(r.get("priority") or "", RANK["normal"])
+        cost = -loss["value"] if unit and loss.get("unit") == unit else 0.0
+        return step and r.get("aside") is not None, not (step and r.get("escalated")), rank, cost
+
+    return sorted(rows, key=key)
+
+
 class Work:
     name, title, needs = "work", "My work", "dispatch"
-    columns = ["case", "title", "queue", "priority", "due", "state", "offered", "mark"]
+    columns = ["case", "title", "queue", "priority", "loss", "due", "state", "offered", "mark"]
     watches = ["work.*.task.>", "work.*.handover.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        tasks, cases = await asyncio.gather(n.get("dispatch", "/work", **{"for": viewer}), case_titles(n))
-        return [t | {"case": cases.get(t.get("case_id"))} | ({"offered": offered(t["offer"])} if t.get("offer") else {})
-                | ({"no_news_since": t["copied"].get("heard")} if cut_off(t) else {}) for t in tasks]
+        tasks, cases = await asyncio.gather(n.get("dispatch", "/work", **{"for": viewer}), known_cases(n))
+        about = [t | {"case": (c := cases.get(t.get("case_id"), {})).get("title"), "loss": c.get("loss")} for t in tasks]
+        return [t | ({"offered": offered(t["offer"])} if t.get("offer") else {})
+                | ({"no_news_since": t["copied"].get("heard")} if cut_off(t) else {}) for t in costliest_first(about)]
 
 
-async def case_titles(n: Neighbors) -> dict[Any, str]:
-    """Each open case's title, by its id: a step such as "Accept or decline" reads the same for every one. Empty when
-    Dispatch can't say, because the steps are still worth showing."""
+async def known_cases(n: Neighbors) -> dict[Any, dict[str, Any]]:
+    """Each open case by its id, for what its steps don't say: a step such as "Accept or decline" reads the same for every
+    one. Empty when Dispatch can't say, because the steps are still worth showing."""
     try:
-        return {c["id"]: c["title"] for c in await n.get("dispatch", "/cases", state="open", limit=1000)}
+        return {c["id"]: c for c in await n.get("dispatch", "/cases", state="open", limit=1000)}
     except NeighborError:
         return {}
 
@@ -273,16 +294,18 @@ def cut_off(row: dict[str, Any]) -> bool:
 
 
 async def open_cases(n: Neighbors, **query: Any) -> list[dict[str, Any]]:
-    """Dispatch's open cases, as many as it gives at once: a short list would drop the oldest (relay#341). One about a
-    site that has gone quiet, or that Dispatch can't reach, also says there has been no news since."""
+    """Dispatch's open cases, the most urgent and then the costliest first. As many as it gives at once: a short list would
+    drop the oldest (relay#341). One about a site that has gone quiet, or that Dispatch can't reach, also says there has been
+    no news since."""
     cases, quiet = await asyncio.gather(n.get("dispatch", "/cases", state="open", limit=1000, **query), quiet_sites(n))
+    cases = costliest_first(cases)
     return [c | {"no_news_since": c["copied"].get("heard")} if cut_off(c)
             else c | {"no_news_since": quiet[site]} if (site := case_site(c)) in quiet else c for c in cases]
 
 
 class Cases:
     name, title, needs = "cases", "Open cases", "dispatch"
-    columns = ["title", "process", "priority", "due", "occurrences", "no_news_since"]
+    columns = ["title", "process", "priority", "loss", "due", "occurrences", "no_news_since"]
     watches = ["work.*.case.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
@@ -315,7 +338,7 @@ class Retrospectives:
 
 class Triage:
     name, title, needs = "triage", "To triage", "dispatch"
-    columns = ["title", "priority", "site", "opened", "due", "no_news_since"]
+    columns = ["title", "priority", "loss", "site", "opened", "due", "no_news_since"]
     watches = ["work.*.case.>", *SITE_CHANGES]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:

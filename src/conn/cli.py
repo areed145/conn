@@ -43,6 +43,7 @@ def _mcp(cfg: Config, a: argparse.Namespace) -> None:
 
 def _overview(cfg: Config, a: argparse.Namespace) -> None:
     from .app import Conn
+    from .console import says_loss
 
     async def go() -> None:
         c = Conn(cfg)
@@ -50,7 +51,8 @@ def _overview(cfg: Config, a: argparse.Namespace) -> None:
             for p in await c.overview(a.viewer):
                 print(f"\n{p['title']}  ({len(p['rows'])})" + (f"  - {p['error']}" if p["error"] else ""))
                 for r in p["rows"][:10]:
-                    print("  " + "  ".join(str(r.get(col, ""))[:40] for col in p["columns"]))
+                    said = r | ({"loss": says_loss(r["loss"])} if r.get("loss") else {})
+                    print("  " + "  ".join(str(said.get(col, ""))[:40] for col in p["columns"]))
         finally:
             await c.neighbors.close()
 

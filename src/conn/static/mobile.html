@@ -207,7 +207,8 @@ async function api(path, opts = {}) {
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])); }
 /* Named in full: "normal" alone, under the title of an alarm, reads as if nothing is wrong. */
-function priority(c) { const p = String(c.priority || ""); return p && `<span class="chip ${p === "high" || p === "urgent" ? p : ""}">${esc(p)} priority</span>`; }
+/* How urgent it is, and what a case is losing now, which orders those of one priority. */
+function priority(c) { const p = String(c.priority || ""); return (p && `<span class="chip ${p === "high" || p === "urgent" ? p : ""}">${esc(p)} priority</span>`) + (c.loss ? `<span>losing ${Number(c.loss.value).toLocaleString()} ${esc(c.loss.unit)}</span>` : ""); }
 function when(t) { if (!t) return ""; const d = new Date(t); return isNaN(d) ? esc(t) : d.toLocaleString([], {dateStyle: "short", timeStyle: "short"}); }
 function ago(s) { if (s == null) return ""; s = +s; return s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`; }
 function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`; }
@@ -429,7 +430,7 @@ function pieces(rows) {
   return `<h2>Pieces</h2>${inside ? `<p class="note">Away from home, the other pieces open only over your VPN.</p>` : ""}<nav class="card pieces">` + rows.map(r => r.url && r.piece !== "conn" ? `<a href="${esc(at(r.url))}">${line(r)}</a>` : `<div>${line(r)}</div>`).join("") + `</nav>`;
 }
 
-/* The steps that are yours, as Dispatch orders them: then the cases you accepted while no step is yours, as while Seer has the one before.
+/* The steps that are yours, in the order Conn gives them: then the cases you accepted while no step is yours, as while Seer has the one before.
    Then those that nobody has and anyone with your role can take, apart from a case that waits for triage, which
    has a list of its own. What is offered to you is in the list of offers. */
 function yourWork(rows, cases, me) {
@@ -443,7 +444,7 @@ function yourWork(rows, cases, me) {
   const yours = rows.filter(t => t.assignee && !toMe(t));
   const free = rows.filter(t => !t.assignee && !toMe(t) && (by.get(t.case_id) || {}).triage !== "pending"), have = new Set([...yours, ...free].map(t => t.case_id));
   const later = cases.filter(c => c.triage === "accepted" && me && (c.data || {}).assignee === me && !have.has(c.id));
-  return list("Your work", [...yours, ...later.map(c => ({case_id: c.id, case: c.title, title: "You accepted it. No step of it is yours now.", priority: c.priority}))]) +
+  return list("Your work", [...yours, ...later.map(c => ({case_id: c.id, case: c.title, title: "You accepted it. No step of it is yours now.", priority: c.priority, loss: c.loss}))]) +
     list("For anyone with your role", free);
 }
 async function casesView() {

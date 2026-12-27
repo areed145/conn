@@ -10,6 +10,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Alerts** puts what went wrong first, with the alerts it set off folded under it (#200): one trip of a compressor and the 24 alarms after
   it are one row, also on Home. A row names the thing, has its reading beside its limit, and leads to its case: `o` in the terminal
   console, **Case** in the web console. In `GET /api/panels/alerts` those alerts are now in their cause's `knock_ons`, no longer rows.
+- Open cases, those to triage and your own steps are listed by priority, and those of one priority by what they are losing now
+  (areed145/relay#350), on the phone, the web page and the terminal. Cases were newest first, and steps of one priority went by when they
+  are due. A case shows its `loss`, such as "losing 1,230 bbl/d". It needs a Sigint and a Dispatch that count it; without them only the
+  order by priority is new.
 - A case page lists an alarm that two systems raise, such as Sigint and a field's control system, once under *Set off with it*, and its second
   alert under *Seen a second way* (areed145/relay#347). It needs a Dispatch that says `joined: same`; an older one says nothing new.
 - A case says how bad it was, in the words of the page about it (#199): "0 rpm at 17:00, below 300 since 14:50", on the phone, in what a
