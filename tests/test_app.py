@@ -16,7 +16,7 @@ from conn.console import case_view, command_view
 from conn.settings import Config, SignInConfig
 from conn.views import _line
 
-from .conftest import ANSWER, INVESTIGATION, Fake
+from .conftest import ANSWER, FREEZER, INVESTIGATION, Fake
 
 
 def client(cfg: Config, conn: Conn) -> TestClient:
@@ -295,6 +295,32 @@ def test_the_undecided_panel_has_only_the_viewers_own(cfg: Config, conn: Conn, f
 def test_a_decision_in_the_chain_says_what_was_decided() -> None:
     m = {"kind": "work.decision.made", "data": {"title": "Kitchen is cold", "decided": "Drive out", "by": "adam"}}
     assert (_line(m)["what"], _line(m)["by"]) == ("Drive out", "adam")
+
+
+def test_a_line_about_a_step_names_it() -> None:
+    """Two steps that end with their case read as the same line, such as "cleared" twice (#38)."""
+    ended = [{"step": s, "assignee": "adam", "queue": "ops", "reason": "cleared"} for s in ("look", "tell")]
+    assert [_line({"kind": "work.task.cancelled", "data": d})["what"] for d in ended] == ["look: cleared", "tell: cleared"]
+    opened = {"step": "look", "title": "Kitchen is cold", "queue": "ops"}
+    assert _line({"kind": "work.task.created", "data": opened})["what"] == "look"
+    done = {"step": "look", "result": {}}
+    assert _line({"kind": "work.task.completed", "data": done})["what"] == "look"
+    assert _line({"kind": "work.task.completed", "data": done | {"assignee": "adam"}})["what"] == "look (adam had it)"
+    moved = {"to_queue": "ops", "summary": "Adam is away", "assignee": "adam"}
+    assert _line({"kind": "work.task.handed_off", "data": moved})["what"] == "Adam is away (adam had it)"
+
+
+def test_two_steps_that_are_claimed_are_two_different_lines(cfg: Config, conn: Conn, fake: Fake, monkeypatch: Any) -> None:
+    """Dispatch doesn't name the step when someone claims it, and the case has its steps (#38)."""
+
+    def claimed(i: int, task: str) -> dict[str, Any]:
+        return {"id": f"m{i}", "kind": "work.task.claimed", "time": f"2026-12-20T08:00:{i:02d}Z", "source": {},
+                "data": {"case_id": "case_9", "task_id": task, "assignee": "adam"}}
+
+    monkeypatch.setattr("tests.conftest.CHAIN", [claimed(1, "task_1"), claimed(2, "task_gone")])
+    fake.cases = [FREEZER | {"tasks": [{"id": "task_1", "step": "look", "title": "Look at it"}]}]
+    lines = client(cfg, conn).get("/api/case/case_9").json()["timeline"]
+    assert [m["what"] for m in lines] == ["Look at it", ""]
 
 
 def test_a_person_looks_back_on_a_big_case(cfg: Config, conn: Conn, fake: Fake) -> None:

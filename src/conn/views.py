@@ -15,7 +15,8 @@ from .neighbors import NeighborError, Neighbors
 from .panels import case_site, components, cut_off, holds, quiet_sites
 
 
-def _line(m: dict[str, Any]) -> dict[str, Any]:
+def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, Any]:
+    """One message as a line of what happened. ``steps`` is what the case's steps are called, by task id."""
     raw = m.get("data")
     data: dict[str, Any] = raw if isinstance(raw, dict) else {}
     src = m.get("source") or {}
@@ -31,8 +32,15 @@ def _line(m: dict[str, Any]) -> dict[str, Any]:
         or data.get("reason")
         or ""
     )
+    kind = str(m.get("kind"))
+    step = (steps or {}).get(str(data.get("task_id"))) or data.get("step")
+    if kind.startswith("work.task.") and step and not data.get("mark"):  # a mark is a sentence about the step already
+        why = data.get("summary") or data.get("reason")  # its title is the case's
+        what = f"{step}: {why}" if why else str(step)
+    if kind in ("work.task.completed", "work.task.handed_off") and data.get("assignee"):  # someone else did it
+        what = f"{what} ({data['assignee']} had it)".strip()
     by = data.get("by") or data.get("person") or data.get("actor") or src.get("service")
-    if str(m.get("kind")).startswith("work.page.") and data.get("to"):  # who was told matters more than who told them
+    if kind.startswith("work.page.") and data.get("to"):  # who was told matters more than who told them
         by = "to " + ", ".join(map(str, data["to"]))
     return {
         "time": m.get("time"),
@@ -100,10 +108,12 @@ async def lessons(n: Neighbors, case_id: str, errors: dict[str, str]) -> list[di
 
 
 async def chain(
-    n: Neighbors, correlation: str | None, errors: dict[str, str], said: dict[str, str] | None = None
+    n: Neighbors, correlation: str | None, errors: dict[str, str], said: dict[str, str] | None = None,
+    steps: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Every message on Relay in this chain (an alert, its case, its page, its triage, its commands), oldest first.
-    ``said`` is what each of Seer's answers says, because the message only carries the question."""
+    ``said`` is what each of Seer's answers says, because the message only carries the question,
+    and ``steps`` what the case's steps are called, because not every message about one names it."""
     if not correlation or not n.has("relay"):
         return []
     try:
@@ -113,7 +123,7 @@ async def chain(
         return []
     lines = []
     for m in msgs:
-        line, raw = _line(m), m.get("data")
+        line, raw = _line(m, steps), m.get("data")
         if said and isinstance(raw, dict) and raw.get("answer_id") in said:
             line["what"] = said[raw["answer_id"]]
         lines.append(line)
@@ -147,7 +157,8 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     errors: dict[str, str] = {}
 
     async def told() -> list[dict[str, Any]]:
-        return await chain(n, c.get("correlation"), errors, await answers(n, case_id, errors))
+        steps = {str(t.get("id")): str(t.get("title") or t.get("step") or "") for t in c.get("tasks") or []}
+        return await chain(n, c.get("correlation"), errors, await answers(n, case_id, errors), steps)
 
     async def queues() -> list[str]:
         try:
