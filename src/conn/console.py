@@ -134,6 +134,10 @@ class Server:
         body = {"action": action, "target": target, "fields": fields, "viewer": self.viewer}
         return await self._call("POST", "/api/act", json=body, timeout=patience)
 
+    async def preview(self, target: str, action: str, params: Row) -> Any:
+        """What Helm would do with a command. Nothing is asked for."""
+        return await self._call("POST", "/api/preview", json={"target": target, "action": action, "params": params})
+
     async def attempt(self, alarm: Row, since: str = "7D") -> Any:
         """When an alarm that isn't saved would have gone off. Nothing is saved or sent."""
         return await self._call("POST", "/api/alarms/try", json={"alarm": alarm, "since": since}, timeout=75)
@@ -151,7 +155,9 @@ class Server:
 
     def _check(self, r: httpx.Response, body: str) -> None:
         if r.status_code == 401:
-            raise Unreachable("this Conn needs its token: set CONN_TOKEN")
+            locked = Unreachable("this Conn needs its token: set CONN_TOKEN")
+            locked.status = 401
+            raise locked
         if r.is_redirect:
             raise Unreachable(f"{self.url} sends us on to {r.headers.get('location')}: open that instead")
         if r.is_error:

@@ -26,7 +26,9 @@ from .alarm_words import upper
 from .chart import chart, gutter_of, number, onoff, past, times_of
 from .console import ACCENT, BAD, CANVAS, DIM, INK, LINE, WARN, Row, Server, Unreachable, clock, moment
 from .forms import Paper
-from .trends import Pick, Reading, limits_say
+from .layout import Reading
+from .trend import limits_say
+from .trends import Pick
 
 DOOR = 2  # lines a reading that is only on or off takes
 LEAST, TALLEST = 4, 12  # and any other
@@ -332,7 +334,7 @@ class Story(ModalScreen["tuple[str, Row | None] | None"]):
             return
         if at < len(others):
             tag = others[at]["tag"]
-        elif (got := await self.app.push_screen_wait(Pick(self.server))) is not None:
+        elif isinstance(got := await self.app.push_screen_wait(Pick(self.server)), Reading):
             tag = got.tag
         else:
             return

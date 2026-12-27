@@ -41,6 +41,12 @@ class ActIn(BaseModel):
     viewer: str | None = None
 
 
+class PreviewIn(BaseModel):
+    target: str = Field(description="The Lattice id of a thing")
+    action: str = Field(examples=["climate.set_temperature"])
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
 class TryIn(BaseModel):
     alarm: dict[str, Any] = Field(description="The alarm, as Sigint's `PUT /ops/alarms/{id}` takes it")
     since: str = Field("7D", description="How far back, up to 31D")
@@ -123,9 +129,9 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
 
     @app.get("/api/info")
     async def info(who: Looking) -> dict[str, Any]:
-        return {"version": __version__, "site": cfg.site, "viewer": who.name or cfg.viewer, "neighbors": c.neighbors.names(),
-                "panels": [p.name for p in c.panels], "actions": sorted(ACTIONS), "live": c.live.enabled,
-                "trends": [t.model_dump() for t in cfg.trends]}
+        return {"version": __version__, "site": cfg.site, "viewer": who.name or cfg.viewer,
+                "person": who.name, "neighbors": c.neighbors.names(), "panels": [p.name for p in c.panels],
+                "actions": sorted(ACTIONS), "live": c.live.enabled, "trends": [t.model_dump() for t in cfg.trends]}
 
     @app.get("/api/live")
     async def live(who: Looking, request: Request) -> StreamingResponse:
@@ -205,6 +211,15 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         v = await one(views.command(c.neighbors.as_person(who.token), command_id))
         return v | {"viewer": who.name or cfg.viewer}
 
+    @app.post("/api/preview")
+    async def preview(who: Looking, body: PreviewIn) -> dict[str, Any]:
+        """What Helm would say of a command, and what would show that it worked. Nothing is asked for."""
+        if cfg.sign_in and who.name is None:  # it goes in Helm's audit log, so it says who looked
+            raise HTTPException(403, "the shared token may only read once sign-in is on: sign in to ask what Helm would do")
+        asked_for = body.model_dump() | {"requested_by": who.name or cfg.viewer}
+        got = await asked(c.neighbors.as_person(who.token).post("helm", "/commands/preview", asked_for))
+        return {k: v for k, v in got.items() if k not in ("would", "adapter")}  # they name addresses inside the house
+
     @app.get("/api/handover")
     async def draft(who: Looking, viewer: str | None = None) -> dict[str, Any]:
         """What the viewer would hand over now, and the handovers on offer to or from them, from Dispatch."""
@@ -261,6 +276,16 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         except NeighborError as e:
             if e.status == 404:
                 raise HTTPException(502, "this Sigint is too old to show the past of a reading: update it") from e
+            raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
+
+    @app.get("/api/trends/things")
+    async def trend_things(who: Looking, entity: list[str] = Query(max_length=24), namespace: str | None = None) -> Any:  # noqa: B008
+        """Things in Lattice with the readings of what is in them, how each is watched and which stands out, from Sigint. One that
+        is too old to say gives their readings alone, with ``watched`` null."""
+        n = c.neighbors.as_person(who.token)
+        try:
+            return await views.trend_things(n, entity, namespace)
+        except NeighborError as e:
             raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
 
     @app.get("/api/story/{alert_id:path}")
