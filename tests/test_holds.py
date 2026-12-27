@@ -136,7 +136,8 @@ def test_lifting_a_hold_for_work_says_what_it_frees() -> None:
     const esc = String, when = String, work = {id: "h", target: "ent_COMP", name: "Compressor 2", by: "kate", for_work: true};
     const row = commandRow({id: "c", target: "ent_FAN", action: "x", holds: [work]}, "Fan");
     console.log(JSON.stringify([holdScope(work, "ent_FAN"), holdScope(work, "ent_COMP"),
-      holdScope({...work, name: null}, "ent_FAN"), lifts(work, "adam"), lifts(work, "kate"), elsewhere(work, "ent_FAN"), elsewhere(work, "ent_COMP"), row]));"""
+      holdScope({...work, name: null}, "ent_FAN"), lifts(work, "adam"), lifts(work, "kate"),
+      elsewhere(work, "ent_FAN"), elsewhere(work, "ent_COMP"), row]));"""
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
     fan, comp, unnamed, other, own, note, none, row = json.loads(out.stdout)
     assert (fan, comp) == ("Compressor 2 and its parts are ", "This thing and its parts are ")
