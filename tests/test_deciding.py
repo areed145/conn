@@ -125,7 +125,10 @@ def test_a_value_that_relay_has_too_is_there_once(field: Field, monkeypatch: Any
     monkeypatch.setattr("tests.conftest.STATE", said)
     field.command["target"] = "lt-538b57c98d"
     monkeypatch.setattr("conn.readings.spaces", lambda n, ids: asyncio.sleep(0, {"lt-glcb": "field"}))
-    assert [x["component"] for x in page(field, "kate")["state"]].count("speed") == 0
+    field.readings = [reading("speed", 2), reading("load", 41)]
+    assert [(x["component"], x["value"]) for x in page(field, "kate")["state"]] == [("SPEED", "1"), ("load", "41 rpm")]
+    field.readings[0] |= {"stands": "past"}  # Relay knows nothing of limits: it would say that all is well
+    assert [(x["value"], x["quality"]) for x in page(field, "kate")["state"]] == [("2 rpm", "bad"), ("41 rpm", "good")]
 
 
 def test_a_token_that_is_someones_own_still_shows_the_command(field: Field) -> None:
