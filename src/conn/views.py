@@ -140,9 +140,9 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live
     values of what it is about, what Seer found when it looked into it (``investigation``), what earlier cases taught
-    (``lessons``), the ``queues`` somebody holds, for handing a step on, and, while its site is quiet, which site that is and
-    when it was last heard (``no_news``). That says ``cut_off`` too when the site works the case and Dispatch can't reach it,
-    so nothing here can answer it."""
+    (``lessons``), the ``queues`` somebody holds, for handing a step on, where there is a Helm the ``things`` it is about, by
+    name, to ask for a command on, and, while its site is quiet, which site that is and when it was last heard (``no_news``).
+    That says ``cut_off`` too when the site works the case and Dispatch can't reach it, so nothing here can answer it."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
@@ -155,9 +155,10 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         except NeighborError:  # they are only suggestions
             return []
 
-    timeline, state, quiet, roles, looked, learned = await asyncio.gather(
+    about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
+    timeline, state, quiet, roles, looked, (learned, called) = await asyncio.gather(
         told(), live(n, c.get("entities") or [], errors), quiet_sites(n), queues(), investigation(n, case_id, errors),
-        lessons(n, case_id, errors),
+        asyncio.gather(lessons(n, case_id, errors), names(n, about)),
     )
     site = case_site(c)
     no_news = None
@@ -166,7 +167,7 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     elif site in quiet and c.get("state") == "open":
         no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "lessons": learned,
-            "queues": roles, "errors": errors}
+            "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about], "errors": errors}
 
 
 async def offers(n: Neighbors, viewer: str) -> dict[str, Any]:

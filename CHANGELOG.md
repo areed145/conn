@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case on the phone links to what you can ask of the things it is about, where there is a Helm. A command asked for there says which case
+  it is for (#127), so Dispatch counts it in the case, and its own page links back. `request_command` takes `fields.case_id`, and
+  `GET /api/case/{id}` has `things`.
 - **I'm working on it**, pause and lift in the terminal console (#161): `w`, `p` and `l` on a thing's screen (`a` in Places), as the phone has
   them. Lifting someone else's work asks how you know that nobody is at it, in Approvals too, where Helm always refused it before.
 - A panel in **Trends** can be about a thing (#137): a freezer, a room or a well, with each of its readings, what watches it, and a chart
