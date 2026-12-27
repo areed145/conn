@@ -147,6 +147,15 @@ def test_a_callback_nobody_started_or_the_provider_refused(c: TestClient, provid
     assert COOKIE not in c.cookies
 
 
+def test_a_sign_in_that_takes_a_while_or_fails_still_leads_to_the_case(c: TestClient, provider: Provider) -> None:
+    """A case opened at night may wait for its passkey until somebody is awake (#167)."""
+    r = c.get("/login", params={"next": "/m/#/case/1"})
+    assert "Max-Age=3600" in r.headers["set-cookie"]
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    r = c.get("/login/callback", params={"error": "access_denied", "state": q["state"][0]})
+    assert r.status_code == 401 and 'href="/login?next=%2Fm%2F%23%2Fcase%2F1"' in r.text
+
+
 def test_two_tabs_sign_in_at_once(c: TestClient, provider: Provider) -> None:
     tabs = [parse_qs(urlsplit(c.get("/login", params={"next": f"/{i}"}).headers["location"]).query) for i in (1, 2)]
     for i, q in enumerate(tabs, 1):
