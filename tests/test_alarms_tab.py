@@ -133,12 +133,33 @@ def test_every_one_is_in_one_list_by_name() -> None:
         ("Attic is hot", "Above 110 °F", "Pages owner", "on trial"),
         ("Bedroom is cold", "Below 60 °F", "Opens a case for on-call", ""),
         ("Dispatch stopped", "Not working for 2 minutes", "Relay at lake pages adam itself", ""),
-        ("Door opened", "“… opened”", "One quiet page to on-call", ""),
         ("Front door open", "Open for 10 minutes", "Pages owner", ""),
+        ("Door opened", "“… opened”", "One quiet page to on-call", ""),
         ("Sigint alarms", "", "Opens a case for on-call", ""),
     ]
     away = A.rows_of(WHOLE | {"rules": [], "errors": {"dispatch": "no answer"}, "told": False})
     assert [r["who_hears"] for r in away] == ["", "", "Relay at lake pages adam itself", ""]
+
+
+def test_one_that_is_going_off_is_on_top() -> None:
+    now = [{"asset": "bedroom", "monitor": "limits:temperature", "since": "x", "stale": None}]
+    v = WHOLE | {"site": [SITE_ALARM | {"status": "review"}], "now": now}
+    first = A.rows_of(v)[0]
+    assert (first["title"], first["state"]) == ("Bedroom is cold", "going off, not watching")
+
+
+@needs_node
+def test_both_say_the_same_of_what_is_going_off() -> None:
+    now = [{"asset": "a", "monitor": "limits:p", "stale": None}, {"asset": "b", "monitor": "limits:p", "stale": "x"}]
+    for ask in (["a", "limits:p"], ["a", "silent:p"], ["a", None], ["b", "limits:p"], ["b", None], [None, None], ["c", None]):
+        assert W.going(ask[0], ask[1], now) == js(f"going(...{json.dumps(ask)}, {json.dumps(now)})"), ask
+    assert W.going("a", None, now) == "going off" and W.going("b", None, now) == "going off, no news"
+
+
+def test_a_rule_names_what_the_event_fills_in() -> None:
+    page = said(row("Door opened"), WHOLE)
+    assert "(name) opened" in page and "{data" not in page
+    assert W.filled("{data[action]} on {data[target]}") == "(action) on (target)" and W.filled(None) == ""
 
 
 def test_one_in_full_has_its_steps_and_its_original() -> None:

@@ -1,13 +1,22 @@
 from __future__ import annotations
 
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
 
+from conn import app as conn_app
 from conn import views
 from conn.app import Conn
 from conn.panels import build_panels, watches
 from conn.settings import Config
+from conn.tabs import JOINED, drawn
 
 from .conftest import CASE, FREEZER, SITES, TASK, Fake
+
+NODE = shutil.which("node")
 
 
 async def test_overview_draws_every_panel(conn: Conn, fake: Fake) -> None:
@@ -159,6 +168,59 @@ async def test_every_open_case_is_listed_the_oldest_too(conn: Conn, fake: Fake) 
     for p in build_panels(["undecided", "retrospectives"]):
         rows = await p.rows(conn.neighbors, "kate")
         assert len(rows) == 121 and rows[-1]["id"] == "case_1"
+
+
+async def test_the_most_urgent_case_comes_first_and_then_the_costliest(conn: Conn, fake: Fake) -> None:
+    """relay#350: thirty wells are down at one priority, and the operator goes to the one that loses the most."""
+    def case(name: str, priority: str, value: float | None = None, unit: str = "bbl/d") -> dict[str, object]:
+        loss = None if value is None else {"value": value, "unit": unit}
+        return CASE | {"id": name, "title": name, "priority": priority, "loss": loss}
+
+    fake.cases = [case("new", "normal"), case("small", "normal", 90), case("kilowatts", "normal", 9000, "kW"),
+                  case("big", "normal", 410), case("minor", "low", 5000),
+                  case("gas", "urgent"), case("old", "normal")]  # fmt: skip
+    for p in build_panels(["cases", "triage"]):
+        rows = await p.rows(conn.neighbors, "kate")
+        assert [r["id"] for r in rows] == ["gas", "big", "small", "new", "kilowatts", "old", "minor"]
+    lines = JOINED["cases"].lines
+    assert lines
+    drawn_ = {line.row["id"]: drawn("loss", line).plain for line in lines({"cases": rows}, False)}
+    assert drawn_["big"] == "410 bbl/d" and drawn_["new"] == ""
+
+
+async def test_a_persons_own_steps_are_in_the_same_order(conn: Conn, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Once an operator has accepted thirty wells, theirs is the list that says where to go first."""
+    lost = {"small": 90, "tiny": 45, "big": 310, "late": 1, "aside": 900}
+    fake.cases = [CASE | {"id": n, "title": n, "loss": {"value": v, "unit": "bbl/d"}} for n, v in lost.items()]
+    aside = {"kind": "deferred"}
+    steps = [TASK | {"id": f"t-{n}", "case_id": n, "priority": "normal", "escalated": n == "late",
+                     "aside": aside if n == "aside" else None} for n in ("late", "small", "tiny", "big", "aside")]  # fmt: skip
+    ask = conn.neighbors.get
+
+    async def get(name: str, path: str, **query: object) -> object:
+        return steps if path == "/work" else await ask(name, path, **query)
+
+    monkeypatch.setattr(conn.neighbors, "get", get)
+    [work] = build_panels(["work"])
+    rows = await work.rows(conn.neighbors, "kate")
+    assert [r["case"] for r in rows] == ["late", "big", "small", "tiny", "aside"] and rows[1]["loss"]["value"] == 310
+    lines = JOINED["cases"].lines
+    assert lines
+    got = [(line.cells["title"], drawn("loss", line).plain) for line in lines({"work": rows, "cases": fake.cases}, False)]
+    assert got[:2] == [("late", "1 bbl/d"), ("big", "310 bbl/d")]
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_the_phone_says_what_a_case_is_losing() -> None:
+    assert NODE
+    page = (Path(conn_app.__file__).parent / "static" / "mobile.html").read_text()
+    found = re.search(r"^function priority\(c\).*$", page, re.M)
+    assert found
+    script = f"""const esc = String; {found[0]}
+      console.log(priority({{priority: "high", loss: {{value: 1230, unit: "bbl/d"}}}}) + "|" + priority({{priority: "high"}}));"""
+    got = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
+    with_loss, without = got.split("|")
+    assert "losing 1,230 bbl/d" in with_loss and "high priority" in with_loss and "losing" not in without
 
 
 async def test_every_piece_has_its_health_and_where_to_open_it(conn: Conn, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:

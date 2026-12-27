@@ -44,6 +44,16 @@ HEARS = {"id": "trigger:sigint-alarms", "kind": "trigger", "name": "sigint-alarm
          "change": None, "title": "{data[summary]}", "message": ""}  # fmt: skip
 
 
+EVENTS: list[dict[str, Any]] = [
+    {"asset": "bedroom", "monitor": "limits:temperature", "start": "2026-12-20T08:00:00Z", "open": True},
+    {"asset": "bedroom", "monitor": "silent:temperature", "start": "2026-12-19T08:00:00Z", "open": False},
+    {"asset": "attic", "monitor": "limits:temperature", "start": "x", "open": True, "sent": False},  # on trial
+    {"asset": "well", "monitor": "limits:p", "start": "x", "open": True, "suppressed": {"mode": "workover"}},
+    {"asset": "hewie", "monitor": "limits:p", "start": "x", "open": True, "suppressed": {"mode": "a", "until": "y"},
+     "stale_since": "z"},
+]  # fmt: skip
+
+
 class Owners:
     """Lattice, Sigint and Dispatch, as far as an alarm goes."""
 
@@ -60,6 +70,7 @@ class Owners:
             ("GET", "lattice/api"): {"namespaces": [{"name": n} for n in THINGS]},
             **{("GET", f"lattice/api/ns/{n}/entities"): {"entities": rows} for n, rows in THINGS.items()},
             ("GET", "sigint/ops/alarms"): [KEPT, KEPT | {"id": "other"}],
+            ("GET", "sigint/ops/events"): [e for e in EVENTS if e["open"] or r.url.params.get("open") != "true"],
             ("GET", "sigint/ops/alarms/door-open"): KEPT,
             ("GET", "sigint/ops/readings"): {"entity": "lt-door", "readings": []},
             ("POST", "sigint/ops/alarms/try"): {"times": []},
@@ -110,6 +121,16 @@ def test_what_a_thing_has_and_who_can_hear(c: TestClient, owners: Owners) -> Non
     assert ("GET", "dispatch/api/triggers", {"subject": "sigint.lake.alert.opened"}, None) in owners.calls
     c.get("/api/hears?site=hewie")
     assert ("GET", "dispatch/api/triggers", {"subject": "sigint.hewie.alert.opened"}, None) in owners.calls
+
+
+def test_what_is_going_off_is_open_and_told(c: TestClient, owners: Owners) -> None:
+    got = c.get("/api/going-off").json()
+    assert [(x["asset"], x["monitor"], x["stale"]) for x in got["going_off"]] == [
+        ("bedroom", "limits:temperature", None), ("hewie", "limits:p", "z")]  # fmt: skip
+    assert owners.calls[-1][2] == {"open": "true"}
+    owners.answers["GET", "sigint/ops/events"] = httpx.Response(500)
+    got = c.get("/api/going-off").json()  # that nothing is said doesn't mean that nothing goes off
+    assert got["going_off"] is None and "sigint" in got["error"]
 
 
 def test_the_modes_an_alarm_can_apply_in(c: TestClient, owners: Owners) -> None:

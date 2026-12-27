@@ -61,14 +61,50 @@ function saysPieceHeard(p, v) {
   return on.length ? on.map(r => saysHearing(r)).join(". ") : through.length ? "Nobody: what tells people about it is off" : "Nobody: Dispatch has no trigger for it";
 }
 
-/* Every one in one list, by name. Where each came from makes no difference to a person looking for the one that went off. */
-function cards(v) {
-  const made = v.alarms.map(a => [titled(a), card("alarm/" + encodeURIComponent(a.id), titled(a), [readable(() => saysWhen(a.alarm, a.unit, a.conditions, a.tag), UNREAD),
-    v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)], saysStage(a))]);
-  const site = v.site.map(g => [siteTitle(g), card("site-alarm/" + encodeURIComponent(g.id), siteTitle(g), [text(g.settings.summary) && saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g))]);
-  const rules = v.rules.map(r => [wordy(r.name), card("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off")]);
-  const pieces = (v.pieces || []).map(p => [p.title, card("piece/" + encodeURIComponent(p.id), p.title, [saysPiece(p), saysPieceHeard(p, v)], p.on ? p.status === "stopped" ? "stopped now" : "" : "off")]);
-  return [...made, ...site, ...rules, ...pieces].sort(([a], [b]) => a.localeCompare(b, undefined, {numeric: true})).map(([, html]) => html).join("");
+/* Every one that there is, as a row: its name, what to show under it, how it stands, and what a search looks in. ``same`` is the same
+   for one kind of alarm on many things: what it says without the thing's name. When it doesn't name it, it can differ in a number, and its settings have to be the same. */
+function rowsOf(v) {
+  const row = (to, title, meta, state, more = {}) => {
+    const states = [more.now, state].filter(Boolean);  // one that is only partly watched can go off too
+    return {title, meta: meta.filter(Boolean), states, on: !!more.now, html: card(to, title, meta, ...states), ...more};
+  };
+  const now = v.now || [], whole = s => new RegExp(`(^|[^\\p{L}\\p{N}])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu");
+  const made = v.alarms.map(a => row("alarm/" + encodeURIComponent(a.id), titled(a), [readable(() => saysWhen(a.alarm, a.unit, a.conditions, a.tag), UNREAD),
+    v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)], saysStage(a), {thing: bare(a.name), now: going(a.asset, null, now)}));
+  const site = v.site.map(g => {
+    const title = siteTitle(g), thing = bare(g.name), cut = thing ? title.replace(whole(thing), "$1") : title, named = cut !== title;
+    const {summary, ...set} = g.settings, says = (named ? cut : title.replace(/\d+/g, "")).replace(/\s+/g, " ").replace(/^[\s:,·-]+|[\s:,·-]+$/g, "");
+    return row("site-alarm/" + encodeURIComponent(g.id), title, [text(g.settings.summary) && saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g), {thing: thing || title, says, now: going(g.asset, g.monitor, now), same: [g.monitor, says, named ? "" : JSON.stringify(set)].join("\n")});
+  });
+  const rules = v.rules.map(r => row("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off", {rule: true}));
+  const pieces = (v.pieces || []).map(p => row("piece/" + encodeURIComponent(p.id), p.title, [saysPiece(p), saysPieceHeard(p, v)], p.on ? "" : "off", {now: p.on && p.status === "stopped" ? "stopped now" : ""}));
+  return [...made, ...site, ...rules, ...pieces].sort((a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}));
+}
+/* The rows by name: those going off, the others, and apart from both the rules that say who hears. Where an alarm came from makes no
+   difference to a person looking for the one that went off. The same alarm on many things is one card that opens. */
+const MANY = 4, MOST = 100;  // things that make it many, and cards that one search shows
+function cards(rows, find = "") {
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const got = rows.filter(r => { const said = [r.title, r.thing, ...r.states, ...r.meta].join(" ").toLowerCase(); return words.every(w => said.includes(w)); });
+  const part = (name, some, note = "") => some.length ? `<h2>${name} (${some.length})</h2>${note}${words.length ? some.slice(0, MOST).map(r => r.html).join("") + (some.length > MOST ? `<p class="note">and ${some.length - MOST} more: say more of its name</p>` : "") : byKind(some)}` : "";
+  return part("Going off now", got.filter(r => r.on)) + part("Alarms", got.filter(r => !r.on && !r.rule))
+    + part("Who is told", got.filter(r => r.rule), `<p class="note">Each of these tells someone when it hears something, such as one of the alarms above.</p>`);
+}
+function byKind(rows) {
+  const kinds = new Map();
+  for (const r of rows) if (r.same) kinds.set(r.same, [...(kinds.get(r.same) || []), r]);
+  const seen = new Set();
+  return rows.map(r => {
+    const all = r.same ? kinds.get(r.same) : [];
+    if (all.length < MANY) return r.html;
+    if (seen.has(r.same)) return "";
+    seen.add(r.same);
+    const one = i => { const said = new Set(all.map(x => x.meta[i] || "")); return said.size === 1 ? [...said][0] : ""; };
+    const states = new Map();
+    for (const s of all.flatMap(x => x.states)) states.set(s, (states.get(s) || 0) + 1);
+    const meta = [`${all.length} things: ${all.slice(0, 3).map(x => x.thing).join(", ")}${all.length > 3 ? "…" : ""}`, one(0), one(1)].filter(Boolean);
+    return `<details class="card many"><summary><b>${esc(all.every(x => x.title === r.title) ? r.title : upperFirst(r.says || r.title))}</b><span class="meta">${meta.map(x => `<span>${esc(x)}</span>`).join("")}${chips(...[...states].map(([s, n]) => n === all.length ? s : `${n} ${s}`))}</span></summary>${all.map(x => x.html).join("")}</details>`;
+  }).join("");
 }
 
 /* The times to pick from, with the one in use as its owner writes it: 1d takes the place of 1D. */
@@ -155,11 +191,12 @@ async function siteAlarmView(id) {
   if (has("silent_after")) add("silent_after", "No reading for", choose("silent_after", some, s.silent_after));
   if (has("horizon")) add("horizon", "Looks ahead", choose("horizon", some, s.horizon));
   add("summary", "What the page says", input("summary", s.summary || "", `maxlength="200"`) + (shown.includes("low") || shown.includes("high") ? `<p class="note">If it names a limit that you change, change it here too.</p>` : ""));
-  main.innerHTML = `<h1>${esc(siteTitle(g))}</h1><p class="meta">${priority(g)}${chips(watching(g))}${changedBy(g)}</p>
+  main.innerHTML = `<h1>${esc(siteTitle(g))}</h1><p class="meta">${priority(g)}<span id="going"></span>${chips(watching(g))}${changedBy(g)}</p>
     ${g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}${g.pending ? `<div class="card"><p>The change counts from Sigint's next look.</p></div>` : ""}
     ${saidCard([["Goes off when", saysSite(g)], ["The original", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
       ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
     ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) + stepsFor(g, v, processes) : ""}${butRelay(v.errors)}${fields.join("")}${buttons(g, true)}`;
+  sayGoing(g.asset, g.monitor);
   wire("alarm", g, () => {
     const now = {};
     for (const k of shown) {
