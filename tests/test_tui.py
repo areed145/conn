@@ -187,6 +187,23 @@ async def test_a_key_while_the_tabs_are_added_does_no_harm(console: Any, monkeyp
         assert app.info and len(app.tabs) == 8
 
 
+async def test_what_is_still_under_way_as_the_console_closes_does_no_harm(console: Any, monkeypatch: Any) -> None:
+    """A tab change that waited, or an answer that came late, found no screen, and the console ended in an error (#215, #222)."""
+    app = console()
+    async with app.run_test(size=(120, 50)) as p:
+        await settle(app, p)
+    app._tab_changed()
+    app._redraw()
+
+    async def away(*_: Any, **__: Any) -> Any:
+        raise Unreachable("no answer")
+
+    monkeypatch.setattr(app.server, "get", away)
+    await ConnConsole._fetch.__wrapped__(app, "work", "k", "/api/case/c", str)  # type: ignore[attr-defined]
+    app.info = {}
+    await asyncio.wait_for(ConnConsole.start.__wrapped__(app), 2)  # type: ignore[attr-defined]
+
+
 async def test_one_panel_that_cant_be_read_doesnt_hold_up_the_others(console: Any, fake: Fake) -> None:
     fake.holds = [{"id": "hold_1", "site": "lake", "by": "kate", "reason": ""}]
     app = console(["commands", "holds"], tab="approvals")
