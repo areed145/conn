@@ -582,7 +582,9 @@ def command_view(v: Row) -> RenderableType:
     if said := took_effect(c.get("confirmation") or {}):
         out.append(said)
     for h in c.get("holds") or []:
-        on = "" if h.get("command_id") else " with everything " + (f"at {h['site']}" if h.get("site") else "to this thing")
+        it = "this thing" if h.get("target") == c.get("target") else h.get("name") or h.get("target")
+        site = f"everything at {h['site']}" if h.get("site") else "everything to this thing"
+        on = "" if h.get("command_id") else " with " + (f"{it} and its parts" if h.get("for_work") else site)
         out.append(Text(on_hold(h, on), style=WARN))
     out += [Text(""), grid(*rows)]
     if c.get("params"):
