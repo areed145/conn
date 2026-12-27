@@ -282,7 +282,8 @@ async function readNow(id, entities) {
   if (got.state && had && (got.errors || {}).sigint) {  // Relay's are new, and Sigint's the ones there were
     const same = (a, b) => a.entity === b.entity && String(a.component).replaceAll("_", " ").toLowerCase() === String(b.component).toLowerCase();
     const old = agedNow().filter(v => v.from === "sigint");
-    rows = [...old.filter(v => v.quality === "bad"), ...got.state.filter(v => !old.some(o => same(v, o))), ...old.filter(v => v.quality !== "bad")];
+    const alarms = old.filter(v => v.quality === "bad"), relay = got.state.filter(v => !alarms.some(o => same(v, o)));
+    rows = [...alarms, ...relay, ...old.filter(o => o.quality !== "bad" && !relay.some(v => same(v, o)))];
   }
   latest = {id, rows, errors: got.errors, read: Date.now()};
   at.innerHTML = valuesNow(id, []);
