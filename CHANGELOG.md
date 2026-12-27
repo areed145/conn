@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Shelve its alarm** and **Put the repair off** on a case on the phone (areed145/relay#54, areed145/relay#68). Shelving takes a time and a
+  reason, and putting off a day, a reason and the limits that hold until then. The case says until when, why and by whom, and can be taken
+  up again. An alarm a person made can be shelved on its own page too. **Shelved and put off** (`#/aside`, and the `aside` panel) lists all of
+  it, and a handover shows it to the next person. It needs a Dispatch with `GET /shelved`.
 - **Part of another** lists the other open cases to pick from, those that opened nearest in time first, on the phone and in the terminal
   (#77). It asked for the other case's id.
 - An alarm on a place, such as a room, offers the place's own modes when it is changed (#177).

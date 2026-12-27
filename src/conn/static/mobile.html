@@ -149,8 +149,9 @@
 <script src="/static/push.js"></script>
 <script src="/static/reach.js"></script>
 <script src="/static/places.js"></script>
+<script src="/static/aside.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/commands (what waits, is on hold or ran, commands.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -212,6 +213,7 @@ function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.t
 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
+  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", resume_case: "It's back", return_alarm: "It's back",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back",
   write_retrospective: "Kept", skip_retrospective: "Nothing to learn, then", change_retrospective_rule: "Saved", restore_retrospective_rule: "As the site has it again"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
@@ -333,6 +335,7 @@ function scope(h) {
     list("Steps", (h.tasks || []).map(t => `<div><span>${esc(t.title)}<span class="label">${esc(t.case_title)}</span></span>${due(t)}</div>`)) +
     list("Commands waiting for approval", (h.commands || []).map(c => `<div><span><a href="#/command/${encodeURIComponent(c.id)}">${esc(c.action)}</a><span class="label">${esc(c.detail || c.reason)}</span></span>
       ${h.state === "accepted" ? `<span class="chip ${c.state === "moved" ? "" : "normal"}">${esc(c.state)}</span>` : ""}</div>`)) +
+    list("Shelved or put off, so it won't ring", (h.aside || []).map(a => `<div><span>${toCase(a.case_id, a.title)}<span class="label">${esc(a.reason)}${(a.limits || []).length ? `<br>Until then: ${a.limits.map(esc).join("; ")}` : ""}</span></span><span class="label">until ${when(a.until)}</span></div>`)) +
     ((h.problems || []).length ? `<p class="err">${h.problems.map(esc).join("<br>")}</p>` : "");
 }
 function offers(rows) {
@@ -403,7 +406,7 @@ async function home() {
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
-      : `<p class="note">Nothing to triage.</p>`) + `<nav class="card pieces go">${[["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
+      : `<p class="note">Nothing to triage.</p>`) + `<nav class="card pieces go">${[["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["aside", "Shelved and put off"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
   onCallWarning(); commandsLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
@@ -426,6 +429,7 @@ async function caseView(id) {
     <p class="meta">${priority(c)}<span>${esc(c.state)}${c.triage ? " · " + esc(c.triage) : ""}</span>
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
+    ${asideCard(c, away)}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
     ${open ? learned(v.lessons) : ""}
@@ -455,6 +459,7 @@ async function caseView(id) {
         <datalist id="queues">${(v.queues || []).map(q => `<option value="${esc(q)}">`).join("")}</datalist>
         <textarea id="told" data-typed="told ${now}" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
+    ${asideForms(c, away)}
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
@@ -468,7 +473,7 @@ async function caseView(id) {
     ["class", "role", "aria-modal", "aria-label"].forEach(a => answer.firstElementChild.removeAttribute(a));
     document.getElementById("gist").remove(); document.getElementById("see").parentElement.remove();
   };
-  wireLookBack(c);
+  wireLookBack(c); wireAside(c);
   if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
@@ -546,6 +551,7 @@ async function route() {
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
     else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && decodeURIComponent(part));
     else if (kind === "commands") await commandsView();
+    else if (kind === "aside") await asideView();
     else if (kind === "places") await placesView();
     else if (kind === "alarms") await alarmList();
     else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));
@@ -565,7 +571,7 @@ fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #deferring:not([hidden])") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
 </script>
 </body>
 </html>

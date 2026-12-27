@@ -22,7 +22,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, alarms, processes, reach, views
+from . import __version__, alarms, aside, processes, reach, views
 from .actions import ACTIONS, act
 from .live import Live
 from .neighbors import NeighborError, Neighbors
@@ -235,6 +235,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One handover from Dispatch, with who is looking at it."""
         h = await one(c.neighbors.as_person(who.token).get("dispatch", f"/handovers/{handover_id}"))
         return {"viewer": who.name or cfg.viewer, "handover": h}
+
+    @app.get("/api/aside")
+    async def set_aside(who: Looking) -> dict[str, Any]:
+        """The shelved alarms and the repairs put off, from Dispatch. Each is null when that is too old to say."""
+        return await one(aside.listing(c.neighbors.as_person(who.token)))
 
     @app.get("/api/reach")
     async def ways(who: Looking, viewer: str | None = None) -> Any:

@@ -40,6 +40,8 @@ def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, A
         what = f"{step}: {why}" if why else str(step)
     if kind in ("work.task.completed", "work.task.handed_off") and data.get("assignee"):  # someone else did it
         what = f"{what} ({data['assignee']} had it)".strip()
+    if kind in ("work.alarm.shelved", "work.case.deferred"):  # why says more than the case's own title
+        what = data.get("reason") or what
     by = data.get("by") or data.get("person") or data.get("actor") or src.get("service")
     if kind.startswith("work.page.") and data.get("to"):  # who was told matters more than who told them
         by = "to " + ", ".join(map(str, data["to"]))
