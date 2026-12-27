@@ -450,6 +450,11 @@ async def test_a_console_that_only_looks_makes_none(console: Any) -> None:
 LID = {"entity": "lt-binary_sensor.lid", "role": "lid"}
 
 
+def drawn(app: ConnConsole, form: Maker, at: str) -> bool:
+    """Whether the form is all there again after a change to its conditions: the last thing it does is to go to a line."""
+    return app.screen is form and not form.redrawing and app.focused is not None and app.focused.id == at
+
+
 async def add_the_lid(p: Pilot[Any], app: ConnConsole, form: Maker) -> Condition:
     form.query_one("#also", Button).press()
     await until(p, lambda: isinstance(app.screen, Pick))
@@ -476,7 +481,7 @@ async def test_a_condition_is_added_changed_and_left_out(console: Any, pieces: M
         one.query_one("#not", Select).value = True
         await p.pause(0.05)
         one.query_one("#done", Button).press()
-        await until(p, lambda: app.screen is form and form.query("#more-0") and form.query("#join #label"))
+        await until(p, lambda: drawn(app, form, "also"))
         assert str(form.query_one("#more-0", Button).label) == "Unless Chest Freezer lid on or open ›"
         above = {"entity": "lt-sensor.freezer", "role": "temperature", "high": 10, "on_delay": "10min"}
         lid = LID | {"high": 0.5, "holds": True}
@@ -493,7 +498,8 @@ async def test_a_condition_is_added_changed_and_left_out(console: Any, pieces: M
         app.screen.query_one("#lasting", Select).value = "30min"
         await p.pause(0.05)
         app.screen.query_one("#done", Button).press()
-        await until(p, lambda: app.screen is form and "30 min" in str(form.query_one("#more-0", Button).label))
+        await until(p, lambda: drawn(app, form, "more-0"))
+        assert "30 min" in str(form.query_one("#more-0", Button).label)
         assert D.alarm_of(form.draft)["conditions"] == {"any": [above, lid | {"on_delay": "30min"}]}
         # it is tried and turned on as that
         form.query_one("#try", Button).press()
@@ -505,7 +511,8 @@ async def test_a_condition_is_added_changed_and_left_out(console: Any, pieces: M
         form.query_one("#more-0", Button).press()
         await until(p, lambda: isinstance(app.screen, Condition) and app.screen.query("#drop"))
         app.screen.query_one("#drop", Button).press()
-        await until(p, lambda: app.screen is form and not form.query("#more-0"))
+        await until(p, lambda: drawn(app, form, "also"))
+        assert not form.query("#more-0")
         alarm = D.alarm_of(form.draft)
         assert "conditions" not in alarm
         assert alarm["limit"] == {"high": 10, "on_delay": "10min"} and alarm["role"] == "temperature"
