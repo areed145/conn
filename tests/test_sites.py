@@ -40,3 +40,11 @@ async def test_no_news_is_from_the_site_it_is_about(conn: Conn, fake: Fake) -> N
     fake.sites = [SITES[0] | {"site": "harbor", "status": "quiet"}]
     got = await views.case(conn.neighbors, "case_9")
     assert got["no_news"]["site"] == "harbor"
+
+
+async def test_that_a_site_is_quiet_is_news_of_the_one_that_noticed(conn: Conn, fake: Fake) -> None:
+    fake.sites = [SITES[0] | {"site": "harbor", "status": "quiet"}]
+    fake.cases[0] |= {"data": {"_source": HUB | {"service": "relay"}}}
+    got = await views.case(conn.neighbors, "case_9")
+    assert (got["case"]["site"], got["no_news"]) == ("harbor", None)
+    assert all("no_news_since" not in r for r in (await conn.panel("cases"))["rows"])
