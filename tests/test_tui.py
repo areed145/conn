@@ -333,8 +333,10 @@ def test_what_happened_is_in_words() -> None:
             rich.print(command_view({"command": {}, "timeline": [m]}))
         return got.get()
 
-    assert "start  command requested  kate" in said(kind="control.command.requested", what="start", by="kate")
-    assert "case closed" in (closed := said(kind="work.case.closed", what="", by="")) and "work.case" not in closed
+    asked = said(kind="control.command.requested", says="command requested", what="start", by="kate")
+    assert "start  command requested  kate" in asked
+    closed = said(kind="work.case.closed", says="case closed", what="", by="")
+    assert "case closed" in closed and "work.case" not in closed
 
 
 async def test_an_action_asks_first_and_goes_to_the_owner(console: Any, fake: Fake) -> None:

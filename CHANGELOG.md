@@ -145,6 +145,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "What happened" on the phone is in the terminal's words, "alert opened" where it said `sigint.alert.opened`, and a case says "waits for triage"
+  or "open, accepted", there and in the terminal, where it said "open · pending" (#204).
 - Home in the terminal counts one new case once (#206). It said "1 case waits for triage" and "1 task for you" about the same step.
 - A case that affects more things than Lattice lists says "500 or more", on the phone and in the terminal (areed145/relay#349). It said 500,
   as if that were the count. It needs a Dispatch that gives `impact_truncated`.

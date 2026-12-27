@@ -18,6 +18,21 @@ from .panels import case_site, components, cut_off, holds, quiet_sites
 from .readings import beside, measured, readings
 
 
+def happening(kind: Any) -> str:
+    """A message's kind in words: ``control.command.requested`` is a command requested, whichever piece said it."""
+    return " ".join(str(kind or "").split(".")[1:]).replace("_", " ") or str(kind or "")
+
+
+OUTCOME = {"accepted": "accepted", "declined": "a false alarm", "merged": "part of another case"}  # of triage
+
+
+def standing(c: dict[str, Any]) -> str:
+    """Where a case stands, in words, for the phone and the terminal alike."""
+    if c.get("state") == "open" and c.get("triage") == "pending":
+        return "waits for triage"
+    return ", ".join(x for x in (str(c.get("state") or ""), OUTCOME.get(str(c.get("triage")), "")) if x)
+
+
 def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, Any]:
     """One message as a line of what happened. ``steps`` is what the case's steps are called, by task id."""
     raw = m.get("data")
@@ -57,6 +72,7 @@ def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, A
     return {
         "time": m.get("time"),
         "kind": m.get("kind"),
+        "says": happening(m.get("kind")),
         "site": src.get("site"),
         "service": src.get("service"),
         "what": what,
@@ -183,7 +199,8 @@ def _asked(c: dict[str, Any]) -> dict[str, Any] | None:
 
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
-    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the ``reading``
+    """A case from Dispatch (with the alerts it holds and what it affects), where it stands in words
+    (``says``), its chain, what Seer said about it, the ``reading``
     it opened on, the live values of what it is about, what Seer found when it looked
     into it (``investigation``), what earlier cases taught (``lessons``), the ``queues`` somebody holds, for handing a step on,
     where there is a Helm the ``things`` it is about, by name, to ask for a command on, the command its step ``asked`` Helm for
@@ -223,7 +240,7 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         no_news = {"site": c["copied"].get("site"), "since": c["copied"].get("heard"), "cut_off": True}
     elif site in quiet and c.get("state") == "open":
         no_news = {"site": site, "since": quiet[site]}
-    return {"case": c, "reading": measured(c), "timeline": timeline, "state": state,
+    return {"case": c, "says": standing(c), "reading": measured(c), "timeline": timeline, "state": state,
             "no_news": no_news, "investigation": looked, "lessons": learned,
             "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
             "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}

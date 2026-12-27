@@ -76,7 +76,6 @@
   ol.timeline li { padding: 8px 0 8px 18px; border-left: 2px solid var(--line); position: relative; font-size: 14px; }
   ol.timeline li::before { content: ""; position: absolute; left: -6px; top: 14px; width: 10px; height: 10px; border-radius: 50%;
                            background: var(--accent); }
-  ol.timeline .k { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--muted); }
   textarea, input { width: 100%; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
                     padding: 10px 12px; font: 15px "DM Sans", sans-serif; margin: 6px 0; }
   select { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
@@ -360,8 +359,8 @@ function investigation(v, id) {
 }
 function timeline(rows) {
   if (!rows.length) return "";
-  return `<h2>What happened</h2><div class="card"><ol class="timeline">` + rows.map(m => `<li><span class="k">${esc(m.kind)}</span><br>
-    ${esc(m.what)} ${m.by ? `<span class="label">${esc(m.by)} · ${when(m.time)}</span>` : `<span class="label">${when(m.time)}</span>`}</li>`).join("") + `</ol></div>`;
+  return `<h2>What happened</h2><div class="card"><ol class="timeline">` + rows.map(m => `<li>${esc(m.what || m.says)}
+    <span class="label">${[m.what && esc(m.says), esc(m.by), when(m.time)].filter(Boolean).join(" · ")}</span></li>`).join("") + `</ol></div>`;
 }
 function errors(e) { const k = Object.keys(e || {}); return k.length ? `<p class="err">${k.map(x => esc(x + ": " + e[x])).join("<br>")}</p>` : ""; }
 
@@ -494,7 +493,7 @@ async function caseView(id) {
   // Who has the step now: a note to hand it on is for this moment, and isn't put back once it changed hands.
   const now = step ? esc([step.id, step.state, step.assignee, step.queue, step.offer && step.offer.handover_id].map(x => x || "-").join(" ")) : "";
   main.innerHTML = `<h1>${esc(c.title)}</h1>
-    <p class="meta">${priority(c)}<span>${esc(c.state)}${c.triage ? " · " + esc(c.triage) : ""}</span>
+    <p class="meta">${priority(c)}<span>${esc(v.says)}</span>
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
     ${asideCard(c, away)}
