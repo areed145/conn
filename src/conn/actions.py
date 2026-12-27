@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import quote
 
 from .alarms import PATIENCE
-from .neighbors import Neighbors
+from .neighbors import REFUSALS, NeighborError, Neighbors
 from .reach import PATIENCE as REACH_PATIENCE
 
 DRAFTING = 150.0  # seconds: Seer asks its model twice, and a local one is slow
@@ -139,6 +139,21 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+async def of_case(n: Neighbors, case_id: Any) -> dict[str, str]:
+    """What ties a command to the case it was asked for: the case, and the correlation its other messages carry. A case that
+    Dispatch doesn't know is refused. When Dispatch doesn't answer, the command still names its case."""
+    if not case_id:
+        return {}
+    said = {"case_id": str(case_id)}
+    try:
+        case = await n.get("dispatch", f"/cases/{quote(str(case_id), safe='')}")
+    except NeighborError as e:
+        if e.status in REFUSALS:
+            raise
+        return said
+    return said | ({"correlation": str(case["correlation"])} if case.get("correlation") else {})
+
+
 async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields: dict[str, Any]) -> Any:
     if action not in ACTIONS:
         raise LookupError(f"no action {action!r} (have: {', '.join(ACTIONS)})")
@@ -171,7 +186,8 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         if not isinstance(params := fields.get("params") or {}, dict):
             raise ValueError("fields.params is a map of names to values")
         return await n.post(neighbor, path, {"target": target, "action": str(fields["action"]), "params": params,
-                                             "requested_by": viewer, "reason": str(fields.get("reason") or "")})
+                                             "requested_by": viewer, "reason": str(fields.get("reason") or "")}
+                            | await of_case(n, fields.get("case_id")))
     if action == "hold":
         scope = HOLDS.get(str(fields.get("on") or "command"))
         if scope is None or not target:

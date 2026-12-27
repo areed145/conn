@@ -65,6 +65,7 @@ async function commandView(id) {
     ${holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h)}${holdWords(h)}</p>
       ${liftBox(h, i, v.viewer)}</div>`).join("")}
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
+    ${c.case_id ? `<p class="note">Asked for ${caseLink(c.case_id, "a case")}.</p>` : ""}
     ${waits ? `<div class="actions">${holds.length ? "" : `<button class="primary" id="approve">Approve</button>`}${mine ? `<button id="withdraw">Withdraw</button>` : `<button id="reject">Reject</button>`}
       ${c.holds ? `<button id="pause">Pause</button>` : ""}</div>
       ${mine ? "" : whyBox("reject", "Why shouldn't it run?", "Reject it")}${whyBox("pause", "Why? You can leave this empty", "Pause this command")}` : ""}
@@ -137,11 +138,19 @@ function refusals(actions) {  // why some can't be asked for now, each reason on
   return [...why].map(([r, verbs]) => `${verbs.join(", ")}: ${r}`);
 }
 
-async function thingView(id) {  // one thing: its last value, what can be asked of it, and what was
+/* From a case to what can be asked of the things it is about. What is asked for there says which case it is for. */
+const caseLink = (id, words) => `<a href="#/case/${encodeURIComponent(id)}">${words}</a>`;
+function toAsk(things, caseId) {
+  if (!(things || []).length) return "";
+  return `<h2>Ask for a command</h2><div class="card">${things.map(t =>
+    `<p><a href="#/thing/${encodeURIComponent(t.id)}/${encodeURIComponent(caseId)}">${esc(t.name || t.id)}</a></p>`).join("")}</div>`;
+}
+
+async function thingView(id, forCase = "") {  // one thing: its last value, what can be asked of it, and what was
   const here = turn, v = await api("/api/thing/" + encodeURIComponent(id));
   const works = await helmHere() && !v.errors.helm && !v.holds.some(h => h.for_work && h.by === v.viewer);
   if (here !== turn) return;
-  main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${values(v.state)}
+  main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${forCase ? `<p class="note">What you ask for here is for the case. ${caseLink(forCase, "Back to it")}</p>` : ""}${values(v.state)}
     ${v.holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h)}${holdWords(h)}</p>
       ${liftBox(h, i, v.viewer)}</div>`).join("")}
     ${v.actions.length ? `<h2>Ask for</h2><div class="actions">${v.actions.map((a, i) => `<button id="do-${i}"${a.allowed ? "" : " disabled"}>${esc(verbOf(a.action))}</button>`).join("")}</div>
@@ -165,7 +174,7 @@ async function thingView(id) {  // one thing: its last value, what can be asked 
       const params = {};
       try { (a.params || []).forEach((p, i) => params[p.name] = paramValue(p, document.getElementById("param-" + i).value)); }
       catch (e) { return toast(e.message); }
-      ask(v.id, a, document.getElementById("for").value.trim(), params);
+      ask(v.id, a, document.getElementById("for").value.trim(), params, forCase);
     };
   });
   askLift(v.holds, v.viewer);
@@ -175,13 +184,13 @@ async function thingView(id) {  // one thing: its last value, what can be asked 
 }
 // Asked for, and approved too where your own yes is enough: only if the page said so before the tap, and Helm still says it. Then its
 // page, with the proof.
-async function ask(target, a, reason, params = {}) {
+async function ask(target, a, reason, params = {}, forCase = "") {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
   acting = true; turn++;  // as in act: no redraw until it is answered
   try {
     const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
     let c;
-    try { c = await send("request_command", target, {action: a.action, reason, params}); }
+    try { c = await send("request_command", target, {action: a.action, reason, params, ...(forCase ? {case_id: forCase} : {})}); }
     catch (e) { toast(e.message); return route(); }
     try { if (alone(a) && c.state === "pending" && alone(c)) await send("approve_command", c.id, {}); }
     catch (e) { toast(e.message); }  // it waits, and its page says so
