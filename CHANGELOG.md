@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case page lists an alarm that two systems raise, such as Sigint and a field's control system, once under *Set off with it*, and its second
+  alert under *Seen a second way* (areed145/relay#347). It needs a Dispatch that says `joined: same`; an older one says nothing new.
 - **Part of another** lists the other open cases to pick from, those that opened nearest in time first, on the phone and in the terminal
   (#77). It asked for the other case's id.
 - An alarm on a place, such as a room, offers the place's own modes when it is changed (#177).
