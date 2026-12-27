@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
-from .console import Row
+from .errors import Row
 
 UNREAD = "Sigint has it, but this console can't read it"
 TIMES = {"0min": "At once"}

@@ -62,13 +62,19 @@ The four on how a person is reached are always on the viewer, whatever `target` 
 ## An alarm has two owners
 
 An alarm a person makes on the phone is two things under one id: the alarm, in Sigint, and who hears about it, a recipient
-rule in Dispatch. Each has its own action, and the page sends them in this order:
+rule in Dispatch. Each has its own action, and Conn sends them in this order, for the phone and the terminal alike
+(`src/conn/alarm_draft.py`):
 
-1. **Both are checked** (`dry_run`), so a refusal comes before anything has changed. If another alarm has the id, the page
+1. **Both are checked** (`dry_run`), so a refusal comes before anything has changed. If another alarm has the id, Conn
    tries the next one (`front-door-open-2`).
 2. **Who hears is saved first**, so the alarm is never on with the wrong people told.
-3. **Then the alarm.** If Sigint refuses it after all, the page puts who hears back as it was. If Sigint doesn't answer, the
-   alarm may be on, so who hears stays and the page says to save it again, which changes nothing that was saved.
+3. **Then the alarm.** If Sigint refuses it after all, Conn puts who hears back as it was. If Sigint doesn't answer, the
+   alarm may be on, so who hears stays and Conn says to save it again, which changes nothing that was saved.
+
+Conn keeps no half-made alarm, so the phone's page holds the draft and sends it along to `POST /api/alarms/save`, in two steps: `check`
+is the first of the three above, and `send` the other two. The try is in the page's draft before anything is sent. So when Conn's own answer
+is lost, or the page is reloaded, the next save first finds out from the owners what came of the last one.
+The steps for one alarm wait for each other, also when Conn is still at one whose page has gone. That holds within one Conn process.
 
 A draft and a trial are saved the same way, with `stage` in the alarm. Sigint sends nothing for either, so who would hear waits in
 Dispatch until the alarm is on. A draft that names nobody yet has no recipient rule.

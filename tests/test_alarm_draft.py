@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
+import re
 from typing import Any
 
 import pytest
@@ -134,35 +134,6 @@ class Owners:
         return e
 
 
-PAGE = """(async () => {
-  const [draft, refuse, after, version, rule0, stages] = %s, sent = [], out = [];
-  let ver = version, rule = rule0, alarm = null;
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), no = s => Object.assign(new Error("no"), {status: s});
-  const call = async (action, id, f) => {
-    const what = `${f.dry_run ? "check " : ""}${action} ${id}${f.version == null ? "" : " @" + f.version}`; sent.push(what);
-    if (refuse[what]) { const s = refuse[what]; delete refuse[what]; throw no(s); }
-    let changed = true;
-    if (action === "save_alarm") {
-      changed = !same(f.alarm, alarm);
-      if (changed && (f.version ?? null) !== ver) throw no(409);
-      if (changed && !f.dry_run) { alarm = f.alarm; ver = (ver || 0) + 1; }
-    } else if (!f.dry_run) rule = action === "remove_recipient" ? null : {rule: f.rule, version: (rule ? rule.version : 0) + 1};
-    if (after.includes(what)) { after.splice(after.indexOf(what), 1); throw no(502); }
-    return {changed, version: action === "save_alarm" ? ver : rule && rule.version, status: "active"};
-  };
-  const look = async path => {
-    if (path.endsWith("/rule")) return {rule};
-    if (ver == null) throw no(404); return {alarm: {version: ver}};
-  };
-  for (const [stage, change] of stages) {
-    Object.assign(draft, change);
-    try { out.push((await turnOn(draft, call, stage, look)).id); }
-    catch (e) { out.push(e.moved ? "moved" : e.unknown ? "unknown" : e.status); }
-  }
-  return [out, sent, rule, ver, draft.version ?? null, draft.ruleVersion ?? null, !!draft.tries];
-})()"""
-
-
 async def ours(
     draft: Row, refuse: dict[str, int], after: list[str], version: int | None, rule: Row | None, stages: list[Any]
 ) -> Any:
@@ -194,8 +165,7 @@ OTHER: list[Any] = [["on", {}], ["on", {"limit": "50"}]]
 WAS = {"rule": RULE["rule"], "version": 1}
 
 
-@needs_node
-@pytest.mark.parametrize(("draft", "refuse", "after", "version", "rule", "stages"), [
+CASES: list[Any] = [
     (NEW, {}, [], None, None, ONCE), (NEW, {}, [], None, None, [["draft", {}]]),
     (NEW, {"check save_recipient cold": 403}, [], None, None, [["draft", {}]]),
     (NEW | {"to": None}, {}, [], None, None, [["draft", {}]]),
@@ -210,18 +180,90 @@ WAS = {"rule": RULE["rule"], "version": 1}
     (OLD | {"to": "eng"}, {"save_alarm door @2": 422}, ["save_recipient door @2"], 2, WAS, AGAIN),
     (OLD | {"to": "eng"}, {"save_alarm door @2": 422, "save_recipient door @2": 503}, [], 2, WAS, AGAIN),
     (OLD, {"save_alarm door @2": 502}, [], 2, WAS, [["on", {}], ["on", {"to": "eng"}], ["on", {"to": "owner"}]]),
-])  # fmt: skip
-async def test_it_is_saved_in_the_phones_order(
-    draft: Row, refuse: dict[str, int], after: list[str], version: int | None, rule: Row | None, stages: list[Any]
-) -> None:
-    """Whatever the owners do: refuse, not answer, or do it and not answer. What is sent, what is there after, and what the form
-    knows of it are the same."""
-    given = [draft, refuse, after, version, rule, stages]
-    theirs = await asyncio.to_thread(js, PAGE % json.dumps(given))
-    assert await ours(*json.loads(json.dumps(given))) == theirs
+]  # fmt: skip
+# For each case above: how each save ended, what was sent ("?" is a check), who hears in the end and at which version, the
+# version of the alarm, what the form knows of both versions, and whether it has a try to find out about. The phone's own steps
+# gave the same, while it had its own (areed145/conn#203).
+WANT: list[Any] = [
+    (["cold"], "?rule cold | ?alarm cold | rule cold | alarm cold", ("owner", 1), 1, (None, 1), False),
+    (["cold"], "?rule cold | ?alarm cold | rule cold | alarm cold", ("owner", 1), 1, (None, 1), False),
+    (["cold"], "?rule cold | ?alarm cold | alarm cold", (None, None), 1, (None, None), False),
+    (["cold"], "?alarm cold | alarm cold", (None, None), 1, (None, None), False),
+    (["cold-2"],
+     "?rule cold | ?alarm cold | ?rule cold-2 | ?alarm cold-2 | rule cold-2 | alarm cold-2",
+     ("owner", 1), 1, (None, 1), False),
+    ([422], "?rule cold | ?alarm cold", (None, None), None, (None, None), False),
+    ([502], "?rule cold | ?alarm cold", (None, None), None, (None, None), False),
+    ([403], "?rule cold", (None, None), None, (None, None), False),
+    ([422], "?rule cold | ?alarm cold | rule cold", (None, None), None, (None, None), False),
+    ([422, "cold"],
+     "?rule cold | ?alarm cold | rule cold | alarm cold | unrule cold @1 | ?rule cold | ?alarm cold | "
+     "rule cold | alarm cold",
+     ("owner", 1), 1, (None, 1), False),
+    (["unknown", "cold"],
+     "?rule cold | ?alarm cold | rule cold | alarm cold | ?alarm cold | ?alarm cold | ?rule cold @1 | "
+     "?alarm cold @1 | rule cold @1 | alarm cold @1",
+     ("owner", 2), 1, (1, 2), False),
+    (["unknown", "cold"],
+     "?rule cold | ?alarm cold | rule cold | alarm cold | ?alarm cold | ?alarm cold | ?rule cold @1 | "
+     "?alarm cold @1 | rule cold @1 | alarm cold @1",
+     ("owner", 2), 2, (1, 2), False),
+    (["unknown", "cold"],
+     "?rule cold | ?alarm cold | rule cold | ?rule cold @1 | ?alarm cold | rule cold @1 | alarm cold",
+     ("owner", 2), 1, (None, 2), False),
+    (["unknown", "cold"],
+     "?rule cold | ?alarm cold | rule cold | ?rule cold @1 | ?alarm cold | rule cold @1 | alarm cold",
+     ("owner", 2), 1, (None, 2), False),
+    (["unknown", "cold"],
+     "?rule cold | ?alarm cold | rule cold | alarm cold | ?alarm cold | ?rule cold @1 | ?alarm cold | "
+     "rule cold @1 | alarm cold",
+     ("owner", 2), 1, (None, 2), False),
+    (["unknown", "cold"],
+     "?rule cold | ?alarm cold | rule cold | ?rule cold | ?alarm cold | rule cold | alarm cold",
+     ("owner", 1), 1, (None, 1), False),
+    (["door"], "?rule door @1 | ?alarm door @2 | rule door @1 | alarm door @2", ("owner", 2), 3, (2, 2), False),
+    ([409], "?rule door @1 | ?alarm door @2", ("owner", 1), 5, (2, 1), False),
+    ([409, "door"],
+     "?rule door @1 | ?alarm door @2 | rule door @1 | alarm door @2 | rule door @2 | ?rule door @3 | "
+     "?alarm door @2 | rule door @3 | alarm door @2",
+     ("owner", 4), 3, (2, 4), False),
+    (["unknown", "door"],
+     "?rule door @1 | ?alarm door @2 | rule door @1 | alarm door @2 | ?alarm door @2 | ?alarm door @2 | "
+     "?rule door @2 | ?alarm door @3 | rule door @2 | alarm door @3",
+     ("owner", 3), 4, (3, 3), False),
+    (["unknown", "door"],
+     "?rule door @1 | ?alarm door @2 | rule door @1 | ?rule door @2 | ?alarm door @2 | rule door @2 | "
+     "alarm door @2",
+     ("owner", 3), 3, (2, 3), False),
+    ([422, "door"],
+     "?rule door @1 | ?alarm door @2 | rule door @1 | alarm door @2 | rule door @2 | ?rule door @3 | "
+     "?alarm door @2 | rule door @3 | alarm door @2",
+     ("eng", 4), 3, (2, 4), False),
+    ([422, "door"],
+     "?rule door @1 | ?alarm door @2 | rule door @1 | alarm door @2 | rule door @2 | ?rule door @2 | "
+     "?alarm door @2 | rule door @2 | alarm door @2",
+     ("eng", 3), 3, (2, 3), False),
+    (["unknown", "door", "door"],
+     "?rule door @1 | ?alarm door @2 | rule door @1 | alarm door @2 | ?alarm door @2 | ?rule door @2 | "
+     "?alarm door @2 | rule door @2 | alarm door @2 | ?rule door @3 | ?alarm door @2 | rule door @3 | "
+     "alarm door @2",
+     ("owner", 4), 3, (2, 4), False),
+]  # fmt: skip
 
 
-@needs_node
+SHORT = {"check save_recipient": "?rule", "check save_alarm": "?alarm", "save_recipient": "rule", "save_alarm": "alarm",
+         "remove_recipient": "unrule"}  # fmt: skip
+
+
+@pytest.mark.parametrize(("given", "want"), list(zip(CASES, WANT, strict=True)))
+async def test_what_a_save_sends_and_leaves(given: Any, want: Any) -> None:
+    """Whatever the owners do: refuse, not answer, or do it and not answer."""
+    out, sent, rule, version, at, rule_at, tries = await ours(*json.loads(json.dumps(given)))
+    short = [f"{SHORT[' '.join(words[:-1])]} {words[-1]}" for words in (re.split(r" (?=cold|door)", x) for x in sent)]
+    hears = (rule["rule"]["to"], rule["version"]) if rule else (None, None)
+    assert (out, " | ".join(short), hears, version, (at, rule_at), tries) == want
+
+
 async def test_an_alarm_that_is_gone_tells_nobody_of_a_new_one() -> None:
     """Its rule is still there under that name, so a draft that names nobody takes the next."""
     owners = Owners({}, [], None, WAS)

@@ -126,6 +126,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - What checks a person's sign-in is now `id_token.py`, the same file in every piece, copied from Relay's developer kit (areed145/relay#416).
   Who gets in, and what they may do, is as before.
+- The steps for saving an alarm are in Conn once (#203). The phone had a copy of the terminal's in its own script, 130 lines that had to be
+  changed together. It now sends its draft to `POST /api/alarms/save`, in two steps, and also finds out what came of a save when Conn's own
+  answer was lost. What a person sees is the same.
 - The review check on a pull request fails when nothing was reviewed, warns when it was only skimmed and prints how the review ended,
   and the drills job runs every drill in Relay's `drill/` (areed145/relay#406, areed145/relay#419).
 - The alarm form reads an alarm's `consequence_level`, Sigint's new name for its `severity`, and the old one too (#172).
