@@ -7,13 +7,17 @@ const localDay = t => new Date(t - new Date(t).getTimezoneOffset() * 60e3).toISO
 const eachLine = text => text.split("\n").map(x => x.trim()).filter(Boolean);
 
 const limitList = rows => (rows || []).length ? `<p class="label">Until then</p><ul class="facts">${rows.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-/* Why nobody is paged about a case now. An older Dispatch says nothing of it. */
+const stillRing = d => d && (d.still_ring || []).length ? `<p class="note">Still rings when it goes off again: ${d.still_ring.map(esc).join(", ")}</p>` : "";
+/* Why nobody is paged about a case now, and its repair that is put off when another alarm makes it ring all the same. An older Dispatch
+   says nothing of either. */
 function asideCard(c, away) {
-  const a = c.state === "open" && c.aside;
+  const d = c.state === "open" && c.deferral, a = c.state === "open" && c.aside || d && {...d, kind: "deferred", since: d.at, until: d.due};
   if (!a) return "";
+  const note = c.aside ? `Nobody is paged about it until then${stillRing(d) ? ", except as below" : ""}. Then it comes back by itself.`
+    : "Another alarm is on in this case, and nobody set that one aside. So it rings.";
   return `<div class="card" id="aside"><p><b>${a.kind === "deferred" ? "Repair put off" : "Shelved"} until ${when(a.until)}</b></p>
     <p class="said">${esc(a.reason)}<span class="label">${esc(a.by)} · ${when(a.since)}</span></p>${limitList(a.limits)}
-    <p class="note">Nobody is paged about it until then. Then it comes back by itself. <a href="#/aside">All that is set aside</a></p>
+    <p class="note">${note}</p>${stillRing(d)}<p class="note"><a href="#/aside">All that is set aside</a></p>
     ${away ? "" : `<div class="actions"><button class="wide" id="resume">Take it up again now</button></div>`}</div>`;
 }
 const forHow = key => `<div class="picks" id="for-${key}">${Object.entries(SHELVE_FOR).map(([h, x]) => `<button type="button" data-hours="${h}" aria-pressed="false">${x}</button>`).join("")}</div>`;
@@ -23,11 +27,11 @@ const shelveForm = (key, about) => `<div id="${key}" hidden>${forHow(key)}
 /* The two ways to set an open case aside. A repair is put off only once somebody accepted that the fault is real. */
 function asideForms(c, away) {
   if (c.state !== "open" || away || !("aside" in c)) return "";
-  const a = c.aside, off = a && a.kind === "deferred", first = localDay(Date.now() + 24 * HOUR_MS), was = off ? a : {};
+  const a = c.aside, off = c.deferral || a && a.kind === "deferred" && {...a, due: a.until}, first = localDay(Date.now() + 24 * HOUR_MS), was = off || {};
   return `<div class="actions">${off ? "" : `<button id="shelve"${c.triage === "pending" ? ` class="wide"` : ""}>${a ? "Shelve it for longer" : "Shelve its alarm"}</button>`}
       ${c.triage === "pending" ? "" : `<button id="defer"${off ? ` class="wide"` : ""}>${off ? "Change the date or the limits" : "Put the repair off"}</button>`}</div>
     ${off ? "" : shelveForm("shelving", "why shelved")}
-    <div id="deferring" hidden><label class="label" for="due">Due on</label><input type="date" id="due" data-typed="due" min="${first}" value="${was.until ? localDay(Date.parse(was.until)) : ""}">
+    <div id="deferring" hidden><label class="label" for="due">Due on</label><input type="date" id="due" data-typed="due" min="${first}" value="${was.due ? localDay(Date.parse(was.due)) : ""}" data-was="${esc(was.due)}">
       <label class="label" for="why-deferring">Why it can't be done now</label><textarea id="why-deferring" data-typed="why deferred" rows="2" maxlength="500" placeholder="Such as: the part comes next week">${esc(was.reason)}</textarea>
       <label class="label" for="limits">What must or mustn't be done until then, one a line</label><textarea id="limits" data-typed="limits" rows="3" placeholder="Such as: check the room by hand every day">${esc((was.limits || []).join("\n"))}</textarea>
       <p class="note">Its alarm is out of service until ${MORNING} that day. Then its steps are late, and say so.</p>
@@ -49,11 +53,13 @@ function wireAside(c) {
   const open = (one, other) => () => { turn++;  // a redraw still on its way must not close it
     document.getElementById(one).hidden = false; const x = document.getElementById(other); if (x) x.hidden = true;
     document.getElementById(one).scrollIntoView({block: "nearest"}); };
-  on("resume", () => act("resume_case", c.id));
+  const a = c.aside;
+  on("resume", () => a && a.kind === "shelved" && !a.case_id ? act("return_alarm", a.id) : act("resume_case", c.id));  // shelved on its own page
   on("shelve", open("shelving", "deferring")); on("defer", open("deferring", "shelving"));
   if (document.getElementById("shelving")) wireShelve("shelving", (until, reason) => act("shelve_case", c.id, {until, reason}));
   on("send-deferring", () => {
-    const val = id => document.getElementById(id).value.trim(), due = val("due") && new Date(val("due") + "T" + MORNING);
+    const val = id => document.getElementById(id).value.trim(), had = Date.parse(document.getElementById("due").dataset.was);
+    const due = val("due") && (had && localDay(had) === val("due") ? new Date(had) : new Date(val("due") + "T" + MORNING));  // the same day keeps its time
     if (!due || isNaN(due)) return toast("Say on which day it is due");
     if (!val("why-deferring")) return toast("Say why it can't be done now");
     act("defer_case", c.id, {due: due.toISOString(), reason: val("why-deferring"), limits: eachLine(val("limits"))});
@@ -72,33 +78,37 @@ function deferredCard(d) {
   return `<div class="card"><p><b>${toCase(d.case_id, d.title)}</b></p>
     <p class="meta"><span>due ${when(d.due)}</span>${d.site ? `<span>${esc(d.site)}</span>` : ""}</p>
     <p class="said">${esc(d.reason)}<span class="label">${esc(d.by)} · ${when(d.at)}</span></p>${limitList(d.limits)}
-    ${(d.still_ring || []).length ? `<p class="note">Still rings: ${d.still_ring.map(esc).join(", ")}</p>` : ""}</div>`;
+    ${stillRing(d)}</div>`;
 }
 async function asideView() {
   const here = turn, v = await api("/api/aside");
   if (here !== turn) return;
   const shelved = (v.shelved || []).filter(s => !s.deferral_id), put = v.deferrals || [];
-  main.innerHTML = `<h1>Shelved and put off</h1><p class="meta">Nobody is paged about these. Each comes back by itself.</p>
+  main.innerHTML = `<h1>Shelved and put off</h1>${put.length || shelved.length ? `<p class="meta">Nobody is paged about these, unless one says that it still rings. Each comes back by itself.</p>` : ""}
     ${v.shelved === null ? `<p class="err">This Dispatch is too old to set anything aside. Update it first.</p>` : ""}
     ${put.length ? `<h2>Repairs put off</h2>${put.map(deferredCard).join("")}` : ""}${shelved.length ? `<h2>Alarms shelved</h2>${shelved.map(shelvedCard).join("")}` : ""}
     ${v.shelved && !put.length && !shelved.length ? `<p class="note">Nothing is. Every alarm can ring.</p>` : ""}`;
   main.querySelectorAll("[data-return]").forEach(b => b.onclick = () => act("return_alarm", shelved[+b.dataset.return].id));
 }
 
-/* On an alarm's own page: shelve it, or see that it is and return it. ``x`` has the name Dispatch knows it by (``alarm``), the thing it
-   is about and its site when they are known, and its ``title``. Drawn after the page, which doesn't wait for Dispatch. */
-const covers = (s, x) => s.alarm === x.alarm && (s.entity == null || !x.entity || s.entity === x.entity) && (s.site == null || !x.site || s.site === x.site);
+/* On an alarm's own page: shelve it, or see that it is and return it. ``x`` has the name Dispatch knows it by (``alarm``), its site, its
+   ``title``, and the thing it watches when that is one (``about``). It is drawn after the page, which doesn't wait for Dispatch. */
+const covers = (s, x) => s.alarm === x.alarm && (s.entity == null || !x.about || s.entity === x.about) && (s.site == null || !x.site || s.site === x.site);
+/* What is shelved for one thing or one site only, on an alarm that may be about more. */
+const partOnly = (s, x) => s.entity != null && s.entity !== x.about || s.site != null && s.site !== x.site;
 async function drawShelf(x) {
-  const here = turn, spot = document.getElementById("shelf"), v = await api("/api/aside").catch(() => ({shelved: null}));
-  if (here !== turn || !spot || !spot.isConnected || !v.shelved) return;  // moved on, or a Dispatch that can't
-  const now = v.shelved.filter(s => covers(s, x)), mine = now.filter(s => !s.deferral_id);
-  spot.innerHTML = now.map(s => `<div class="card"><p><b>${s.deferral_id ? "Out of service" : "Shelved"} until ${when(s.until)}</b></p>
-      <p class="said">${esc(s.reason)}<span class="label">${esc(s.by)} · ${when(s.at)}</span></p><p class="note">${wentOff(s)}.${s.deferral_id ? ` Its ${toCase(s.case_id, "repair is put off")}.` : ""}</p>
+  const here = turn, spot = document.getElementById("shelf"), v = await api("/api/aside").catch(e => ({error: e.message}));
+  if (here !== turn || !spot || !spot.isConnected) return;  // moved on
+  if (v.error) return void (spot.innerHTML = `<p class="err">Can't tell whether it is shelved: ${esc(v.error)}</p>`);
+  if (!v.shelved) return;  // a Dispatch that can't
+  const now = v.shelved.filter(s => covers(s, x)), mine = now.filter(s => !s.deferral_id), whole = now.some(s => !partOnly(s, x));
+  spot.innerHTML = now.map(s => `<div class="card"><p><b>${s.deferral_id ? "Out of service" : "Shelved"} until ${when(s.until)}${partOnly(s, x) ? ", for one of its cases only" : ""}</b></p>
+      <p class="said">${esc(s.reason)}<span class="label">${esc(s.by)} · ${when(s.at)}</span></p><p class="note">${wentOff(s)}.${s.case_id ? ` It is about ${toCase(s.case_id, "this case")}.` : ""}${partOnly(s, x) ? " It still rings for anything else." : ""}</p>
       ${s.deferral_id ? "" : `<div class="actions"><button class="wide" data-return="${mine.indexOf(s)}">Return it to service now</button></div>`}</div>`).join("") +
-    (now.length ? "" : `<div class="actions"><button class="wide" id="shelve">Shelve it for a while</button></div>${shelveForm("shelving", "why shelved")}`);
+    (whole ? "" : `<div class="actions"><button class="wide" id="shelve">Shelve it for a while</button></div>${shelveForm("shelving", "why shelved")}`);
   spot.querySelectorAll("[data-return]").forEach(b => b.onclick = () => act("return_alarm", mine[+b.dataset.return].id));
-  if (now.length) return;
+  if (whole) return;
   document.getElementById("shelve").onclick = () => { turn++; document.getElementById("shelving").hidden = false; };
-  wireShelve("shelving", (until, reason) => act("shelve_alarm", x.alarm, {until, reason, title: x.title, entity: x.entity, site: x.site}));
+  wireShelve("shelving", (until, reason) => act("shelve_alarm", x.alarm, {until, reason, title: x.title, site: x.site}));
   putTyped();
 }

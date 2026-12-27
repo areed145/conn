@@ -335,7 +335,8 @@ function scope(h) {
     list("Steps", (h.tasks || []).map(t => `<div><span>${esc(t.title)}<span class="label">${esc(t.case_title)}</span></span>${due(t)}</div>`)) +
     list("Commands waiting for approval", (h.commands || []).map(c => `<div><span><a href="#/command/${encodeURIComponent(c.id)}">${esc(c.action)}</a><span class="label">${esc(c.detail || c.reason)}</span></span>
       ${h.state === "accepted" ? `<span class="chip ${c.state === "moved" ? "" : "normal"}">${esc(c.state)}</span>` : ""}</div>`)) +
-    list("Shelved or put off, so it won't ring", (h.aside || []).map(a => `<div><span>${toCase(a.case_id, a.title)}<span class="label">${esc(a.reason)}${(a.limits || []).length ? `<br>Until then: ${a.limits.map(esc).join("; ")}` : ""}</span></span><span class="label">until ${when(a.until)}</span></div>`)) +
+    list(h.offered ? "Shelved or put off when it was offered" : "Shelved or put off", (h.aside || []).map(a => `<div><span>${toCase(a.case_id, a.title)}<span class="label">${esc(a.reason)}${(a.limits || []).length ? `<br>Until then: ${a.limits.map(esc).join("; ")}` : ""}${(a.still_ring || []).length ? `<br>Still rings: ${a.still_ring.map(esc).join(", ")}` : ""}</span></span><span class="label">until ${when(a.until)}</span></div>`)) +
+    ((h.aside || []).length ? `<p class="note"><a href="#/aside">What is shelved or put off now</a></p>` : "") +
     ((h.problems || []).length ? `<p class="err">${h.problems.map(esc).join("<br>")}</p>` : "");
 }
 function offers(rows) {

@@ -27,7 +27,7 @@ async def listing(n: Neighbors) -> dict[str, Any]:
 
 
 class SetAside:
-    """What nobody is paged about now, the first to come back first."""
+    """What is shelved or put off now, the first to come back first."""
 
     name, title, needs = "aside", "Shelved and put off", "dispatch"
     columns = ["title", "what", "until", "by", "reason", "limits"]

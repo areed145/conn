@@ -149,13 +149,67 @@ def test_an_alarm_is_found_on_the_shelf_only_where_it_is() -> None:
     on = SHELVED | {"entity": "ent_F", "site": "lake"}
     asked = [
         {"alarm": "front-door"},
-        {"alarm": "front-door", "entity": "ent_G"},
+        {"alarm": "front-door", "about": "ent_G"},
         {"alarm": "front-door", "site": "hewie"},
         {"alarm": "x"},
     ]
     assert js(f"{json.dumps(asked)}.map(x => covers({json.dumps(on)}, x))") == [True, False, False, False]
+    part = [
+        {"about": "ent_F", "site": "lake"},
+        {"site": "lake"},
+    ]  # one that may be about more than the one thing it is shelved on
+    assert js(f"{json.dumps(part)}.map(x => partOnly({json.dumps(on)}, x))") == [False, True]
+    assert js(f"partOnly({json.dumps(SHELVED)}, {{}})") is False
     card = js(f"shelvedCard({json.dumps(SHELVED)}, 0)")
     assert "Front door &lt;open>" in card and "Went off 2 times since, and is still on" in card
+
+
+@needs_node
+def test_a_repair_that_is_put_off_shows_while_another_alarm_makes_its_case_ring() -> None:
+    put_off = DEFERRED | {"still_ring": ["gas-high"]}
+    case = {"id": "case_9", "state": "open", "triage": "accepted", "aside": None, "deferral": put_off}
+    card, form = js(f"[asideCard({json.dumps(case)}, false), asideForms({json.dumps(case)}, false)]")
+    assert "So it rings." in card and "Nobody is paged" not in card and "Look by hand" in card and 'id="resume"' in card
+    assert "Still rings when it goes off again: gas-high" in card
+    assert "Look by hand</textarea>" in form and 'id="shelve"' not in form  # putting it off again keeps its limits
+    quiet = js(f"asideCard({json.dumps(case | {'aside': ASIDE})}, false)")
+    assert "Nobody is paged about it until then, except as below." in quiet and "So it rings" not in quiet
+
+
+def drawn(shelf: str, alarm: dict[str, Any]) -> dict[str, Any]:
+    """An alarm's own page once what is shelved is known: what it shows, and what its first button of a kind sends."""
+    assert NODE
+    script = f"""const esc = x => String(x ?? ""), when = x => "@" + x; let turn = 0; const sent = [];
+      const putTyped = () => 0, toast = () => 0;
+      const act = (...a) => sent.push(a), api = async () => {{ {shelf} }};
+      const made = {{}}, el = id => made[id] ??= {{id, isConnected: true, innerHTML: "", value: "why", dataset: {{hours: "1"}},
+        setAttribute() {{}}, querySelectorAll: s => s === "[data-hours]" ? [el("hour")] : [], querySelector: () => el("hour")}};
+      const document = {{getElementById: el}};
+      {(STATIC / "aside.js").read_text()}
+      drawShelf({json.dumps(alarm)}).then(() => {{ made["send-shelving"]?.onclick?.();
+        console.log(JSON.stringify({{html: el("shelf").innerHTML, sent}})); }})"""
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    return dict(json.loads(out.stdout))
+
+
+@needs_node
+def test_an_alarms_own_page_says_what_is_shelved_and_shelves_it_at_its_site() -> None:
+    alarm = {"alarm": "front-door", "title": "Front door", "site": "hewie", "about": "ent_F"}
+    got = drawn("return {shelved: []}", alarm)
+    [(action, target, fields)] = got["sent"]
+    assert (action, target, fields["site"]) == (
+        "shelve_alarm",
+        "front-door",
+        "hewie",
+    )  # its Dispatch refuses if that isn't its own
+    rows = json.dumps({"shelved": [SHELVED]})
+    assert "Shelve it for a while" not in drawn(f"return {rows}", alarm)["html"]
+    rows = json.dumps({"shelved": [SHELVED | {"entity": "ent_F", "site": "hewie", "case_id": "case_9"}]})
+    got = drawn(f"return {rows}", alarm | {"about": None})  # it watches more than the one thing it was shelved on
+    assert "It still rings for anything else." in got["html"] and "Shelve it for a while" in got["html"]
+    assert "Can't tell whether it is shelved: gone" in drawn('throw new Error("gone")', alarm)["html"]
+    assert drawn("return {shelved: null}", alarm) == {"html": "", "sent": []}
 
 
 def test_no_page_file_takes_a_name_that_another_has() -> None:

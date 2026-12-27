@@ -251,7 +251,7 @@ async function alarmView(id) {
     } catch (err) { toast(err.message); }
     if (location.hash === "#/alarm/" + encodeURIComponent(id)) route();
   };
-  if (!unfinished && !trial) drawShelf({alarm: id, title: titled(g)});
+  if (!unfinished && !trial) drawShelf({alarm: id, title: titled(g), site: g.site, about: a.conditions ? null : a.entity});
   const {stage, trial_until, ...asOn} = a;
   on("live", decide(asOn, "It's on"));
   on("longer", decide({...a, trial_until: WEEK(trial_until)}, "The trial goes on"));
