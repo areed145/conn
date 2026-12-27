@@ -208,39 +208,48 @@ const titled = g => text(g.alarm.summary) || `Unfinished: ${bare(g.name || text(
 const UNREAD = "Sigint has it, but this page can't read it";
 function readable(f, otherwise) { try { return String(f()); } catch (e) { return otherwise; } }
 
-let lastGoing = null;  // what the list last heard was going off, to keep while it asks again
+/* What is going off now. Sigint can take seconds over it, so what it said in the past minute stands while it is asked again. */
+let heard = {at: 0, now: null};
+const lastGoing = () => Date.now() - heard.at < 60000 ? heard.now : null;
+async function askGoing() {
+  const got = await api("/api/going-off").catch(e => ({error: e.message}));
+  heard = {at: Date.now(), now: got.error ? null : got.going_off};
+  return got.error ? `What is going off now isn't known: ${got.error}` : "";
+}
 async function alarmList() {
   const again = !!document.getElementById("list"), v = await everything();
-  if (!v) return;
+  const busy = again && document.getElementById("find");
+  if (!v || busy && (busy.value || busy === document.activeElement)) return;  // they started to search while it was read
   const at = again ? scrollY : 0, opened = () => [...document.querySelectorAll("#list details[open] b")].map(b => b.textContent);
   const were = opened(), asks = v.site.length || v.alarms.length;
-  if (!again) lastGoing = null;
   main.innerHTML = `<h1>Alarms</h1><p class="meta">Everything that can page you or open a case. Tap one to change it.</p>
     <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}
-    <input type="search" id="find" placeholder="Find an alarm" aria-label="Find an alarm" autocomplete="off"><p class="note" id="unknown">${asks && !lastGoing ? "Asking what is going off now…" : ""}</p><div id="list"></div>`;
+    <input type="search" id="find" placeholder="Find an alarm" aria-label="Find an alarm" autocomplete="off"><p class="note" id="unknown">${asks && !lastGoing() ? "Asking what is going off now…" : ""}</p><div id="list"></div>`;
   document.getElementById("new").onclick = () => { draft = {kind: null, severity: "major", summary: "", consequence: "", response: "", within: "2h", quiet: false}; keep(); location.hash = "#/make/thing"; };
   let rows = [];
   const find = document.getElementById("find"), unknown = document.getElementById("unknown");
   find.oninput = () => { document.getElementById("list").innerHTML = cards(rows, find.value) || (Object.keys(v.errors).length ? "" : `<p class="note">${rows.length ? "None has these words." : "None yet."}</p>`); };
   const draw = open => {  // a person reading down it keeps their place
-    rows = rowsOf({...v, now: lastGoing || []});
+    rows = rowsOf({...v, now: lastGoing() || []});
     find.oninput();
     document.querySelectorAll("#list details").forEach(d => { d.open = open.includes(d.querySelector("b").textContent); });
   };
   draw(were);
   if (again) scrollTo(0, at);
   if (!asks) return;
-  const got = await api("/api/going-off").catch(e => ({error: e.message}));  // Sigint can take seconds, and the alarms don't wait for it
+  const why = await askGoing();
   if (!find.isConnected) return;
-  lastGoing = got.error ? null : got.going_off;
-  unknown.className = got.error ? "err" : "note";
-  unknown.textContent = got.error ? `What is going off now isn't known: ${got.error}` : "";
+  unknown.className = why ? "err" : "note";
+  unknown.textContent = why;
   draw(opened());
 }
 /* Says on an alarm's own page that it is going off, once Sigint has said so. */
 async function sayGoing(asset, monitor) {
-  const at = document.getElementById("going"), got = await api("/api/going-off").catch(e => ({error: e.message}));
-  if (at && at.isConnected) at.innerHTML = chips(got.error ? "" : going(asset, monitor, got.going_off));
+  const at = document.getElementById("going"), say = why => { at.innerHTML = why ? `<span class="err">${esc(why)}</span>` : chips(going(asset, monitor, lastGoing() || [])); };
+  if (!at) return;
+  say("");
+  const why = await askGoing();
+  if (at.isConnected) say(why);
 }
 
 /* Sigint doesn't look a draft's thing up until it is on, so ask what it is. */

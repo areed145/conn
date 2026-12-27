@@ -262,6 +262,7 @@ const pause = () => new Promise(done => setTimeout(done, 5));
   alarmList(); await pause(); look();
   answer({going_off: now}); await pause(); look();
   alarmList(); await pause(); answer({going_off: null, error: "too slow"}); await pause(); look();
+  alarmList(); at.find.value = "gl-05"; await pause(); shown.push(at.find.value);
   console.log(JSON.stringify(shown));
 })();
 """
@@ -276,11 +277,12 @@ def test_the_list_keeps_a_persons_place_when_it_is_drawn_again() -> None:
     script += f"\nconst v = {json.dumps(v)}, now = {json.dumps(now)};\n{PAGE}"
     out = subprocess.run([NODE, "-"], input=script, capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
-    first, heard, again, same, unknown = json.loads(out.stdout)
+    first, heard, again, same, unknown, search = json.loads(out.stdout)
     assert first[:2] == ["Asking what is going off now…", False]
     assert heard[:2] == ["", True]
     assert again == same == ["", True, [True], 900]
     assert unknown == ["What is going off now isn't known: too slow", False, [True], 900]
+    assert search == "gl-05"  # typed while the list was read again
 
 
 @needs_node
