@@ -377,7 +377,8 @@ async def test_a_step_someone_else_has_is_freed_from_its_case(console: Any, fake
         await p.press("o")
         await settle(app, p)
         assert isinstance(app.screen, Ask) and "Check the door (kate)" in str(app.screen.query_one("#what", Static).render())
-        assert "queue:on-call" in app.screen.query_one("#field-0", Input).placeholder
+        hint = app.screen.query_one("#field-0", Input).placeholder
+        assert hint.startswith("queue:on-call")  # it is kate's, so Dispatch lets nobody else offer it to a person
         await p.press(*"queue:ops", "tab", *"ill", "enter")
         await settle(app, p)
         assert posts() == [("dispatch", "POST", "/tasks/tsk_1/handoff", {"by": "adam", "queue": "ops", "note": "ill"})]
@@ -391,6 +392,7 @@ async def test_a_step_someone_else_has_is_freed_from_its_case(console: Any, fake
         for typed in ("3", "1"):  # two are open: which one?
             await p.press("o")
             await settle(app, p)
+            assert app.screen.query_one("#field-1", Input).placeholder.startswith("kate, queue:on-call")
             await p.press(typed, "tab", *"kim", "enter")
             await settle(app, p)
         assert len(posts()) == 2 and posts()[-1][3] == {"by": "adam", "person": "kim", "note": ""}

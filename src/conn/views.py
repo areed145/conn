@@ -198,11 +198,17 @@ def _asked(c: dict[str, Any]) -> dict[str, Any] | None:
     )
 
 
-async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
+def takers(on_call: list[dict[str, Any]], viewer: str) -> list[str]:
+    """Who ``viewer`` could give work to, as Dispatch names them: whoever is on call now, then whoever is next."""
+    return list(dict.fromkeys(p for when in ("people", "next") for r in on_call for p in r.get(when) or [] if p != viewer))
+
+
+async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     """A case from Dispatch (with the alerts it holds and what it affects), where it stands in words
     (``says``), its chain, what Seer said about it, the ``reading``
     it opened on, the live values of what it is about, what Seer found when it looked
-    into it (``investigation``), what earlier cases taught (``lessons``), the ``queues`` somebody holds, for handing a step on,
+    into it (``investigation``), what earlier cases taught (``lessons``), the ``queues`` somebody holds and the ``people``
+    besides ``viewer`` who are on call or next, for handing a step on,
     where there is a Helm the ``things`` it is about, by name, to ask for a command on, the command its step ``asked`` Helm for
     while nobody knows what comes of it, the ``others`` it can be part of while it waits for triage, and, while its site is
     quiet, which site that is and when it was last heard (``no_news``). That says ``cut_off`` too when the site works the case
@@ -214,11 +220,12 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         steps = {str(t.get("id")): str(t.get("title") or t.get("step") or "") for t in c.get("tasks") or []}
         return await chain(n, c.get("correlation"), errors, await answers(n, case_id, errors), steps)
 
-    async def queues() -> list[str]:
+    async def held() -> tuple[list[str], list[str] | None]:
         try:
-            return [r["role"] for r in await n.get("dispatch", "/api/on-call") if r.get("people")]
+            on_call = await n.get("dispatch", "/api/on-call")
         except NeighborError:  # they are only suggestions
-            return []
+            return [], None
+        return [r["role"] for r in on_call if r.get("people")], takers(on_call, viewer)
 
     async def rest() -> list[dict[str, Any]] | None:  # null: nobody can say
         try:
@@ -229,9 +236,9 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
 
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
     asked = _asked(c)
-    timeline, state, quiet, (roles, could), looked, (learned, called) = await asyncio.gather(
+    timeline, state, quiet, ((roles, people), could), looked, (learned, called) = await asyncio.gather(
         told(), live(n, c.get("entities") or [], errors), quiet_sites(n),
-        asyncio.gather(queues(), rest()), investigation(n, case_id, errors),
+        asyncio.gather(held(), rest()), investigation(n, case_id, errors),
         asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])])),
     )
     site = case_site(c)
@@ -242,7 +249,7 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "says": standing(c), "reading": measured(c), "timeline": timeline, "state": state,
             "no_news": no_news, "investigation": looked, "lessons": learned,
-            "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
+            "queues": roles, "people": people, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
             "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
 
 
@@ -297,9 +304,8 @@ async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
         offers(n, viewer),
         n.get("dispatch", "/api/on-call"),
     )
-    people = dict.fromkeys(p for r in on_call for p in [*(r.get("people") or []), *(r.get("next") or [])] if p != viewer)
     roles = [r["role"] for r in on_call]
-    return {**open_now, "draft": draft, "people": list(people), "roles": roles, "errors": errors}
+    return {**open_now, "draft": draft, "people": takers(on_call, viewer), "roles": roles, "errors": errors}
 
 
 async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:

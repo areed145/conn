@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from conn.app import Conn, create_app
 from conn.neighbors import NeighborError, Neighbors
 from conn.settings import Config
+from conn.views import takers
 
 from .conftest import HANDOVER, TASK, Fake
 
@@ -80,3 +81,10 @@ async def test_panels(cfg: Config, fake: Fake, conn: Conn, monkeypatch: pytest.M
     assert handovers["rows"][0]["offered"] == "by kate to adam"
     assert handovers["rows"][0]["summary"] == "The freezer is filling with frost"
     assert work["rows"][0]["offered"] == "by adam to whoever is on-call"
+
+
+def test_who_is_on_call_comes_before_who_is_next() -> None:
+    """#205: whoever is on for any role first, each once, and never whoever is handing over."""
+    rota = [{"role": "a", "people": ["kim"], "next": ["lee", "adam"]}, {"role": "b", "people": ["kate", "kim"], "next": None}]
+    assert takers(rota, "adam") == ["kim", "kate", "lee"]
+    assert takers([{"role": "a", "people": ["adam"]}], "adam") == []

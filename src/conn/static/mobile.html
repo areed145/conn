@@ -365,6 +365,8 @@ function timeline(rows) {
 function errors(e) { const k = Object.keys(e || {}); return k.length ? `<p class="err">${k.map(x => esc(x + ": " + e[x])).join("<br>")}</p>` : ""; }
 
 /* Handing work over: the note is written here, Dispatch keeps it, and nothing moves until the next person accepts. */
+const takers = people => people.length ? `<datalist id="people">${people.map(p => `<option value="${esc(p)}">`).join("")}</datalist>`
+  : `<p class="meta">Dispatch has nobody else on call or next to suggest.</p>`;
 function to(h) { return h.person || "whoever is " + h.role; }
 function due(t) { return t.due ? `<span class="label">due ${when(t.due)}</span>` : ""; }
 function scope(h) {
@@ -390,7 +392,7 @@ async function handoverDraft() {
     <p class="meta">It stays yours until the next person accepts it.</p>${offers(mine)}
     ${shift ? "" : !d ? `<p class="err">${esc(v.errors.dispatch)}</p><p class="note">Your work couldn't be listed. Try again in a minute.</p>` : `<label class="label" for="to">To</label>
       <input id="to" list="people" autocapitalize="off" autocomplete="off" value="${esc((d.next || [])[0] || "")}" placeholder="Who is next?">
-      <datalist id="people">${v.people.map(p => `<option value="${esc(p)}">`).join("")}</datalist>
+      ${takers(v.people)}
       <label class="label" for="summary">What they need to know</label><textarea id="summary" rows="5">${esc(d.note.summary)}</textarea>
       <label class="label" for="watch">Keep an eye on</label><textarea id="watch" rows="2"></textarea>
       <label class="label" for="unusual">Anything unusual</label><textarea id="unusual" rows="2"></textarea>
@@ -516,11 +518,12 @@ async function caseView(id) {
     ${open && !pending && step && step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
     ${open && !pending && !away && step ? `<div class="actions"><button class="${v.asked ? "" : "primary "}wide" id="done">${v.asked ? "I did it by hand" : `Done: ${esc(step.title)}`}</button>
-        ${step.offer ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
+        ${step.offer || (v.viewer && step.assignee && step.assignee !== v.viewer) ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button>
         ${step.decision ? "" : `<button class="wide" id="say">Say what you decided</button>`}</div>
       <div id="fill" hidden>${step.decision ? decisionForm(step.decision, "step") : ""}${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
-      <div id="whom" hidden><input id="person" data-typed="person ${now}" autocapitalize="off" placeholder="Who takes it?">
+      <div id="whom" hidden><input id="person" data-typed="person ${now}" list="people" autocapitalize="off" autocomplete="off" placeholder="Who takes it?">
+        ${v.people ? takers(v.people) : ""}
         <textarea id="brief" data-typed="brief ${now}" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-give">Offer it</button></div></div>
       <div id="where" hidden><p class="meta">${step.assignee ? `${esc(step.assignee)} has it now. ` : ""}Whoever is in the queue can take it at once.</p>
