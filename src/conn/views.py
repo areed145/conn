@@ -49,6 +49,8 @@ def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, A
         now = "was retired" if data["message"] == "retired" else "is back"
         what = f"{thing.get('name') or thing.get('entity')} {now} in Lattice"
         data = data | {"by": thing.get("by")}
+    elif kind == "work.case.message" and (data.get("data") or {}).get("reason") == "retired":  # it says "cleared" otherwise
+        what = "An alarm ended because what it watched was retired in Lattice"
     by = data.get("by") or data.get("person") or data.get("actor") or src.get("service")
     if kind.startswith("work.page.") and data.get("to"):  # who was told matters more than who told them
         by = "to " + ", ".join(map(str, data["to"]))

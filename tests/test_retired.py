@@ -52,3 +52,9 @@ def test_what_happened_names_the_thing(message: str, says: str) -> None:
     assert (line["what"], line["by"]) == (f"Porch sensor {says} in Lattice", "adam")
     data["data"] = {"entity": "lt-1"}
     assert _line({"kind": "work.case.message", "data": data, "source": {"service": "dispatch"}})["by"] == "dispatch"
+
+
+def test_an_alarm_that_ended_with_its_sensor_did_not_clear() -> None:
+    data = {"message": "cleared", "data": {"alert_id": "a-1", "reason": "retired"}}
+    said = _line({"kind": "work.case.message", "data": data, "source": {"service": "dispatch"}})["what"]
+    assert said == "An alarm ended because what it watched was retired in Lattice"
