@@ -121,6 +121,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A command that waits because somebody works on other equipment says which, on the phone and in the terminal, and so do the
   question and the button that lift the hold (#188). The phone called it *This thing and its parts*, so a person could have checked the
   wrong thing and freed what somebody was still working on.
+- An alarm that is switched between a number and on or off, or to another kind, and back keeps the time it had, on the phone and
+  in the terminal. One that is made a number no longer keeps a setting nobody sees (#52).
 - Changing an alarm whose limit says `"holds": false` keeps that (#70). It was left out, and Sigint takes a limit without it as true, so
   the alarm counted its delay another way than before.
 - An alarm on several conditions says in the terminal how long a number counts after it was read, as it does on the phone (#180). A

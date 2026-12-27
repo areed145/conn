@@ -252,17 +252,18 @@ class Maker(Paper["Row | None"]):
         if value is Select.NULL or d.get(name) == value:
             return
         before = sort_of(d.get("kind"))
-        if name == "kind" and d.get("holds") and (value in D.FLIPS) != (d.get("kind") in D.FLIPS):
-            d["holds"] = False
         d[name] = value
         settle(self, d, name)
         if name == "kind" and ((now := sort_of(value)) != before or not d.get("lasting")):  # how far ahead isn't how long
-            if d.get("lasting") not in HOW[now]:
+            times = d["times"] = {**(d.get("times") or {}), before: d.get("lasting")}
+            if times.get(now) and now != before:  # as it was before, whatever it was
+                d["lasting"] = times[now]
+            elif d.get("lasting") not in HOW[now]:
                 d["lasting"] = "10min" if now == "limit" else "6h"
-            times = self.query_one("#lasting", Select)
+            box = self.query_one("#lasting", Select)
             with self.prevent(Select.Changed):
-                times.set_options([(Text(says), x) for says, x in self._times()])
-                times.value = d["lasting"]
+                box.set_options([(Text(says), x) for says, x in self._times()])
+                box.value = d["lasting"]
         self._follow()
 
     @on(Input.Changed)

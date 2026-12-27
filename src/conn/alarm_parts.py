@@ -81,7 +81,6 @@ class Condition(Paper["Row | None"]):
     def __init__(self, m: Row, join: str, new: bool) -> None:
         super().__init__()
         self.m, self.join, self.new = deepcopy(m), join, new
-        self.turned = m.get("kind") in D.FLIPS
 
     def compose(self) -> ComposeResult:
         m, steps = self.m, steps_of(self.m)
@@ -119,8 +118,6 @@ class Condition(Paper["Row | None"]):
         if value is Select.NULL or m.get(name) == value:
             return
         m[name] = value
-        if name == "kind" and (value in D.FLIPS) != self.turned:
-            self.turned, m["holds"] = not self.turned, False
         settle(self, m, name)
         self._follow()
 
