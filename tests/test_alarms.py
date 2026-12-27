@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import conn
+from conn import alarm_draft as D
 from conn.app import Conn, create_app
 from conn.neighbors import Neighbors
 from conn.settings import Config
@@ -268,6 +269,9 @@ def test_an_alarm_that_says_more_than_the_form_is_left_alone() -> None:
         assert js(f"draftOf({{id: 'a', version: 1, alarm: {json.dumps(alarm)}}}, null)") is None, more
     kept = DOOR | {"cause": "A latch", "where": {"platform": "zha"}, "class": "alarm"}
     assert js(f"alarmOf(draftOf({{id: 'a', version: 1, alarm: {json.dumps(kept)}}}, null))") == kept  # what it doesn't show stays
+    unheld = DOOR | {"role": "level", "limit": {"high": 9, "on_delay": "10min", "holds": False}}  # leaving it out means true
+    assert js(f"alarmOf(draftOf({{id: 'a', version: 1, alarm: {json.dumps(unheld)}}}, null))") == unheld
+    assert D.alarm_of(D.draft_of({"id": "a", "version": 1, "alarm": unheld}, None) or {}) == unheld
 
 
 JOINED = {

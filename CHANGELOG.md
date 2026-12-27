@@ -108,6 +108,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Changing an alarm whose limit says `"holds": false` keeps that (#70). It was left out, and Sigint takes a limit without it as true, so
+  the alarm counted its delay another way than before.
 - What happened on a case names the step each line is about (#38). Two steps that ended with their case read as the same line, such
   as "cleared" twice. With a newer Dispatch it also says who had a step that someone else finished or handed off.
 - A case's steps in the terminal name who finished each one, not who took it first, and a case somebody declined or merged says so
