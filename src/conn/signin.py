@@ -43,6 +43,8 @@ COOKIE = "conn_sign_in"
 FLOW = "conn_sign_in_flow_"  # what a sign-in under way must come back with
 FLOW_S = 3600  # a page opened at night can wait a while for its passkey; Pocket ID gives up after an hour too
 COOKIE_MAX = 3900  # browsers drop a cookie over 4096 bytes, name and attributes included
+SIGNED_OUT = "conn_signed_out"  # someone signed out here: nobody is signed in again without a tap and a look at who it is
+SIGNED_OUT_S = 400 * 86400  # the longest a browser keeps a cookie
 
 
 class SignInError(ValueError):
@@ -176,7 +178,7 @@ class Door:
         if self.provider is None:
             raise HTTPException(401, "a valid bearer token is required")
         if not got:
-            got = request.cookies.get(COOKIE, "")
+            got = kept(request.cookies)
             if got and request.method != "GET":
                 self._from_our_page(request)
         if not got:
@@ -189,7 +191,7 @@ class Door:
 
     async def signed_in(self, cookies: Mapping[str, str]) -> tuple[str, str, float] | None:
         """Who a browser's cookies say is signed in, their token, and when it stops counting (Unix time), or None."""
-        token = cookies.get(COOKIE)
+        token = kept(cookies)
         if self.provider is None or not token:
             return None
         try:
@@ -214,8 +216,14 @@ async def _viewer(request: Request) -> Viewer:
 Looking = Annotated[Viewer, Depends(_viewer)]
 
 
-def _page(title: str, text: str, status: int, to: str = "") -> HTMLResponse:
-    again = "/login" + (f"?{urlencode({'next': to})}" if to else "")
+def kept(cookies: Mapping[str, str]) -> str:
+    """The sign-in a browser keeps, or nothing once someone signed out there: a sign-in that was under way can still arrive."""
+    return "" if SIGNED_OUT in cookies else cookies.get(COOKIE, "")
+
+
+def _page(title: str, text: str, status: int, to: str = "", fresh: bool = False) -> HTMLResponse:
+    query = {k: v for k, v in (("next", to), ("fresh", "1" if fresh else "")) if v}
+    again = "/login" + (f"?{urlencode(query)}" if query else "")
     return HTMLResponse(
         f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Conn</title><style>body {{ background: #111217; color: #f3f1ee; font: 16px/1.5 "DM Sans", sans-serif; margin: 15vh auto;
@@ -230,7 +238,7 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
     async def session(request: Request) -> dict[str, Any]:
         """Whether people sign in to this Conn, and who is signed in here. Needs no token, so a page can ask first."""
         name = None
-        if door.provider is not None and (token := request.cookies.get(COOKIE)):
+        if door.provider is not None and (token := kept(request.cookies)):
             try:
                 name, _ = await door.provider.person(token)
             except (SignInError, HTTPException):  # not signed in, or no telling while the provider is down
@@ -250,17 +258,23 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
     @app.get("/login", include_in_schema=False)
     async def login(request: Request, next: str = "/web") -> Response:
         next = local_path(next)
+        fresh = {"fresh": "1"} if "fresh" in request.query_params else {}
         if request.url.netloc.lower() != urlsplit(home).netloc.lower() and "moved" not in request.query_params:
             # The provider comes back to ``url``, so the sign-in has to start there too. ``moved`` stops a loop behind a
             # proxy that hides the address the person opened.
-            return RedirectResponse(f"{home}/login?{urlencode({'next': next, 'moved': '1'})}", 303)
-        flow = {"state": secrets.token_urlsafe(24), "nonce": secrets.token_urlsafe(24),
-                "verifier": secrets.token_urlsafe(48), "next": next if len(quote(next)) <= 1000 else "/"}
+            return RedirectResponse(f"{home}/login?{urlencode({'next': next, 'moved': '1'} | fresh)}", 303)
+        away = request.cookies.get(SIGNED_OUT, "")
+        if away and not fresh:  # a page in another tab came here by itself, not a person
+            return _page("Signed out", "Someone signed out of Conn in this browser.", 200, next, fresh=True)
+        flow: dict[str, str] = {"state": secrets.token_urlsafe(24), "nonce": secrets.token_urlsafe(24),
+                "verifier": secrets.token_urlsafe(48), "next": next if len(quote(next)) <= 1000 else "/",
+                "after": away}  # which sign-out it comes after
         challenge = base64.urlsafe_b64encode(hashlib.sha256(flow["verifier"].encode()).digest()).rstrip(b"=").decode()
         where = await provider.endpoint("authorization_endpoint")
         query = urlencode({"response_type": "code", "client_id": cfg.client_id, "redirect_uri": callback,
                            "scope": " ".join(cfg.scopes), "state": flow["state"], "nonce": flow["nonce"],
-                           "code_challenge": challenge, "code_challenge_method": "S256"})
+                           "code_challenge": challenge, "code_challenge_method": "S256",
+                           **({"prompt": "login"} if away else {})})
         r = RedirectResponse(f"{where}{'&' if '?' in where else '?'}{query}", 303)
         # One cookie per sign-in under way, so that two tabs signing in at once don't undo each other.
         keep(r, FLOW + flow["state"][:8], base64.urlsafe_b64encode(json.dumps(flow).encode()).decode(), FLOW_S, "/login")
@@ -286,7 +300,7 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
 
     @app.get("/login/callback", include_in_schema=False)
     async def back(request: Request, code: str = "", state: str = "", error: str = "", error_description: str = "") -> Response:
-        mine = FLOW + state[:8]
+        mine, away = FLOW + state[:8], request.cookies.get(SIGNED_OUT, "")
         try:
             flow = json.loads(base64.urlsafe_b64decode(request.cookies.get(mine, "")))
             begun = _same(state, flow["state"]) and {"nonce", "verifier", "next"} <= flow.keys()
@@ -294,9 +308,11 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
             begun = False
         if not begun:
             r: Response = _page("That sign-in didn't start here", f"Start again from {home}, in the same browser.", 400)
+        elif away and not _same(away, str(flow.get("after"))):  # begun before the last sign-out
+            r = _page("Signed out", "Someone signed out of Conn in this browser.", 401, local_path(str(flow["next"])), fresh=True)
         elif error or not code:
             r = _page("Not signed in", error_description or error or "The sign-in provider sent no code.", 401,
-                      local_path(str(flow["next"])))
+                      local_path(str(flow["next"])), fresh=bool(away))
         else:
             try:
                 token = await token_for(code, str(flow["verifier"]))
@@ -307,16 +323,21 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
                     raise SignInError("it is too big for a cookie: have the provider send only the groups Ops OS uses")
                 r = RedirectResponse(local_path(str(flow["next"])), 303)
                 keep(r, COOKIE, token, max(int(claims["exp"] - time.time()), 1), "/")
+                if flow.get("after"):  # else a sign-out while this was under way stands
+                    r.delete_cookie(SIGNED_OUT, path="/")
             except SignInError as e:
                 log.warning("a sign-in was not accepted: %s", e)
-                r = _page("Not signed in", f"That sign-in was not accepted: {e}.", 401, local_path(str(flow["next"])))
+                r = _page("Not signed in", f"That sign-in was not accepted: {e}.", 401, local_path(str(flow["next"])),
+                          fresh=bool(away))
         if begun:
             r.delete_cookie(mine, path="/login")
         return r
 
     @app.post("/logout", include_in_schema=False)
     async def logout() -> Response:
-        """Forget the sign-in in this browser. The provider may still remember it."""
-        r = _page("Signed out", "This browser is signed out of Conn.", 200)
+        """Forget the sign-in in this browser. The provider may still remember the person, and a console in another tab asks to
+        sign in again by itself, so from here on it takes a person to sign in, and the provider is asked to see who it is."""
+        r = _page("Signed out", "This browser is signed out of Conn.", 200, fresh=True)
         r.delete_cookie(COOKIE, path="/")
+        keep(r, SIGNED_OUT, secrets.token_urlsafe(16), SIGNED_OUT_S, "/")
         return r

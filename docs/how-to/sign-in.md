@@ -40,6 +40,10 @@ Open a case link on the phone: it goes through Pocket ID and comes back to the c
 - **Conn stores nothing.** The provider's signed token is kept in a cookie the page's scripts can't read. It lasts as long
   as the provider made it last, an hour with Pocket ID. Then the page goes back through the provider, which asks for
   a passkey only if it has forgotten you too. What you tapped just then isn't sent, and the page says so when it is back.
+- **Signing out** holds for the whole browser, at the address it is done at. Nothing signs in there until someone taps **Sign in**, and Conn asks the
+  provider to check for a passkey again even if it still knows you (`prompt=login`). Pocket ID does that since
+  [spring 2026](https://github.com/pocket-id/pocket-id/pull/1299), so update an older one. A provider that ignores it
+  signs the last person in at that tap, so on a shared browser sign out of the provider too.
 - **The terminal console** opens with the same sign-in, and acts as you. It
   [starts again](../reference/console.md#in-the-browser) when the hour is over.
 - **The shared token only reads** once sign-in is on. Agents and wall screens keep using it.
