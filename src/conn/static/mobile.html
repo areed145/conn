@@ -329,10 +329,10 @@ function decided(c) {
       ${(d.evidence || []).length ? `<p class="label">Going by</p><ul class="facts">${d.evidence.map(e => `<li>${source(e)}</li>`).join("")}</ul>` : ""}</div>`;
   }).join("");
 }
-function impact(rows) {
+function impact(rows, truncated) {  // truncated: Lattice stopped counting, so there are more than it lists
   if (!(rows || []).length) return "";
   const names = rows.map(x => esc(x.name || x.id)), more = names.length - 5;
-  return `<div class="card"><p><span class="label">Affects</span>${names.slice(0, 5).join(", ")}${more > 0 ? ` and ${more} more` : ""}</p></div>`;
+  return `<div class="card"><p><span class="label">Affects</span>${truncated ? `${names.length} or more, such as ` : ""}${names.slice(0, 5).join(", ")}${more > 0 && !truncated ? ` and ${more} more` : ""}</p></div>`;
 }
 /* What Seer found when it looked into the case: its advice, with the evidence each cause rests on. The facts themselves stay
    folded while there are causes, and open once unfolded, because the page draws itself again. */
@@ -526,7 +526,7 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
   if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");

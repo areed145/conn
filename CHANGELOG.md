@@ -136,6 +136,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A case that affects more things than Lattice lists says "500 or more", on the phone and in the terminal (areed145/relay#349). It said 500,
+  as if that were the count. It needs a Dispatch that gives `impact_truncated`.
 - The terminal no longer ends in an error now and then as it closes (#215, #222). A tab change or an answer that was still on its way
   looked for a screen that had gone.
 - When Conn refuses its config, the error names the setting and no longer repeats its value, which can be a token (#210).
