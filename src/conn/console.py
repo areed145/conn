@@ -130,7 +130,8 @@ class Server:
 
     async def act(self, action: str, target: str | None, fields: Row) -> Any:
         # Sigint can take a minute over an alarm: it waits for a run that is going on
-        patience = 120 if action == "ask" else 75 if "alarm" in action else 20
+        # and Seer asks its model twice for a draft, which Conn waits 150 s for
+        patience = 160 if action.startswith("draft_") else 120 if action == "ask" else 75 if "alarm" in action else 20
         body = {"action": action, "target": target, "fields": fields, "viewer": self.viewer}
         return await self._call("POST", "/api/act", json=body, timeout=patience)
 

@@ -47,8 +47,8 @@ def settle(form: Paper[Any], d: Row, name: str) -> None:
 
 def steps_of(d: Row) -> bool | None:
     """Whether it is on or off, a number, or nobody knows yet."""
-    if d.get("steps") is not None:
-        return bool(d["steps"])
+    if "steps" in d:
+        return None if d["steps"] is None else bool(d["steps"])
     return d["kind"] in D.FLIPS if d.get("kind") in D.LIMITS else False if d.get("unit") else None
 
 

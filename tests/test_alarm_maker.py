@@ -14,12 +14,13 @@ from textual.pilot import Pilot
 from textual.widgets import Button, Input, OptionList, Select, SelectionList, Static
 
 from conn import alarm_draft as D
+from conn.actions import DRAFTING
 from conn.alarm_draft import Unsaved
 from conn.alarm_maker import Maker, Tried, tried_view
-from conn.alarm_parts import Condition
+from conn.alarm_parts import Condition, steps_of
 from conn.alarm_seer import Describe, from_seer
 from conn.app import Conn, create_app
-from conn.console import Server
+from conn.console import Server, Unreachable
 from conn.neighbors import Neighbors
 from conn.settings import Config
 from conn.trends import Pick
@@ -172,7 +173,7 @@ async def test_one_is_made_tried_and_turned_on(console: Any, pieces: Making, siz
     sent = [(path.split("/")[0], body) for _, path, q, body in pieces.calls if "dry_run" not in q]
     assert [who for who, _ in sent] == ["dispatch", "sigint"]  # who hears is there before it can go off
     assert sent[0][1]["to"] == "ops" and "stage" not in sent[1][1] and sent[1][1]["entity"] == "lt-sensor.freezer"
-    assert app.making is None
+    assert not app.making
 
 
 async def test_what_is_missing_is_asked_for_and_nothing_is_sent(console: Any, pieces: Making) -> None:
@@ -586,7 +587,7 @@ async def test_what_seer_found_nothing_to_watch_for_is_picked(console: Any, piec
         await described(p, app)
         await until(p, lambda: isinstance(app.screen, Pick))
         await p.press("escape")  # and it is still there
-        await until(p, lambda: app.making is not None)
+        await until(p, lambda: app.making)
         form = await start(p, app)
         d = form.draft
         assert (d["kind"], d["limit"], d["lasting"], d["role"]) == ("above", "200", "0min", "temperature")
@@ -633,3 +634,82 @@ async def test_seers_draft_is_the_one_the_phone_has(said: dict[str, Any]) -> Non
         return d
 
     assert plain(ours) == plain(theirs)
+
+
+async def test_a_draft_of_seers_is_kept_beside_one_that_was_left_until_it_is_over(console: Any, pieces: Making) -> None:
+    pieces.seer = SEERS
+    app = console(seer=True)
+    async with app.run_test(size=(120, 60)) as p:
+        mine = await start(p, app)
+        mine.query_one("#response", Input).value = "Mine"
+        await p.pause(0.05)
+        await p.press("escape")
+        await until(p, lambda: len(app.screen_stack) == 1 and app.making)
+        pieces.has = KEPT | {"version": 3}
+        await described(p, app)
+        form = await the_form(p, app)
+        form.query_one("#limit", Input).value = "90"
+        await p.pause(0.05)
+        await p.press("escape")
+        await until(p, lambda: len(app.screen_stack) == 1 and len(app.making) == 2)
+        await p.press("n")
+        again = await the_form(p, app)
+        assert again.draft["limit"] == "90" and again.draft["seer"]
+        await p.press("escape")
+        await until(p, lambda: len(app.screen_stack) == 1)
+        # somebody finished it in the list
+        pieces.has = KEPT | {"version": 4}
+        await p.press("n")
+        assert (await the_form(p, app)).query_one("#response", Input).value == "Mine"
+
+
+async def test_seers_draft_outlives_a_form_that_couldnt_open(console: Any, pieces: Making, monkeypatch: Any) -> None:
+    pieces.seer = SEERS
+
+    async def away(*_: Any) -> Any:
+        raise Unreachable("Sigint is away")
+
+    app = console(seer=True)
+    async with app.run_test(size=(120, 60)) as p:
+        with monkeypatch.context() as m:
+            m.setattr("conn.alarm_maker.modes_for", away)
+            await described(p, app)
+            await until(p, lambda: "Sigint is away" in told(app))
+        await p.press("n")
+        assert (await the_form(p, app)).draft["seer"]["text"] == "too warm"
+
+
+async def test_a_screen_over_it_doesnt_lose_what_seer_answers(console: Any, pieces: Making, monkeypatch: Any) -> None:
+    pieces.seer = SEERS
+    app, answers = console(seer=True), asyncio.Event()
+
+    async def slow(server: Any, v: Any) -> Any:
+        await answers.wait()
+        return await from_seer(server, v)
+
+    monkeypatch.setattr("conn.alarm_seer.from_seer", slow)
+    async with app.run_test(size=(120, 60)) as p:
+        await described(p, app)
+        app.action_help()
+        await until(p, lambda: len(app.screen_stack) == 3)
+        answers.set()
+        await p.pause(0.2)
+        await p.press("escape")
+        assert (await the_form(p, app)).draft["seer"]
+
+
+async def test_seer_has_as_long_as_conn_gives_it(monkeypatch: Any) -> None:
+    given = {}
+
+    async def call(self: Any, method: str, path: str, *, json: Any, timeout: float) -> Any:
+        given[json["action"]] = timeout
+
+    monkeypatch.setattr(Server, "_call", call)
+    for action in ("draft_alarm", "save_alarm"):
+        await Server("http://conn").act(action, None, {})
+    assert given["draft_alarm"] > DRAFTING > given["save_alarm"]
+
+
+def test_a_condition_that_is_perhaps_on_or_off_offers_both() -> None:
+    assert steps_of({"kind": "above", "steps": None}) is None  # Seer called a door a number
+    assert steps_of({"kind": "above"}) is False and steps_of({"kind": "on"}) is True  # an alarm that Sigint has doesn't say

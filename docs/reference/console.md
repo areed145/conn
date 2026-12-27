@@ -143,7 +143,7 @@ pick it and the rest is filled in. Seer can't turn it on. If Seer is away you ke
 
 ### Leaving and changing
 
-`esc` leaves the form, and `n` goes on where you left it until you close the console. A draft stays.
+`esc` leaves the form, and `n` goes on where you left it, the newest first, until you close the console. A saved draft stays.
 
 `e` on an alarm that a person made opens the same form, and saving it keeps the alarm on. One made over Sigint's
 API that says more than the form can show isn't changed here, because saving would lose the rest.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from typing import Any
 
@@ -119,7 +120,9 @@ class Describe(Paper["Row | None"]):
             kept = isinstance(v, dict) and v.get("id")
             return self._no(f"It can't be opened here: {e if isinstance(e, Unreachable) else 'the answer makes no sense'}."
                             + (" The draft is in the list of alarms." if kept else ""))  # fmt: skip
-        if self.is_current:
+        while self.is_attached and self.app.screen is not self:  # something is over it
+            await asyncio.sleep(0.1)
+        if self.is_attached:
             self.dismiss(got)
 
     def _no(self, says: str) -> None:
