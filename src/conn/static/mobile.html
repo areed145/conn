@@ -49,6 +49,7 @@
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 24px 0 8px; font-weight: 600; }
   .meta { color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px 12px; }
   .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--surface-2); font-size: 13px; }
+  .late { color: var(--no); }
   .chip.urgent, .chip.high { background: color-mix(in srgb, var(--no) 18%, var(--surface)); color: var(--no); }
   .chip.normal { background: color-mix(in srgb, var(--warn) 18%, var(--surface)); color: var(--warn); }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 16px; margin: 12px 0; }
@@ -150,7 +151,7 @@
 <script src="/static/reach.js"></script>
 <script src="/static/places.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/commands (what waits, is on hold or ran, commands.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/commands (what waits, is on hold or ran, commands.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -392,18 +393,40 @@ function pieces(rows) {
   return `<h2>Pieces</h2>${inside ? `<p class="note">Away from home, the other pieces open only over your VPN.</p>` : ""}<nav class="card pieces">` + rows.map(r => r.url && r.piece !== "conn" ? `<a href="${esc(at(r.url))}">${line(r)}</a>` : `<div>${line(r)}</div>`).join("") + `</nav>`;
 }
 
+/* The steps that are yours, as Dispatch orders them: one you accepted stays here until it is done. Then those that anyone with your role can
+   take, apart from a case that waits for triage, which has a list of its own. What is offered to you is in the list of offers. */
+function yourWork(rows, triage, me) {
+  const waits = new Set(triage.map(c => c.id)), offered = t => t.offer && me && t.assignee !== me;
+  const step = t => `<a class="case card" href="#/case/${encodeURIComponent(t.case_id)}"><p><b>${esc(t.case || t.title)}</b></p>
+    ${t.case ? `<p>${esc(t.title)}</p>` : ""}<p class="meta">${priority(t)}${t.due ? `<span${new Date(t.due) < new Date() ? ` class="late"` : ""}>due ${when(t.due)}</span>` : ""}
+      ${t.offer ? `<span>offered to ${esc(to(t.offer))}</span>` : ""}</p>
+    ${t.no_news_since ? `<p class="err">No news since ${when(t.no_news_since)}</p>` : ""}</a>`;
+  const list = (name, steps) => steps.length ? `<h1>${name}</h1>${steps.map(step).join("")}` : "";
+  return list("Your work", rows.filter(t => t.assignee && !offered(t))) + list("For anyone with your role", rows.filter(t => !t.assignee && !t.offer && !waits.has(t.case_id)));
+}
+async function casesView() {
+  const here = turn, p = await api("/api/panels/cases");
+  if (here !== turn) return;
+  main.innerHTML = `<h1>Open cases</h1>${p.error ? `<p class="err">${esc(p.error)}</p>` : ""}` + ((p.rows || []).map(c =>
+    `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
+      <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span>${c.triage === "pending" ? "<span>waits for triage</span>" : ""}</p>
+      ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("") || (p.error ? "" : `<p class="note">No case is open.</p>`));
+}
+
 async function home() {
-  const here = turn, [p, waiting, owed, big] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").then(v => v.offers.filter(h => h.by !== v.viewer)).catch(() => []),
-    api("/api/panels/undecided").then(u => u.rows).catch(() => []), api("/api/panels/retrospectives").then(u => u.rows).catch(() => [])]);  // a Conn without that panel has none
+  const here = turn, [p, {viewer, offers: moving}, owed, big, work] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").catch(() => ({viewer: "", offers: []})),
+    api("/api/panels/undecided").then(u => u.rows).catch(() => []), api("/api/panels/retrospectives").then(u => u.rows).catch(() => []),
+    api("/api/panels/work").catch(e => ({rows: [], error: e.message}))]);  // a Conn without that panel has none
   if (here !== turn) return;  // a case may have been opened from the list that was here
-  const rows = p.rows || [];
+  const rows = p.rows || [], waiting = moving.filter(h => h.by !== viewer);
   main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + (owed.length ? `<h1>What did you decide?</h1><p class="meta">These closed by themselves before you said.</p>` + owed.map(c =>
     `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta"><span>${esc(c.site)}</span><span>closed ${when(c.closed)}</span></p></a>`).join("") : "") + toLookBackOn(big.filter(c => !owed.some(o => o.id === c.id))) + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
-      : `<p class="note">Nothing to triage.</p>`) + `<nav class="card pieces go">${[["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
+      : `<p class="note">Nothing to triage.</p>`) + yourWork(work.rows || [], rows, viewer) + (work.error && work.error !== p.error ? `<p class="err">Your work can't be shown: ${esc(work.error)}</p>` : "") +
+    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
   onCallWarning(); commandsLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
@@ -546,6 +569,7 @@ async function route() {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
     else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && decodeURIComponent(part));
+    else if (kind === "cases") await casesView();
     else if (kind === "commands") await commandsView();
     else if (kind === "places") await placesView();
     else if (kind === "alarms") await alarmList();
