@@ -2,7 +2,9 @@ name: Claude review
 
 # Reviews every pull request against CLAUDE.md (which points at the Ops OS conventions) and posts inline comments.
 # Needs the Claude GitHub App on the repo and a CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret; without one
-# the job skips. Written by relay/tools/sync_devkit.py; change it there, not here.
+# the job skips. The review stops by itself on a pull request it has commented on before, or takes for trivial, and that is no
+# failure to it, so the last step looks for what it wrote, and warns when it only skimmed.
+# Written by relay/tools/sync_devkit.py; change it there, not here.
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
@@ -27,12 +29,14 @@ jobs:
           OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
+          echo "since=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           if [ -n "$OAUTH$KEY" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "::notice::No Claude secret; skipping."; fi
       - if: steps.auth.outputs.ok == 'true'
         uses: actions/checkout@v6
         with:
           fetch-depth: 1
       - if: steps.auth.outputs.ok == 'true'
+        id: review
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -41,3 +45,41 @@ jobs:
           plugins: "code-review@claude-plugins-official"
           prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
           claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
+      - if: steps.auth.outputs.ok == 'true'
+        name: Say whether it was reviewed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ steps.auth.outputs.since }}
+          LOG: ${{ steps.review.outputs.execution_file }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          comments=$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "claude[bot]" and (.body | test("code review"; "i"))) | .created_at')
+          inline=$(gh api --paginate "repos/$REPO/pulls/$PR/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "claude[bot]" and .in_reply_to_id == null) | .created_at')
+          last=$(printf '%s\n' "$comments" "$inline" | sort | tail -1)
+          own=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+            --jq '.[] | select(.filename == ".github/workflows/claude-review.yml") | .filename')
+          # How it ended in its own words. GitHub takes ::this:: at the start of a line for a command, and ##[this] anywhere.
+          echo "The review said:"
+          jq -r '.[] | select(.type == "result") | "\(.subtype), \(.num_turns) turns", (.result // "nothing")' "$LOG" 2>/dev/null | tr '\r' ' ' | sed 's/##\[/# #[/g; s/^/> /' | tail -n 40 || true
+          if [ -z "$last" ] && [ -n "$own" ]; then
+            echo "::warning::Nothing was reviewed: the review doesn't run on a change to its own workflow. Have somebody review it."
+          elif [ -z "$last" ]; then
+            echo "::error::Nothing was reviewed: the review ended without a comment. Have somebody review it, or run this job again."
+            exit 1
+          elif [[ "$last" < "$SINCE" ]]; then
+            echo "::warning::This run reviewed nothing. The last review was at $last, so what was pushed after it was not reviewed."
+          else
+            # A full review starts seven agents: three that prepare it and four that read the change. Fewer is a skim.
+            agents=$(jq '[.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use")
+              | select(.name == "Agent" or .name == "Task")] | length' "$LOG" 2>/dev/null) || agents=""
+            if [ -z "$agents" ]; then
+              echo "::warning::Commented at $last, but its log can't be read, so nobody knows how closely it looked."
+            elif [ "$agents" -lt 7 ]; then
+              echo "::warning::Only skimmed: the review started $agents agents, and a full one starts at least seven. Have somebody review it."
+            else
+              echo "Reviewed at $last with $agents agents."
+            fi
+          fi

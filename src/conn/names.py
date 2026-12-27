@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Iterable
+from typing import Any
 from urllib.parse import quote
 
 from .neighbors import NeighborError, Neighbors
@@ -18,19 +19,27 @@ async def names(n: Neighbors, ids: Iterable[str]) -> dict[str, str]:
     want = {i for i in ids if i}
     if not want or not n.has("lattice"):
         return {}
-    out: dict[str, str] = {}
+    found: dict[str, tuple[str, Any]] = {}
     with contextlib.suppress(NeighborError, KeyError, TypeError, TimeoutError):
         async with asyncio.timeout(WAIT):
-            await _read(n, want, out)
-    return out
+            await _read(n, want, found)
+    return {i: str(name) for i, (_, name) in found.items() if name}
 
 
-async def _read(n: Neighbors, want: set[str], out: dict[str, str]) -> None:
-    spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
+async def spaces(n: Neighbors, ids: Iterable[str]) -> dict[str, str]:
+    """The namespace in Lattice that each id is in, for a piece that has to be told."""
+    found: dict[str, tuple[str, Any]] = {}
+    await _read(n, set(ids), found)
+    return {i: space for i, (space, _) in found.items()}
+
+
+async def _read(n: Neighbors, want: set[str], out: dict[str, tuple[str, Any]]) -> None:
+    """Fill ``out`` with the namespace and the name of each id Lattice has."""
+    names = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
 
     async def one(space: str, i: str) -> None:
         with contextlib.suppress(NeighborError, AttributeError):  # not in this namespace
-            if name := (await n.get("lattice", f"/api/ns/{quote(space, safe='')}/entities/{quote(i, safe='')}")).get("name"):
-                out[i] = str(name)
+            name = (await n.get("lattice", f"/api/ns/{quote(space, safe='')}/entities/{quote(i, safe='')}")).get("name")
+            out[i] = (str(space), name)
 
-    await asyncio.gather(*(one(s, i) for s in spaces for i in want))
+    await asyncio.gather(*(one(s, i) for s in names for i in want))
