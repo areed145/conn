@@ -396,18 +396,13 @@ def _now(state: list[Row]) -> list[RenderableType]:
     return [Text(""), heading("Now"), grid(*rows)]
 
 
-def happening(kind: Any) -> str:
-    """A message's kind in words: ``control.command.requested`` is a command requested, whichever piece said it."""
-    return " ".join(str(kind or "").split(".")[1:]).replace("_", " ") or str(kind or "")
-
-
 def _happened(timeline: list[Row]) -> list[RenderableType]:
     if not timeline:
         return []
     rows: list[tuple[str, RenderableType]] = []
     for m in timeline:
         by = f"  {m['by']}" if m.get("by") else ""
-        kind, what = happening(m.get("kind")), str(m.get("what") or "")
+        kind, what = str(m.get("says") or m.get("kind") or ""), str(m.get("what") or "")
         rows.append((clock(m.get("time")), Text.assemble((what or kind, INK), (f"{f'  {kind}' if what else ''}{by}", DIM))))
     return [Text(""), heading("What happened"), grid(*rows)]
 
@@ -490,7 +485,7 @@ def case_view(v: Row) -> RenderableType:
     out += before if c.get("state") == "open" else [*_looked_back(c), *before]
     out += _steps(c)
     about: list[tuple[str, RenderableType]] = [
-        ("state", Text.assemble(cell("state", c.get("state")), ("  ", ""), cell("triage", c.get("triage")))),
+        ("state", Text(str(v.get("says") or c.get("state")), style=WARN if c.get("triage") == "pending" else "")),
         ("priority", cell("priority", c.get("priority"))),
         ("site", str(c.get("site"))),
         ("opened", cell("opened", c.get("opened"))),

@@ -412,6 +412,19 @@ def test_the_timeline_says_who_was_paged_and_what_was_marked(
     assert "step.mark" in c.get("/m/").text
 
 
+@pytest.mark.parametrize("state, triage, says", [
+    ("open", "pending", "waits for triage"), ("open", "accepted", "open, accepted"),
+    ("cancelled", "declined", "cancelled, a false alarm"), ("cancelled", "merged", "cancelled, part of another case"),
+    ("open", None, "open")])  # fmt: skip
+def test_a_case_says_where_it_stands_in_words(
+    cfg: Config, conn: Conn, fake: Fake, state: str, triage: str | None, says: str
+) -> None:
+    fake.cases = [FREEZER | {"state": state, "triage": triage}]
+    v = client(cfg, conn).get("/api/case/case_9").json()
+    assert v["says"] == says
+    assert [m["says"] for m in v["timeline"]] == ["alert opened", "case opened"]
+
+
 def test_who_is_on_call(cfg: Config, conn: Conn) -> None:
     cfg.panels = ["on_call"]
     [row] = client(cfg, Conn(cfg, conn.neighbors)).get("/api/panels/on_call").json()["rows"]

@@ -41,3 +41,16 @@ def test_without_a_cause_the_facts_are_open() -> None:
     assert "It didn&#39;t weigh them." in page and '<details id="facts" open>' in page
     assert "nothing that points to a cause" in drawn(INVESTIGATION | {"hypotheses": []})
     assert drawn(None).strip() == ""
+
+
+def test_what_happened_is_in_the_terminals_words() -> None:
+    """#204: the kind in words, after what it says, and never the kind's own name."""
+    assert NODE
+    own = PAGE[PAGE.index("function timeline(rows)"):PAGE.index("function errors(e)")]
+    helpers = "\n".join(line for line in PAGE.splitlines() if line.startswith(("function esc(", "function when(")))
+    rows = [{"kind": "sigint.alert.opened", "says": "alert opened", "what": "Freezer is warm", "by": "sigint", "time": None},
+            {"kind": "work.case.closed", "says": "case closed", "what": "", "by": None, "time": None}]  # fmt: skip
+    script = f"{helpers}\n{own}\nconsole.log(timeline({json.dumps(rows)}))"
+    page = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
+    assert "Freezer is warm" in page and "alert opened · sigint" in page and page.count("case closed") == 1
+    assert "sigint.alert" not in page and "work.case" not in page
