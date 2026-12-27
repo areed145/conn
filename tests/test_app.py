@@ -193,6 +193,11 @@ def test_a_case_lists_its_steps_with_who_did_each(cfg: Config, conn: Conn, fake:
     assert re.search(r"✓ Triage  merged, Jan 02", said())  # nothing says by whom, and kim only took it
     v["case"]["tasks"] = [tasks[1], tasks[2] | {"state": "cancelled"}]
     assert "– Check the heat  not done" in said()
+    for state, line in (("confirmed", "✓ Check the heat  done"), ("confirming", "› Check the heat  sent"),
+                        ("rejected", "– Check the heat  not done"), ("unconfirmed", "– Check the heat  not done")):  # fmt: skip
+        v["case"]["tasks"][1]["command"] = {"state": state}  # it cleared the alarm, or it didn't
+        assert line in said()
+    del v["case"]["tasks"][1]["command"]
     v["case"]["steps"] = v["case"]["steps"][:1]
     assert "Steps" not in said()  # the only step is the one above
     del v["case"]["steps"]

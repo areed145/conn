@@ -223,5 +223,5 @@ async function commandsLink() {  // on the first page, only where there is a Hel
   await helmHere();
   const go = document.querySelector("main .pieces.go");
   if (hasHelm && go && !go.querySelector(`[href="#/commands"]`))
-    go.children[1].insertAdjacentHTML("afterend", `<a href="#/commands"><span>Commands</span><span class="label">›</span></a>`);
+    go.querySelector(`[href="#/places"]`).insertAdjacentHTML("afterend", `<a href="#/commands"><span>Commands</span><span class="label">›</span></a>`);
 }

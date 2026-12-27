@@ -12,6 +12,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   taken up again. An alarm a person made can be shelved on its own page too, when it is about something at Conn's own site. **Shelved and
   put off** (`#/aside`, and the `aside` panel) lists all of it, and a handover shows it to the next person. It needs a Dispatch with `GET
   /shelved`.
+- The phone's first page lists **Your work**, the steps you have and when each is due, and leads to all **Open cases** (#198). A case you
+  accepted was nowhere on it.
 - A case whose step asked Helm for a command by itself shows what it asks for, and one tap goes to say yes or no (areed145/relay#225). Doing it by
   hand is still there, second. The terminal console says it too, and **How cases are worked** shows which steps ask for a command, and
   where the case goes when it isn't done. `GET /api/case/{id}` has `asked`. It needs a Dispatch with such steps.
@@ -119,6 +121,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A step whose command cleared the alarm, and so closed the case, says sent, and done once Helm has seen it work. It said not done, on
+  the phone and in the terminal (#213). It needs a Dispatch with areed145/dispatch#124: with an older one it can stay at sent.
 - With sign-in on, only a person themselves can see how they are reached (#192). The shared token could read anybody's addresses with
   `?viewer=`.
 - Signing out holds for the whole browser (#190). A console or page open in another tab went to sign in again by itself, and a provider
