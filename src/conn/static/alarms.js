@@ -4,8 +4,23 @@
    on. Sigint has the alarm in each, and Dispatch who hears about it (areed145/relay#221). */
 const STEPS = ["thing", "what", "also", "cond", "means", "who", "try"];
 const LIMITS = ["below", "above", "on", "off"];  // what one condition of several can be
-const WRONG = {below: "Below", above: "Above", falling: "Falling toward", rising: "Rising toward", on: "On or open too long",
-  off: "Off or shut too long", silent: "Silent"};
+const WRONG = {below: "Below", above: "Above", falling: "Falling toward", rising: "Rising toward", silent: "Silent"};
+/* What a reading is called when it reads 1, and when it reads 0. A lock of its own (lock.front) reads 1 when it is locked, and a
+   sensor of the class lock (binary_sensor.front) when it is unlocked. Which of them it is isn't guessed at. */
+const PLAIN = "-";  // in place of a tag: as every alarm said it before each had its own words
+const LOCKS = ["locked", "unlocked"];
+const OPENS = ["door", "window", "garage_door", "opening", "cover"];
+function statesOf(role, tag) {
+  if (tag === PLAIN) return ["on or open", "off or shut"];
+  const kind = String(tag || "").split("/").pop().split(".")[0];
+  if (kind === "lock") return ["locked", "unlocked"];
+  if (role === "lock") return kind === "binary_sensor" ? ["unlocked", "locked"] : ["on", "off"];
+  if (OPENS.includes(role) || kind === "cover") return ["open", "shut"];
+  return ["switch", "light", "fan", "input_boolean"].includes(kind) ? ["on", "off"] : ["on or open", "off or shut"];
+}
+const upperFirst = s => s.replace(/^./, c => c.toUpperCase());
+/* What the reading is when it is wrong, in its own words. */
+const kindSays = (d, k, long = " too long") => k === "on" || k === "off" ? upperFirst(statesOf(d.role, d.tag)[k === "on" ? 0 : 1]) + long : WRONG[k];
 const TIMES = {"0min": "At once", "5min": "5 minutes", "10min": "10 minutes", "15min": "15 minutes", "30min": "30 minutes", "1h": "1 hour",
   "2h": "2 hours", "4h": "4 hours", "6h": "6 hours", "8h": "8 hours", "12h": "12 hours", "1D": "1 day", "2D": "2 days", "3D": "3 days"};
 const PLACE = ["entity", "place", "where", "site", "namespace", "tag_scheme", "role_attribute", "role", "cause", "class"];
@@ -57,7 +72,7 @@ function moreOf(c, seen) {
     const leaf = x.not || x, s = (seen || [])[i] || {}, {entity, place, where, role, stale_after} = leaf;
     if (x.not && (!i || x.on_delay) || !role || !(entity || place)) return null;
     const limit = leaf.low == null && leaf.high == null ? {kind: null, limit: "", lasting: leaf.on_delay || "0min"} : wordsOf(leaf);
-    rows.push({watch: JSON.parse(JSON.stringify({entity, place, where})), role, name: bare(s.name || entity || place), unit: s.unit || "", stale: stale_after, not: !!x.not, ...limit});
+    rows.push({watch: JSON.parse(JSON.stringify({entity, place, where})), role, name: bare(s.name || entity || place), unit: s.unit || "", tag: s.tag, stale: stale_after, not: !!x.not, ...limit});
   }
   return {join, rows};
 }
@@ -95,7 +110,7 @@ const modesOf = a => Array.isArray(a.modes) ? a.modes.filter(m => m && typeof m 
 /* An alarm as a draft to change, or null when it says more than this form can show (a band, or a trend's own window). */
 function draftOf(got, rule) {
   const a = got.alarm, l = a.limit, f = a.forecast;
-  const d = {name: bare(got.name), site: got.site, unit: got.unit || "", id: got.id, version: got.version, stage: got.stage || "on", was: a, role: a.role, ruleVersion: rule ? rule.version : null,
+  const d = {name: bare(got.name), site: got.site, unit: got.unit || "", tag: got.tag, id: got.id, version: got.version, stage: got.stage || "on", was: a, role: a.role, ruleVersion: rule ? rule.version : null,
     summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: levelOf(a) || (got.stage === "draft" ? null : "major"), within: a.respond_within || "", modes: modesOf(a),
     to: rule ? rule.rule.to : null, trigger: rule ? rule.rule.trigger : null, quiet: rule ? rule.rule.quiet : false};
   if (a.silent_after) Object.assign(d, {kind: "silent", lasting: a.silent_after});
@@ -108,7 +123,8 @@ function draftOf(got, rule) {
     Object.assign(d, first, {join: m.join, more: m.rows.slice(1)});
   } else d.watch = Object.fromEntries(["entity", "place", "where"].filter(k => a[k] != null).map(k => [k, a[k]]));
   d.auto = autoSays(d);  // a text the form wrote follows a change to the limit; a person's own stays
-  if (d.summary === d.auto.replace(nameOf(d), () => d.name)) d.auto = d.summary;  // as the form wrote it before it said which reading
+  const older = [PLAIN, null].map(tag => autoSays({...d, tag, more: (d.more || []).map(m => ({...m, tag}))}));
+  if ([...older, ...[d.auto, ...older].map(x => x.replace(nameOf(d), () => d.name))].includes(d.summary)) d.auto = d.summary;  // as the form wrote it before it said which reading, or that a door is open
   if (d.stage === "draft" && [d.name, ""].includes(d.summary)) d.auto = d.summary;  // it had come no further than the name
   Object.assign(d, {first: {kind: d.kind, lasting: d.lasting}, wasRule: rule ? rule.rule : null});
   const same = (x, y) => JSON.stringify(x, Object.keys(x || {}).sort()) === JSON.stringify(y, Object.keys(y || {}).sort());
@@ -119,7 +135,7 @@ function draftOf(got, rule) {
   const full = x => Object.fromEntries(Object.entries(x || {}).filter(([, v]) => v != null && v !== false));
   return back.silent_after === a.silent_after && same(full(back.limit), full(l)) && same(full(back.forecast), full(f)) ? d : null;
 }
-const seenOf = d => [d, ...(d.more || [])].map(x => ({name: x.name, unit: x.unit}));
+const seenOf = d => [d, ...(d.more || [])].map(x => ({name: x.name, unit: x.unit, tag: x.tag}));
 /* A role as a person reads it: "kitchen_lights" is "Kitchen lights". */
 const roleSays = role => String(role || "").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 /* The thing, and which of its readings when its name doesn't say. */
@@ -127,7 +143,7 @@ function nameOf(d) {
   const words = s => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), has = words(d.name);
   return words(d.role).every(w => has.includes(w)) ? d.name : `${d.name} ${roleSays(d.role).toLowerCase()}`;
 }
-const autoSays = d => joined(d) ? saysWhen(alarmOf(d), "", seenOf(d)) : `${nameOf(d)}: ${saysWhen(alarmOf(d), d.unit).replace(/^./, c => c.toLowerCase())}`;
+const autoSays = d => joined(d) ? saysWhen(alarmOf(d), "", seenOf(d)) : `${nameOf(d)}: ${saysWhen(alarmOf(d), d.unit, null, d.tag).replace(/^./, c => c.toLowerCase())}`;
 /* The form's own text follows the limit, until a person words it. */
 function reword(d) { if (d.name && (d.auto ? d.summary === d.auto : !d.summary)) d.summary = d.auto = saysWhen(alarmOf(d)) ? autoSays(d) : d.name; }
 const quiet = d => !(d.response || "").trim() || !!d.quiet;  // with nothing to do about it, it can't be loud
@@ -150,12 +166,12 @@ function saysJoined(c, seen) {
       return `${say({...c, on_delay: null, all: kids.slice(0, -nots.length)}, true)}, unless ${nots.map(k => say(k.not)).join(" or ")}${long(c)}`;
     if (kids) { const x = kids.map(k => say(k)).join(c.all ? " and " : " or ") + long(c); return top || kids.length < 2 ? x : `(${x})`; }
     const s = (seen || [])[i++] || {};
-    return `${bare(s.name || (/^lt-/.test(c.entity) && c.role) || c.entity || c.place || c.role || "something")} ${lower(saysWhen({limit: c}, s.unit)) || "(no limit yet)"}`;
+    return `${bare(s.name || (/^lt-/.test(c.entity) && c.role) || c.entity || c.place || c.role || "something")} ${lower(saysWhen({limit: c}, s.unit, null, s.tag)) || "(no limit yet)"}`;
   };
   return say(c, true).replace(/^./, x => x.toUpperCase());
 }
 /* When it goes off, in words. */
-function saysWhen(a, unit = "", seen = null) {
+function saysWhen(a, unit = "", seen = null, tag = null) {
   if (a.conditions) return saysJoined(a.conditions, seen);
   const u = unit ? " " + unit : "", l = a.limit, f = a.forecast;
   if (a.silent_after) return `No reading for ${lasts(a.silent_after)}`;
@@ -163,7 +179,7 @@ function saysWhen(a, unit = "", seen = null) {
   if (f) return `On course to pass ${[f.low, f.high].filter(x => x != null).join(" or ")}${u} within ${lasts(f.horizon)}`;
   if (!l) return "";
   const long = l.on_delay && l.on_delay !== "0min" ? ` for ${lasts(l.on_delay)}` : "";
-  if (l.holds && (l.high === 0.5 || l.low === 0.5)) return (l.high === 0.5 ? "On or open" : "Off or shut") + long;
+  if (l.holds && (l.high === 0.5 || l.low === 0.5)) return upperFirst(statesOf(a.role || l.role, tag)[l.high === 0.5 ? 0 : 1]) + long;
   return [l.low != null ? `below ${l.low}${u}` : "", l.high != null ? `above ${l.high}${u}` : ""].filter(Boolean).join(" or ").replace(/^./, c => c.toUpperCase()) + long;
 }
 function saysWho(rule) {
@@ -199,7 +215,8 @@ async function nameDraft(g, errors) {
   const a = g.alarm;
   let read = null;
   if (a.entity) try { read = await readings(a.entity, a.namespace); } catch (e) { errors.sigint = e.message; }
-  if (read) Object.assign(g, {name: read.name, site: read.site, unit: (read.readings.find(r => r.role === a.role) || {}).unit});
+  const one = read && read.readings.find(r => r.role === a.role) || {};
+  if (read) Object.assign(g, {name: read.name, site: read.site, unit: one.unit, tag: one.tag});
   if (a.conditions && !g.conditions) g.conditions = await namesOf(a);
 }
 
@@ -209,7 +226,7 @@ async function alarmView(id) {
   if (mine !== turn) return;  // the person has moved on
   let change = null;  // stays so without its site, when the wrong people could be offered
   if (!v.errors.sigint) try { change = draftOf(g, v.rule); } catch (e) {}  // a draft that makes no sense can still be removed
-  const facts = [["Goes off when", readable(() => saysWhen(a, g.unit, g.conditions), UNREAD)], ["Only in mode", modesOf(a).join(", ")], ["Watches", a.conditions ? "" : [bare(g.name) || text(a.entity) || text(a.place), text(a.role)].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
+  const facts = [["Goes off when", readable(() => saysWhen(a, g.unit, g.conditions, g.tag), UNREAD)], ["Only in mode", modesOf(a).join(", ")], ["Watches", a.conditions ? "" : [bare(g.name) || text(a.entity) || text(a.place), text(a.role)].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
     ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => text(x));
   main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
     ${unfinished ? `<div class="card"><p><b>A draft${/^agent:/.test(g.by || "") ? `, made by ${esc(g.by === "agent:seer" ? "Seer" : g.by.slice(6))}` : ""}.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
@@ -249,11 +266,11 @@ async function namesOf(a) {
   const leaf = c => { const kids = kidsOf(c); return kids ? kids.flatMap(leaf) : c.not ? leaf(c.not) : [c]; };
   return Promise.all(leaf(a.conditions).map(async c => {
     if (!c.entity) return {name: c.place};
-    try { const r = await readings(c.entity, a.namespace); return {name: r.name, unit: (r.readings.find(x => x.role === c.role) || {}).unit}; } catch (e) { return {name: c.entity}; }
+    try { const r = await readings(c.entity, a.namespace), {unit, tag} = r.readings.find(x => x.role === c.role) || {}; return {name: r.name, unit, tag}; } catch (e) { return {name: c.entity}; }
   }));
 }
 /* Each condition as Sigint last saw it. */
-const saysValue = c => c.value == null ? "nothing read yet" : (c.holds && [c.low, c.high].includes(0.5) ? c.value ? "on or open" : "off or shut" : `${+c.value.toFixed(2)}${c.unit ? " " + c.unit : ""}`);
+const saysValue = c => c.value == null ? "nothing read yet" : (c.holds && [c.low, c.high].includes(0.5) ? statesOf(c.role, c.tag)[c.value ? 0 : 1] : `${+c.value.toFixed(2)}${c.unit ? " " + c.unit : ""}`);
 function nowCard(g) {
   if (!(g.conditions || []).some(c => "met" in c)) return "";
   return `<div class="card"><p><b>Its conditions now</b></p>${g.conditions.map(c => `<p class="said"><span class="label">${esc(bare(c.name || c.entity || c.place))} · ${esc(c.role)}</span>
@@ -355,7 +372,7 @@ async function fromSeer(v) {
 }
 function rowOf(c) {
   const r = c.reading, needs = ["silent", "falling", "rising"].includes(c.kind);  // these can't be at once
-  return {kind: c.kind || null, limit: c.limit ?? "", lasting: c.lasting || (needs ? "6h" : "0min"), ...(r ? {watch: {entity: r.entity}, role: r.role, name: bare(r.name), unit: r.unit || "", steps: isSwitch(r)} : {})};
+  return {kind: c.kind || null, limit: c.limit ?? "", lasting: c.lasting || (needs ? "6h" : "0min"), ...(r ? {watch: {entity: r.entity}, role: r.role, name: bare(r.name), tag: r.tag, unit: r.unit || "", steps: isSwitch(r)} : {})};
 }
 const field = (label, html) => `<div class="field"><span class="label">${label}</span>${html}</div>`;
 
@@ -430,7 +447,7 @@ async function readingsOf(d, thing, found, current) {
   try { whole = await readings(thing.id, thing.namespace); }
   catch (e) { if (current()) found.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   if (!current()) return;
-  const now = r => r.now == null ? "nothing read lately" : `${r.steps ? r.now ? "on or open" : "off or shut" : (+r.now.toFixed(2)) + (r.unit ? " " + r.unit : "")} now`;
+  const now = r => r.now == null ? "nothing read lately" : `${r.steps ? statesOf(r.role, r.tag)[r.now ? 0 : 1] : (+r.now.toFixed(2)) + (r.unit ? " " + r.unit : "")} now`;
   const v = whole;
   v.readings.sort((a, b) => (a.now == null) - (b.now == null));  // what has said something first
   const heard = v.readings.filter(r => r.now != null).length;
@@ -448,19 +465,19 @@ async function readingsOf(d, thing, found, current) {
     if (location.hash === "#/make/also") {
       const space = d.was ? d.was.namespace : d.thing.namespace;
       if (space && v.namespace !== space) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
-      d.adding = {watch, name: bare(v.name), role: r.role, unit: r.unit || "", now: now(r), kind: flips ? "on" : "below", limit: "", lasting: "0min", not: false};
+      d.adding = {watch, name: bare(v.name), role: r.role, tag: r.tag, unit: r.unit || "", now: now(r), kind: flips ? "on" : "below", limit: "", lasting: "0min", not: false};
       d.on = -1; keep(); location.hash = "#/make/cond"; return;
     }
     const more = d.more || [], old = d.was || d.thing || {};  // the others stay when a draft is to watch something else
     if (more.length && old.namespace && v.namespace !== old.namespace) return toast(`${bare(v.name)} is in another namespace, and one alarm can only watch things in one`);
-    const goesOn = (d.id || d.seer) && d.kind && (d.kind === "silent" || ["on", "off"].includes(d.kind) === flips);
+    const goesOn = (d.id || d.seer) && d.kind && (d.kind === "silent" || ["on", "off"].includes(d.kind) === flips && !(flips && LOCKS.includes(statesOf(r.role, r.tag)[0])));  // which way round a lock reads differs
     const sort = goesOn ? d.kind : null;  // what doesn't fit this reading is for the person to say again
     const lasting = goesOn || !["silent", "falling", "rising"].includes(d.kind) ? d.lasting : "0min";  // how far ahead isn't how long
     if (d.seer && lasting !== d.lasting) d.seer.missing.push("minutes");
     const said = d.id || d.seer ? {kind: sort, limit: goesOn ? d.limit : "", lasting, first: {kind: sort, lasting}} : {first: null};
     if (d.seer && !d.id && String(d.limit ?? "") !== "") d.seer.guessed.push("limit");  // Seer didn't know the unit
     Object.assign(d, {was: null, flip: false, other: null, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
-      role: r.role, unit: r.unit || "", steps: flips, now: now(r), kind: flips ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
+      role: r.role, tag: r.tag, unit: r.unit || "", steps: flips, now: now(r), kind: flips ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
     keep(); location.hash = "#/make/what";
   };
   found.querySelectorAll("[data-i]").forEach(b => b.onclick = () => pick(v.readings[+b.dataset.i]));
@@ -478,7 +495,7 @@ function sayCond(d) {
   main.innerHTML = `${head(d, 1, "What")}
     ${field("What else has to be so", `<div class="card"><p><b>${esc(m.name)}</b>${nameOf(m) === m.name ? "" : ` · ${esc(roleSays(m.role))}`}</p>${m.now ? `<p class="meta">${esc(m.now)}</p>` : ""}</div>`)}
     ${field("How it counts", picks("not", {false: "When it is", true: d.join === "any" ? "When it isn't" : "Unless it is"}, !!m.not))}
-    ${field(mark(m, "kind"), picks("kind", Object.fromEntries((flips ? ["on", "off"] : ["below", "above"]).map(k => [k, {below: "Below", above: "Above", on: "On or open", off: "Off or shut"}[k]])), m.kind))}
+    ${field(mark(m, "kind"), picks("kind", Object.fromEntries((flips ? ["on", "off"] : ["below", "above"]).map(k => [k, kindSays(m, k, "")])), m.kind))}
     <div class="two">${flips ? "" : field(`Limit${m.unit ? ` (${esc(m.unit)})` : ""}${mark(m, "limit")}`, `<input id="limit" type="number" step="any" inputmode="decimal" value="${esc(m.limit ?? "")}">`)}
     ${field("For at least" + mark(m, "lasting"), `<select id="lasting">${options(how, m.lasting)}</select>`)}</div>
     <p class="note"><a href="#" id="flip">${flips ? "It's a number, not on or off" : "It's on or off, not a number"}</a></p>
@@ -507,7 +524,7 @@ async function sayWhat(d, newest) {
   keep();
   main.innerHTML = `${head(d, 1, "What")}${seerCard(d)}
     ${field("What to watch", `<div class="card"><p><b>${esc(d.name || d.was.entity || d.was.place)}</b>${nameOf(d) === d.name ? "" : ` · ${esc(roleSays(d.role))}`}</p>${d.now ? `<p class="meta">${esc(d.now)}</p>` : ""}</div>${canWait(d) ? `<p class="note"><a href="#/make/thing">Watch something else</a></p>` : ""}`)}
-    ${field("It's wrong when it is" + mark(d, "kind"), picks("kind", Object.fromEntries(kinds.map(k => [k, WRONG[k]])), d.kind))}
+    ${field("It's wrong when it is" + mark(d, "kind"), picks("kind", Object.fromEntries(kinds.map(k => [k, kindSays(d, k)])), d.kind))}
     <div class="two">${number ? field(`Limit${d.unit ? ` (${esc(d.unit)})` : ""}${mark(d, "limit")}`, `<input data-keep="limit" id="limit" type="number" step="any" inputmode="decimal" value="${esc(d.limit ?? "")}">`) : ""}
     ${field((trend ? "Within" : "For at least") + mark(d, "lasting"), `<select data-keep="lasting">${options(how, d.lasting)}</select>`)}</div>
     <p class="note" id="pace" hidden></p>
@@ -579,7 +596,7 @@ async function tryIt(d, newest) {
   const n = v ? v.times.length : 0, all = v ? v.conditions ? v.conditions.map(c => c.readings) : [v.readings] : [];
   const r = v && {...v.readings, count: all.reduce((k, x) => k + x.count, 0), first: all.map(x => x.first).filter(Boolean).sort()[0]};
   const days = r && r.first ? Math.min(7, Math.ceil((new Date(v.until) - new Date(r.first)) / 864e5)) : 0;
-  main.innerHTML = `<h1>${esc(a.summary)}</h1><p class="meta">${v ? priority(v) : ""}<span>${esc(saysWhen(a, d.unit || (r && r.unit) || "", seenOf(d)))}</span><span>${esc(saysWho({rule}))}</span></p>
+  main.innerHTML = `<h1>${esc(a.summary)}</h1><p class="meta">${v ? priority(v) : ""}<span>${esc(saysWhen(a, d.unit || (r && r.unit) || "", seenOf(d), d.tag))}</span><span>${esc(saysWho({rule}))}</span></p>
     ${v ? `<h1>${!r.count && !n ? "There is nothing to try it on" : n ? `It would have gone off ${["", "once", "twice"][n] || n + " times"} this week` : "It wouldn't have gone off this week"}</h1>
       ${n > 7 ? `<p class="err">That is more than once a day. People stop looking at an alarm like that.</p>` : ""}${v.conditions ? v.conditions.map((c, i) => `<p class="label">${esc(bare(c.name || c.entity))} · ${esc(c.role)}</p>${plot({...v, readings: c.readings}, {limit: c}, i)}`).join("") : plot(v, a)}
       ${timesCard(v.times)}

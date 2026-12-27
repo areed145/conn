@@ -10,6 +10,8 @@ import pytest
 
 from conn import alarm_draft as D
 from conn import alarm_words as W
+from conn.alarm_parts import kind_says
+from conn.alarm_seer import onto
 from conn.console import Refused, Row, Unreachable
 
 from .test_alarms import DOOR, DRAFT, JOINED, RULE, SEEN, js, needs_node
@@ -28,6 +30,7 @@ DRAFTS: list[Row] = [
     DRAFT | {"kind": "below", "name": "Freezer temperature", "unit": "°F", "summary": "Mine"},
 ]  # fmt: skip
 GOT: list[Row] = [
+    {"alarm": DOOR | {"role": "lock"}, "name": "lake/Front", "tag": "lake/lock.front"},
     {"alarm": DOOR, "name": "lake/Front Door", "unit": ""}, {"alarm": JOINED, "conditions": SEEN},
     {"alarm": DOOR | {"limit": {"low": 40}, "summary": "Porch: below 40 °F", "role": "temperature"}, "name": "Porch",
      "unit": "°F"},
@@ -237,3 +240,62 @@ async def test_a_trial_ends_when_it_did_if_it_is_sent_again() -> None:
     until = d["until"]
     await D.turn_on(d, owners.call, owners.look, "trial")
     assert owners.alarm and owners.alarm["trial_until"] == until and owners.alarm["stage"] == "trial"
+
+
+# -- locks and doors (areed145/conn#61) --
+@needs_node
+@pytest.mark.parametrize("role, tag, on, off", [
+    ("lock", "lake/lock.front_door", "locked", "unlocked"), ("lock", "lake/binary_sensor.front_door_lock", "unlocked", "locked"),
+    ("lock", None, "on", "off"), ("lock", "lake/sensor.odd", "on", "off"),  # nobody can say which of them it is
+    ("door", "lake/binary_sensor.front_door", "open", "shut"), ("garage_door", None, "open", "shut"),
+    ("shade", "lake/cover.shade", "open", "shut"),
+    ("switch", "lake/switch.pump", "on", "off"), ("lid", "lid", "on or open", "off or shut"),
+    ("door", W.PLAIN, "on or open", "off or shut"),
+])  # fmt: skip
+def test_each_is_called_what_it_is(role: str, tag: str | None, on: str, off: str) -> None:
+    assert W.states_of(role, tag) == (on, off) and js(f"statesOf({json.dumps(role)}, {json.dumps(tag)})") == [on, off]
+
+
+@needs_node
+@pytest.mark.parametrize("tag, limit", [("lake/lock.front", {"low": 0.5}), ("lake/binary_sensor.front", {"high": 0.5})])
+def test_unlocked_is_the_state_that_a_lock_reads_when_it_is(tag: str, limit: dict[str, Any]) -> None:
+    alarm = {"entity": "lt-1", "role": "lock", "limit": limit | {"holds": True, "on_delay": "10min"}, "summary": "x"}
+    assert W.says_when(alarm, "", None, tag) == "Unlocked for 10 minutes"
+    assert js(f"saysWhen({json.dumps(alarm)}, '', null, {json.dumps(tag)})") == "Unlocked for 10 minutes"
+    d = D.draft_of({"id": "a", "version": 1, "name": "Front", "tag": tag, "alarm": alarm}, None)
+    assert d and kind_says(d, d["kind"]) == "unlocked too long" and D.alarm_of(d)["limit"] == alarm["limit"]
+
+
+@needs_node
+def test_a_text_from_before_still_follows_the_alarm() -> None:
+    alarm = {"entity": "lt-1", "role": "door", "limit": {"high": 0.5, "holds": True, "on_delay": "10min"}, "severity": "major"}
+    for says in ("Front Door: on or open for 10 minutes", "Front Door: open for 10 minutes"):
+        d = D.draft_of({"id": "a", "version": 1, "name": "Front Door", "alarm": alarm | {"summary": says}}, None)
+        assert d
+        d["lasting"] = "30min"
+        D.reword(d)
+        assert d["summary"] == "Front Door: open for 30 minutes"
+    lock = {"id": "a", "version": 1, "name": "Front lock", "tag": "lake/lock.front",
+            "alarm": alarm | {"role": "lock", "summary": "Front lock: on for 10 minutes"}}  # its tag wasn't known then
+    d = D.draft_of(lock, None)
+    assert d and d["auto"] == d["summary"]
+    assert js(f"(d => d.auto === d.summary)(draftOf({json.dumps(lock)}, null))") is True
+    for says in ("Front Door: on or open for 10 minutes", "Front Door: open for 10 minutes"):
+        g = {"id": "a", "version": 1, "name": "Front Door", "alarm": alarm | {"summary": says}}
+        after = js(f"(() => {{ const d = draftOf({json.dumps(g)}, null); d.lasting = '30min'; reword(d); return d.summary; }})()")
+        assert after == "Front Door: open for 30 minutes"
+
+
+@needs_node
+def test_a_sites_several_conditions_have_their_own_words() -> None:
+    on = {"entity": "lt-1", "role": "lock", "high": 0.5, "holds": True}
+    g = {"monitor": "conditions", "settings": {}, "conditions": {"all": [on, {"not": on | {"entity": "lt-2"}}]},  # fmt: skip
+         "readings": [{"name": "Front", "tag": "lake/lock.front"}, {"name": "Back", "tag": "lake/binary_sensor.back"}]}
+    assert W.says_site(g) == "Front locked, unless Back unlocked"
+    assert js(f"saysWhen({json.dumps(W.shape_of(g))}, '', {json.dumps(g['readings'])})") == "Front locked, unless Back unlocked"
+
+
+def test_seers_word_for_a_lock_isnt_carried_to_the_one_that_is_picked() -> None:
+    d = {"kind": "on", "limit": "", "lasting": "10min", "seer": {"missing": [], "guessed": []}}
+    new = {"kind": "on", "role": "lock", "tag": "lake/lock.front"}
+    assert onto(d, new)["kind"] is None and onto(d, new | {"role": "door", "tag": "lake/binary_sensor.d"})["kind"] == "on"

@@ -110,7 +110,7 @@ def more_of(c: Any, seen: list[Row] | None) -> tuple[str, list[Row]] | None:
         rows.append({
             "watch": {k: leaf[k] for k in ("entity", "place", "where") if k in leaf}, "role": leaf["role"],
             "name": W.bare(s.get("name") or leaf.get("entity") or leaf.get("place")), "unit": s.get("unit") or "",
-            "stale": leaf.get("stale_after"), "not": bool(x.get("not")),
+            "tag": s.get("tag"), "stale": leaf.get("stale_after"), "not": bool(x.get("not")),
             **({"kind": None, "limit": "", "lasting": leaf.get("on_delay") or "0min"} if none else words_of(leaf)),
         })  # fmt: skip
     return join, rows
@@ -152,7 +152,8 @@ def draft_of(got: Row, rule: Row | None) -> Row | None:
     a = got["alarm"]
     limit, f, conditions = a.get("limit"), a.get("forecast"), a.get("conditions")
     d: Row = {
-        "name": W.bare(got.get("name")), "site": got.get("site"), "unit": got.get("unit") or "", "id": got["id"],
+        "name": W.bare(got.get("name")), "site": got.get("site"), "unit": got.get("unit") or "",
+        "tag": got.get("tag"), "id": got["id"],
         "version": got["version"], "stage": got.get("stage") or "on", "was": a, "role": a.get("role"),
         "ruleVersion": rule["version"] if rule else None, "summary": a.get("summary") or "",
         "consequence": a.get("consequence") or "", "response": a.get("response") or "",
@@ -178,8 +179,9 @@ def draft_of(got: Row, rule: Row | None) -> Row | None:
     else:
         d["watch"] = {k: a[k] for k in ("entity", "place", "where") if a.get(k) is not None}
     d["auto"] = auto_says(d)  # a text the form wrote follows a change to the limit; a person's own stays
-    if d["summary"] == d["auto"].replace(W.name_of(d["name"], d["role"]), d["name"], 1):
-        d["auto"] = d["summary"]  # as the form wrote it before it said which reading
+    older = [auto_says(d | {"tag": t, "more": [m | {"tag": t} for m in d.get("more") or []]}) for t in (W.PLAIN, None)]
+    if d["summary"] in [x.replace(W.name_of(d["name"], d["role"]), d["name"], 1) for x in (d["auto"], *older)] + older:
+        d["auto"] = d["summary"]  # as the form wrote it before it said which reading, or that a door is open
     if d["stage"] == "draft" and d["summary"] in (d["name"], ""):
         d["auto"] = d["summary"]  # it had come no further than the name
     d["wasRule"] = rule["rule"] if rule else None
@@ -227,14 +229,14 @@ def typed(x: Any) -> str:
 
 
 def seen_of(d: Row) -> list[Row]:
-    return [{"name": x.get("name"), "unit": x.get("unit")} for x in (d, *(d.get("more") or []))]
+    return [{"name": x.get("name"), "unit": x.get("unit"), "tag": x.get("tag")} for x in (d, *(d.get("more") or []))]
 
 
 def auto_says(d: Row) -> str:
     """The form's own text: the thing, and when it goes off."""
     if joined(d):
         return W.says_when(alarm_of(d), "", seen_of(d))
-    return f"{W.name_of(d.get('name'), d.get('role'))}: {W.lower(W.says_when(alarm_of(d), d.get('unit')))}"
+    return f"{W.name_of(d.get('name'), d.get('role'))}: {W.lower(W.says_when(alarm_of(d), d.get('unit'), None, d.get('tag')))}"
 
 
 def reword(d: Row) -> None:

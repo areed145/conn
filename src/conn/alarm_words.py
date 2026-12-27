@@ -66,6 +66,28 @@ def name_of(name: Any, role: Any) -> str:
     return str(name) if all(w in has for w in words(role)) else f"{name} {role_says(role).lower()}"
 
 
+# -- a reading that is on or off --
+PLAIN = "-"  # in place of a tag: as every alarm said it before each had its own words
+LOCKS = ("locked", "unlocked")
+OPENS = ("door", "window", "garage_door", "opening", "cover")
+
+
+def states_of(role: Any, tag: Any = None) -> tuple[str, ...]:
+    """What it is called when it reads 1, and when it reads 0, by its class and by what kind of thing its tag names. A lock of its
+    own (``lock.front``) reads 1 when it is locked, and a sensor of the class ``lock`` (``binary_sensor.front``) when it is
+    unlocked. Which of them it is isn't guessed at."""
+    if tag == PLAIN:
+        return "on or open", "off or shut"
+    said, kind = str(role or ""), str(tag or "").rpartition("/")[2].partition(".")[0]
+    if kind == "lock":
+        return LOCKS
+    if said == "lock":
+        return LOCKS[::-1] if kind == "binary_sensor" else ("on", "off")
+    if said in OPENS or kind == "cover":
+        return "open", "shut"
+    return ("on", "off") if kind in ("switch", "light", "fan", "input_boolean") else ("on or open", "off or shut")
+
+
 # -- when it goes off --
 def kids_of(c: Any) -> list[Any] | None:
     """What a join joins, or None for a condition on a reading."""
@@ -102,13 +124,13 @@ def says_joined(c: Any, seen: Sequence[Row] | None = None) -> str:
         entity = c.get("entity")
         ident = str(entity or "").startswith("lt-") and c.get("role")
         name = bare(s.get("name") or ident or entity or c.get("place") or c.get("role") or "something")
-        return f"{name} {lower(says_when({'limit': c}, s.get('unit'))) or '(no limit yet)'}"
+        return f"{name} {lower(says_when({'limit': c}, s.get('unit'), None, s.get('tag'))) or '(no limit yet)'}"
 
     return upper(say(c, True))
 
 
-def says_when(a: Row, unit: Any = "", seen: Sequence[Row] | None = None) -> str:
-    """When an alarm goes off. Empty for a draft that hasn't come to that."""
+def says_when(a: Row, unit: Any = "", seen: Sequence[Row] | None = None, tag: Any = None) -> str:
+    """When an alarm goes off, on the reading ``tag``. Empty for a draft that hasn't come to that."""
     if a.get("conditions"):
         return says_joined(a["conditions"], seen)
     u, limit, f = f" {unit}" if unit else "", a.get("limit"), a.get("forecast")
@@ -122,7 +144,8 @@ def says_when(a: Row, unit: Any = "", seen: Sequence[Row] | None = None) -> str:
     low, high, delay = limit.get("low"), limit.get("high"), limit.get("on_delay")
     long = f" for {lasts(delay)}" if delay and delay != "0min" else ""
     if limit.get("holds") and 0.5 in (low, high):
-        return ("On or open" if high == 0.5 else "Off or shut") + long
+        on, off = states_of(a.get("role") or limit.get("role"), tag)
+        return upper(on if high == 0.5 else off) + long
     sides = [f"{word} {num(x)}{u}" for word, x in (("below", low), ("above", high)) if x is not None]
     return upper(" or ".join(sides)) + long
 
@@ -190,11 +213,11 @@ def shape_of(g: Row, settings: Row | None = None) -> Row:
         return {"silent_after": said.get("silent_after")}
     if kind == "conditions":
         return {"conditions": g.get("conditions")}
-    return {"forecast": said} if kind == "forecast" else {"limit": said | {"holds": g.get("holds")}}
+    return {"forecast": said} if kind == "forecast" else {"role": g.get("role"), "limit": said | {"holds": g.get("holds")}}
 
 
 def says_site(g: Row, settings: Row | None = None) -> str:
-    return readable(lambda: says_when(shape_of(g, settings), g.get("unit")))
+    return readable(lambda: says_when(shape_of(g, settings), g.get("unit"), g.get("readings"), g.get("tag")))
 
 
 def site_title(g: Row) -> str:
