@@ -27,10 +27,12 @@ FREEZER = {"asset": "freezer", "monitor": "limits:temperature", "name": "Freezer
 SIGINT = {"alarms": 12, "per_day": 1.71, "by_priority": {"low": 9, "normal": 0, "high": 3, "urgent": 0}, "most_in_10min": 11,
           "in_flood_pct": 0.099, "standing": 1, "longest_standing": [FREEZER | {"summary": "", "name": "Attic"}], "repeating": 1,
           "most_frequent": [FREEZER, FREEZER | {"repeating": False, "summary": "Hall is cold"}], "held": 2}  # fmt: skip
-LOW = {"opened": 9, "accepted": {"count": 6, "median_s": 7200.0, "longest_s": 9000.0}, "passed": 3}
-HIGH = {"opened": 3, "accepted": {"count": 2, "median_s": 1260.0, "longest_s": 2400.0}, "passed": 1}
+LOW = {"opened": 9, "accepted": {"count": 6, "median_s": 7200.0, "longest_s": 9000.0}, "passed": 3,
+       "waiting": 0, "waiting_longest_s": None}
+HIGH = {"opened": 3, "accepted": {"count": 2, "median_s": 1260.0, "longest_s": 2400.0}, "passed": 1,
+        "waiting": 0, "waiting_longest_s": None}
 DISPATCH = {
-    "alarms": {"opened": 12, "passed": 4}, "decided": NO_TIME, "undecided": 0, "steps": 9, "steps_late": 2,
+    "alarms": {"opened": 12, "passed": 4}, "cases": 4, "decided": NO_TIME, "undecided": 0, "steps": 9, "steps_late": 2,
     "by_priority": {"high": HIGH, "low": LOW},
     "pages": {"rings": 14, "busiest": {"person": "adam", "rings": 11}, "unrouted": 0},
     "handovers": {"offered": 3, "written": 2},
@@ -49,7 +51,7 @@ def conn(said: dict[str, Any], **kw: Any) -> Conn:
         got = said[req.url.host]
         return httpx.Response(got, json={"detail": "Not Found"}) if isinstance(got, int) else httpx.Response(200, json=got)
 
-    cfg = Config.model_validate({"neighbors": {n: {"url": f"http://{n}"} for n in said}, "panels": ["measures"]} | kw)
+    cfg = Config.model_validate({"neighbors": {n: {"url": f"http://{n}"} for n in said}, "panels": []} | kw)
     c = Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(answer)))
     c.asked = asked  # type: ignore[attr-defined]
     return c
@@ -103,6 +105,51 @@ async def test_a_site_says_what_is_good_enough() -> None:
             MeasuresConfig.model_validate(wrong)
 
 
+async def test_alarms_nobody_has_accepted_yet_are_said_and_miss_the_target_once_they_wait_too_long() -> None:
+    quick = {"count": 6, "median_s": 120.0, "longest_s": 300.0}
+    of = {"high": HIGH | {"accepted": quick, "waiting": 20, "waiting_longest_s": 172800.0},
+          "low": LOW | {"accepted": NO_TIME, "waiting": 1, "waiting_longest_s": 172800.0},
+          "normal": LOW | {"accepted": quick, "waiting": 1, "waiting_longest_s": 60.0}}
+    rows = by_name(await measures(conn({"dispatch": DISPATCH | {"by_priority": of}}).neighbors))
+    high, low, normal = (rows[f"Time to accept, {p} priority"] for p in ("high", "low", "normal"))
+    assert (high["value"], high["ok"]) == ("2 min", False)
+    assert high["note"] == "the middle of 6, the longest 5 min; 20 not accepted yet, the first for 2 days"
+    assert (low["value"], low["ok"], low["note"]) == ("none yet", False, "1 not accepted yet, the first for 2 days")
+    assert normal["ok"] is True and "1 not accepted yet" in normal["note"]
+
+
+async def test_nothing_is_judged_where_nothing_happened() -> None:
+    zero = {"alarms": 0, "per_day": 0.0, "by_priority": {}, "most_in_10min": 0, "in_flood_pct": 0.0, "standing": 0,
+            "longest_standing": [], "repeating": 0, "most_frequent": [], "held": 0}  # fmt: skip
+    none = {"alarms": {"opened": 0, "passed": 0}, "cases": 0, "decided": NO_TIME, "undecided": 0, "steps": 0, "steps_late": 0,
+            "by_priority": {}, "pages": {"rings": 0, "busiest": None, "unrouted": 0},
+            "handovers": {"offered": 0, "written": 0}}  # fmt: skip
+    asked = {"commands": 0, "states": {}, "approved": NO_TIME,
+             "seen": {"confirmed": 0, "unconfirmed": 0, "waiting": 0, "unknown": 0}}
+    got = await measures(conn({"sigint": zero, "dispatch": none, "helm": asked}).neighbors)
+    assert not any(p["error"] for p in got["parts"]) and {r["ok"] for r in by_name(got).values()} == {None}
+
+
+async def test_the_rest_of_a_list_is_counted_from_the_whole() -> None:
+    many = [FREEZER | {"summary": f"Room {i}"} for i in range(10)]  # as many as Sigint lists
+    said = SIGINT | {"standing": 30, "longest_standing": many, "repeating": 12, "most_frequent": many}
+    rows = by_name(await measures(conn({"sigint": said}).neighbors))
+    assert rows["On for more than a day"]["note"] == "Room 0, Room 1, Room 2 and 27 more"
+    assert rows["Coming and going"]["note"] == "Room 0, Room 1, Room 2 and 9 more"
+
+
+async def test_a_long_count_is_waited_for() -> None:
+    c = conn({"sigint": SIGINT})
+    waited: list[Any] = []
+    c.neighbors._clients["sigint"].event_hooks["request"].append(lambda r: _note(waited, r))
+    await measures(c.neighbors)
+    assert waited == [18]
+
+
+async def _note(waited: list[Any], r: httpx.Request) -> None:
+    waited.append(r.extensions["timeout"]["read"])
+
+
 def test_times_in_words() -> None:
     assert [span(s) for s in (0, 40, 720, 12600, 7200, 172800)] == ["0 s", "40 s", "12 min", "3.5 h", "2 h", "2 days"]
     assert [seconds(x) for x in ("90s", "15m", "2h", "1.5d")] == [90, 900, 7200, 129600]
@@ -112,14 +159,11 @@ def test_times_in_words() -> None:
     assert (one["ok"], one["note"]) == (None, "only one: too few to go by")
 
 
-def test_the_route_and_the_panel() -> None:
+def test_the_route() -> None:
     c = conn({"sigint": SIGINT, "dispatch": DISPATCH, "helm": 404})
     http = TestClient(create_app(c.cfg, c))
     assert http.get("/api/measures", params={"days": 1}).json()["days"] == 1
     assert http.get("/api/measures", params={"days": 91}).status_code == 422
-    panel = http.get("/api/panels/measures").json()
-    assert panel["columns"] == ["measure", "value", "target", "ok", "note"] and panel["error"] == "helm is too old to count this"
-    assert len(panel["rows"]) == len({r["id"] for r in panel["rows"]}) > 10
     assert http.get("/static/measures.js").status_code == 200
 
 
@@ -132,5 +176,5 @@ async def test_the_phones_page() -> None:
     page = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
     assert "Freezer is &lt;warm&gt;" in page and "helm is too old to count this" in page
     judged = [r for r in by_name(got).values() if r["ok"] is not None]
-    assert f"{sum(not r['ok'] for r in judged)} of {len(judged)} miss their target." in page
+    assert f"{sum(not r['ok'] for r in judged)} of {len(judged)} miss their target. Some of it couldn't be counted." in page
     assert '<button data-days="7" aria-pressed="true">Week</button>' in page

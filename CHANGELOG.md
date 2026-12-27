@@ -8,8 +8,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **How alarms are handled**, on the phone at `/m/#/measures`: what Sigint, Dispatch and Helm count about the last day, week or month, each
-  number beside its target (#187). The targets are `measures` in the config. `GET /api/measures` has the same, and so does a `measures`
-  panel for the web page, which isn't shown by default. It needs a Sigint, a Dispatch and a Helm that count these.
+  number beside its target (#187). The targets are `measures` in the config. `GET /api/measures` has the same, and the
+  web page links to it. It needs a Sigint, a Dispatch and a Helm that count these.
 - **Part of another** lists the other open cases to pick from, those that opened nearest in time first, on the phone and in the terminal
   (#77). It asked for the other case's id.
 - An alarm on a place, such as a room, offers the place's own modes when it is changed (#177).

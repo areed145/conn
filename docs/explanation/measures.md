@@ -1,7 +1,7 @@
 # How alarms are handled
 
-An alarm is only as good as what happens after it. This page of the phone (`/m/#/measures`) and the `measures` panel of the web page
-show the last day, week or month in numbers, each beside what is good enough here.
+An alarm is only as good as what happens after it. This page (`/m/#/measures`, linked from the phone's start page and from the web page)
+shows the last day, week or month in numbers, each beside what is good enough here.
 
 Conn counts nothing itself. [Sigint](https://areed145.github.io/sigint/) counts the alarms, [Dispatch](https://areed145.github.io/dispatch/)
 what people did about them and [Helm](https://areed145.github.io/helm/) the commands. One that is missing, down or too old to count
@@ -14,8 +14,15 @@ leaves only its own part empty.
 | The commands | How many were asked for, how many weren't seen to work or weren't approved in time, and the time to approve |
 
 **A time is the middle one**, so half went faster. The note says how many it is of, and with fewer than 5 nothing says
-whether it is good. What hasn't
-happened yet has no time: an alarm nobody accepted isn't in the time to accept, so read that beside *Over before anyone accepted*.
+whether it is good. An alarm that nobody has
+accepted yet isn't in the middle time, so the line says how many are waiting and for how long, and it misses its target once the
+first of them has waited longer than that. One that cleared before anyone accepted it is under *Over before anyone accepted*. Where
+nothing happened, nothing is judged.
+
+**A count is for the whole period**, so a target of none is harder to meet over a month than over a day. *Alarms a day* divides by
+the whole period too: at a site that began last week, look at the week, not the month.
+
+The page doesn't refresh by itself, because Sigint can take some seconds to count a busy month. Open it again for new numbers.
 
 ## Targets
 

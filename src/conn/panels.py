@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from .links import links
-from .measures import measures
 from .names import names
 from .neighbors import NeighborError, Neighbors, Partly
 from .plugins import available
@@ -357,23 +356,9 @@ class Answers:
         return list(await n.get("seer", "/answers", limit=10))
 
 
-class Measures:
-    """How well the last week's alarms were handled, each number beside its target. Nothing redraws it but the timer."""
-
-    name, title, needs = "measures", "How alarms were handled this week", None
-    columns = ["measure", "value", "target", "ok", "note"]
-
-    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        parts = (await measures(n))["parts"]
-        rows = [r | {"id": f"{p['owner']}/{r['measure']}"} for p in parts for r in p["rows"]]
-        if lacking := "; ".join(p["error"] for p in parts if p["error"]):
-            raise Partly(lacking, rows)
-        return rows
-
-
 BUILTIN: dict[str, type[Any]] = {
     p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
-                      Commands, Holds, Answers, State, Measures,
+                      Commands, Holds, Answers, State,
                         Hierarchy, Sources, Sites)}
 
 

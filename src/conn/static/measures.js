@@ -9,7 +9,8 @@ function measureRow(r) {
 function measuresPage(m) {
   const part = p => `<h2>${esc(p.title)}</h2>${p.error ? `<p class="err">${esc(p.error)}</p>` : ""}${p.rows.length ? `<div class="card">${p.rows.map(measureRow).join("")}</div>` : ""}`;
   const all = m.parts.flatMap(p => p.rows), missed = all.filter(r => r.ok === false).length, judged = all.filter(r => r.ok !== null).length;
-  return `<h1>How alarms are handled</h1><p class="meta">${!judged ? "Nothing to judge yet." : missed ? `${missed} of ${judged} miss their target.` : `All ${judged} meet their target.`}</p>
+  const part_of = m.parts.some(p => p.error) ? " Some of it couldn't be counted." : "";
+  return `<h1>How alarms are handled</h1><p class="meta">${!judged ? "Nothing to judge yet." : missed ? `${missed} of ${judged} miss their target.` : judged === 1 ? "The one with something to judge meets its target." : `All ${judged} meet their target.`}${part_of}</p>
     <div class="picks three">${DAYS.map(([d, x]) => `<button data-days="${d}" aria-pressed="${d === m.days}">${x}</button>`).join("")}</div>${m.parts.map(part).join("")}`;
 }
 async function measuresView(days) {
