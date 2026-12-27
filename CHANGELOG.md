@@ -124,6 +124,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Conn doesn't start when the config file it was given isn't there (areed145/relay#422). It ran on its defaults, without the token the
+  file asks for. The image names `/etc/conn/conn.yaml`: to run it without a file, set `CONN_CONFIG` to nothing.
 - A step whose command cleared the alarm, and so closed the case, says sent, and done once Helm has seen it work. It said not done, on
   the phone and in the terminal (#213). It needs a Dispatch with areed145/dispatch#124: with an older one it can stay at sent.
 - With sign-in on, only a person themselves can see how they are reached (#192). The shared token could read anybody's addresses with
