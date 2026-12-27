@@ -59,6 +59,15 @@ function proof(c) {
       : `${esc(p.why || "Nothing showed it in time.")}`}</p></div>`;
 }
 
+/* The command that a case's step asked for by itself, on the case: what it would do, and the way to say yes or no to it. */
+const ON_ITS_WAY = {new: "Dispatch hasn't heard back from Helm about it yet.", pending: "It waits for a yes.", running: "It is running.", confirming: "It was sent. Checking that it worked."};
+function askedFor(a) {
+  if (!a) return "";
+  const go = `<div class="actions"><button class="${a.state === "pending" ? "primary " : ""}wide" id="to-command">${a.state === "pending" ? "Say yes or no" : "See the command"}</button></div>`;
+  return `<div class="card" id="asked"><p><span class="label">${a.state === "triage" ? "Accepting it asks for" : "This step asks for"}</span><b>${esc(a.name || a.target)}</b></p>
+    <p>${esc(a.action)}${given(a.params) ? ": " + given(a.params) : ""}</p><p class="meta">${ON_ITS_WAY[a.state] || ""}</p></div>${a.id ? go : ""}`;
+}
+
 async function commandView(id) {
   const here = turn, v = await api("/api/command/" + encodeURIComponent(id));
   if (here !== turn) return;

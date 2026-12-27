@@ -290,6 +290,22 @@ async def change(p: Pilot[Any], app: ConnConsole) -> Maker:
     return await the_form(p, app)
 
 
+async def test_a_kind_there_and_back_gives_the_time_it_had(console: Any, pieces: Making) -> None:
+    app = console()
+    async with app.run_test(size=(120, 45)) as p:
+        form = await start(p, app)
+        kind, lasting = form.query_one("#kind", Select), form.query_one("#lasting", Select)
+        for pick, time in (("falling", "2D"), ("silent", "1D")):
+            kind.value = pick
+            await p.pause(0.05)
+            lasting.value = time
+            await p.pause(0.05)
+        for pick, time in (("falling", "2D"), ("above", "10min"), ("silent", "1D"), ("rising", "2D")):
+            kind.value = pick
+            await p.pause(0.05)
+            assert (lasting.value, form.draft["lasting"]) == (time, time), pick
+
+
 async def test_a_things_own_modes_are_offered_apart_from_its_sites(console: Any, pieces: Making) -> None:
     pieces.things = [{"entity": "lt-sensor.freezer", "site": "lake", "mode": "defrost", "modes": ["cold", "defrost"]}]
     app = console()
@@ -511,6 +527,7 @@ async def test_a_condition_is_added_changed_and_left_out(console: Any, pieces: M
         above = {"entity": "lt-sensor.freezer", "role": "temperature", "high": 10, "on_delay": "10min"}
         lid = LID | {"high": 0.5, "holds": True}
         assert D.alarm_of(form.draft)["conditions"] == {"all": [above, {"not": lid}]}
+        assert "A number counts for 2" in says(app, "#joined")  # hours; on its own it stands until the next
         assert form.query_one("#limit", Input).value == "10" and form.query_one("#response", Input).value == "Shut the lid"
         assert not {"silent", "rising"} & {v for _, v in form.query_one("#kind", Select)._options}  # alone only
         # any of them, and for a while

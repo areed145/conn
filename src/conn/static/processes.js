@@ -72,11 +72,16 @@ function opensIt(p) {
   return only.length ? `The alarm ${only.map(a => `“${spoken(a)}”`).join(" or ")} opens the case` : "An alarm or event opens the case";
 }
 
+/* Where a case goes when Helm doesn't do what a step asked for. */
+function notDone(p, k) {
+  const to = draftSteps(p).find(s => s.name === k.otherwise);
+  return `Refused, or not seen to work: ${k.otherwise ? `goes to ${to ? titleOf(to) : k.otherwise}` : "a person does it by hand"}`;
+}
 function stepCard(p, s, i, fresh) {
   const late = lateSays(p, s), m = seerOf(p.name, s), marks = Object.keys(ASKED).filter(k => stepMark(m, k));
   return `<a class="case card step" href="${processLink(p.name, "/" + i)}"><p class="top"><b>${i + 1} · ${esc(titleOf(s))}</b>${fresh ? `<span class="chip normal">${fresh}</span>` : ""}</p>
-    <p class="meta"><span>${esc(whoSays(p, s, i))}</span><span>${esc(timeSays(p, s))}</span>${s.form ? "<span>fills in a form</span>" : ""}${s.decision ? "<span>says what they decided</span>" : ""}</p>
-    ${late ? `<p class="late">${esc(late)}</p>` : ""}${marks.map(k => `<p class="meta"><span>${ASKED[k]}</span>${stepMark(m, k)}</p>`).join("")}</a>`;
+    <p class="meta"><span>${esc(whoSays(p, s, i))}</span><span>${esc(timeSays(p, s))}</span>${s.form ? "<span>fills in a form</span>" : ""}${s.decision ? "<span>says what they decided</span>" : ""}${s.command ? `<span>asks Helm for ${esc(s.command.action)}</span>` : ""}</p>
+    ${late ? `<p class="late">${esc(late)}</p>` : ""}${s.command ? `<p class="late">${esc(notDone(p, s.command))}</p>` : ""}${marks.map(k => `<p class="meta"><span>${ASKED[k]}</span>${stepMark(m, k)}</p>`).join("")}</a>`;
 }
 
 async function processList() {

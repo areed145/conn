@@ -252,17 +252,18 @@ class Maker(Paper["Row | None"]):
         if value is Select.NULL or d.get(name) == value:
             return
         before = sort_of(d.get("kind"))
-        if name == "kind" and d.get("holds") and (value in D.FLIPS) != (d.get("kind") in D.FLIPS):
-            d["holds"] = False
         d[name] = value
         settle(self, d, name)
         if name == "kind" and ((now := sort_of(value)) != before or not d.get("lasting")):  # how far ahead isn't how long
-            if d.get("lasting") not in HOW[now]:
+            times = d["times"] = {**(d.get("times") or {}), before: d.get("lasting")}
+            if times.get(now) and now != before:  # as it was before, whatever it was
+                d["lasting"] = times[now]
+            elif d.get("lasting") not in HOW[now]:
                 d["lasting"] = "10min" if now == "limit" else "6h"
-            times = self.query_one("#lasting", Select)
+            box = self.query_one("#lasting", Select)
             with self.prevent(Select.Changed):
-                times.set_options([(Text(says), x) for says, x in self._times()])
-                times.value = d["lasting"]
+                box.set_options([(Text(says), x) for says, x in self._times()])
+                box.value = d["lasting"]
         self._follow()
 
     @on(Input.Changed)
@@ -314,7 +315,13 @@ class Maker(Paper["Row | None"]):
         )
         if D.joined(d):
             whole = W.says_when(D.alarm_of(d), "", D.seen_of(d))
-            self.query_one("#joined", Static).update(Text(f"{whole}."))
+            says = f"{whole}."
+            each = [d, *d["more"]]
+            if any(x.get("kind") in ("below", "above") for x in each):  # alone, a reading stands until the next one
+                stands = "a while" if any(x.get("stale") for x in each) else W.lasts("2h")
+                says += f" A number counts for {stands} after it was read. A sensor that has been silent for longer "
+                says += "neither sets the alarm off nor clears it."
+            self.query_one("#joined", Static).update(Text(says))
         for i, m in enumerate(d.get("more") or []):  # and / or, as they are joined
             self.query_one(f"#more-{i}", Button).label = condition_line(d, m)
         self.query_one("#also").display = d.get("kind") in D.LIMITS and len(d.get("more") or []) < MOST
