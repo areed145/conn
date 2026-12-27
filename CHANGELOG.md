@@ -99,7 +99,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Where people sign in with a provider, the terminal console opens with that sign-in and acts as the person (#134). Before, it asked for the
   `CONN_TOKEN` and only showed things, or wasn't there without one. A screen that nobody signs in at needs
   `http.console_sign_in: false` now.
-- The project pages say what is built and what is on at the lake house (areed145/relay#290, areed145/relay#336, areed145/relay#31).
+- The project pages say what is built and what is on at the lake house (areed145/relay#290, areed145/relay#336, areed145/relay#31, #176).
 - The terminal console has a tab for each question instead of one for each panel: Home, Cases, Alerts, Places, Approvals and System, and
   Seer's answers when that panel is on. Cases lists what is open in one place, with yours first, and System puts what doesn't work at the top. The
   footer has only the keys the highlighted row takes, a line under **Needs a look** opens its tab, and empty columns are gone. A
@@ -113,6 +113,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A command that waits because somebody works on other equipment says which, on the phone and in the terminal, and so do the
+  question and the button that lift the hold (#188). The phone called it *This thing and its parts*, so a person could have checked the
+  wrong thing and freed what somebody was still working on.
 - Changing an alarm whose limit says `"holds": false` keeps that (#70). It was left out, and Sigint takes a limit without it as true, so
   the alarm counted its delay another way than before.
 - What happened on a case names the step each line is about (#38). Two steps that ended with their case read as the same line, such

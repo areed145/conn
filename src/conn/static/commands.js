@@ -6,7 +6,12 @@ const STATES = {pending: "waiting for approval", blocked: "blocked", rejected: "
 const PROOF = {waiting: "Checking that it worked", confirmed: "It worked", unconfirmed: "Not seen to work"};
 const called = c => c.name || c.target;
 const holdWords = h => `on hold by ${esc(h.by)}${h.for_work ? ", who is working on it" : ""}${h.reason ? `: ${esc(h.reason)}` : ""}`;
-const holdScope = h => h.for_work ? "This thing and its parts are " : h.site ? `Everything at ${esc(h.site)} is ` : h.target ? "Everything to this thing is " : "This command is ";
+/* A command can wait for a hold on something else: what its thing is part of, or anything at all when Helm can't tell. So a hold
+   for work always says what it is on. ``on`` is what the page is about. */
+const heldName = h => h.name || h.target;
+const holdScope = (h, on) => h.for_work ? `${h.target === on ? "This thing" : esc(heldName(h))} and its parts are ` : h.site ? `Everything at ${esc(h.site)} is ` : h.target ? "Everything to this thing is " : "This command is ";
+
+const elsewhere = (h, on) => h.for_work && h.target !== on ? `<p class="note">This command's thing is part of it, or Helm can't tell whether it is. Lifting the hold frees all of ${esc(heldName(h))}.</p>` : "";
 
 function askWhy(key, words, needed, send) {  // a button that opens a box for why, and sends it at the second tap
   const box = document.getElementById("why-" + key), text = box.querySelector("textarea");
@@ -24,8 +29,10 @@ const whyBox = (key, hint, button, about = key) => `<div id="why-${key}" hidden>
    at the equipment, and Helm tells whose hold it was. */
 function lifts(h, viewer) {
   if (!h.for_work) return ["Lift", "Why is it safe to go on?", "Lift the hold", "Say why it is safe to go on"];
-  if (h.by === viewer) return ["I'm done", "Anything to add? You can leave this empty", "I'm clear of it: lift the hold", ""];
-  return [`Lift it for ${h.by}`, `Ask ${h.by} first. How do you know that nobody is at it?`, "Nobody is at it: lift the hold", "Say how you know that nobody is at it"];
+  const what = heldName(h);
+  if (h.by === viewer) return [`I'm done with ${what}`, "Anything to add? You can leave this empty", `I'm clear of ${what} and its parts: lift the hold`, ""];
+  return [`Lift the hold on ${what} for ${h.by}`, `Ask ${h.by} first. How do you know that nobody is at ${what} or its parts?`,
+    `Nobody is at ${what} or its parts: lift the hold`, `Say how you know that nobody is at ${what}`];
 }
 function liftBox(h, i, viewer) {
   const [button, hint, sure] = lifts(h, viewer);
@@ -62,7 +69,7 @@ async function commandView(id) {
     ${proof(c)}
     ${(c.reasons || []).length && !waits ? `<div class="card">${c.reasons.map(r => `<p class="err">${esc(r)}</p>`).join("")}</div>` : ""}
     ${c.error ? `<p class="err">${esc(c.error)}</p>` : ""}
-    ${holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h)}${holdWords(h)}</p>
+    ${holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h, c.target)}${holdWords(h)}</p>${elsewhere(h, c.target)}
       ${liftBox(h, i, v.viewer)}</div>`).join("")}
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
     ${c.case_id ? `<p class="note">Asked for ${caseLink(c.case_id, "a case")}.</p>` : ""}
@@ -86,7 +93,7 @@ async function commandView(id) {
 
 const commandRow = (c, title) => `<a class="case card" href="#/command/${encodeURIComponent(c.id)}"><p><b>${esc(title)}</b></p>
   <p class="meta"><span class="chip">${esc((c.confirmation || {}).state === "unconfirmed" ? "not seen to work" : STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span>${given(c.params) ? `<span>${given(c.params)}</span>` : ""}<span>${esc(c.requested_by)}</span><span>${when(c.created)}</span></p>
-  ${(c.holds || []).map(h => `<p class="err">${holdScope(h)}${holdWords(h)}</p>`).join("")}</a>`;
+  ${(c.holds || []).map(h => `<p class="err">${holdScope(h, c.target)}${holdWords(h)}</p>`).join("")}</a>`;
 
 async function commandsView() {
   const here = turn, v = await api("/api/commands");
@@ -151,7 +158,7 @@ async function thingView(id, forCase = "") {  // one thing: its last value, what
   const works = await helmHere() && !v.errors.helm && !v.holds.some(h => h.for_work && h.by === v.viewer);
   if (here !== turn) return;
   main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${forCase ? `<p class="note">What you ask for here is for the case. ${caseLink(forCase, "Back to it")}</p>` : ""}${values(v.state)}
-    ${v.holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h)}${holdWords(h)}</p>
+    ${v.holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h, v.id)}${holdWords(h)}</p>
       ${liftBox(h, i, v.viewer)}</div>`).join("")}
     ${v.actions.length ? `<h2>Ask for</h2><div class="actions">${v.actions.map((a, i) => `<button id="do-${i}"${a.allowed ? "" : " disabled"}>${esc(verbOf(a.action))}</button>`).join("")}</div>
       ${refusals(v.actions).map(r => `<p class="err">${esc(r)}</p>`).join("")}
