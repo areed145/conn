@@ -80,6 +80,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- What a decision says about the steps it came under is labeled *steps*, in the terminal console and on the phone, where it said *playbook* (#154).
 - Where people sign in with a provider, the terminal console opens with that sign-in and acts as the person (#134). Before, it asked for the
   `CONN_TOKEN` and only showed things, or wasn't there without one. A screen that nobody signs in at needs
   `http.console_sign_in: false` now.
