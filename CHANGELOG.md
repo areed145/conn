@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An alarm on a place, such as a room, offers the place's own modes when it is changed (#177).
 - An alarm on a sensor offers the modes of what the sensor is part of, such as its well's *producing* and *workover*, and says whose
   they are, on the phone and in the terminal (#149). It needs a Sigint with `GET /ops/modes/things?entity=`.
 - An alarm on a lock says **locked** and **unlocked**, one on a door **open** and **shut**, and one on a switch or a lamp **on** and
