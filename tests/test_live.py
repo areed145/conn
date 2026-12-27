@@ -44,7 +44,7 @@ def test_subject_patterns() -> None:
 def test_each_message_names_only_the_panels_it_touches(cfg: Config, fake: Fake) -> None:
     conn = make(cfg, fake)
     assert conn.live.touched("work.home.task.claimed") == ["work"]
-    assert conn.live.touched("work.home.case.opened") == ["cases"]
+    assert conn.live.touched("work.home.case.opened") == ["alerts", "cases"]  # an alert says which case it is on
     assert conn.live.touched("control.home.command.approved") == ["commands"]
     assert conn.live.touched("sigint.lake.alert.opened") == ["alerts"]
     assert conn.live.touched("agents.home.answer.given") == ["answers"]

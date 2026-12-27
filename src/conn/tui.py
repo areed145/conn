@@ -292,6 +292,12 @@ class Rows(DataTable[Any]):
         return rows[self.cursor_row].key.value if 0 <= self.cursor_row < len(rows) else None
 
 
+class AlertRows(Rows):
+    """The alerts: the arrows and Enter show what one set off, and fold it away."""
+
+    BINDINGS = [Binding("right", "app.fold(False)", "unfold"), Binding("left", "app.fold(True)", "fold")]
+
+
 class PlaceRows(Rows):
     """The hierarchy's table: the arrows open and close a row, as in Lattice's tree, and so does Enter."""
 
@@ -316,6 +322,8 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
         keys.append(Binding("c", "app.chart", "chart"))
     if name in ("cases", "alerts"):
         keys.append(Binding("y", "app.explain", "why"))
+    if name == "alerts":
+        keys.append(Binding("o", "app.case_of_alert", "its case"))
     if name in ("cases", "alarms"):
         keys.append(Binding("s", "app.workflows", "steps"))
     if name == "alarms":
@@ -324,7 +332,7 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
         keys += [Binding(key, f"app.alarm('{what}')", says) for what, (key, says) in alarms_tab.KEYS.items()]
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
     kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
-    rows = PlaceRows if name == "places" else Rows
+    rows = {"places": PlaceRows, "alerts": AlertRows}.get(name, Rows)
     table = rows(id=f"{tid}-rows", cursor_type="row", cursor_foreground_priority="renderable")
     return kind(Content(title), Vertical(table, VerticalScroll(Static(id=f"{tid}-detail"), classes="page")), id=tid)
 
@@ -380,6 +388,7 @@ class ConnConsole(Switching[None]):
         self.lines: dict[str, dict[str, Line]] = {}  # each tab's rows, by key
         self.allowed: set[str] = set()  # the actions offered here
         self.every_value = False  # whether the last values under Places are open
+        self.unfolded: set[str] = set()  # the alerts under which those they set off show
         self.were_open = False  # and whether they were before a filter opened them
         self.making: list[Row] = []  # alarms that were left half made, the newest last
         self.partly: dict[str, Row] = {}  # changes to alarms that may be saved only in part, by the alarm
@@ -613,7 +622,7 @@ class ConnConsole(Switching[None]):
     def _sort(self, *names: str) -> None:
         """Put the panels' rows on the tabs that show them."""
         for name in names or self.layout:
-            self.lines[name] = keyed(lines_of(self.layout[name], self.panels, self.on_call, self.every_value))
+            self.lines[name] = keyed(lines_of(self.layout[name], self.panels, self.on_call, self.every_value, self.unfolded))
 
     def _draw_home(self) -> None:
         if self.info:
@@ -665,7 +674,8 @@ class ConnConsole(Switching[None]):
         line = self.lines[name][key]
         self.about[name] = line.about
         row, whole = line.row, self._whole(line)
-        draw = C.place_view if line.panel == "hierarchy" else _every_view if key == VALUES else C.row_view
+        views: dict[str, Callable[[Row], RenderableType]] = {"hierarchy": C.place_view, "alerts": C.alert_view}
+        draw = _every_view if key == VALUES else views.get(line.panel, C.row_view)
         if line.panel == ALARMS:
             draw = self._alarm_view
         if self.shown.get(name) != key:
@@ -682,6 +692,8 @@ class ConnConsole(Switching[None]):
         name, row = line.panel, line.row
         if name in ("cases", "undecided", "retrospectives") and row.get("id"):
             return f"/api/case/{row['id']}", C.case_view
+        if name == "alerts" and row.get("case_id"):
+            return f"/api/case/{row['case_id']}", lambda got: C.alert_view(row, got)
         if name == "work" and row.get("case_id"):
             return f"/api/case/{row['case_id']}", C.case_view
         if name == "commands" and row.get("id"):
@@ -699,6 +711,8 @@ class ConnConsole(Switching[None]):
             got = await self.server.get(path)
         except Unreachable as e:
             self.say(str(e), BAD)
+            if self.shown.get(name) == key and name == "alerts" and (line := self.lines[name].get(key)):
+                self._base(f"#{self.ids[name]}-detail", Static).update(C.alert_view(line.row))  # it can have cleared since
             return
         if self.shown.get(name) != key:
             return
@@ -766,6 +780,12 @@ class ConnConsole(Switching[None]):
             return "cases" in self.tabs and self.tab in ("cases", "alarms")
         if action == "command":
             return self._thing() is not None
+        if action == "case_of_alert":
+            return self._case_line() is not None
+        if action == "fold":
+            row = line.row if self.tab == "alerts" and (line := self._line()) else {}
+            head = row.get("under") or (row.get("id") if row.get("knock_ons") else None)
+            return head is not None and (head in self.unfolded) is parameters[0]
         if action == "explain":
             return self._alert_of(self._line()) is not None
         if action == "big_cases":
@@ -918,6 +938,23 @@ class ConnConsole(Switching[None]):
             return str(line.row["id"]), None
         case = line.row.get("case_id") if line.panel == "work" else line.row.get("id") if line.panel in CASES else None
         return (None, str(case)) if case else None
+
+    def _case_line(self) -> str | None:
+        """The key of the row under Cases of the case that the highlighted alert is on, or else of one that it set off."""
+        line = self._line() if self.tab == "alerts" else None
+        if line is None:
+            return None
+        there = {x.about: k for k, x in reversed(self.lines.get("cases", {}).items())}
+        # when somebody declined the case of a cause, what it set off is on a case of its own
+        on = [x.get("case_id") for x in (line.row, *(line.row.get("knock_ons") or []))]
+        return next((there[f"case/{c}"] for c in on if f"case/{c}" in there), None)
+
+    def action_case_of_alert(self) -> None:
+        """Go to the case, where it can be accepted and worked."""
+        if key := self._case_line():
+            self.action_look("cases")
+            self._draw("cases")
+            self._table("cases").move_cursor(row=list(self._visible("cases")).index(key))
 
     @work(group="act")
     async def action_explain(self) -> None:
@@ -1229,6 +1266,26 @@ class ConnConsole(Switching[None]):
         self.opened = self.opened ^ {str(row["id"])}
         self.poll(now=True)
 
+    def action_fold(self, fold: bool | None = None, key: str = "") -> None:
+        """Show what the highlighted alert set off, or fold it away; None does whichever it isn't."""
+        table, rows = self._table("alerts"), self._visible("alerts")
+        if (line := rows.get(key or table.key or "")) is None:
+            return
+        head = str(line.row.get("under") or line.key)
+        if fold is None and line.row.get("under"):  # one under it has nothing to unfold
+            return
+        if not line.row.get("under") and not line.row.get("knock_ons") or fold is (head not in self.unfolded):
+            return
+        self.unfolded ^= {head}
+        if head in rows:
+            table.move_cursor(row=list(rows).index(head))
+        self._sort("alerts")
+        self._draw("alerts")
+
+    @on(DataTable.RowSelected, "#alerts-rows")
+    def _toggle_alert(self, ev: DataTable.RowSelected) -> None:
+        self.action_fold(key=ev.row_key.value or "")
+
     @on(DataTable.RowSelected, "#places-rows")
     def _toggle_place(self, ev: DataTable.RowSelected) -> None:
         self.action_open_place(key=ev.row_key.value or "")  # the cursor may have moved on
@@ -1361,7 +1418,7 @@ def home_view(
     if (pieces := panels.get("health")) and not pieces["error"]:
         out += [Text(""), C.heading(pieces["title"]), C.pieces_view(pieces["rows"])]
     for name, tab in tabs.items():
-        rows, error = list(lines[name].values()), errors_of(tab, panels)
+        rows, error = [x for x in lines[name].values() if not x.row.get("under")], errors_of(tab, panels)
         if name == "alarms":  # they are what could happen: what did is under Alerts
             continue
         if name == "system" and "health" in tab.panels and not error:  # its pieces are above, and what is wrong at the top
@@ -1383,8 +1440,9 @@ def home_view(
 
 
 def _count(lines: Iterable[Line]) -> int:
-    """How many there are. Who is on call isn't a case, and the row that opens the last values isn't a place."""
-    return sum(1 for x in lines if not (x.panel == "on_call" and "role" in x.row) and x.key != VALUES)
+    """How many there are. What an alert set off counts with it, who is on call isn't a case, and the row that opens the last
+    values isn't a place."""
+    return sum(1 for x in lines if not x.row.get("under") and not (x.panel == "on_call" and "role" in x.row) and x.key != VALUES)
 
 
 def _every_view(row: Row) -> RenderableType:

@@ -59,13 +59,13 @@ def test_a_rejection_is_sent_only_with_its_reason(why: str, sent: list[dict[str,
      ("work", "true", ["claim_task", "complete_task"]), ("work", "false", [])],
 )
 def test_a_case_whose_site_cant_be_reached_can_only_be_opened(panel: str, reached: str, offers: list[str]) -> None:
-    at = PAGE.index("function cutOff(r)")
+    at = PAGE.index("const unfolded")
     script = f"""
       const grid = {{querySelectorAll: () => []}}, document = {{getElementById: () => grid}}, esc = String, field = () => "";
       const ROW_ACTIONS = {PAGE.split("const ROW_ACTIONS = ")[1].split("};")[0]}}};
       let sel = -1, focus = 0, panels = [{{name: "{panel}", title: "Work", columns: ["title"], error: null,
         rows: [{{id: "case_9", copied: {{site: "hewie", reachable: {reached}}}}}]}}];
-      {PAGE[at:PAGE.index("/*", at)]}
+      {PAGE[at:PAGE.index("/* A piece's own console", at)]}
       {PAGE[PAGE.index("function draw()"):PAGE.index("function pick(n)")]}
       draw(); console.log(JSON.stringify([...grid.innerHTML.matchAll(/data-a="(\\w+)"/g)].map(m => m[1])));
       console.log(grid.innerHTML.includes("hewie can't be reached"));
@@ -74,6 +74,31 @@ def test_a_case_whose_site_cant_be_reached_can_only_be_opened(panel: str, reache
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30)
     has, says = out.stdout.splitlines()
     assert json.loads(has) == offers and json.loads(says) is (not offers)
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_what_an_alert_set_off_is_folded_under_it_and_it_leads_to_its_case() -> None:
+    at = PAGE.index("const unfolded")
+    under = [{"id": f"lake/w{i}", "summary": f"Well {i} <low>", "case_id": "case_1"} for i in (1, 2)]
+    rows = [{"id": "lake/trip", "summary": "Compressor tripped", "set_off": "2 more", "case_id": "case_1", "knock_ons": under},
+            {"id": "lake/x", "summary": "Door is open", "set_off": None, "case_id": None, "knock_ons": []}]  # fmt: skip
+    script = f"""
+      const grid = {{querySelectorAll: () => []}}, document = {{getElementById: () => grid}};
+      const esc = s => String(s).replaceAll("<", "&lt;"), cell = (c, v) => esc(v ?? "");
+      const ROW_ACTIONS = {PAGE.split("const ROW_ACTIONS = ")[1].split("};")[0]}}};
+      let sel = -1, focus = 0, panels = [{{name: "alerts", title: "Alerts", columns: ["summary", "set_off"], error: null,
+        rows: {json.dumps(rows)}}}];
+      {PAGE[at:PAGE.index("/* A piece's own console", at)]}
+      {PAGE[PAGE.index("function field("):PAGE.index("function pick(n)")]}
+      const say = () => console.log(JSON.stringify([[...grid.innerHTML.matchAll(/<tr data-p/g)].length,
+        [...grid.innerHTML.matchAll(/data-a="(\\w+)" data-id="(\\w*)"/g)].map(m => m[2]),
+        grid.innerHTML.includes("Well 2 &lt;low>")]));
+      draw(); say(); fold("lake/trip"); say(); fold("lake/trip"); say();
+    """
+    assert NODE
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    folded, opened, again = map(json.loads, out.stdout.splitlines())
+    assert folded == again == [2, ["case_1"], False] and opened == [4, ["case_1"] * 3, True]
 
 
 @pytest.mark.skipif(NODE is None, reason="needs node")
