@@ -16,6 +16,7 @@ from textual.widgets import Button, Input, OptionList, Static
 from conn.app import Conn, create_app
 from conn.asking import SETTLE, Asking, EntityCommands, Followed, hint, offered, takes, value_of, verb_of, wants
 from conn.console import Server
+from conn.forms import Ask
 from conn.neighbors import Neighbors
 from conn.settings import Config
 from conn.signin import Viewer
@@ -41,6 +42,7 @@ class Pieces:
         self.answers: dict[str, httpx.Response] = {}
         self.offers = [LIGHT, OFF, HEAT]
         self.command: dict[str, Any] = {}
+        self.holds: list[dict[str, Any]] = []
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         host, path = req.url.host, req.url.path
@@ -55,6 +57,12 @@ class Pieces:
             self.sent.append((path, body))
             if path in self.answers:
                 return self.answers[path]
+            if path == "/holds":
+                self.holds.append({"id": f"hold_{len(self.holds) + 1}", "at": "2026-12-26T16:00:00Z", "for_work": False} | body)
+                return httpx.Response(201, json=self.holds[-1])
+            if path.startswith("/holds/"):
+                self.holds = [h for h in self.holds if h["id"] != path.split("/")[2]]
+                return httpx.Response(200, json={})
             if path == "/commands/preview":
                 return httpx.Response(200, json={
                     "allowed": True, "reasons": [], "approvals_needed": 0, "own_approval": False, "adapter": "ha",
@@ -75,6 +83,8 @@ class Pieces:
             return httpx.Response(200, json=self.command)
         if (host, path) == ("helm", "/actions"):
             return httpx.Response(200, json=self.offers)
+        if (host, path) == ("helm", "/holds"):
+            return httpx.Response(200, json=self.holds)
         if (host, path) == ("helm", "/commands/cmd_1"):
             return httpx.Response(200, json=self.command)
         return httpx.Response(200, json=[])
@@ -87,10 +97,10 @@ def pieces() -> Pieces:
 
 @pytest.fixture
 def console(pieces: Pieces) -> Callable[..., ConnConsole]:
-    def make(person: str | None = "adam", **kw: Any) -> ConnConsole:
+    def make(person: str | None = "adam", panels: Any = ("state", "commands"), tab: str = "places", **kw: Any) -> ConnConsole:
         cfg = Config.model_validate({
             "site": "lake", "viewer": "adam", "neighbors": {n: {"url": f"http://{n}"} for n in ("relay", "helm")},
-            "panels": ["state", "commands"], "live": {"enabled": False}})  # fmt: skip
+            "panels": list(panels), "live": {"enabled": False}})  # fmt: skip
         app = create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(pieces))))
 
         async def who() -> Viewer:
@@ -98,7 +108,7 @@ def console(pieces: Pieces) -> Callable[..., ConnConsole]:
 
         looking = next(d.call for r in app.routes if getattr(r, "path", "") == "/api/info" for d in r.dependant.dependencies)
         app.dependency_overrides[looking] = who
-        return ConnConsole(Server("http://conn", transport=httpx.ASGITransport(app=app)), splash=False, tab="places", **kw)
+        return ConnConsole(Server("http://conn", transport=httpx.ASGITransport(app=app)), splash=False, tab=tab, **kw)
 
     return make
 
@@ -320,3 +330,134 @@ async def test_a_preview_keeps_what_is_inside_the_house(console, pieces):
     app = console()
     got = await app.server.preview("lt-1", "climate.set_temperature", {"temperature": 68})
     assert got["allowed"] and not {"would", "adapter"} & set(got) and pieces.sent[0][1]["requested_by"] == "adam"
+
+
+# -- holds --
+async def its_screen(p: Pilot[Any], app: ConnConsole) -> EntityCommands:
+    await until(p, lambda: app.tab == "places" and app._line() is not None)
+    await p.press("a")
+    await until(p, lambda: isinstance(app.screen, EntityCommands) and app.screen.row)
+    assert isinstance(app.screen, EntityCommands)
+    return app.screen
+
+
+KATE = {"id": "hold_7", "target": "lt-1", "site": None, "for_work": True, "by": "kate", "reason": "new breaker"}
+
+
+async def test_saying_that_one_works_on_it_and_is_done(console, pieces):
+    app = console()
+    async with app.run_test(size=(110, 40)) as p:
+        s = await its_screen(p, app)
+        assert s._may() == {"work", "pause"}
+        await p.press("w")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        assert "isolate it first" in said(app, "#what") and pieces.sent == []
+        await p.press(*"filter", "enter")
+        await until(p, lambda: app.screen is s and "working on it: filter" in said(app, "#thing"))
+        assert pieces.sent == [("/holds", {"target": "lt-1", "for_work": True, "by": "adam", "reason": "filter"})]
+        assert "This thing and its parts are on hold by adam" in said(app, "#thing") and s._may() == {"lift"}
+        await p.press("l")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        await p.press("enter")  # one's own needs no reason
+        await until(p, lambda: app.screen is s and "on hold" not in said(app, "#thing"))
+        assert pieces.sent[-1] == ("/holds/hold_1/lift", {"by": "adam", "reason": "I'm clear of it"})
+
+
+async def test_lifting_it_for_someone_else_asks_how_one_knows(console, pieces):
+    pieces.holds = [KATE]
+    app = console()
+    async with app.run_test(size=(110, 40)) as p:
+        s = await its_screen(p, app)
+        assert s._may() == {"work", "lift"}
+        await p.press("l")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        await p.press("enter")
+        await p.pause(0.05)
+        assert "fill in" in said(app, "#missing") and pieces.sent == []
+        pieces.answers["/holds/hold_7/lift"] = httpx.Response(403, json={"detail": "adam may not approve this"})
+        await p.press(*"asked", "enter")
+        await until(p, lambda: app.screen is s and "adam may not approve this" in said(app, "#thing"))
+        assert "kate" in said(app, "#thing")
+        assert pieces.sent == [("/holds/hold_7/lift", {"by": "adam", "reason": "asked", "override": True})]
+
+
+async def test_a_pause_is_lifted_with_why(console, pieces):
+    app = console()
+    async with app.run_test(size=(110, 40)) as p:
+        s = await its_screen(p, app)
+        await p.press("p")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        await p.press("enter")
+        await until(p, lambda: app.screen is s and "Everything to this thing is on hold by adam" in said(app, "#thing"))
+        assert pieces.sent == [("/holds", {"target": "lt-1", "by": "adam", "reason": ""})] and s._may() == {"work", "lift"}
+        await p.press("l")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        await p.press(*"dry", "enter")
+        await until(p, lambda: len(pieces.sent) == 2)
+        assert pieces.sent[1] == ("/holds/hold_1/lift", {"by": "adam", "reason": "dry"})
+
+
+async def test_a_hold_without_a_clear_answer_says_so_and_isnt_sent_again(console, pieces):
+    pieces.answers["/holds"] = httpx.Response(504, json={"detail": "too slow"})
+    app = console()
+    async with app.run_test(size=(110, 40)) as p:
+        s = await its_screen(p, app)
+        await p.press("w")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        await p.press("enter")
+        await until(p, lambda: app.screen is s and "No clear answer" in said(app, "#thing"))
+        assert "Not done" not in said(app, "#thing")
+        assert len(pieces.sent) == 1
+
+
+async def test_lifting_from_approvals_says_it_is_meant(console, pieces):
+    pieces.holds = [KATE]
+    app = console(panels=["commands", "holds"], tab="holds")
+    async with app.run_test(size=(110, 40)) as p:
+        await until(p, lambda: app.tab == "approvals" and (line := app._line()) and line.panel == "holds")
+        await p.press("l")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        assert "who is working on it: new breaker" in said(app, "#what")
+        await p.press(*"asked", "enter")
+        await until(p, lambda: pieces.sent)
+        assert pieces.sent == [("/holds/hold_7/lift", {"by": "adam", "reason": "asked", "override": True})]
+
+
+async def test_one_cant_leave_before_it_is_known_whether_it_is_on_hold(console, pieces, monkeypatch):
+    app, go = console(), asyncio.Event()
+    async with app.run_test(size=(110, 40)) as p:
+        s = await its_screen(p, app)
+        act = app.server.act
+
+        async def slow(*a: Any) -> Any:
+            await go.wait()
+            return await act(*a)
+
+        monkeypatch.setattr(app.server, "act", slow)
+        await p.press("w")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        await p.press("enter")
+        await until(p, lambda: app.screen is s and "sending" in said(app, "#thing"))
+        await p.press("escape", "w", "p", "r")
+        await p.pause(0.05)
+        assert app.screen is s and s._may() == set()
+        go.set()
+        await until(p, lambda: "on hold by adam" in said(app, "#thing") and "sending" not in said(app, "#thing"))
+        await p.press("escape")
+        await until(p, lambda: app.screen is not s)
+
+
+async def test_an_older_helm_that_only_paused_it_is_not_said_to_have_done_nothing(console, pieces):
+    pause = {"id": "hold_1", "target": "lt-1", "by": "adam", "reason": "", "at": "2026-12-26T16:00:00Z"}
+    pieces.answers["/holds"] = httpx.Response(201, json=pause)
+    pieces.holds = []
+    app = console()
+    async with app.run_test(size=(110, 40)) as p:
+        s = await its_screen(p, app)
+        await p.press("w")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        pieces.holds = [pause]
+        await p.press("enter")
+        await until(p, lambda: app.screen is s and "paused this thing alone" in " ".join(said(app, "#thing").split()))
+        text = " ".join(said(app, "#thing").split())
+        assert "Not done" not in text and "Nothing" not in text and "Everything to this thing is on hold by adam" in text

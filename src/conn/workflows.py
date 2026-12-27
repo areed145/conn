@@ -24,7 +24,7 @@ from textual.widgets.option_list import Option
 from .alarm_draft import id_of
 from .alarm_words import upper
 from .console import ACCENT, BAD, CANVAS, DIM, INK, LINE, WARN, Refused, Row, Server, Unreachable, clock
-from .forms import NARROW, Paper
+from .forms import NARROW, Ask, Paper
 
 SPANS = {
     "5m": "5 minutes", "10m": "10 minutes", "15m": "15 minutes", "30m": "30 minutes", "1h": "1 hour", "2h": "2 hours",
@@ -403,8 +403,6 @@ class Workflows(ModalScreen[None]):
             self._send("restore_process", {}, "the next case follows the site's own steps", p["version"])
 
     async def _sure(self, question: str, about: str, send: str) -> bool:
-        from .tui import Ask  # it opens this screen
-
         return await self.app.push_screen_wait(Ask(question, about, send, [])) is not None
 
     @work(group="send")

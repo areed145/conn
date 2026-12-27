@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **I'm working on it**, pause and lift in the terminal console (#161): `w`, `p` and `l` on a thing's screen (`a` in Places), as the phone has
+  them. Lifting someone else's work asks how you know that nobody is at it, in Approvals too, where Helm always refused it before.
 - A panel in **Trends** can be about a thing (#137): a freezer, a room or a well, with each of its readings, what watches it, and a chart
   of the one that matters most now. What has an alert, is past its limit or moved comes first, and is charted at the next look. `space`
   charts another reading, `p` pins one, `enter` shows them all, and `w` there makes an alarm on one that nothing watches. In the config,
