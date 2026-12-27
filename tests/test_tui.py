@@ -17,7 +17,7 @@ from textual.widgets import DataTable, Input, OptionList, Static
 
 from conn import cli
 from conn.app import Conn, create_app
-from conn.console import Server, Unreachable, clean, command_view
+from conn.console import Server, Unreachable, attention, clean, command_view
 from conn.settings import Config
 from conn.story import Which
 from conn.tabs import MOVED
@@ -73,8 +73,23 @@ async def test_home_says_what_needs_a_person(console: Any, fake: Fake) -> None:
         await settle(app, p)
         home = shown(app, "#home-view")
         for words in ("site hewie is quiet: no heartbeat for 90s", "seer is down", "1 case waits for triage",
-                      "1 command waits for approval", "1 task for you", "Chest Freezer is warm"):
+                      "1 command waits for approval", "Chest Freezer is warm"):
             assert words in home, words
+
+
+def test_a_case_that_waits_for_triage_isnt_counted_as_a_task_too() -> None:
+    """#206: the step to accept or decline a new case is the case itself."""
+
+    def said(work: list[dict[str, Any]], cases: list[str]) -> list[str]:
+        return [str(x) for _, x in attention({"triage": {"rows": [{"id": c} for c in cases]}, "work": {"rows": work}}, [])]
+
+    late, later = "2026-01-01T00:00:00Z", "2099-01-01T00:00:00Z"
+    new = {"id": "tsk_1", "case_id": "case_1", "due": late}
+    assert said([new], ["case_1"]) == ["1 case waits for triage, 1 late"]
+    assert said([new | {"due": later}], ["case_1", "case_2"]) == ["2 cases wait for triage"]
+    other = {"id": "tsk_2", "case_id": "case_3", "due": later}
+    assert said([new, other], ["case_1"]) == ["1 case waits for triage, 1 late", "1 task for you"]
+    assert said([new, other], []) == ["2 tasks for you, 1 late"]
 
 
 @pytest.mark.parametrize("panels", [ALL, ["triage"]])
