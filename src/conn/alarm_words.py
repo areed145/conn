@@ -228,6 +228,11 @@ def site_title(g: Row) -> str:
     return f"{name_of(bare(g.get('name')), g.get('role'))}: {when if g.get('conditions') or when == UNREAD else lower(when)}"
 
 
+def level_of(a: Row) -> str | None:
+    """How bad it is if nobody acts: an alarm's ``consequence_level``, which was called ``severity`` (areed145/relay#403)."""
+    return a.get("consequence_level") or a.get("severity")
+
+
 def watching(g: Row) -> str:
     return "off" if not g.get("on") else {"paused": "paused", "review": "not watching"}.get(str(g.get("status")), "")
 

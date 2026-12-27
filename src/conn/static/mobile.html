@@ -436,8 +436,9 @@ async function caseView(id) {
         <button id="decline">False alarm</button><button id="merge">Part of another</button></div>
         <div id="why" hidden><textarea id="reason" data-typed="reason" rows="2" placeholder="What was it? (Sigint learns from this)"></textarea>
         <div class="actions"><button class="primary wide" id="send-decline">Decline</button></div></div>
-        <div id="into" hidden><input id="into-id" data-typed="into" placeholder="The other case's id">
-        <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div></div>
+        <div id="into" hidden>${(v.others || []).length ? `<select id="into-id" data-typed="into" aria-label="Which case is this one part of?"><option value="">Which case?</option>
+          ${v.others.map(x => `<option value="${esc(x.id)}">${esc(x.title)}, ${when(x.opened)}</option>`).join("")}</select>
+        <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div>` : `<p class="meta">${v.others ? "No other case is open." : "The other cases couldn't be read. Try again in a moment."}</p>`}</div>
         ${up ? `<div class="actions"><button class="wide" id="see">See the case first</button></div>` : ""}</div></div>` : ""}
     ${open && !pending && step && step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
@@ -471,12 +472,17 @@ async function caseView(id) {
   if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
-  on("merge", () => { document.getElementById("into").hidden = false; document.getElementById("why").hidden = true; });
+  on("merge", () => { turn++;  // a redraw still on its way must not close the list
+    document.getElementById("into").hidden = false; document.getElementById("why").hidden = true; });
   putTyped();
   if (up && tapped.how === "decline") document.getElementById("decline").click();
   on("send-decline", () => act("decline_case", c.id, {reason: document.getElementById("reason").value}));
-  on("send-merge", () => act("merge_case", c.id, {into: document.getElementById("into-id").value.trim()}));
   on("to-command", () => { location.hash = "#/command/" + encodeURIComponent(v.asked.id); });
+  on("send-merge", () => {
+    const into = document.getElementById("into-id").value;
+    if (into) return act("merge_case", c.id, {into});
+    toast("Say which case first");
+  });
   on("done", () => {
     if (!step.decision && !asksFor(step.form)) return act("complete_task", step.id);
     turn++;  // a redraw still on its way must not wipe the form
@@ -560,7 +566,7 @@ fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #saying:not([hidden]), #back-on-it:disabled") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make")) route(); }, 30000);
 </script>
 </body>
 </html>

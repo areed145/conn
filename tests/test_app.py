@@ -13,6 +13,7 @@ from rich.console import Console
 import conn.app as conn_app
 from conn.app import Conn, create_app
 from conn.console import case_view, command_view
+from conn.neighbors import NeighborError
 from conn.settings import Config, SignInConfig
 from conn.views import _line
 
@@ -240,6 +241,36 @@ def test_case_view_brings_the_chain_and_live_values(cfg: Config, conn: Conn, fak
     assert v["timeline"] == [] and "relay" in v["errors"]  # a neighbor that is down empties only its part
     fake.down.add("dispatch")
     assert c.get("/api/case/case_9").status_code == 502
+
+
+def test_a_case_names_the_open_cases_it_can_be_part_of(
+    cfg: Config, conn: Conn, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def other(n: int, at: str, **more: Any) -> dict[str, Any]:
+        return FREEZER | {"id": f"case_{n}", "title": f"Case {n}", "opened": at} | more
+
+    fake.cases = [
+        FREEZER,
+        other(1, "2026-12-19T08:00:00Z"),
+        other(2, "2026-12-20T08:05:00Z"),
+        other(3, "2026-12-20T07:58:00Z"),
+        other(4, "2026-12-20T08:00:00Z", copied={"site": "hewie", "reachable": True}),  # worked at another site
+        other(5, "soon"),
+    ]
+    c = client(cfg, conn)
+    got = c.get("/api/case/case_9").json()["others"]
+    assert [x["id"] for x in got] == ["case_3", "case_2", "case_1", "case_5"]  # the nearest in time first
+    assert got[0] == {"id": "case_3", "title": "Case 3", "opened": "2026-12-20T07:58:00Z"}
+    get = conn.neighbors.get
+
+    async def fails(name: str, path: str, **q: Any) -> Any:
+        if path == "/cases":
+            raise NeighborError("dispatch: 503")
+        return await get(name, path, **q)
+
+    monkeypatch.setattr(conn.neighbors, "get", fails)
+    v = c.get("/api/case/case_9").json()
+    assert v["others"] is None and "503" in v["errors"]["dispatch"]  # which isn't the same as none
 
 
 def test_a_case_names_the_queues_its_step_can_go_to(cfg: Config, conn: Conn) -> None:

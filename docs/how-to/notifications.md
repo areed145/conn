@@ -20,7 +20,7 @@ and keeps where to send them. Conn keeps nothing.
 ## Answer one
 
 Tap it. Conn opens on the case, and while nobody has answered it, what to do comes up over it with the choices: **Accept**, **False alarm** or
-**Part of another**. **See the case first** puts them back in their place on the page.
+**Part of another**, which lists the other open cases, those that opened nearest to this one first. **See the case first** puts them back in their place on the page.
 
 Chrome and Edge on a computer or Android also show **Accept** and **False alarm** on the notification. Accept is done there and then; if it can't be, the case
 opens and says so. False alarm

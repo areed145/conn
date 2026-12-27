@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A case whose step asked Helm for a command by itself shows what it asks for, and one tap goes to say yes or no (areed145/relay#225). Doing it by
   hand is still there, second. The terminal console says it too, and **How cases are worked** shows which steps ask for a command, and
   where the case goes when it isn't done. `GET /api/case/{id}` has `asked`. It needs a Dispatch with such steps.
+- **Part of another** lists the other open cases to pick from, those that opened nearest in time first, on the phone and in the terminal
+  (#77). It asked for the other case's id.
 - An alarm on a place, such as a room, offers the place's own modes when it is changed (#177).
 - An alarm on a sensor offers the modes of what the sensor is part of, such as its well's *producing* and *workover*, and says whose
   they are, on the phone and in the terminal (#149). It needs a Sigint with `GET /ops/modes/things?entity=`.
@@ -93,6 +95,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The alarm form reads an alarm's `consequence_level`, Sigint's new name for its `severity`, and the old one too (#172).
 - What a decision says about the steps it came under is labeled *steps*, in the terminal console and on the phone, where it said *playbook* (#154).
 - Where people sign in with a provider, the terminal console opens with that sign-in and acts as the person (#134). Before, it asked for the
   `CONN_TOKEN` and only showed things, or wasn't there without one. A screen that nobody signs in at needs
@@ -111,6 +114,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Changing an alarm whose limit says `"holds": false` keeps that (#70). It was left out, and Sigint takes a limit without it as true, so
+  the alarm counted its delay another way than before.
 - What happened on a case names the step each line is about (#38). Two steps that ended with their case read as the same line, such
   as "cleared" twice. With a newer Dispatch it also says who had a step that someone else finished or handed off.
 - A case's steps in the terminal name who finished each one, not who took it first, and a case somebody declined or merged says so

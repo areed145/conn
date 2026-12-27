@@ -55,7 +55,7 @@ from .console import (
 from .forms import Ask
 from .layout import Kept, Reading, Shelf
 from .panels import cut_off
-from .story import Story
+from .story import Story, Which
 from .switcher import Switching
 from .tabs import ALARMS, JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
 from .trends import Pick, TrendsPane
@@ -104,7 +104,7 @@ TRIAGE = (
     Action("a", "accept_case", "accept", "Accept this case: you're on it?"),
     Action("x", "decline_case", "false alarm", "Decline this case as a false alarm?", "reason",
            "What was it? Sigint learns from this"),
-    Action("m", "merge_case", "part of another", "Which case is this one part of?", "into", "the other case's id", True),
+    Action("m", "merge_case", "part of another", "Which case is this one part of?"),
 )
 DECIDED, WHY = "what_was_decided", "why_it_was_decided"  # names no step's form has
 ACTIONS: dict[str, tuple[Action, ...]] = {
@@ -753,6 +753,9 @@ class ConnConsole(Switching[None]):
         if action.step:
             self._ask_step(action, panel, str(row["id"]), str(row.get("title") or ""))
             return
+        if name == "merge_case":
+            self._ask_into(action, panel, row)
+            return
         if name == "write_retrospective":
             self._ask_back(action, panel, row)
             return
@@ -817,6 +820,35 @@ class ConnConsole(Switching[None]):
                 self.notify(f"there is no such step: say 1 to {len(steps)}", severity="warning")
 
         self.push_screen(Ask(action.question, about, action.says, fields), answered)
+
+    @work(group="act")
+    async def _ask_into(self, action: Action, panel: str, row: Row) -> None:
+        """Ask which other open case a case is part of, those that opened nearest to it first."""
+        try:
+            seen = await self.server.get(f"/api/case/{row['id']}")
+        except Unreachable as e:
+            return self.notify(str(e), severity="warning", markup=False)
+        if len(self.screen_stack) > 1 or self.tab != panel:  # they went on to something else meanwhile
+            return
+        others = seen.get("others")
+        if seen["case"].get("triage") != "pending":
+            return self.notify("somebody else answered this case meanwhile", severity="warning")
+        if others is None:
+            return self.notify("the other cases couldn't be read: try again in a moment", severity="warning")
+        if not others:
+            return self.notify("no other case is open")
+        at = await self.push_screen_wait(Which(action.question, [
+            Text.assemble(str(x.get("title")), (f"  {C.clock(x.get('opened'))}", DIM)) for x in others]))  # fmt: skip
+        if at is None:
+            return
+        into = others[at]
+        about = f"{title_of(row)}\nis part of\n{into.get('title')}\n\nThis one closes, and its alarms go on in the other."
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is not None:
+                self._send(action, str(row["id"]), {"into": into["id"]})
+
+        self.push_screen(Ask("Part of another case?", about, action.says, []), answered)
 
     @work(group="act")
     async def _ask_back(self, action: Action, panel: str, row: Row) -> None:

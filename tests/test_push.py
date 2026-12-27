@@ -538,7 +538,8 @@ def answering(steps: str) -> Any:
         if (path.includes("/handover/"))
           return {viewer: "kate", handover: {id: "3", by: "adam", role: "x", state: "offered"}};
         const triage = path.endsWith("/7") ? "pending" : "accepted";
-        return {case: {id: path.split("/").at(-1), title: "Freezer", state: "open", triage, tasks: [task]}};
+        const others = [{id: "the door", title: "Door"}];
+        return {others, case: {id: path.split("/").at(-1), title: "Freezer", state: "open", triage, tasks: [task]}};
       };
       const route = async () => { turn++; const [, kind, id] = location.hash.split("/");
         if (kind === "case") await caseView(id); else if (kind === "handover") await handoverView(id);
@@ -585,6 +586,11 @@ def test_a_page_with_what_was_typed_still_refreshes() -> None:
       const kept = shown("person"), sending = el("send-give").click(), during = typing(); await sending;
       return [at, after, kept, during, typing()];"""
     assert answering(steps) == [True, False, ["bob", False], True, False]
+
+
+def test_the_page_isnt_drawn_again_under_a_list_that_is_open() -> None:
+    again = PHONE[PHONE.index("setInterval(() => { if (!document.hidden") :].splitlines()[0]
+    assert "#into:not([hidden]) select" in again  # a choice lost there could merge a case into the wrong one, which stays so
 
 
 @needs_node
