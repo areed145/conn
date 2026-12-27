@@ -207,8 +207,10 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
 
     @app.get("/api/command/{command_id}")
     async def command(who: Looking, command_id: str) -> dict[str, Any]:
-        """One command from Helm, with its chain of messages on Relay and the live values of its target."""
-        v = await one(views.command(c.neighbors.as_person(who.token), command_id))
+        """One command from Helm, with its chain of messages on Relay, the case it was asked for and, while it waits, the live
+        values of its target."""
+        viewer = who.name or ("" if cfg.sign_in else cfg.viewer)  # where people sign in, nobody is looking until they do
+        v = await one(views.command(c.neighbors.as_person(who.token), command_id, viewer))
         return v | {"viewer": who.name or cfg.viewer}
 
     @app.post("/api/preview")

@@ -584,6 +584,14 @@ def took_effect(c: Row) -> Text | None:
     return Text(f"{says[0]}{': ' + str(c['why']) if c.get('why') else ''}", style=says[1]) if says else None
 
 
+def _approvals(c: Row) -> str:
+    """How many it needs, from which roles, and who gave one."""
+    said = str(c.get("approvals_needed", ""))
+    if c.get("approvers"):
+        said += f" from {' or '.join(c['approvers'])}"
+    return said + (f", has {' and '.join(str(a.get('by')) for a in c['approvals'])}'s" if c.get("approvals") else "")
+
+
 def command_view(v: Row) -> RenderableType:
     c = v["command"]
     rows: list[tuple[str, RenderableType]] = [
@@ -591,9 +599,16 @@ def command_view(v: Row) -> RenderableType:
         ("state", cell("state", c.get("state"))),
         ("asked by", str(c.get("requested_by"))),
         ("why", str(c.get("reason") or "-")),
-        ("approvals needed", str(c.get("approvals_needed", ""))),
+        ("approvals needed", _approvals(c)),
         ("id", str(c.get("id"))),
     ]
+    waits, checks = c.get("state") == "pending", c.get("checks") or {}
+    if waits and checks:
+        rows.insert(-1, ("checked", "; ".join(checks.get("looks_at") or []) or "that a policy allows it"))
+    if waits and c.get("expires"):
+        rows.insert(-1, ("runs out", clock(c["expires"])))
+    if v.get("case"):
+        rows.insert(-1, ("for", str(v["case"].get("title") or v["case"]["id"])))
     if c.get("acts_on"):  # what Helm found the target to be, such as a Home Assistant entity
         rows.insert(1, ("acts on", str(c["acts_on"])))
     out: list[RenderableType] = [Text(f"{v.get('name') or c.get('target')}: {c.get('action')}", style=f"bold {INK}")]
@@ -605,6 +620,10 @@ def command_view(v: Row) -> RenderableType:
         site = f"everything at {h['site']}" if h.get("site") else "everything to this thing"
         on = "" if h.get("command_id") else " with " + (f"{it} and its parts" if h.get("for_work") else site)
         out.append(Text(on_hold(h, on), style=WARN))
+    if waits:
+        out += [Text(str(s), style=WARN) for s in checks.get("stops") or []]
+        if why := (c.get("refuses") or {}).get("approve"):
+            out.append(Text(f"You can't approve this: {why}.", style=WARN))
     out += [Text(""), grid(*rows)]
     if c.get("params"):
         out += [Text(""), heading("With"), as_json(c["params"])]

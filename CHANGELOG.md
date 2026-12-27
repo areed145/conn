@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The page of a command that waits says what whoever approves it goes by (#201): when it runs out, how many approvals it needs and from
+  whom, what Helm checked and whether anything stops it now, the latest readings of the equipment, and the title of the case. Someone
+  Helm would refuse is told why, without an Approve button. What was checked and the refusal need Helm with areed145/helm#73.
 - The phone's first page lists **Your work**, the steps you have and when each is due, and leads to all **Open cases** (#198). A case you
   accepted was nowhere on it.
 - A case whose step asked Helm for a command by itself shows what it asks for, and one tap goes to say yes or no (areed145/relay#225). Doing it by

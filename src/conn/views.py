@@ -14,6 +14,7 @@ from typing import Any
 from .names import names
 from .neighbors import NeighborError, Neighbors
 from .panels import case_site, components, cut_off, holds, quiet_sites
+from .readings import readings
 
 
 def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, Any]:
@@ -324,17 +325,41 @@ async def commands(n: Neighbors) -> dict[str, Any]:
             "sites": [] if held is None else sorted(at), "errors": errors}
 
 
-async def command(n: Neighbors, command_id: str) -> dict[str, Any]:
-    """A command from Helm, with what its target is called, its chain and the live values of its target."""
-    c = await n.get("helm", f"/commands/{command_id}")
+async def command(n: Neighbors, command_id: str, viewer: str = "") -> dict[str, Any]:
+    """A command from Helm, with what its target is called, its chain, the live values of its target and the ``case`` it was asked
+    for. While it waits that has the latest readings of its target too, and Helm says why ``viewer`` couldn't approve or reject
+    it (``refuses``), unless it is too old to."""
+    path = f"/commands/{command_id}"
+    try:
+        c = await n.get("helm", path, by=viewer or None)
+    except NeighborError as e:
+        if not viewer or e.status != 403:
+            raise
+        c = await n.get("helm", path)  # the token is someone's own, so Helm answers for them alone
     errors: dict[str, str] = {}
     target = [c["target"]] if c.get("target") else []
-    timeline, state, called = await asyncio.gather(
+
+    async def asked_for() -> dict[str, Any] | None:
+        if not c.get("case_id"):
+            return None
+        title = None
+        if n.has("dispatch"):
+            try:
+                title = (await n.get("dispatch", f"/cases/{c['case_id']}")).get("title")
+            except NeighborError as e:
+                errors["dispatch"] = str(e)
+        return {"id": c["case_id"], "title": title}
+
+    async def latest() -> list[dict[str, Any]]:
+        return await readings(n, target, errors) if c.get("state") == "pending" else []
+
+    timeline, state, called, case_of, more = await asyncio.gather(
         chain(n, c.get("correlation"), errors), live(n, target, errors),
-        names(n, [*target, *(h.get("target") for h in c.get("holds") or [])]),
+        names(n, [*target, *(h.get("target") for h in c.get("holds") or [])]), asked_for(), latest(),
     )
     name = called.get(c.get("target"))
-    return {"command": _held(c, called), "name": name, "timeline": timeline, "state": state, "errors": errors}
+    return {"command": _held(c, called), "name": name, "timeline": timeline, "state": [*state, *more], "case": case_of,
+            "errors": errors}
 
 
 async def trend_things(n: Neighbors, entities: list[str], namespace: str | None) -> Any:
