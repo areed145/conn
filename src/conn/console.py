@@ -340,6 +340,11 @@ def place_view(r: Row) -> RenderableType:
     return Group(*out)
 
 
+def aged(state: list[Row], seconds: float) -> list[Row]:
+    """Values that were read a while ago, each as old as it is by now."""
+    return [v | {"age_s": v["age_s"] + seconds} if v.get("age_s") is not None else v for v in state]
+
+
 def _now(state: list[Row]) -> list[RenderableType]:
     if not state:
         return []

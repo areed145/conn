@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 from .names import names
 from .neighbors import NeighborError, Neighbors
@@ -139,7 +140,7 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 
     async def one(e: str) -> list[dict[str, Any]]:
         try:
-            return list(await n.get("relay", f"/api/state/{e}"))
+            return list(await n.get("relay", f"/api/state/{quote(e, safe='')}"))
         except NeighborError as err:
             if " 404" not in str(err):
                 errors["relay"] = str(err)

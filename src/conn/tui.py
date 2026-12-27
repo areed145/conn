@@ -16,6 +16,7 @@ import json
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
+from time import monotonic
 from typing import Any, TypeVar
 
 from rich.console import Group, RenderableType
@@ -51,6 +52,7 @@ from .console import (
     Row,
     Server,
     Unreachable,
+    aged,
 )
 from .forms import Ask
 from .layout import Kept, Reading, Shelf
@@ -386,6 +388,7 @@ class ConnConsole(Switching[None]):
         self.filters: dict[str, str] = {}
         self.about: dict[str, str] = {}  # and what that row is about
         self.shown: dict[str, str] = {}  # the row each detail shows, by its key
+        self.latest: tuple[str, list[Row], float] | None = None  # the last case's latest values, and when they were read
         self.opened: set[str] | None = None  # what is open in the hierarchy, by id; None: as Conn opens it
         self.stale: set[str] = set()  # panels Conn says have changed since they were read
 
@@ -682,13 +685,25 @@ class ConnConsole(Switching[None]):
         if self.shown.get(name) != key:
             return
         view = self._base(f"#{self.ids[name]}-detail", Static)
-        view.update(draw(got))
         case = got.get("case") or {} if path.startswith("/api/case/") else {}
-        if case.get("state") == "open" and case.get("entities"):  # they take a moment, and nobody waits for them to accept it
-            with contextlib.suppress(Unreachable):
-                now = await self.server.get("/api/latest", entity=case["entities"][:100])
-                if self.shown.get(name) == key:
-                    view.update(draw(got | {"state": now["state"]}))
+        if case.get("state") != "open" or not case.get("entities"):
+            view.update(draw(got))
+            return
+        # The latest values take a moment, and nobody waits for them to accept an alarm. Those there were stay meanwhile, and when
+        # Sigint doesn't say them this time: Relay's own would show a value that is in alarm as a good one.
+        had = self.latest if self.latest and self.latest[0] == path else None
+        view.update(draw(got | {"state": aged(had[1], monotonic() - had[2])} if had else got))
+        try:
+            now = await self.server.get("/api/latest", entity=case["entities"][:100])
+        except Unreachable as e:
+            now = {"state": got.get("state") or [], "errors": {"sigint": str(e)}}
+        if self.shown.get(name) != key:
+            return
+        if had and "sigint" in now["errors"]:
+            state = aged(had[1], monotonic() - had[2])
+        else:
+            self.latest, state = (path, now["state"], monotonic()), now["state"]
+        view.update(draw(got | {"state": state, "errors": (got.get("errors") or {}) | now["errors"]}))
 
     @on(DataTable.RowHighlighted)
     def _moved(self, ev: DataTable.RowHighlighted) -> None:

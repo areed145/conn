@@ -102,3 +102,36 @@ def test_the_phone_says_it_in_the_same_words() -> None:
     assert json.loads(out.stdout) == [
         "<b>&lt;0 rpm</b> at 17:00, below 300 since 14:50", "<b>3 psi</b>, since 14:50", "<b>3 psi</b>", ""]  # fmt: skip
     assert PHONE.count("${measured(v.reading)}") == 2  # on the page and over it, for whoever tapped a notification
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_value_in_alarm_stays_when_sigint_is_slow_the_next_time() -> None:
+    found = re.search(r"^let latest = .*?(?=^function values\()", PHONE, re.M | re.S)
+    assert found
+    cold = {"value": "32.04 °F", "quality": "bad", "age_s": 5}
+    script = f"""const values = rows => JSON.stringify(rows), errors = e => " " + Object.values(e || {{}}).join();
+      const at = {{dataset: {{of: "c1"}}}};
+      const document = {{getElementById: () => at}}, said = [];
+      let answer, clock = 0;
+      Date.now = () => clock;
+      const api = async () => {{ if (typeof answer === "string") throw new Error(answer); return answer; }};
+      {found.group()}
+      const next = async (x, id = "c1") => {{
+        answer = x; at.innerHTML = "as it was"; await readNow(id, ["e"]); said.push(at.innerHTML);
+      }};
+      (async () => {{
+        await next("no answer");
+        await next({{state: [{json.dumps(cold)}], errors: {{}}}});
+        clock = 30000;
+        await next({{state: [], errors: {{sigint: "too slow"}}}});
+        await next("no answer");
+        await next({{state: [], errors: {{}}}}, "c2");
+        await next({{state: [], errors: {{}}}});
+        console.log(JSON.stringify(said));
+      }})();"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    first, read, slow, away, other, well = json.loads(out.stdout)
+    assert first == other == "as it was" and well == "[] "
+    assert json.loads(read) == [cold]
+    for later, why in ((slow, " too slow"), (away, " no answer")):
+        assert later.endswith(why) and json.loads(later.removesuffix(why)) == [cold | {"age_s": 35}]

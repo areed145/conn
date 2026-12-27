@@ -269,13 +269,22 @@ function measured(r) {
   const today = t => new Date(t).toDateString() === new Date().toDateString() ? new Date(t).toLocaleTimeString([], {timeStyle: "short"}) : when(t);
   return `<b>${esc(r.value)}</b>${r.at ? ` at ${today(r.at)}` : ""}${r.side ? `, ${esc(r.side)} ${esc(r.limit)}` : ","}${r.since ? ` since ${today(r.since)}` : ""}`.replace(/,$/, "");
 }
-/* The latest values come after the page: nobody waits for them to accept an alarm. Those it had stay while it is drawn again. */
+/* The latest values come after the page: nobody waits for them to accept an alarm. Those it had stay while it is drawn again, and when
+   Sigint doesn't say them this time: Relay's own would show a value that is in alarm as a good one. */
 let latest = {};
+function valuesNow(id, rows) {
+  if (latest.id !== id) return values(rows);
+  const since = (Date.now() - latest.read) / 1000;
+  return values(latest.rows.map(v => ({...v, age_s: v.age_s == null ? null : v.age_s + since}))) + errors(latest.errors);
+}
 async function readNow(id, entities) {
-  const got = await api("/api/latest?" + entities.map(e => "entity=" + encodeURIComponent(e)).join("&")).catch(() => null), at = document.getElementById("now");
-  if (!got || !at || at.dataset.of !== id) return;
-  latest = {id, html: values(got.state)};
-  at.innerHTML = latest.html;
+  const got = await api("/api/latest?" + entities.map(e => "entity=" + encodeURIComponent(e)).join("&")).catch(e => ({errors: {sigint: e.message}}));
+  const at = document.getElementById("now"), late = (got.errors || {}).sigint;
+  if (!at || at.dataset.of !== id) return;
+  if (late && latest.id === id) latest.errors = got.errors;
+  else if (!got.state) return;
+  else latest = {id, rows: got.state, errors: got.errors, read: Date.now()};
+  at.innerHTML = valuesNow(id, []);
 }
 function values(rows) {
   if (!rows.length) return "";
@@ -504,7 +513,7 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open && latest.id === c.id ? latest.html : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
   if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");
