@@ -576,6 +576,52 @@ def test_there_and_back_between_a_number_and_on_or_off_changes_nothing(kind: str
     assert there == ["silent" if kind == "silent" else None, kind]
 
 
+def through_the_form(alarm: dict[str, Any], steps: str) -> Any:
+    """What the form makes of ``alarm`` after ``steps``: ``flip()`` taps the link under the kinds, ``pick(kind)`` a kind,
+    and ``cond()`` opens its first extra condition, where ``flip()`` taps the link there."""
+    kept = {"id": "a", "version": 1, "stage": "active", "name": "Freezer", "alarm": alarm}
+    return js(f"""(async () => {{
+      const els = {{}}, by = id => els[id] ||= {{dataset: {{}}, classList: {{toggle() {{}}}}}};
+      Object.assign(globalThis, {{main: {{querySelectorAll: () => []}}, document: {{getElementById: by}}, location: {{}},
+        sessionStorage: {{setItem() {{}}, removeItem() {{}}}}, api: () => new Promise(() => {{}})}});
+      globalThis.esc = String; showModes = () => {{}}; showPace = () => {{}}; next = () => {{}};
+      const d = draft = draftOf({json.dumps(kept)}, null), form = () => sayWhat(d, () => true);
+      makeAlarm = form; await form();
+      const flip = async () => {{ by("flip").onclick({{preventDefault() {{}}}}); }};
+      const pick = async kind => {{ d.kind = kind; await form(); }}, cond = () => {{ d.on = 0; sayCond(d); }};
+      {steps}
+      return alarmOf(d);
+    }})()""")
+
+
+FALLING = {"entity": "lt-1", "namespace": "home", "role": "temperature", "forecast": {"low": 77, "horizon": "36h"},
+           "summary": "x", "severity": "major"}  # fmt: skip
+THERE_AND_BACK = ["await flip(); await flip();", "await pick('silent'); await pick('falling');",
+                  "await pick('above'); await pick('silent'); await pick('falling');"]  # fmt: skip
+
+
+@needs_node
+@pytest.mark.parametrize("steps", THERE_AND_BACK)
+def test_the_form_gives_back_the_time_it_had(steps: str) -> None:
+    assert through_the_form(FALLING, steps)["forecast"] == {"low": 77, "horizon": "36h"}
+
+
+@needs_node
+def test_a_door_made_a_number_no_longer_says_it_holds() -> None:
+    door = DOOR | {"entity": "lt-1"}
+    assert "holds" not in through_the_form(door, "await flip(); await pick('above'); d.limit = '9';")["limit"]
+    assert through_the_form(door, "await flip(); await flip();")["limit"] == door["limit"]
+
+
+@needs_node
+@pytest.mark.parametrize("one", [{"high": 9, "holds": True}, {"low": 9, "holds": False}, {"high": 0.5, "holds": True}])
+def test_a_condition_there_and_back_is_as_it_was(one: dict[str, Any]) -> None:
+    more = {"entity": "lt-2", "role": "level"} | one
+    alarm = {k: v for k, v in DOOR.items() if k not in ("limit", "role", "entity")}
+    alarm["conditions"] = {"all": [{"entity": "lt-1", "role": "temperature", "high": 10, "on_delay": "10min"}, more]}
+    assert through_the_form(alarm, "cond(); await flip(); await flip();")["conditions"] == alarm["conditions"]
+
+
 def graph(root: tuple[str, str, str], up: Any = None, parts: tuple[Any, ...] = ()) -> httpx.Response:
     """Lattice's answer about what a thing is part of, and what is part of it."""
     near = [*([up] if up else []), *parts]
