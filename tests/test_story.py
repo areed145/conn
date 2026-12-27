@@ -234,7 +234,8 @@ async def test_y_on_an_alert_explains_it(console, pieces, size):
     async with app.run_test(size=size) as p:
         story = await opened(p, app)
         text = shown(app)
-        assert "▲ Freezer is warm" in text and "The power went to 0 first." in text and "2  " in text and "for 12 min" in text
+        assert "▲ Freezer is warm" in text and "The power went to 0 first." in text and "2  " in text
+        assert "for 12 min" in " ".join(text.split())  # the day is beside the time from the next day on, and the line can wrap
         assert pieces.asked == [("/ops/events/ev1/story", [])]
         assert story.check_action("accept", ()) is False  # an alert isn't accepted: its case is
         await p.press("escape")

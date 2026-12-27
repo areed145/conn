@@ -54,6 +54,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `y` | In Cases and Alerts: [why](#why-an-alarm-went-off), what moved around the alarm and what moved first |
 | `s` | In Cases and Alarms: [how each kind of case is worked](#workflows), and change it |
 | `e`, `o`, `u`, `l`, `x` | On an [alarm](#alarms): change it, turn it off or on, go back to the original, run a trial another week, remove it |
+| `a` | On a thing in Places: [ask for a command](#asking-for-a-command), when you are signed in |
 | `c` | On a thing in Places: chart one of its readings in [Trends](#trends) |
 | `→`, `←`, `enter` | On a thing in [Places](#where-things-are): open it, close it, or whichever it isn't |
 | `o`, `enter` | On a piece: open its console |
@@ -152,6 +153,23 @@ The numbers over the charts are the moments listed under them. Moments too close
 
 [Sigint](https://areed145.github.io/sigint/explanation/ops-os/#explain-an-alert) picks the readings, from what Lattice says is around the
 thing. It has to be one that has a historian to read. An alarm of another site's Sigint isn't explained here.
+
+## Asking for a command
+
+![Setting a thermostat: Helm has looked at the value, and nothing is sent yet](../assets/screens/terminal-ask.png)
+
+`a` on a thing in Places shows what [Helm](https://areed145.github.io/helm/) offers you there, and why it wouldn't do some of it now. Pick
+one, read what will happen, and press its button. Enter in a field sends nothing. When a command takes a value, Helm first says what it
+would do with yours, and other values are looked at again.
+
+Then the screen follows the command until Helm says how it ended. Where your own approval is enough, `a` gives it there, and `x` withdraws a
+command that still waits. You can leave: one that waits is in Approvals, and the thing's own screen has its last few under **Before**.
+
+**Nothing is sent twice.** When there is no clear answer, the request may have arrived all the same, so the screen says so and points to
+**Before**, where it shows if it did. After a sign-in that ran out, nothing was sent: open the console again and ask there.
+
+Only a person who [signed in](../how-to/sign-in.md) is offered this. A console with the shared token isn't, nor is one that runs with
+`--read-only` or `--no-approvals`.
 
 ## Workflows
 

@@ -1,0 +1,322 @@
+"""Asking for a command from the terminal: what is offered, what is read before it is sent, how it ended (areed145/conn#121)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+import pytest
+from rich.console import Console
+from textual.pilot import Pilot
+from textual.widgets import Button, Input, OptionList, Static
+
+from conn.app import Conn, create_app
+from conn.asking import SETTLE, Asking, Followed, Thing, hint, offered, takes, value_of, verb_of, wants
+from conn.console import Server
+from conn.neighbors import Neighbors
+from conn.settings import Config
+from conn.signin import Viewer
+from conn.tui import ConnConsole, help_for
+
+LIGHT = {
+    "action": "homeassistant.turn_on", "params": [], "allowed": True, "reasons": [], "policy": "lights", "approvals_needed": 1,
+    "own_approval": True, "expected": {"component": "switch", "value": "on"},
+}  # fmt: skip
+OFF = LIGHT | {"action": "homeassistant.turn_off", "allowed": False, "reasons": ["it is off already"]}
+HEAT = {
+    "action": "climate.set_temperature", "allowed": True, "reasons": [], "policy": "heat", "approvals_needed": 0,
+    "own_approval": False, "expected": None,
+    "params": [{"name": "temperature", "now": 64, "min": 55, "max": 75, "unit": "°F", "allowed": None}],
+}  # fmt: skip
+
+
+class Pieces:
+    """A Helm with a light and a thermostat, and Relay and Lattice with where they are."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, dict[str, Any]]] = []
+        self.answers: dict[str, httpx.Response] = {}
+        self.offers = [LIGHT, OFF, HEAT]
+        self.command: dict[str, Any] = {}
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        host, path = req.url.host, req.url.path
+        if path == "/healthz":
+            return httpx.Response(200, json={"ok": True, "site": "lake"})
+        if (host, path) == ("relay", "/api/state"):
+            return httpx.Response(200, json=[{
+                "entity": "lt-1", "refs": ["Kitchen lights"], "site": "lake", "components": {
+                    "switch": {"value": "off", "quality": "good", "time": "2026-12-26T16:00:00Z", "age_s": 5}}}])  # fmt: skip
+        if host == "helm" and req.method == "POST":
+            body = json.loads(req.content or b"{}")
+            self.sent.append((path, body))
+            if path in self.answers:
+                return self.answers[path]
+            if path == "/commands/preview":
+                return httpx.Response(200, json={
+                    "allowed": True, "reasons": [], "approvals_needed": 0, "own_approval": False, "adapter": "ha",
+                    "would": {"url": "http://10.0.0.9:8123"}, "expected": {"attributes": body["params"]}})  # fmt: skip
+            if path == "/commands":
+                needs = 1 if "turn" in body["action"] else 0
+                self.command = {
+                    "id": "cmd_1", "target": body["target"], "action": body["action"], "params": body["params"],
+                    "requested_by": "adam", "owner": "adam", "reason": body["reason"], "approvals_needed": needs,
+                    "own_approval": bool(needs),
+                    "state": "pending" if needs else "succeeded", "confirmation": None if needs else {"state": "confirmed"},
+                    "created": "2026-12-26T16:00:00Z", "correlation": None, "holds": []}  # fmt: skip
+                return httpx.Response(201, json=self.command)
+            if path == "/commands/cmd_1/approve":
+                self.command |= {"state": "succeeded", "confirmation": {"state": "confirmed"}}
+            if path == "/commands/cmd_1/cancel":
+                self.command |= {"state": "cancelled"}
+            return httpx.Response(200, json=self.command)
+        if (host, path) == ("helm", "/actions"):
+            return httpx.Response(200, json=self.offers)
+        if (host, path) == ("helm", "/commands/cmd_1"):
+            return httpx.Response(200, json=self.command)
+        return httpx.Response(200, json=[])
+
+
+@pytest.fixture
+def pieces() -> Pieces:
+    return Pieces()
+
+
+@pytest.fixture
+def console(pieces: Pieces) -> Callable[..., ConnConsole]:
+    def make(person: str | None = "adam", **kw: Any) -> ConnConsole:
+        cfg = Config.model_validate({
+            "site": "lake", "viewer": "adam", "neighbors": {n: {"url": f"http://{n}"} for n in ("relay", "helm")},
+            "panels": ["state", "commands"], "live": {"enabled": False}})  # fmt: skip
+        app = create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(pieces))))
+
+        async def who() -> Viewer:
+            return Viewer(person)
+
+        looking = next(d.call for r in app.routes if getattr(r, "path", "") == "/api/info" for d in r.dependant.dependencies)
+        app.dependency_overrides[looking] = who
+        return ConnConsole(Server("http://conn", transport=httpx.ASGITransport(app=app)), splash=False, tab="places", **kw)
+
+    return make
+
+
+async def until(p: Pilot[Any], ready: Callable[[], Any]) -> None:
+    for _ in range(150):
+        await p.pause(0.02)
+        if ready():
+            return
+    raise AssertionError("it never came")
+
+
+def said(app: ConnConsole, at: str) -> str:
+    c = Console(width=100, record=True, quiet=False, file=open("/dev/null", "w"))
+    c.print(app.screen.query_one(at, Static).content)
+    return c.export_text()
+
+
+async def form(p: Pilot[Any], app: ConnConsole, down: int = 1) -> Asking:
+    await until(p, lambda: app.tab == "places" and app._line() is not None)
+    await p.press("a")
+    await until(p, lambda: isinstance(app.screen, Thing) and app.screen.row)
+    await p.pause(0.05)
+    await p.press(*["down"] * down, "enter")
+    await until(p, lambda: isinstance(app.screen, Asking))
+    await p.pause(0.05)
+    assert isinstance(app.screen, Asking)
+    return app.screen
+
+
+# -- words --
+def test_what_is_said_of_an_offer():
+    assert verb_of("homeassistant.turn_on") == "Turn on" and verb_of("fan.oscillate_it") == "Oscillate it"
+    assert "your own approval" in takes(LIGHT) and takes(HEAT) == "It runs at once."
+    assert takes(LIGHT | {"own_approval": False}) == "It waits for someone else's approval."
+    assert takes({"approvals_needed": 2, "own_approval": True}) == "It waits for 2 approvals."
+    assert wants(LIGHT["expected"]) == "switch on" and wants(None) == ""
+    assert wants({"attributes": {"temperature": 68}}) == "temperature 68"
+    p = HEAT["params"][0]
+    assert hint(p) == "now 64 °F, 55 to 75 °F" and value_of(p, "68") == 68 and value_of(p, "68.5") == 68.5
+    for wrong, why in (("", "put in a number"), ("nan", "put in a number"), ("80", "55 to 75"), ("inf", "put in a number")):
+        with pytest.raises(ValueError, match=why):
+            value_of(p, wrong)
+
+
+def test_only_a_person_who_signed_in_is_offered_it():
+    info, row = {"person": "adam", "neighbors": ["helm"]}, {"id": "lt-1"}
+    assert offered(info, {"request_command"}, row) == "lt-1" and offered(info, {"request_command"}, {"entity": "lt-2"}) == "lt-2"
+    assert offered(info | {"person": None}, {"request_command"}, row) is None
+    assert offered(info | {"neighbors": []}, {"request_command"}, row) is None
+    assert offered(info, set(), row) is None and offered(info, {"request_command"}, {"id": None}) is None
+    assert "ask for a command" not in help_for(["places"], lambda _: [], set(), asks=False)
+
+
+# -- on the screen --
+@pytest.mark.parametrize("size", [(48, 40), (120, 40)])
+async def test_a_light_is_asked_for_then_approved_and_followed(console, pieces, size):
+    app = console()
+    async with app.run_test(size=size) as p:
+        await form(p, app)
+        assert "Turn on: " in str(app.screen.query(Static).first().content) and pieces.sent == []
+        assert "worked: switch on" in said(app, "#says")
+        await p.press("enter")  # held too long: it lands on "Don't"
+        await until(p, lambda: isinstance(app.screen, Thing))
+        assert pieces.sent == []
+        await p.pause(0.1)
+        await p.press("enter")
+        await until(p, lambda: isinstance(app.screen, Asking))
+        app.screen.query_one("#reason", Input).value = "dark"
+        app.screen.query_one("#yes", Button).press()
+        await until(p, lambda: isinstance(app.screen, Followed) and app.screen.row)
+        want = {"target": "lt-1", "action": "homeassistant.turn_on", "params": {}, "requested_by": "adam", "reason": "dark"}
+        assert pieces.sent == [("/commands", want)]
+        await p.pause(0.05)
+        assert "a approves it" in said(app, "#command")
+        await p.press("a", "a")
+        await until(p, lambda: app.screen.over)
+        await p.pause(0.05)
+        assert [x for x, _ in pieces.sent] == ["/commands", "/commands/cmd_1/approve"]
+        assert "it worked" in said(app, "#command") and not app.screen.can("withdraw")
+
+
+async def test_what_helm_does_not_allow_now_says_why_and_cannot_be_picked(console, pieces):
+    pieces.offers = [OFF]
+    app = console()
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, lambda: app.tab == "places" and app._line() is not None)
+        await p.press("a")
+        await until(p, lambda: isinstance(app.screen, Thing) and app.screen.row)
+        await p.pause(0.05)
+        option = app.screen.query_one(OptionList).get_option_at_index(0)
+        assert option.disabled and "it is off already" in str(option.prompt)
+        await p.press("down", "enter")
+        await p.pause(0.1)
+        assert isinstance(app.screen, Thing)
+
+
+async def test_values_are_looked_at_by_helm_before_they_are_sent(console, pieces):
+    app = console()
+    async with app.run_test(size=(120, 40)) as p:
+        screen = await form(p, app, down=2)
+        box, yes = screen.query_one("#param-0", Input), screen.query_one("#yes", Button)
+        assert str(yes.label) == "Look at what it does"
+        box.value = "80"
+        yes.press()
+        await until(p, lambda: "55 to 75" in said(app, "#why"))
+        assert pieces.sent == []
+        box.value = "68"
+        yes.press()
+        await until(p, lambda: "Nothing is sent yet" in said(app, "#why"))
+        assert [x for x, _ in pieces.sent] == ["/commands/preview"] and pieces.sent[0][1]["params"] == {"temperature": 68}
+        assert str(yes.label) == "Set the temperature" and "worked: temperature 68" in said(app, "#says")
+        yes.press()  # pressed twice in a row: nobody has read it yet
+        await p.pause(0.1)
+        assert app.focused and app.focused.id == "no" and [x for x, _ in pieces.sent] == ["/commands/preview"]
+        box.value = "70"  # not what Helm looked at
+        await until(p, lambda: str(yes.label) == "Look at what it does")
+        assert "that it worked" not in said(app, "#says")
+        yes.press()
+        await until(p, lambda: str(yes.label) == "Set the temperature" and not screen.busy)
+        await p.pause(SETTLE + 0.05)
+        yes.press()
+        await until(p, lambda: isinstance(app.screen, Followed))
+        assert pieces.sent[-1][0] == "/commands" and pieces.sent[-1][1]["params"] == {"temperature": 70}
+
+
+async def test_what_helm_would_refuse_is_not_sent(console, pieces):
+    pieces.answers["/commands/preview"] = httpx.Response(200, json={"allowed": False, "reasons": ["the furnace is locked out"]})
+    app = console()
+    async with app.run_test(size=(120, 40)) as p:
+        screen = await form(p, app, down=2)
+        screen.query_one("#yes", Button).press()
+        await until(p, lambda: "the furnace is locked out" in said(app, "#why"))
+        assert screen.ready is None and [x for x, _ in pieces.sent] == ["/commands/preview"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "says", "again"),
+    [
+        (httpx.Response(502, text="bad gateway"), "isn't sent again", False),
+        (httpx.Response(200, text="<html>"), "isn't sent again", False),
+        (httpx.Response(409, json={"detail": "it is on hold by Sam"}), "Nothing was done: it is on hold by Sam", True),
+        (httpx.Response(401, json={"detail": "expired"}), "Nothing was done", True),
+    ],
+)
+async def test_an_unclear_answer_is_never_sent_twice(console, pieces, answer, says, again):
+    pieces.answers["/commands"] = answer
+    app = console()
+    async with app.run_test(size=(120, 40)) as p:
+        screen = await form(p, app)
+        yes = screen.query_one("#yes", Button)
+        yes.press()
+        await until(p, lambda: says in " ".join(said(app, "#why").split()))
+        screen._yes()  # a person who presses it once more
+        await p.pause(0.2)
+        assert len(pieces.sent) == (2 if again else 1) and yes.disabled is not again
+
+
+async def test_an_approval_without_a_clear_answer_is_not_given_again(console, pieces):
+    pieces.answers["/commands/cmd_1/approve"] = httpx.Response(502, text="bad gateway")
+    app = console()
+    async with app.run_test(size=(120, 40)) as p:
+        screen = await form(p, app)
+        screen.query_one("#yes", Button).press()
+        await until(p, lambda: isinstance(app.screen, Followed) and app.screen.can("approve"))
+        await p.press("a")
+        await until(p, lambda: "No clear answer" in said(app, "#command"))
+        await p.press("a")
+        await p.pause(0.1)
+        assert [x for x, _ in pieces.sent] == ["/commands", "/commands/cmd_1/approve"]
+        assert not app.screen.can("approve") and app.screen.can("withdraw")
+        await p.press("x")
+        await until(p, lambda: app.screen.over)
+
+
+async def test_keys_that_arrive_together_send_one_thing(console, pieces):
+    app = console()
+    async with app.run_test(size=(120, 40)) as p:
+        screen = await form(p, app)
+        screen.query_one("#yes", Button).press()
+        await until(p, lambda: isinstance(app.screen, Followed) and app.screen.can("approve"))
+        app.screen.action_approve(), app.screen.action_approve(), app.screen.action_withdraw()
+        await until(p, lambda: app.screen.over)
+        assert [x for x, _ in pieces.sent] == ["/commands", "/commands/cmd_1/approve"]
+
+
+async def test_a_slow_answer_is_waited_for(console, pieces, monkeypatch):
+    monkeypatch.setattr("conn.asking.EVERY", 0.05)
+    app, asked = console(), []
+    get = app.server.get
+
+    async def slow(path: str, **kw: Any) -> Any:
+        if path.startswith("/api/command/"):
+            asked.append(path)
+            await asyncio.sleep(0.4)
+            assert len(asked) == 1, "asked again before it answered"
+            asked.clear()
+        return await get(path, **kw)
+
+    monkeypatch.setattr(app.server, "get", slow)
+    async with app.run_test(size=(120, 40)) as p:
+        screen = await form(p, app)
+        screen.query_one("#yes", Button).press()
+        await until(p, lambda: isinstance(app.screen, Followed) and app.screen.row)
+
+
+@pytest.mark.parametrize(("person", "kw"), [(None, {}), ("adam", {"read_only": True}), ("adam", {"approvals": False})])
+async def test_nobody_else_is_offered_a_command(console, person, kw):
+    app = console(person, **kw)
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, lambda: app.tab == "places" and app._line() is not None)
+        assert app.check_action("command", ()) is False
+        await p.press("a")
+        await p.pause(0.1)
+        assert len(app.screen_stack) == 1
+
+
+async def test_a_preview_keeps_what_is_inside_the_house(console, pieces):
+    app = console()
+    got = await app.server.preview("lt-1", "climate.set_temperature", {"temperature": 68})
+    assert got["allowed"] and not {"would", "adapter"} & set(got) and pieces.sent[0][1]["requested_by"] == "adam"
