@@ -21,6 +21,9 @@ REFUSALS = {400, 403, 404, 409, 422, 429}
 # Dispatch's 503 is a refusal too, when it says why: the site that works the case can't be reached, so nothing was changed.
 # Its 504 isn't one, because the site may have done it.
 AWAY = ("dispatch", 503)
+# How long an idle connection is kept. It has to be less than the 5 seconds a piece keeps its end (uvicorn's default), or
+# a question can go out as the piece hangs up, and is lost.
+IDLE_S = 2.0
 
 
 class NeighborError(RuntimeError):
@@ -76,7 +79,10 @@ class Neighbors:
     @staticmethod
     def _client(n: Neighbor, transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
         headers = {"Authorization": f"Bearer {n.token}"} if n.token else {}
-        return httpx.AsyncClient(base_url=n.url.rstrip("/"), headers=headers, timeout=n.timeout, transport=transport)
+        limits = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=IDLE_S)
+        return httpx.AsyncClient(
+            base_url=n.url.rstrip("/"), headers=headers, timeout=n.timeout, transport=transport, limits=limits
+        )
 
     def as_person(self, token: str | None) -> Neighbors:
         """The same neighbors, asked by a signed-in person: an owner that checks sign-ins gets ``token``, the person's
