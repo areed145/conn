@@ -393,8 +393,8 @@ function pieces(rows) {
   return `<h2>Pieces</h2>${inside ? `<p class="note">Away from home, the other pieces open only over your VPN.</p>` : ""}<nav class="card pieces">` + rows.map(r => r.url && r.piece !== "conn" ? `<a href="${esc(at(r.url))}">${line(r)}</a>` : `<div>${line(r)}</div>`).join("") + `</nav>`;
 }
 
-/* The steps that are yours, as Dispatch orders them: one you accepted stays here until it is done, also while someone else, such as Seer,
-   has the step before yours. Then those that nobody has and anyone with your role can take, apart from a case that waits for triage, which
+/* The steps that are yours, as Dispatch orders them: then the cases you accepted while no step is yours, as while Seer has the one before.
+   Then those that nobody has and anyone with your role can take, apart from a case that waits for triage, which
    has a list of its own. What is offered to you is in the list of offers. */
 function yourWork(rows, cases, me) {
   const by = new Map(cases.map(c => [c.id, c])), toMe = t => t.offer && t.offer.person === me && t.assignee !== me;
@@ -404,10 +404,11 @@ function yourWork(rows, cases, me) {
       ${t.offer ? `<span>offered to ${esc(to(t.offer))}</span>` : ""}</p>
     ${t.no_news_since ? `<p class="err">No news since ${when(t.no_news_since)}</p>` : ""}</a>`;
   const list = (name, steps) => steps.length ? `<h1>${name}</h1>${steps.map(step).join("")}` : "";
-  const yours = rows.filter(t => t.assignee && !toMe(t)), have = new Set(yours.map(t => t.case_id));
+  const yours = rows.filter(t => t.assignee && !toMe(t));
+  const free = rows.filter(t => !t.assignee && !toMe(t) && (by.get(t.case_id) || {}).triage !== "pending"), have = new Set([...yours, ...free].map(t => t.case_id));
   const later = cases.filter(c => c.triage === "accepted" && me && (c.data || {}).assignee === me && !have.has(c.id));
-  return list("Your work", [...yours, ...later.map(c => ({case_id: c.id, case: c.title, title: "You accepted it. Someone else has the step now.", priority: c.priority}))]) +
-    list("For anyone with your role", rows.filter(t => !t.assignee && !toMe(t) && (by.get(t.case_id) || {}).triage !== "pending" && !have.has(t.case_id)));
+  return list("Your work", [...yours, ...later.map(c => ({case_id: c.id, case: c.title, title: "You accepted it. No step of it is yours now.", priority: c.priority}))]) +
+    list("For anyone with your role", free);
 }
 async function casesView() {
   const here = turn, p = await api("/api/panels/cases");

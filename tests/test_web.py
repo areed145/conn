@@ -109,9 +109,13 @@ def test_what_you_accepted_stays_on_the_phones_first_page() -> None:
     assert "Your work" in mine and mine.count('href="#/case/c1"') == 1 and "title of c1" in mine and 'class="overdue"' in mine
     assert "hewie" in mine  # two sites can have the same alarm
     seers = shown([])  # what is next is Seer's, so Dispatch lists no step for whoever accepted it
-    assert "Your work" in seers and 'href="#/case/c1"' in seers and "Someone else has the step now" in seers
+    assert "Your work" in seers and 'href="#/case/c1"' in seers and "No step of it is yours now" in seers
     assert shown([], me="kim").strip() == "" == shown([], me="").strip()
     assert shown([step("c2", assignee=None)], cases=cases[1:]).strip() == ""  # it is in the triage list
+    both = shown([step("c1", assignee=None)])  # the next step waits in the queue of a role jo has
+    assert "For anyone with your role" in both and both.count('href="#/case/c1"') == 1
+    two = shown([step("c1"), step("c1", assignee=None, title="Verify")])
+    assert "Your work" in two and "Verify" in two
     free = shown([step("c3", assignee=None)], cases=[])
     assert "For anyone with your role" in free and "Your work" not in free
     offer = {"by": "jo", "person": "kim"}
