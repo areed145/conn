@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import io
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +21,8 @@ from conn.settings import Config, SignInConfig
 from conn.views import _line
 
 from .conftest import ANSWER, FREEZER, INVESTIGATION, Fake
+
+NODE = shutil.which("node")
 
 
 def client(cfg: Config, conn: Conn) -> TestClient:
@@ -296,15 +301,31 @@ def test_a_cascade_is_one_line_and_an_answer_says_something(cfg: Config, conn: C
     assert "Set off with it" in c.get("/m/").text
 
 
+# relay#347: the control system and Sigint both raise the trip. The second alert set nothing off.
+TWICE = [
+    {"id": "a1", "title": "Unit B tripped", "state": "open", "joined": "opened"},
+    {"id": "a2", "title": "GL-07 is low", "state": "open", "joined": "grouped"},
+    {"id": "a3", "title": "Trip contact on unit B", "state": "cleared", "joined": "same"},
+]
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_the_phone_lists_an_alarm_raised_by_two_systems_once() -> None:
+    assert NODE
+    page = (Path(conn_app.__file__).parent / "static" / "mobile.html").read_text()
+    drawn = re.search(r"^function alerts\(rows\) \{.*?^\}", page, re.S | re.M)
+    assert drawn
+    script = f"const esc = String;\n{drawn[0]}\nconsole.log(alerts({json.dumps(TWICE)}) + '|' + alerts({json.dumps(TWICE[:2])}));"
+    got = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
+    both, one = got.split("|")
+    assert "Set off with it (1, 1 still open)" in both and "Seen a second way (1, all cleared)" in both
+    assert both.index("GL-07 is low") < both.index("Seen a second way") < both.index("Trip contact on unit B")
+    assert "Seen a second way" not in one
+
+
 def test_an_alarm_raised_by_two_systems_is_listed_once() -> None:
-    """relay#347: the control system and Sigint both raise the trip. The second alert set nothing off."""
-    alerts = [
-        {"id": "a1", "title": "Unit B tripped", "state": "open", "joined": "opened"},
-        {"id": "a2", "title": "GL-07 is low", "state": "open", "joined": "grouped"},
-        {"id": "a3", "title": "Trip contact on unit B", "state": "cleared", "joined": "same"},
-    ]
     drawn = Console(file=io.StringIO(), width=100)
-    drawn.print(case_view({"case": {"id": "case_9", "title": "Unit B tripped", "alerts": alerts}}))
+    drawn.print(case_view({"case": {"id": "case_9", "title": "Unit B tripped", "alerts": TWICE}}))
     page = drawn.file.getvalue()  # type: ignore[attr-defined]
     assert "Set off with it (1)" in page and "Seen a second way (1)" in page
     assert page.index("GL-07 is low") < page.index("Seen a second way") < page.index("Trip contact on unit B")
