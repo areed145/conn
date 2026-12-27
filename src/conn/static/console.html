@@ -115,6 +115,7 @@
 const ROW_ACTIONS = {
   triage: [["accept_case", "Accept"], ["decline_case", "Decline"], ["open_case", "Open"]],
   cases: [["open_case", "Open"]],
+  alerts: [["open_case", "Case"]],
   undecided: [["open_case", "Decide"]],
   retrospectives: [["open_case", "Look back"]],
   work: [["claim_task", "Claim"], ["complete_task", "Done"]],
@@ -162,36 +163,44 @@ function cell(col, v) {
   if (typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v)) return esc(new Date(v).toLocaleString());
   return esc(v);
 }
+/* The rows as they are drawn: what an alert set off is folded under it. */
+const unfolded = new Set();
+function shown(p) { return p.rows.flatMap(r => unfolded.has(r.id) ? [r, ...(r.knock_ons || []).map(x => ({...x, under: true}))] : [r]); }
+function fold(id) { unfolded.has(id) ? unfolded.delete(id) : unfolded.add(id); sel = -1; document.getElementById("detail").hidden = true; draw(); }
+/* What a row's buttons are about: an alert leads to the case it is on, when it is on one. */
+function acts(p, r) { return p.name === "alerts" ? (r.case_id ? ROW_ACTIONS.alerts : []) : offered(ROW_ACTIONS[p.name] || [], r); }
 /* Another site works it and can't be reached: Dispatch takes no answer to it until then, so only opening it is offered. */
 function cutOff(r) { return !!r.copied && r.copied.reachable === false; }
 function offered(acts, r) { return cutOff(r) ? acts.filter(([a]) => a === "open_case") : acts; }
 /* A piece's own console. A bare port is on the host this page is open at. */
 function at(url) { return url[0] === ":" ? location.protocol + "//" + location.hostname + url : url; }
 function field(col, r) {
+  if (r.under && col === "summary") return `<span style="padding-left:1.2em">${esc(r.summary)}</span>`;
+  if (col === "set_off" && r.set_off) return `<button data-fold="${esc(r.id)}" aria-expanded="${unfolded.has(r.id)}">${unfolded.has(r.id) ? "▾" : "▸"} ${esc(r.set_off)}</button>`;
   if (r.place && col === "name") return `<span style="padding-left:${r.depth * 1.2}em">${esc(r.name)}</span>`;
   return col === "piece" && r.url ? `<a href="${esc(at(r.url))}">${esc(r.piece)}</a>` : cell(col, r[col]);
 }
 function draw() {
   const grid = document.getElementById("grid");
   grid.innerHTML = panels.map((p, i) => {
-    const acts = ROW_ACTIONS[p.name] || [];
-    const head = "<tr>" + p.columns.map(c => `<th>${esc(c === "age_s" ? "age" : c.replace(/_/g, " "))}</th>`).join("") + (acts.length ? "<th></th>" : "") + "</tr>";
-    const body = p.rows.map((r, n) => `<tr data-p="${i}" data-n="${n}">` + p.columns.map(c => `<td>${field(c, r)}</td>`).join("") +
-      (acts.length ? '<td class="acts">' + (offered(acts, r).map(([a, l]) => `<button data-a="${a}" data-id="${esc(r.id || "")}">${cutOff(r) ? "Open" : l}</button>`).join("") || `${esc(r.copied && r.copied.site)} can't be reached`) + "</td>" : "") + "</tr>").join("");
+    const any = (ROW_ACTIONS[p.name] || []).length, id = r => p.name === "alerts" ? r.case_id : r.id;
+    const head = "<tr>" + p.columns.map(c => `<th>${esc(c === "age_s" ? "age" : c.replace(/_/g, " "))}</th>`).join("") + (any ? "<th></th>" : "") + "</tr>";
+    const body = shown(p).map((r, n) => `<tr data-p="${i}" data-n="${n}">` + p.columns.map(c => `<td>${field(c, r)}</td>`).join("") +
+      (any ? '<td class="acts">' + (acts(p, r).map(([a, l]) => `<button data-a="${a}" data-id="${esc(id(r) || "")}">${cutOff(r) ? "Open" : l}</button>`).join("") || (cutOff(r) ? `${esc(r.copied.site)} can't be reached` : "")) + "</td>" : "") + "</tr>").join("");
     const note = p.error ? `<div class="note err">${esc(p.error)}</div>` : (p.rows.length ? "" : '<div class="note">Nothing here.</div>');
     return `<section class="card ${i === focus ? "focus" : ""}" data-name="${esc(p.name)}"><h2>${esc(p.title)} <span class="n">${p.rows.length}</span><kbd>${i + 1}</kbd></h2>
       <div class="body">${p.rows.length ? `<table><thead>${head}</thead><tbody>${body}</tbody></table>` : ""}${note}</div></section>`;
   }).join("");
   grid.querySelectorAll("tr[data-n]").forEach(tr => tr.addEventListener("click", e => {
     if (e.target.tagName === "BUTTON") return; focus = +tr.dataset.p; pick(+tr.dataset.n); }));
-  grid.querySelectorAll("td button").forEach(b => b.addEventListener("click", () => act(b.dataset.a, b.dataset.id)));
-  if (sel >= 0 && panels[focus] && sel < panels[focus].rows.length) pick(sel); else sel = -1;
+  grid.querySelectorAll("td button").forEach(b => b.addEventListener("click", () => b.dataset.fold ? fold(b.dataset.fold) : act(b.dataset.a, b.dataset.id)));
+  if (sel >= 0 && panels[focus] && sel < shown(panels[focus]).length) pick(sel); else sel = -1;
 }
 function pick(n) {
   sel = n;
   document.querySelectorAll(".card").forEach((c, i) => c.classList.toggle("focus", i === focus));
   document.querySelectorAll("tr[data-n]").forEach(tr => tr.classList.toggle("sel", +tr.dataset.p === focus && +tr.dataset.n === n));
-  const d = document.getElementById("detail"); d.hidden = false; d.textContent = JSON.stringify(panels[focus].rows[n], null, 2);
+  const d = document.getElementById("detail"); d.hidden = false; d.textContent = JSON.stringify(shown(panels[focus])[n], null, 2);
 }
 let hiding = 0;
 function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(hiding); hiding = setTimeout(() => t.hidden = true, ms); }
@@ -278,7 +287,7 @@ async function load() {
 }
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT") return;
-  const rows = panels[focus] ? panels[focus].rows : [];
+  const rows = panels[focus] ? shown(panels[focus]) : [];
   if (e.key >= "1" && e.key <= String(panels.length)) { focus = +e.key - 1; sel = -1; draw(); }
   else if (e.key === "j" && rows.length) pick(Math.min(rows.length - 1, sel + 1));
   else if (e.key === "k" && rows.length) pick(Math.max(0, sel - 1));

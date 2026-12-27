@@ -241,6 +241,66 @@ async def test_an_alert_stays_closed_on_later_news_and_the_last_to_clear_is_kept
     assert (row["state"], row["ended"]) == ("closed", "2026-12-20T09:00:00Z")
 
 
+def flood(wells: int) -> list[dict[str, object]]:
+    """A trip that set off an alert on each well, as Sigint sends them."""
+
+    def said(i: int, what: str, alert: str, entity: str, **data: object) -> dict[str, object]:
+        return {"id": f"m{alert}{what}", "kind": f"sigint.alert.{what}", "time": f"2026-12-20T08:{i:02}:00Z",
+                "source": {"service": "sigint", "site": "lake"}, "entities": [entity],
+                "data": {"alert_id": alert, "monitor": "limits:speed", "asset": f"asset-{alert}"} | data}  # fmt: skip
+
+    reading = {"value": 0, "unit": "rpm", "at": "2026-12-20T08:00:00Z", "side": "below", "limit": 300,
+               "since": "2026-12-20T07:55:00Z"}  # fmt: skip
+    rows = [said(0, "opened", "trip", "ent_VALVE", summary="Compressor tripped", reading=reading, response="Look at it")]
+    rows += [said(i, "opened", f"w{i}", f"ent_w{i}", summary=f"Well {i} is low", consequence_of="trip", root_entity="ent_VALVE")
+             for i in range(1, wells + 1)]  # fmt: skip
+    return [*rows, said(59, "closed", "w1", "ent_w1")]
+
+
+async def test_a_flood_is_its_cause_with_what_it_set_off_under_it(conn: Conn, fake: Fake) -> None:
+    door = flood(0)[0] | {"id": "door", "time": "2026-12-20T09:00:00Z", "entities": [],
+                          "data": {"alert_id": "door", "summary": "Door is open"}}  # fmt: skip
+    fake.alerts = [door, *flood(24)]
+    fake.cases = [CASE | {"site": "lake", "data": {"_alerts": {"trip": "open", "w1": "cleared"}}},
+                  CASE | {"id": "case_8", "site": "hewie", "data": {"_alerts": {"door": "open"}}}]  # fmt: skip
+    rows = (await conn.panel("alerts"))["rows"]
+    assert [(r["summary"], r["set_off"]) for r in rows] == [("Door is open", None), ("Compressor tripped", "24 more, 23 open")]
+    trip = rows[1]
+    assert (trip["name"], trip["reading"], trip["case_id"]) == ("asset-trip", "0 rpm, below 300", "case_1")
+    assert rows[0]["case_id"] is None  # another site's alert has that id
+    assert len(trip["knock_ons"]) == 24 and trip["knock_ons"][-1]["state"] == "closed"  # a closing doesn't say what set it off
+    assert trip["knock_ons"][-1]["case_id"] == "case_1" and trip["knock_ons"][0]["set_off_by"] == "ent_VALVE"
+
+
+async def test_what_is_still_in_alarm_stays_on_top_when_its_cause_cleared(conn: Conn, fake: Fake) -> None:
+    over = {"id": "over", "kind": "sigint.alert.closed", "time": "2026-12-20T08:58:00Z", "source": {"site": "lake"},
+            "data": {"alert_id": "trip", "ended": "2026-12-20T08:58:00Z"}}  # fmt: skip
+    fake.alerts = [*flood(2), over]
+    row = (await conn.panel("alerts"))["rows"][0]
+    assert (row["summary"], row["state"], row["set_off"]) == ("Compressor tripped", "closed", "2 more, 1 open")
+    fake.alerts = [m for m in fake.alerts if m["data"]["alert_id"] != "trip"]  # Relay no longer has it
+    rows = (await conn.panel("alerts"))["rows"]
+    assert [(r["summary"], r["set_off_by"]) for r in rows] == [("Well 2 is low", "ent_VALVE"), ("Well 1 is low", "ent_VALVE")]
+
+
+async def test_the_alerts_show_without_dispatch(conn: Conn, fake: Fake) -> None:
+    fake.down = {"dispatch"}
+    got = await conn.panel("alerts")
+    assert "which case an alert is on isn't known" in got["error"] and got["rows"][0]["summary"] == "Boiler pressure low"
+
+
+async def test_a_new_and_worse_alert_is_on_top_though_what_set_it_off_is_old(conn: Conn, fake: Fake) -> None:
+    old = flood(1)[0]
+    old = old | {"time": "2026-12-17T08:00:00Z", "data": old["data"] | {"priority": "low"}}  # type: ignore[operator]
+    new = flood(1)[1]
+    new = new | {"time": "2026-12-20T09:00:00Z", "data": new["data"] | {"priority": "urgent"}}  # type: ignore[operator]
+    doors = [flood(0)[0] | {"id": f"d{i}", "time": f"2026-12-20T0{i}:00:00Z", "data": {"alert_id": f"d{i}", "summary": "Door"}}
+             for i in range(1, 7)]  # fmt: skip
+    fake.alerts = [old, *doors, new]
+    row = (await conn.panel("alerts"))["rows"][0]
+    assert (row["summary"], row["set_off"]) == ("Compressor tripped", "1 more, 1 urgent")
+
+
 async def test_my_work_names_the_case_each_step_belongs_to(conn: Conn, fake: Fake) -> None:
     row = (await conn.panel("work"))["rows"][0]
     assert (row["case"], row["title"]) == ("Boiler pressure low", "Check the boiler")

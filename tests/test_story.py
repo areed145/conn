@@ -147,6 +147,11 @@ def test_marks_at_the_right_edge_do_not_run_together():
 
 
 # -- on the screen --
+ALERT: dict[str, Any] = {
+    "id": "m1", "kind": "sigint.alert.opened", "time": at(6.7), "source": {"site": "lake"}, "entities": ["lt-1"],
+    "data": {"alert_id": "ev1", "summary": "Freezer is warm", "started": at(6.6), "priority": "high"}}  # fmt: skip
+
+
 class Pieces:
     """Sigint with a story, and Dispatch with the case it opened."""
 
@@ -154,6 +159,9 @@ class Pieces:
         self.asked: list[tuple[str, list[str]]] = []
         self.story: httpx.Response | None = None
         self.looked: dict[str, str] = {}
+        self.messages: list[dict[str, Any]] = [ALERT]
+        self.broken = False
+        self.more: list[dict[str, Any]] = []  # other open cases
         self.alerts: list[dict[str, Any]] = [
             {"id": "ev0", "joined": "grouped", "state": "open"}, {"id": "ev1", "joined": "opened", "state": "open"}]  # fmt: skip
         self.case = {"id": "case_1", "title": "Freezer is warm", "state": "open", "triage": "pending", "priority": "high",
@@ -173,12 +181,12 @@ class Pieces:
                 "entity": req.url.params["entity"], "name": "lake/Freezer", "namespace": "home", "tag_scheme": "ha_entity",
                 "role_attribute": "device_class", "site": "lake", "readings": [r], "note": None})  # fmt: skip
         if (host, path) == ("relay", "/api/messages"):
-            return httpx.Response(200, json=[{
-                "id": "m1", "kind": "sigint.alert.opened", "time": at(6.7), "source": {"site": "lake"}, "entities": ["lt-1"],
-                "data": {"alert_id": "ev1", "summary": "Freezer is warm", "started": at(6.6), "priority": "high"}}])  # fmt: skip
+            return httpx.Response(200, json=self.messages)
         if host == "dispatch" and path == "/cases":
             triage = req.url.params.get("triage")
-            return httpx.Response(200, json=[self.case] if triage in (None, "pending") else [])
+            return httpx.Response(200, json=[*self.more, self.case] if triage in (None, "pending") else [])
+        if host == "dispatch" and path == "/cases/case_1" and self.broken:
+            return httpx.Response(500)
         if host == "dispatch" and path == "/cases/case_1":
             return httpx.Response(200, json=self.case | {"alerts": self.alerts, "facts": [], "steps": []})
         return httpx.Response(200, json=[])
@@ -219,6 +227,14 @@ def shown(app: ConnConsole) -> str:
     return c.export_text()
 
 
+def detail(app: ConnConsole, name: str) -> str:
+    from rich.console import Console
+
+    c = Console(width=100, record=True, file=open("/dev/null", "w"))
+    c.print(app.query_one(f"#{name}-detail", Static).content)
+    return c.export_text()
+
+
 async def opened(p: Pilot[Any], app: ConnConsole) -> Story:
     await until(p, lambda: app._line() is not None)
     await p.press("y")
@@ -241,6 +257,64 @@ async def test_y_on_an_alert_explains_it(console, pieces, size):
         await p.press("escape")
         await p.pause()
         assert not isinstance(app.screen, Story)
+
+
+async def test_an_alert_shows_its_case_and_o_goes_to_it(console, pieces):
+    pieces.case |= {"site": "lake", "data": {"_alerts": {"ev1": "open"}}}
+    other = pieces.case | {"id": "case_0", "title": "Another", "data": {}}
+    pieces.more = [other]
+    app = console()
+    async with app.run_test(size=(120, 50)) as p:
+        await until(p, lambda: app._line() is not None and app._case_line())
+        await until(p, lambda: "Its case" in detail(app, "alerts"))
+        await p.press("o")
+        await until(p, lambda: app.tab == "cases")
+        await p.pause(0.1)
+        assert app._line().row["id"] == "case_1"
+
+
+async def test_what_an_alert_set_off_unfolds_and_leads_to_a_case_of_its_own(console, pieces):
+    """Somebody declined the trip: Dispatch opened a new case for the wells, and the old one still lists them."""
+    trip = {"id": "m0", "kind": "sigint.alert.opened", "time": at(6.8), "source": {"site": "lake"}, "entities": ["lt-0"],
+            "data": {"alert_id": "ev0", "summary": "Compressor tripped", "started": at(6.8)}}  # fmt: skip
+    well = {"consequence_of": "ev0", "response": "Close the well"}
+    pieces.messages = [trip, ALERT | {"data": ALERT["data"] | well}]
+    pieces.case |= {"site": "lake", "data": {"_alerts": {"ev1": "open"}}}
+    app = console()
+    async with app.run_test(size=(120, 50)) as p:
+        await until(p, lambda: app._line() is not None and app._case_line())
+        await until(p, lambda: "on another case" in detail(app, "alerts"))
+        assert app._table("alerts").row_count == 1
+        assert app.check_action("fold", (False,)) and not app.check_action("fold", (True,))
+        await p.press("right", "down")
+        await until(p, lambda: app._line().row.get("under") and "Its case" in detail(app, "alerts"))
+        assert "Close the well" in detail(app, "alerts")
+        assert str(app._table("alerts").get_row_at(1)[0]) == "    Freezer is warm"  # what is under it is seen to be
+        assert app.check_action("fold", (True,)) and not app.check_action("fold", (False,))
+        await p.press("y")
+        await until(p, lambda: isinstance(app.screen, Story) and app.screen.story)
+        assert pieces.asked[-1][0] == "/ops/events/ev1/story"
+        await p.press("escape")
+        await p.pause()
+        await p.press("left")
+        await p.pause(0.05)
+        assert app._table("alerts").row_count == 1 and app._line().row["alert_id"] == "ev0"
+        await p.press("enter")
+        await p.pause(0.05)
+        assert app._table("alerts").row_count == 2
+
+
+async def test_an_alert_that_cleared_says_so_though_its_case_cant_be_read(console, pieces):
+    pieces.case |= {"site": "lake", "data": {"_alerts": {"ev1": "open"}}}
+    app = console()
+    async with app.run_test(size=(120, 50)) as p:
+        await until(p, lambda: app._line() is not None and "Its case" in detail(app, "alerts"))
+        assert not app.check_action("fold", (False,))  # it set nothing off
+        pieces.broken = True
+        pieces.messages = [ALERT, ALERT | {"id": "m2", "kind": "sigint.alert.closed", "time": at(6.9),
+                                           "data": {"alert_id": "ev1", "ended": at(6.9)}}]  # fmt: skip
+        await p.press("r")
+        await until(p, lambda: "cleared" in detail(app, "alerts"))
 
 
 async def test_a_second_key_does_not_close_what_is_under_it(console, pieces):
