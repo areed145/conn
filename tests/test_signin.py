@@ -16,8 +16,9 @@ from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
 
 from conn.app import Conn, create_app
+from conn.id_token import LEEWAY
 from conn.settings import Config
-from conn.signin import COOKIE, FLOW, LEEWAY, SIGNED_OUT, local_path
+from conn.signin import COOKIE, FLOW, SIGNED_OUT, local_path
 
 from .conftest import Fake
 

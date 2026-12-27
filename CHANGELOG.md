@@ -124,6 +124,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- What checks a person's sign-in is now `id_token.py`, the same file in every piece, copied from Relay's developer kit (areed145/relay#416).
+  Who gets in, and what they may do, is as before.
 - The review check on a pull request fails when nothing was reviewed, warns when it was only skimmed and prints how the review ended,
   and the drills job runs every drill in Relay's `drill/` (areed145/relay#406, areed145/relay#419).
 - The alarm form reads an alarm's `consequence_level`, Sigint's new name for its `severity`, and the old one too (#172).
