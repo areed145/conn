@@ -87,11 +87,19 @@ def measured(case: dict[str, Any]) -> dict[str, Any] | None:
     value, limit, unit = _finite(r.get("value")), _finite(r.get("limit")), r.get("unit")
     if value is None or not unit or not isinstance(unit, str):
         return None
-    out = {"value": f"{number(value, limit)}{'' if unit == '%' else ' '}{unit}", "at": r.get("at"), "limit": None, "side": None,
-           "since": str(r.get("since") or data.get("started") or case.get("opened") or "").replace(" ", "T") or None}
+    since = next((t for t in map(_time, (r.get("since"), data.get("started"), case.get("opened"))) if t), None)
+    out = {"value": f"{number(value, limit)}{'' if unit == '%' else ' '}{unit}", "at": _time(r.get("at")),
+           "limit": None, "side": None, "since": since}
     if limit is not None and r.get("side") in ("below", "above"):
         out |= {"limit": f"{limit:.10g}", "side": r["side"]}
     return out
+
+
+def _time(v: Any) -> str | None:
+    """A time as every browser reads it, or None for what is no time: any kind of message can bring one."""
+    with contextlib.suppress(ValueError):
+        return datetime.fromisoformat(v).isoformat() if isinstance(v, str) else None
+    return None
 
 
 def _finite(v: Any) -> float | None:

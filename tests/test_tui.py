@@ -265,6 +265,24 @@ async def test_a_case_shows_what_every_piece_knows_about_it(console: Any) -> Non
             assert words in detail, words
 
 
+async def test_the_latest_readings_join_the_case_when_they_are_in(console: Any, monkeypatch: Any) -> None:
+    async def latest(n: Any, entities: list[str]) -> dict[str, Any]:
+        assert entities == ["lt-538b57c98d"]
+        row = {"component": "coil temperature", "name": "Chest Freezer", "value": "12.5 °F", "quality": "bad", "age_s": 5}
+        return {"state": [row], "errors": {}}
+
+    monkeypatch.setattr("conn.app.views.latest", latest)
+    app = console(["triage"], tab="triage")
+    async with app.run_test(size=(120, 50)) as p:
+        await settle(app, p)
+        for _ in range(20):
+            if "coil temperature" in shown(app, "#cases-detail"):
+                break
+            await p.pause(0.1)
+        detail = shown(app, "#cases-detail")
+        assert "12.5 °F" in detail and "Check the door" in detail
+
+
 def test_what_happened_is_in_words() -> None:
     def said(**m: Any) -> str:
         with (rich := Console(width=100)).capture() as got:

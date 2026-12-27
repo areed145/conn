@@ -679,8 +679,16 @@ class ConnConsole(Switching[None]):
         except Unreachable as e:
             self.say(str(e), BAD)
             return
-        if self.shown.get(name) == key:
-            self._base(f"#{self.ids[name]}-detail", Static).update(draw(got))
+        if self.shown.get(name) != key:
+            return
+        view = self._base(f"#{self.ids[name]}-detail", Static)
+        view.update(draw(got))
+        case = got.get("case") or {} if path.startswith("/api/case/") else {}
+        if case.get("state") == "open" and case.get("entities"):  # they take a moment, and nobody waits for them to accept it
+            with contextlib.suppress(Unreachable):
+                now = await self.server.get("/api/latest", entity=case["entities"][:100])
+                if self.shown.get(name) == key:
+                    view.update(draw(got | {"state": now["state"]}))
 
     @on(DataTable.RowHighlighted)
     def _moved(self, ev: DataTable.RowHighlighted) -> None:

@@ -52,6 +52,12 @@ def test_since_when_falls_back_to_when_it_started() -> None:
     assert said and said["since"] == "2026-12-26T14:50:00+00:00"
 
 
+def test_what_is_no_time_is_left_out() -> None:
+    odd: dict[str, Any] = {**READING, "at": 1766768400, "since": ["x"]}
+    said = measured({"opened": "2026-12-26T17:05:00Z", "data": {"started": "noon", "reading": odd}})
+    assert said and said["at"] is None and said["since"] == "2026-12-26T17:05:00+00:00"
+
+
 class Field(Fake):
     def __call__(self, req: httpx.Request) -> httpx.Response:
         host, path = req.url.host, req.url.path
@@ -72,15 +78,15 @@ def test_the_case_page_has_it_and_the_latest_value() -> None:
     c = TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(fake)))))
     fake.cases = [FREEZER | {"data": {"reading": READING}}]
     v = c.get("/api/case/case_9").json()
-    [now] = v["state"]
+    assert v["state"] == []  # the page doesn't wait for them
+    [now] = c.get("/api/latest", params={"entity": ["lt-538b57c98d"]}).json()["state"]
     assert (now["component"], now["value"], now["quality"]) == ("temperature", "32.04 °F", "bad")
     out = StringIO()
     Console(file=out, width=120).print(case_view(v))
     assert f"0 rpm at {clock(READING['at'])}, below 300 since {clock(READING['since'])}" in out.getvalue()
-    assert "32.04 °F" in out.getvalue()
     fake.cases = [FREEZER | {"state": "closed"}]
     v = c.get("/api/case/case_9").json()
-    assert v["reading"] is None and v["state"] == []  # what it is now says nothing about one that is over
+    assert v["reading"] is None
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")

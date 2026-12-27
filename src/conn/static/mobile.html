@@ -269,6 +269,14 @@ function measured(r) {
   const today = t => new Date(t).toDateString() === new Date().toDateString() ? new Date(t).toLocaleTimeString([], {timeStyle: "short"}) : when(t);
   return `<b>${esc(r.value)}</b>${r.at ? ` at ${today(r.at)}` : ""}${r.side ? `, ${esc(r.side)} ${esc(r.limit)}` : ","}${r.since ? ` since ${today(r.since)}` : ""}`.replace(/,$/, "");
 }
+/* The latest values come after the page: nobody waits for them to accept an alarm. Those it had stay while it is drawn again. */
+let latest = {};
+async function readNow(id, entities) {
+  const got = await api("/api/latest?" + entities.map(e => "entity=" + encodeURIComponent(e)).join("&")).catch(() => null), at = document.getElementById("now");
+  if (!got || !at || at.dataset.of !== id) return;
+  latest = {id, html: values(got.state)};
+  at.innerHTML = latest.html;
+}
 function values(rows) {
   if (!rows.length) return "";
   return `<h2>Now</h2><div class="card">` + rows.map(v => `<div class="val"><span>${esc(v.component)}<span class="label">${esc(v.name)} · ${ago(v.age_s)}</span></span>
@@ -496,7 +504,8 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open && latest.id === c.id ? latest.html : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
+  if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");
   if (folded) folded.ontoggle = () => folded.open ? unfolded.add(v.investigation.id) : unfolded.delete(v.investigation.id);
