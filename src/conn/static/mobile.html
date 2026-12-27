@@ -66,6 +66,7 @@
   .val { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
   .val:first-child { border-top: 0; }
   .val b { font-family: "JetBrains Mono", monospace; font-size: 18px; }
+  .measured { flex: none; max-width: 50%; text-align: right; } .measured b { display: block; } .val .label { margin-right: 12px; }
   .q-good { color: var(--ok); } .q-uncertain { color: var(--warn); } .q-bad { color: var(--no); }
   .alerts > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 6px 0; font-size: 15px;
                   border-top: 1px solid var(--line); }
@@ -149,8 +150,9 @@
 <script src="/static/push.js"></script>
 <script src="/static/reach.js"></script>
 <script src="/static/places.js"></script>
+<script src="/static/measures.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/commands (what waits, is on hold or ran, commands.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/commands (what waits, is on hold or ran, commands.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -403,7 +405,7 @@ async function home() {
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
-      : `<p class="note">Nothing to triage.</p>`) + `<nav class="card pieces go">${[["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
+      : `<p class="note">Nothing to triage.</p>`) + `<nav class="card pieces go">${[["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["measures", "How alarms are handled"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call">${lastOnCall}</div><div id="pieces">${lastPieces}</div>`;
   onCallWarning(); commandsLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
@@ -547,6 +549,7 @@ async function route() {
     else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && decodeURIComponent(part));
     else if (kind === "commands") await commandsView();
     else if (kind === "places") await placesView();
+    else if (kind === "measures") await measuresView(id);
     else if (kind === "alarms") await alarmList();
     else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));
     else if (kind === "site-alarm" && id) await siteAlarmView(decodeURIComponent(id));
