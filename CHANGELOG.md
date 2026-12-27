@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A case about a project that isn't real begins with "Exercise:" wherever Conn shows it, as its page does (#240, areed145/relay#455): the
   phone, the terminal and web consoles and the overview for agents, and so do its steps' case and its alerts. It needs a Dispatch that says so
   (`exercise` on the case).
+- A made-up command or hold begins with "Exercise:" too (#243), where people approve them and in full. Cases, steps and commands about something
+  real are listed before every made-up one, however urgent. It needs a Helm that says which are (`exercise`, areed145/helm#95).
 - A case says when a thing it is about was retired in Lattice, by whom and why (areed145/relay#381), on the phone and in the terminal
   console. It needs a Dispatch that says so (`retired` on the case).
 - **Alarms** on the phone works for a field with hundreds of wells (#202): the same alarm on many things is one card that opens, and **Find an

@@ -209,15 +209,16 @@ RANK = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
 def costliest_first(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Cases, or a person's steps, by priority, and those of one priority by what their case is losing now (relay#350); the
     rest stays in the order it came in. As Dispatch has it, a step that is late comes before all of them, and one that is set
-    aside after. Two units can't be compared, so what counts is the unit that most of them have."""
+    aside after. Two units can't be compared, so what counts is the unit that most of them have. What isn't real comes after
+    everything that is, however urgent (relay#455)."""
     units = Counter(r["loss"]["unit"] for r in rows if r.get("loss"))
     unit = units.most_common(1)[0][0] if units else None
 
-    def key(r: dict[str, Any]) -> tuple[bool, bool, int, float]:
+    def key(r: dict[str, Any]) -> tuple[bool, bool, bool, int, float]:
         loss, step = r.get("loss") or {}, "case_id" in r
         rank = RANK.get(r.get("priority") or "", RANK["normal"])
         cost = -loss["value"] if unit and loss.get("unit") == unit else 0.0
-        return step and r.get("aside") is not None, not (step and r.get("escalated")), rank, cost
+        return r.get("exercise") is True, step and r.get("aside") is not None, not (step and r.get("escalated")), rank, cost
 
     return sorted(rows, key=key)
 
@@ -229,7 +230,8 @@ class Work:
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         tasks, cases = await asyncio.gather(n.get("dispatch", "/work", **{"for": viewer}), known_cases(n))
-        about = [t | {"case": (c := cases.get(t.get("case_id"), {})).get("title"), "loss": c.get("loss")} for t in tasks]
+        about = [t | {"case": (c := cases.get(t.get("case_id"), {})).get("title"), **{k: c.get(k) for k in ("loss", "exercise")}}
+                 for t in tasks]
         return [t | ({"offered": offered(t["offer"])} if t.get("offer") else {})
                 | ({"no_news_since": t["copied"].get("heard")} if cut_off(t) else {}) for t in costliest_first(about)]
 
@@ -437,7 +439,20 @@ class Commands:
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         found = await n.get("helm", "/commands", state="pending")
         called = await names(n, (c.get("target") for c in found))
-        return [c | {"name": called.get(c.get("target"), c.get("target")), "on_hold": held(c), "with": given(c)} for c in found]
+        return [c | {"name": named(c, called) or c.get("target"), "on_hold": held(c), "with": given(c)}
+                for c in real_first(found)]
+
+
+def named(of: dict[str, Any], called: dict[str, str]) -> str | None:
+    """What Lattice calls the thing that a command or a hold is on. One that isn't real says so first, as :func:`marked` has it,
+    by its id when it has no name."""
+    name = called.get(of.get("target") or "")
+    return f"{EXERCISE}{name or of.get('target')}" if of.get("exercise") else name
+
+
+def real_first(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows in the order they came in, those of an exercise after the real ones."""
+    return sorted(rows, key=lambda r: r.get("exercise") is True)
 
 
 def held(command: dict[str, Any]) -> str | None:
@@ -475,7 +490,8 @@ async def holds(n: Neighbors) -> list[dict[str, Any]] | None:
         c = waiting.get(h.get("command_id") or "")
         return f"{called.get(c['target'], c['target'])}: {c['action']}" if c else str(h.get("command_id"))
 
-    return [h | {"what": what(h), **({"name": called.get(h["target"], h["target"])} if h.get("target") else {})} for h in found]
+    return [h | {"what": f"{EXERCISE if h.get('exercise') else ''}{what(h)}"}
+            | ({"name": named(h, called) or h["target"]} if h.get("target") else {}) for h in found]
 
 
 class Answers:

@@ -31,7 +31,7 @@ The highlighted row is shown in full below its table. For a case or a step that 
 it matters, all of its steps with who did each and what is still to come, what set off with it, the live values of what it is about, and what happened, from Relay. For a
 command it is the same from Helm.
 
-A title that begins with **Exercise:** is about a made-up project, such as a synthetic site beside a real house. Nothing in it is happening.
+A title that begins with **Exercise:** is about a made-up project, such as a synthetic site beside a real house. Nothing in it is happening. It comes after everything real, however urgent it is.
 
 The keys at the bottom are the ones the highlighted row takes.
 

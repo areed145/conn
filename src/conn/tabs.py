@@ -129,6 +129,7 @@ def cases(got: Rows, _: bool) -> list[Line]:
         cells = c | {"next": Text.assemble((word, style), (since + often, DIM)), "state": Text(word, style=style),
                      "site": c.get("site") if sites else None}  # fmt: skip
         out.append(Line("cases", c, cells, _case_acts(c, pending)))
+    out.sort(key=lambda x: x.row.get("exercise") is True)  # what isn't real is after everything that is
     for r in got.get("on_call", []):
         who = ", ".join(map(str, r.get("people") or [])) or "nobody"
         until = f" until {at}" if (at := C.clock(r.get("until"))) else ""
