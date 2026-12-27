@@ -99,7 +99,7 @@ def cases(got: Rows, _: bool) -> list[Line]:
         says = Text.assemble((f"{word}: ", ACCENT), str(t.get("title")), (offer, WARN))
         cells = {
             "title": t.get("case") or case.get("title") or t.get("title"), "next": says, "state": Text(word, style=ACCENT),
-            "priority": t.get("priority"), "loss": case.get("loss"), "due": t.get("due"), "mark": t.get("mark"),
+            "priority": t.get("priority"), "loss": t.get("loss"), "due": t.get("due"), "mark": t.get("mark"),
             "site": case.get("site") if sites else None, "no_news_since": case.get("no_news_since") or t.get("no_news_since"),
         }  # fmt: skip
         out.append(Line("work", t, cells, (("work", t), *(_case_acts(case) if case else ()))))

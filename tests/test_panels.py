@@ -188,6 +188,28 @@ async def test_the_most_urgent_case_comes_first_and_then_the_costliest(conn: Con
     assert drawn_["big"] == "410 bbl/d" and drawn_["new"] == ""
 
 
+async def test_a_persons_own_steps_are_in_the_same_order(conn: Conn, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Once an operator has accepted thirty wells, theirs is the list that says where to go first."""
+    lost = {"small": 90, "tiny": 45, "big": 310, "late": 1, "aside": 900}
+    fake.cases = [CASE | {"id": n, "title": n, "loss": {"value": v, "unit": "bbl/d"}} for n, v in lost.items()]
+    aside = {"kind": "deferred"}
+    steps = [TASK | {"id": f"t-{n}", "case_id": n, "priority": "normal", "escalated": n == "late",
+                     "aside": aside if n == "aside" else None} for n in ("late", "small", "tiny", "big", "aside")]  # fmt: skip
+    ask = conn.neighbors.get
+
+    async def get(name: str, path: str, **query: object) -> object:
+        return steps if path == "/work" else await ask(name, path, **query)
+
+    monkeypatch.setattr(conn.neighbors, "get", get)
+    [work] = build_panels(["work"])
+    rows = await work.rows(conn.neighbors, "kate")
+    assert [r["case"] for r in rows] == ["late", "big", "small", "tiny", "aside"] and rows[1]["loss"]["value"] == 310
+    lines = JOINED["cases"].lines
+    assert lines
+    got = [(line.cells["title"], drawn("loss", line).plain) for line in lines({"work": rows, "cases": fake.cases}, False)]
+    assert got[:2] == [("late", "1 bbl/d"), ("big", "310 bbl/d")]
+
+
 @pytest.mark.skipif(NODE is None, reason="needs node")
 def test_the_phone_says_what_a_case_is_losing() -> None:
     assert NODE

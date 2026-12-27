@@ -7,8 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Open cases, and those to triage, are listed by priority, and those of one priority by what they are losing now (areed145/relay#350), on the
-  phone, the web page and the terminal. They were newest first. A case shows its `loss`, such as "losing 1,230 bbl/d". It
+- Open cases, those to triage and your own steps are listed by priority, and those of one priority by what they are losing now (areed145/relay#350), on the
+  phone, the web page and the terminal. Cases were newest first, and steps of one priority went by when they are due. A case shows its `loss`, such as "losing 1,230 bbl/d". It
   needs a Sigint and a Dispatch that count it; without them only the order by priority is new.
 - A case page lists an alarm that two systems raise, such as Sigint and a field's control system, once under *Set off with it*, and its second
   alert under *Seen a second way* (areed145/relay#347). It needs a Dispatch that says `joined: same`; an older one says nothing new.
