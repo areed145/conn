@@ -122,6 +122,7 @@ const ROW_ACTIONS = {
   hierarchy: [["open_places", "Open"]],
   commands: [["approve_command", "Approve"], ["reject_command", "Reject"], ["cancel_command", "Withdraw"], ["hold", "Pause"]],
   holds: [["lift_hold", "Lift"]],
+  aside: [["open_aside", "Open"]],
 };
 let panels = [], focus = 0, sel = -1;
 let live = false, watched = new Set(), tick = 0, flushing = null;
@@ -196,6 +197,7 @@ let hiding = 0;
 function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(hiding); hiding = setTimeout(() => t.hidden = true, ms); }
 async function act(action, target) {
   if (action === "open_places") { location.href = "/m/#/places"; return; }
+  if (action === "open_aside") { location.href = "/m/#/aside"; return; }
   if (action === "open_case") { location.href = "/m/#/case/" + encodeURIComponent(target); return; }
   if (action === "open_handover") { location.href = "/m/#/handover/" + encodeURIComponent(target); return; }
   const fields = {};

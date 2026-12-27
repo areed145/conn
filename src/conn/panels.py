@@ -11,6 +11,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from .aside import SetAside
 from .links import links
 from .names import names
 from .neighbors import NeighborError, Neighbors, Partly
@@ -358,7 +359,7 @@ class Answers:
 
 BUILTIN: dict[str, type[Any]] = {
     p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
-                      Commands, Holds, Answers, State,
+                      SetAside, Commands, Holds, Answers, State,
                         Hierarchy, Sources, Sites)}
 
 
