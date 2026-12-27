@@ -462,7 +462,9 @@ def case_view(v: Row) -> RenderableType:
     if c.get("area"):
         about.append(("area", says_area(c["area"])))
     if c.get("impact"):
-        about.append(("affects", ", ".join(str(x.get("name") or x.get("id")) for x in c["impact"])))
+        names = [str(x.get("name") or x.get("id")) for x in c["impact"]]
+        cut = c.get("impact_truncated")  # Lattice stopped counting, so there are more than it lists
+        about.append(("affects", (f"{len(names)} or more, such as " if cut else "") + ", ".join(names[:5] if cut else names)))
     out += [Text(""), grid(*about), *_decided(c), *_looked_into(v.get("investigation"))]
     joined = [a for a in c.get("alerts") or [] if a.get("joined") != "opened"]
     again = [a for a in joined if a.get("joined") == "same"]  # an alarm that is here already, raised by another system too
