@@ -10,6 +10,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Alarms with several conditions, and Seer's draft of one, in the terminal console (#140). The form adds, changes and leaves out conditions,
   joined by all or any. `d` in Alarms describes an alarm to Seer, and the draft opens in the form with what you didn't say and what Seer
   guessed marked.
+- A case on the phone links to what you can ask of the things it is about, where there is a Helm. A command asked for there says which case
+  it is for (#127), so Dispatch counts it in the case, and its own page links back. `request_command` takes `fields.case_id`, and
+  `GET /api/case/{id}` has `things`.
 - **I'm working on it**, pause and lift in the terminal console (#161): `w`, `p` and `l` on a thing's screen (`a` in Places), as the phone has
   them. Lifting someone else's work asks how you know that nobody is at it, in Approvals too, where Helm always refused it before.
 - A panel in **Trends** can be about a thing (#137): a freezer, a room or a well, with each of its readings, what watches it, and a chart
@@ -97,6 +100,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Conn no longer says now and then that a busy piece did not answer (#162). It lets an idle connection go before the piece does,
+  so a question can't go out just as the piece hangs up.
+- Closing the terminal console just as it reads a tab again no longer ends with an error.
+- Conn won't start with a secret such as `"p-${NAME}"` or `"${NAME:-}"` (areed145/relay#231). A variable has to be the whole
+  value: with anything around it, the text in the file was taken as the secret.
 - `c` on a thing in Places doesn't jump back to Places now and then (#137): the focus let go of the tab only after it was hidden.
 - **Accept** on a notification that didn't go through, such as after the sign-in ran out, opened the case without a word. The case says it
   now, over its answers (#131).

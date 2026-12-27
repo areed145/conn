@@ -169,7 +169,11 @@ def ready(app: ConnConsole, n: int) -> Any:
     def is_so() -> bool:
         found = list(app.screen_stack[0].query(Trend))
         some = [t.thing if isinstance(t, AboutPanel) else t.row for t in found]
-        return len(found) == n and all(x is not None for x in some) and not any("reading its past" in says(t) for t in found)
+        if len(found) != n or any(x is None for x in some):
+            return False
+        # what a panel has is drawn a moment after it is there
+        early = ("reading its past", "reading what is in it")
+        return all(said.strip() and not any(e in said for e in early) for said in map(says, found))
 
     return is_so
 

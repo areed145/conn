@@ -23,7 +23,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `accept_handover` | Dispatch `POST /handovers/{id}/accept` | `{"person": viewer}` |
 | `decline_handover` | Dispatch `POST /handovers/{id}/decline` | `{"by": viewer, "reason": fields.reason}` |
 | `withdraw_handover` | Dispatch `POST /handovers/{id}/withdraw` | `{"person": viewer}` |
-| `request_command` | Helm `POST /commands` | `{"target": target, "action": fields.action, "params": fields.params, "requested_by": viewer, "reason": fields.reason}`: Helm decides whether it runs, waits for approval or is blocked |
+| `request_command` | Helm `POST /commands` | `{"target": target, "action": fields.action, "params": fields.params, "requested_by": viewer, "reason": fields.reason}`: Helm decides whether it runs, waits for approval or is blocked. `fields.case_id` says which case it is for, and adds `"case_id"` and that case's `"correlation"`, read from Dispatch, so Dispatch knows the command as part of the case. A case that Dispatch doesn't know is refused, and nothing is sent |
 | `approve_command` | Helm `POST /commands/{id}/approve` | `{"by": viewer, "note": fields.note}` |
 | `reject_command` | Helm `POST /commands/{id}/reject` | `{"by": viewer, "note": fields.note}`: `note` says why, and is needed |
 | `cancel_command` | Helm `POST /commands/{id}/cancel` | `{"by": viewer, "note": fields.note}`: its owner takes it back |
