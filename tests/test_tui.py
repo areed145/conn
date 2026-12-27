@@ -13,18 +13,20 @@ import pytest
 from rich.console import Console
 from textual import events
 from textual.pilot import Pilot
-from textual.widgets import DataTable, Input, Static
+from textual.widgets import DataTable, Input, OptionList, Static
 
 from conn import cli
 from conn.app import Conn, create_app
 from conn.console import Server, Unreachable, clean, command_view
 from conn.settings import Config
+from conn.story import Which
 from conn.tabs import MOVED
 from conn.tui import HOME, Ask, ConnConsole, Help, _form, _typed
 
 from . import conftest
 from .conftest import CASE, Fake
 from .test_alarms import NOTE
+from .test_alarms_tab import until
 
 ALL = ["triage", "work", "handovers", "commands", "answers", "cases", "alerts", "state", "sources", "sites", "on_call", "health"]
 
@@ -286,10 +288,14 @@ async def test_an_action_asks_first_and_goes_to_the_owner(console: Any, fake: Fa
         await p.press(*"door", "enter")
         await settle(app, p)
         assert posts() == [("dispatch", "POST", "/cases/case_9/decline", {"by": "adam", "reason": "door"})]
+        fake.cases = [conftest.FREEZER, CASE | {"id": "case_2", "opened": "2026-12-20T08:01:00Z"}]
         await p.press("m")
+        await until(p, lambda: isinstance(app.screen, Which))
+        assert app.screen.query_one(OptionList).option_count == 1  # not itself
         await p.press("enter")
-        assert isinstance(app.screen, Ask)  # the other case is needed
-        await p.press(*"case_2", "enter")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        assert "Boiler pressure low" in str(app.screen.query_one("#what", Static).content) and len(posts()) == 1
+        await p.press("enter")
         await settle(app, p)
         assert posts()[-1][3] == {"by": "adam", "into": "case_2"}
 

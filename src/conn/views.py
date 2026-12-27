@@ -8,6 +8,7 @@ neighbor that is missing or down empties only its part, named in ``errors``. Con
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from typing import Any
 
 from .names import names
@@ -148,11 +149,12 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
-    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live
-    values of what it is about, what Seer found when it looked into it (``investigation``), what earlier cases taught
-    (``lessons``), the ``queues`` somebody holds, for handing a step on, where there is a Helm the ``things`` it is about, by
-    name, to ask for a command on, and, while its site is quiet, which site that is and when it was last heard (``no_news``).
-    That says ``cut_off`` too when the site works the case and Dispatch can't reach it, so nothing here can answer it."""
+    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live values of
+    what it is about, what Seer found when it looked into it (``investigation``), what earlier cases taught (``lessons``), the
+    ``queues`` somebody holds, for handing a step on, where there is a Helm the ``things`` it is about, by name, to ask for a
+    command on, the ``others`` it can be part of while it waits for triage, and, while its site is quiet, which site that is
+    and when it was last heard (``no_news``). That says ``cut_off`` too when the site works the case and Dispatch can't reach
+    it, so nothing here can answer it."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
@@ -166,9 +168,17 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         except NeighborError:  # they are only suggestions
             return []
 
+    async def rest() -> list[dict[str, Any]] | None:  # null: nobody can say
+        try:
+            return await others(n, c)
+        except NeighborError as e:
+            errors["dispatch"] = str(e)
+            return None
+
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
-    timeline, state, quiet, roles, looked, (learned, called) = await asyncio.gather(
-        told(), live(n, c.get("entities") or [], errors), quiet_sites(n), queues(), investigation(n, case_id, errors),
+    timeline, state, quiet, (roles, could), looked, (learned, called) = await asyncio.gather(
+        told(), live(n, c.get("entities") or [], errors), quiet_sites(n), asyncio.gather(queues(), rest()),
+        investigation(n, case_id, errors),
         asyncio.gather(lessons(n, case_id, errors), names(n, about)),
     )
     site = case_site(c)
@@ -178,7 +188,28 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     elif site in quiet and c.get("state") == "open":
         no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "lessons": learned,
-            "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about], "errors": errors}
+            "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
+            "errors": errors}
+
+
+async def others(n: Neighbors, c: dict[str, Any]) -> list[dict[str, Any]]:
+    """The other open cases a case that waits for triage can be part of, those that opened nearest to it in time first. One that
+    another site works can only be part of a case there."""
+    if c.get("state") != "open" or c.get("triage") != "pending" or cut_off(c):
+        return []
+
+    def works(x: dict[str, Any]) -> Any:
+        return (x.get("copied") or {}).get("site")
+
+    def far(x: dict[str, Any]) -> float:
+        try:
+            return abs((datetime.fromisoformat(str(x["opened"])) - datetime.fromisoformat(str(c["opened"]))).total_seconds())
+        except (KeyError, TypeError, ValueError):
+            return float("inf")
+
+    rows = await n.get("dispatch", "/cases", state="open", limit=1000)
+    can = [x for x in rows if x["id"] != c["id"] and works(x) == works(c)]
+    return [{k: x.get(k) for k in ("id", "title", "opened")} for x in sorted(can, key=far)]
 
 
 async def offers(n: Neighbors, viewer: str) -> dict[str, Any]:
