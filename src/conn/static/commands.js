@@ -68,10 +68,24 @@ function askedFor(a) {
     <p>${esc(a.action)}${given(a.params) ? ": " + given(a.params) : ""}</p><p class="meta">${ON_ITS_WAY[a.state] || ""}</p></div>${a.id ? go : ""}`;
 }
 
+/* What whoever says yes to a waiting command goes by: how long there is, whose yes it takes, and what Helm checked. */
+function deciding(c) {
+  const by = (c.approvals || []).map(a => esc(a.by)), need = c.approvals_needed || 0, from = (c.approvers || []).map(esc).join(" or ");
+  const k = c.checks, stops = k ? k.stops || [] : [];
+  const rows = [
+    c.expires ? `<p><span class="label">Runs out</span>${when(c.expires)}</p>` : "",
+    need ? `<p><span class="label">Needs</span>${need} approval${need > 1 ? "s" : ""}${from ? ` from ${from}` : ""}${by.length ? `, has ${by.join(" and ")}'s` : ""}</p>` : "",
+    k && ((k.looks_at || []).length || !stops.length) ? `<p><span class="label">Helm checked</span>${(k.looks_at || []).map(esc).join("; ") || "that a policy allows it"}</p>` : "",
+    stops.map(s => `<p class="err">${esc(s)}</p>`).join(""),
+    k && !stops.length && !(c.holds || []).length ? `<p class="note">Nothing stops it now. Helm checks again before it runs.</p>` : ""].join("");
+  return rows && `<div class="card">${rows}</div>`;
+}
+
 async function commandView(id) {
   const here = turn, v = await api("/api/command/" + encodeURIComponent(id));
   if (here !== turn) return;
   const c = v.command, holds = c.holds || [], waits = c.state === "pending", mine = waits && c.owner === v.viewer;
+  const no = c.refuses || {}, may = !holds.length && !no.approve, reject = !mine && !no.reject;  // in Helm's words, from one that says so
   main.innerHTML = `<h1><a href="#/thing/${encodeURIComponent(c.target)}">${esc(v.name || c.target)}</a></h1>
     <p class="meta"><span class="chip">${esc(STATES[c.state] || c.state)}</span><span>${esc(c.action)}</span>${c.acts_on ? `<span>acts on ${esc(c.acts_on)}</span>` : ""}<span>asked by ${esc(c.requested_by)}${c.owner && c.owner !== c.requested_by ? `, now ${esc(c.owner)}'s` : ""}</span></p>
     ${given(c.params) ? `<div class="card"><p id="given">${given(c.params)}</p></div>` : ""}
@@ -81,10 +95,12 @@ async function commandView(id) {
     ${holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h, c.target)}${holdWords(h)}</p>${elsewhere(h, c.target)}
       ${liftBox(h, i, v.viewer)}</div>`).join("")}
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
-    ${c.case_id ? `<p class="note">Asked for ${caseLink(c.case_id, "a case")}.</p>` : ""}
-    ${waits ? `<div class="actions">${holds.length ? "" : `<button class="primary" id="approve">Approve</button>`}${mine ? `<button id="withdraw">Withdraw</button>` : `<button id="reject">Reject</button>`}
+    ${c.case_id ? `<p class="note">Asked for ${caseLink(c.case_id, esc((v.case || {}).title || "a case"))}.</p>` : ""}
+    ${waits ? deciding(c) : ""}
+    ${waits && no.approve ? `<p class="note" id="refused">You can't approve this: ${esc(no.approve)}.</p>` : ""}
+    ${waits ? `<div class="actions">${may ? `<button class="primary" id="approve">Approve</button>` : ""}${mine ? `<button id="withdraw">Withdraw</button>` : reject ? `<button id="reject">Reject</button>` : ""}
       ${c.holds ? `<button id="pause">Pause</button>` : ""}</div>
-      ${mine ? "" : whyBox("reject", "Why shouldn't it run?", "Reject it")}${whyBox("pause", "Why? You can leave this empty", "Pause this command")}` : ""}
+      ${!reject ? "" : whyBox("reject", "Why shouldn't it run?", "Reject it")}${whyBox("pause", "Why? You can leave this empty", "Pause this command")}` : ""}
     ${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}
     <p class="note">${esc(c.target)}</p>`;
   askLift(holds, v.viewer);
@@ -92,7 +108,7 @@ async function commandView(id) {
     const yes = document.getElementById("approve");
     if (yes) yes.onclick = () => act("approve_command", c.id);
     if (mine) document.getElementById("withdraw").onclick = () => act("cancel_command", c.id);
-    else askWhy("reject", "Say why it shouldn't run", true, note => act("reject_command", c.id, {note}));
+    if (reject) askWhy("reject", "Say why it shouldn't run", true, note => act("reject_command", c.id, {note}));
     if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", c.id, {on: "command", reason}));
   }
   putTyped();
