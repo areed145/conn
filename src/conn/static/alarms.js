@@ -104,13 +104,15 @@ function alarmOf(d) {
 const saysHeld = g => `${text(g.suppressed.of) || text(g.site)} is in mode ${text(g.suppressed.mode)}`;
 /* The area that sent a case to who has it, or why it went where its process says. */
 const saysArea = a => { const place = text(a.name) || text(a.id); return text(a.why) ? `${place ? `${place}, but it` : "It"} went where its process says: ${text(a.why)}` : `${place}, which ${text(a.role)} has`; };
+/* How bad it is if nobody acts: consequence_level, which was called severity (areed145/relay#403). */
+const levelOf = a => a.consequence_level || a.severity;
 /* The operating modes it applies in, none for all of them. */
 const modesOf = a => Array.isArray(a.modes) ? a.modes.filter(m => m && typeof m === "string") : [];
 /* An alarm as a draft to change, or null when it says more than this form can show (a band, or a trend's own window). */
 function draftOf(got, rule) {
   const a = got.alarm, l = a.limit, f = a.forecast;
   const d = {name: bare(got.name), site: got.site, unit: got.unit || "", tag: got.tag, id: got.id, version: got.version, stage: got.stage || "on", was: a, role: a.role, ruleVersion: rule ? rule.version : null,
-    summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: a.severity || (got.stage === "draft" ? null : "major"), within: a.respond_within || "", modes: modesOf(a),
+    summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: levelOf(a) || (got.stage === "draft" ? null : "major"), within: a.respond_within || "", modes: modesOf(a),
     to: rule ? rule.rule.to : null, trigger: rule ? rule.rule.trigger : null, quiet: rule ? rule.rule.quiet : false};
   if (a.silent_after) Object.assign(d, {kind: "silent", lasting: a.silent_after});
   else if (f) Object.assign(d, f.low != null || !("high" in f) && "low" in f ? {kind: "falling", limit: f.low ?? ""} : {kind: "high" in f ? "rising" : null, limit: f.high ?? ""}, {lasting: f.horizon});
@@ -367,8 +369,8 @@ const seerCard = d => !d.seer ? "" : `<div class="card"><p><b>Seer filled this i
 async function fromSeer(v) {
   const a = v.alarm, rows = v.conditions || [], [c = {}, ...more] = rows, r = c.reading;
   const own = x => ({missing: x.missing || [], guessed: x.guessed || []}), all = ["reading", "kind", "limit", "minutes"];
-  const rest = l => (l || []).filter(x => !all.includes(x));  // those of the conditions are with each
-  const d = {summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: a.severity || null, within: a.respond_within || "",
+  const rest = l => (l || []).filter(x => !all.includes(x)).map(x => x === "consequence_level" ? "severity" : x);  // those of the conditions are with each
+  const d = {summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: levelOf(a) || null, within: a.respond_within || "",
     modes: modesOf(a), quiet: false, to: null, trigger: null, ...rowOf(c), join: a.conditions && a.conditions.any ? "any" : "all", more: more.map(x => ({...rowOf(x), not: !!x.not, seer: own(x)})),
     seer: {text: v.text, left_out: v.left_out || "", missing: [...own(c).missing, ...rest(v.missing)], guessed: [...own(c).guessed, ...rest(v.guessed)]}};
   d.first = {kind: d.kind, lasting: d.lasting};

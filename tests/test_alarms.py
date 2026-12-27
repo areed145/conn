@@ -995,3 +995,24 @@ def test_a_rule_left_behind_can_be_read(c: TestClient, owners: Owners) -> None:
     assert c.get("/api/alarms/gone/rule").json() == {"rule": None}
     owners.answers["GET", "dispatch/api/recipients/gone"] = httpx.Response(500)
     assert c.get("/api/alarms/gone/rule").status_code == 502
+
+
+NEW_NAME = {"entity": "lt-1", "role": "door", "summary": "Open", "limit": {"high": 0.5, "holds": True},
+            "consequence_level": "severe"}  # fmt: skip
+
+
+def test_how_bad_it_is_reads_under_either_name_in_the_terminal() -> None:
+    for more in ({}, {"severity": "severe"}):  # Sigint sends both until nothing reads the old one (areed145/relay#403)
+        d = D.draft_of({"id": "a", "version": 1, "name": "Door", "alarm": NEW_NAME | more}, None)
+        assert d and d["severity"] == "severe" and D.alarm_of(d)["severity"] == "severe"
+
+
+@needs_node
+def test_how_bad_it_is_reads_under_either_name_on_the_phone() -> None:
+    for more in ({}, {"severity": "severe"}):
+        got = js(f"draftOf({{id: 'a', version: 1, name: 'Door', alarm: {json.dumps(NEW_NAME | more)}}}, null)")
+        assert got["severity"] == "severe"
+    seer = seers({"conditions": [row("above", 90, "45min")], "missing": ["consequence_level"], "alarm": {"summary": "Warm"}})
+    assert "severity" in seer["marks"][0]
+    seer = seers({"conditions": [row("above", 90, "45min")], "alarm": {"summary": "Warm", "consequence_level": "minor"}})
+    assert seer["d"]["severity"] == "minor"
