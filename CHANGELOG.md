@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case whose step asked Helm for a command by itself shows what it asks for, and one tap goes to say yes or no (areed145/relay#225). Doing it by
+  hand is still there, second. The terminal console says it too, and **How cases are worked** shows which steps ask for a command, and
+  where the case goes when it isn't done. `GET /api/case/{id}` has `asked`. It needs a Dispatch with such steps.
 - An alarm on a lock says **locked** and **unlocked**, one on a door **open** and **shut**, and one on a switch or a lamp **on** and
   **off** (#61), on the phone and in the terminal console. Which state of a lock is which goes by its tag, since a `lock.` and a
   `binary_sensor.` on one read the other way round. For alarms that are saved already it needs a Sigint that names their `tag`; with an

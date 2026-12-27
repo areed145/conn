@@ -147,11 +147,24 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
     return components([x for rows in found for x in rows])
 
 
+ON_ITS_WAY = {"new", "pending", "running", "confirming"}
+
+
+def _asked(c: dict[str, Any]) -> dict[str, Any] | None:
+    """The command that the open step of a case asked Helm for, while nobody knows yet what comes of it."""
+    for t in c.get("tasks") or []:
+        k = t.get("command") or {}
+        if t.get("state") in ("ready", "claimed") and k.get("state") in ON_ITS_WAY:
+            return {"task_id": t.get("id")} | {f: k.get(f) for f in ("id", "state", "action", "params", "target")}
+    return None
+
+
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live
     values of what it is about, what Seer found when it looked into it (``investigation``), what earlier cases taught
     (``lessons``), the ``queues`` somebody holds, for handing a step on, where there is a Helm the ``things`` it is about, by
-    name, to ask for a command on, and, while its site is quiet, which site that is and when it was last heard (``no_news``).
+    name, to ask for a command on, the command its step ``asked`` Helm for while nobody knows what comes of it, and, while its
+    site is quiet, which site that is and when it was last heard (``no_news``).
     That says ``cut_off`` too when the site works the case and Dispatch can't reach it, so nothing here can answer it."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
@@ -167,9 +180,10 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
             return []
 
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
+    asked = _asked(c)
     timeline, state, quiet, roles, looked, (learned, called) = await asyncio.gather(
         told(), live(n, c.get("entities") or [], errors), quiet_sites(n), queues(), investigation(n, case_id, errors),
-        asyncio.gather(lessons(n, case_id, errors), names(n, about)),
+        asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])])),
     )
     site = case_site(c)
     no_news = None
@@ -178,7 +192,8 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     elif site in quiet and c.get("state") == "open":
         no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "lessons": learned,
-            "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about], "errors": errors}
+            "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about],
+            "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
 
 
 async def offers(n: Neighbors, viewer: str) -> dict[str, Any]:

@@ -181,6 +181,28 @@ def test_a_case_lists_its_steps_with_who_did_each(cfg: Config, conn: Conn, fake:
     assert "Steps" not in said()  # an older Dispatch
 
 
+HEAT = {"id": "cmd_7", "state": "pending", "action": "climate.set_temperature", "params": {"temperature": 68},
+        "target": "ent_THERMOSTAT", "otherwise": "visit"}  # fmt: skip
+
+
+def test_a_case_shows_the_command_its_step_asked_for(cfg: Config, conn: Conn, fake: Fake) -> None:
+    c, step = client(cfg, conn), {"id": "tsk_1", "step": "heat", "title": "Turn up the heat", "state": "ready", "command": HEAT}
+
+    def got(state: str = "pending", task: str = "ready") -> Any:
+        fake.cases = [FREEZER | {"triage": "accepted", "tasks": [step | {"state": task, "command": HEAT | {"state": state}}]}]
+        return c.get("/api/case/case_9").json()
+
+    v = got()
+    want = {k: HEAT[k] for k in ("id", "state", "action", "params", "target")}
+    assert v["asked"] == want | {"task_id": "tsk_1", "name": None}
+    page = Console(width=160, record=True, file=io.StringIO())
+    page.print(case_view(v))
+    said = "This step asked Helm for climate.set_temperature on ent_THERMOSTAT, temperature 68. It waits for approval,"
+    assert said in page.export_text()
+    assert got("confirming")["asked"]["state"] == "confirming"
+    assert got("blocked")["asked"] is None and got("confirmed", "done")["asked"] is None
+
+
 def test_case_view_brings_the_chain_and_live_values(cfg: Config, conn: Conn, fake: Fake) -> None:
     c = client(cfg, conn)
     v = c.get("/api/case/case_9").json()

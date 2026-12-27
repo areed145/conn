@@ -129,6 +129,23 @@ def test_the_question_names_what_is_lifted() -> None:
 
 
 @pytest.mark.skipif(NODE is None, reason="needs node")
+def test_a_case_on_the_phone_leads_to_the_command_its_step_asked_for() -> None:
+    asked = {"id": "cmd_7", "state": "pending", "action": "climate.set_temperature", "params": {"temperature": 68},
+             "name": "Home <b>"}  # fmt: skip
+    script = 'const esc = s => String(s ?? "").replace(/</g, "&lt;"), when = String;\n' + (STATIC / "commands.js").read_text()
+    script += f"""\nconst a = {json.dumps(asked)};
+      const all = [a, {{...a, state: "running"}}, {{...a, id: null, state: "new"}}, null];
+      console.log(JSON.stringify(all.map(askedFor)));"""
+    assert NODE
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    waits, runs, new, none = json.loads(out.stdout)
+    assert "Home &lt;b>" in waits and "Temperature <b>68</b>" in waits and "It waits for a yes." in waits
+    assert 'class="primary wide" id="to-command">Say yes or no<' in waits
+    assert 'class="wide" id="to-command">See the command<' in runs
+    assert "to-command" not in new and none == ""
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
 def test_a_case_shows_every_step_and_which_one_it_is_at() -> None:
     found = re.search(r"^function steps\(.*?^}$", PHONE, re.M | re.S)
     assert found and NODE
