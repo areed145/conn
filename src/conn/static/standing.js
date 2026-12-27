@@ -68,11 +68,11 @@ function rowsOf(v) {
     const states = [more.now, state].filter(Boolean);  // one that is only partly watched can go off too
     return {title, meta: meta.filter(Boolean), states, on: !!more.now, html: card(to, title, meta, ...states), ...more};
   };
-  const now = v.now || [], whole = s => new RegExp(`(?<![\\p{L}\\p{N}])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu");
+  const now = v.now || [], whole = s => new RegExp(`(^|[^\\p{L}\\p{N}])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu");
   const made = v.alarms.map(a => row("alarm/" + encodeURIComponent(a.id), titled(a), [readable(() => saysWhen(a.alarm, a.unit, a.conditions, a.tag), UNREAD),
     v.errors.dispatch || a.stage === "draft" ? "" : saysWho(a.rule)], saysStage(a), {thing: bare(a.name), now: going(a.asset, null, now)}));
   const site = v.site.map(g => {
-    const title = siteTitle(g), thing = bare(g.name), cut = thing ? title.replace(whole(thing), "") : title, named = cut !== title;
+    const title = siteTitle(g), thing = bare(g.name), cut = thing ? title.replace(whole(thing), "$1") : title, named = cut !== title;
     const {summary, ...set} = g.settings, says = (named ? cut : title.replace(/\d+/g, "")).replace(/\s+/g, " ").replace(/^[\s:,·-]+|[\s:,·-]+$/g, "");
     return row("site-alarm/" + encodeURIComponent(g.id), title, [text(g.settings.summary) && saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g), {thing: thing || title, says, now: going(g.asset, g.monitor, now), same: [g.monitor, says, named ? "" : JSON.stringify(set)].join("\n")});
   });
@@ -191,11 +191,12 @@ async function siteAlarmView(id) {
   if (has("silent_after")) add("silent_after", "No reading for", choose("silent_after", some, s.silent_after));
   if (has("horizon")) add("horizon", "Looks ahead", choose("horizon", some, s.horizon));
   add("summary", "What the page says", input("summary", s.summary || "", `maxlength="200"`) + (shown.includes("low") || shown.includes("high") ? `<p class="note">If it names a limit that you change, change it here too.</p>` : ""));
-  main.innerHTML = `<h1>${esc(siteTitle(g))}</h1><p class="meta">${priority(g)}${chips(watching(g))}${changedBy(g)}</p>
+  main.innerHTML = `<h1>${esc(siteTitle(g))}</h1><p class="meta">${priority(g)}<span id="going"></span>${chips(watching(g))}${changedBy(g)}</p>
     ${g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}${g.pending ? `<div class="card"><p>The change counts from Sigint's next look.</p></div>` : ""}
     ${saidCard([["Goes off when", saysSite(g)], ["The original", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
       ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
     ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) + stepsFor(g, v, processes) : ""}${butRelay(v.errors)}${fields.join("")}${buttons(g, true)}`;
+  sayGoing(g.asset, g.monitor);
   wire("alarm", g, () => {
     const now = {};
     for (const k of shown) {

@@ -330,7 +330,8 @@ before**. Which cases are big is under **How cases are worked**, and you can cha
 ### Alarms on the phone
 
 **Alarms**, in the list at the foot of the phone's first page (`/m/#/alarms`), lists everything that can page you or open a case, by
-name, with when it goes off and who hears. **Going off now** is on top. The alarms come next, and it doesn't matter where each came
+name, with when it goes off and who hears. **Going off now** is on top. It can come a few seconds after the rest, since
+Sigint has to look, and the page says so while it asks or when it can't be known. The alarms come next, and it doesn't matter where each came
 from: made on this page, or set in Sigint's assets file or a site's setup. **Who is told** is last: Dispatch's page rules and triggers,
 each of which tells someone when it hears something. "Door opened" is one of those, and so is what turns Sigint's alarms into cases.
 

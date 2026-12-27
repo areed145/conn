@@ -234,6 +234,55 @@ def test_a_group_says_only_what_is_true_of_all() -> None:
     assert tanks(*((f"T-{i}", 100, f"Tank {i} is full") for i in range(1, 5))) == ["Tank is full"]
 
 
+PAGE = """
+const at = {}, shown = [], esc = x => String(x ?? ""), errors = () => "";
+let scrollY = 0, answer;
+const scrollTo = (x, y) => { scrollY = y; };
+const main = {set innerHTML(html) {  // drawing it again scrolls to the top
+  if (at.find) at.find.isConnected = false;
+  scrollY = 0;
+  Object.assign(at, {new: {}, find: {value: "", isConnected: true},
+    unknown: {textContent: html.match(/id="unknown">(.*?)</)[1]}});
+  at.list = {groups: [], set innerHTML(x) {
+    this.html = x;
+    this.groups = [...x.matchAll(/<summary><b>(.*?)<\\/b>/g)].map(m =>
+      ({open: false, textContent: m[1], querySelector() { return this; }}));
+  }};
+}};
+const groups = () => at.list ? at.list.groups : [];
+const document = {getElementById: k => at[k], querySelectorAll: q => groups().filter(g => !q.includes("[open]") || g.open)};
+const api = path => path === "/api/going-off" ? new Promise(done => { answer = done; }) : Promise.resolve(v);
+const look = () => shown.push([at.unknown.textContent, at.list.html.includes("Going off now"),
+  groups().map(g => g.open), scrollY]);
+const pause = () => new Promise(done => setTimeout(done, 5));
+(async () => {
+  alarmList(); await pause(); look();
+  answer({going_off: now}); await pause(); look();
+  at.list.groups[0].open = true; scrollY = 900;
+  alarmList(); await pause(); look();
+  answer({going_off: now}); await pause(); look();
+  alarmList(); await pause(); answer({going_off: null, error: "too slow"}); await pause(); look();
+  console.log(JSON.stringify(shown));
+})();
+"""
+
+
+@needs_node
+def test_the_list_keeps_a_persons_place_when_it_is_drawn_again() -> None:
+    v = field(12)
+    now = v.pop("now")
+    assert NODE
+    script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js", "processes.js"))
+    script += f"\nconst v = {json.dumps(v)}, now = {json.dumps(now)};\n{PAGE}"
+    out = subprocess.run([NODE, "-"], input=script, capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    first, heard, again, same, unknown = json.loads(out.stdout)
+    assert first[:2] == ["Asking what is going off now…", False]
+    assert heard[:2] == ["", True]
+    assert again == same == ["", True, [True], 900]
+    assert unknown == ["What is going off now isn't known: too slow", False, [True], 900]
+
+
 @needs_node
 def test_two_alarms_of_one_thing_dont_look_the_same() -> None:
     """Without an alarm record's words, each is named by when it goes off (areed145/conn#81)."""

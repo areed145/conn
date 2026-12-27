@@ -208,26 +208,39 @@ const titled = g => text(g.alarm.summary) || `Unfinished: ${bare(g.name || text(
 const UNREAD = "Sigint has it, but this page can't read it";
 function readable(f, otherwise) { try { return String(f()); } catch (e) { return otherwise; } }
 
+let lastGoing = null;  // what the list last heard was going off, to keep while it asks again
 async function alarmList() {
-  const v = await everything();
+  const again = !!document.getElementById("list"), v = await everything();
   if (!v) return;
+  const at = again ? scrollY : 0, opened = () => [...document.querySelectorAll("#list details[open] b")].map(b => b.textContent);
+  const were = opened(), asks = v.site.length || v.alarms.length;
+  if (!again) lastGoing = null;
   main.innerHTML = `<h1>Alarms</h1><p class="meta">Everything that can page you or open a case. Tap one to change it.</p>
     <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}
-    <input type="search" id="find" placeholder="Find an alarm" aria-label="Find an alarm" autocomplete="off"><p class="err" id="unknown"></p><div id="list"></div>`;
+    <input type="search" id="find" placeholder="Find an alarm" aria-label="Find an alarm" autocomplete="off"><p class="note" id="unknown">${asks && !lastGoing ? "Asking what is going off now…" : ""}</p><div id="list"></div>`;
   document.getElementById("new").onclick = () => { draft = {kind: null, severity: "major", summary: "", consequence: "", response: "", within: "2h", quiet: false}; keep(); location.hash = "#/make/thing"; };
-  let rows = rowsOf(v);
-  const find = document.getElementById("find");
+  let rows = [];
+  const find = document.getElementById("find"), unknown = document.getElementById("unknown");
   find.oninput = () => { document.getElementById("list").innerHTML = cards(rows, find.value) || (Object.keys(v.errors).length ? "" : `<p class="note">${rows.length ? "None has these words." : "None yet."}</p>`); };
-  find.oninput();
-  if (!v.site.length && !v.alarms.length) return;
-  api("/api/going-off").catch(e => ({error: e.message})).then(got => {  // Sigint can take seconds, and the alarms don't wait for it
-    if (!find.isConnected) return;
-    if (got.error) { document.getElementById("unknown").textContent = `What is going off now isn't known: ${got.error}`; return; }
-    const open = [...document.querySelectorAll("#list details[open] b")].map(b => b.textContent);
-    rows = rowsOf({...v, now: got.going_off});
+  const draw = open => {  // a person reading down it keeps their place
+    rows = rowsOf({...v, now: lastGoing || []});
     find.oninput();
     document.querySelectorAll("#list details").forEach(d => { d.open = open.includes(d.querySelector("b").textContent); });
-  });
+  };
+  draw(were);
+  if (again) scrollTo(0, at);
+  if (!asks) return;
+  const got = await api("/api/going-off").catch(e => ({error: e.message}));  // Sigint can take seconds, and the alarms don't wait for it
+  if (!find.isConnected) return;
+  lastGoing = got.error ? null : got.going_off;
+  unknown.className = got.error ? "err" : "note";
+  unknown.textContent = got.error ? `What is going off now isn't known: ${got.error}` : "";
+  draw(opened());
+}
+/* Says on an alarm's own page that it is going off, once Sigint has said so. */
+async function sayGoing(asset, monitor) {
+  const at = document.getElementById("going"), got = await api("/api/going-off").catch(e => ({error: e.message}));
+  if (at && at.isConnected) at.innerHTML = chips(got.error ? "" : going(asset, monitor, got.going_off));
 }
 
 /* Sigint doesn't look a draft's thing up until it is on, so ask what it is. */
@@ -248,7 +261,7 @@ async function alarmView(id) {
   if (!v.errors.sigint) try { change = draftOf(g, v.rule); } catch (e) {}  // a draft that makes no sense can still be removed
   const facts = [["Goes off when", readable(() => saysWhen(a, g.unit, g.conditions, g.tag), UNREAD)], ["Only in mode", modesOf(a).join(", ")], ["Watches", a.conditions ? "" : [bare(g.name) || text(a.entity) || text(a.place), text(a.role)].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
     ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => text(x));
-  main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
+  main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span id="going"></span><span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
     ${unfinished ? `<div class="card"><p><b>A draft${/^agent:/.test(g.by || "") ? `, made by ${esc(g.by === "agent:seer" ? "Seer" : g.by.slice(6))}` : ""}.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
     ${g.status === "active" && g.unsure ? `<div class="card"><p class="err">It can't tell whether to go off. ${saysSilent(g)}</p></div>` : ""}
     ${g.status === "active" && g.suppressed ? `<div class="card"><p><b>Held back.</b> ${esc(saysHeld(g))} since ${when(g.suppressed.since)}, so nothing new is told. What it finds is kept, and an alert somebody was told of still says when it ends.</p></div>` : ""}
@@ -259,6 +272,7 @@ async function alarmView(id) {
     ${v.errors.dispatch ? "" : `<div class="actions">${trial ? `<button class="primary wide" id="live">Turn it on</button><button class="wide" id="longer">Run the trial another week</button>` : ""}
       ${change ? `<button class="${trial ? "" : "primary "}wide" id="change">${unfinished ? "Finish it" : "Change it"}</button>` : ""}<button class="wide" id="remove">Remove it</button></div>`}<div id="shelf"></div>
     <p class="note"><a href="#/alarms">All alarms</a></p>`;
+  if (g.stage !== "draft" && !trial && !v.errors.sigint) sayGoing(g.asset, null);
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("change", () => { draft = change; keep(); location.hash = "#/make/what"; });
   const decide = (alarm, said) => async e => {
