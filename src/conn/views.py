@@ -31,8 +31,14 @@ def _line(m: dict[str, Any]) -> dict[str, Any]:
         or data.get("reason")
         or ""
     )
+    kind = str(m.get("kind"))
+    if kind.startswith("work.task.") and data.get("step") and not data.get("mark"):
+        # its title is the case's, and several steps can end with one case
+        what = f"{data['step']}: {data['reason']}" if data.get("reason") else str(data["step"])
+    if kind in ("work.task.completed", "work.task.handed_off") and data.get("assignee"):  # someone else did it
+        what = f"{what} ({data['assignee']} had it)".strip()
     by = data.get("by") or data.get("person") or data.get("actor") or src.get("service")
-    if str(m.get("kind")).startswith("work.page.") and data.get("to"):  # who was told matters more than who told them
+    if kind.startswith("work.page.") and data.get("to"):  # who was told matters more than who told them
         by = "to " + ", ".join(map(str, data["to"]))
     return {
         "time": m.get("time"),

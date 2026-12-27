@@ -297,6 +297,19 @@ def test_a_decision_in_the_chain_says_what_was_decided() -> None:
     assert (_line(m)["what"], _line(m)["by"]) == ("Drive out", "adam")
 
 
+def test_a_line_about_a_step_names_it() -> None:
+    """Two steps that end with their case read as the same line, such as "cleared" twice (#38)."""
+    ended = [{"step": s, "assignee": "adam", "queue": "ops", "reason": "cleared"} for s in ("look", "tell")]
+    assert [_line({"kind": "work.task.cancelled", "data": d})["what"] for d in ended] == ["look: cleared", "tell: cleared"]
+    opened = {"step": "look", "title": "Kitchen is cold", "queue": "ops"}
+    assert _line({"kind": "work.task.created", "data": opened})["what"] == "look"
+    done = {"step": "look", "result": {}}
+    assert _line({"kind": "work.task.completed", "data": done})["what"] == "look"
+    assert _line({"kind": "work.task.completed", "data": done | {"assignee": "adam"}})["what"] == "look (adam had it)"
+    moved = {"to_queue": "ops", "summary": "Adam is away", "assignee": "adam"}
+    assert _line({"kind": "work.task.handed_off", "data": moved})["what"] == "Adam is away (adam had it)"
+
+
 def test_a_person_looks_back_on_a_big_case(cfg: Config, conn: Conn, fake: Fake) -> None:
     c = TestClient(create_app(cfg, conn))
     fake.big = [{"id": "case_5", "retrospective_owed_by": "adam"}, {"id": "case_6"}]
