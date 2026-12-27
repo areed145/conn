@@ -42,7 +42,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 
 | Variable | Sets |
 |---|---|
-| `CONN_CONFIG` | The config file |
+| `CONN_CONFIG` | The config file. Conn doesn't start when it isn't there; leave it empty to run without one |
 | `CONN_SITE`, `CONN_PORT`, `CONN_VIEWER` | `site`, `http.port`, `viewer` |
 | `CONN_TOKEN` | `http.token`, the bearer token for Conn's own API |
 | `OPS_OS_LINKS` | Where a person opens each piece's console: `conn=:8110,relay=:8096,helm=https://helm.example.net`. A bare port is on the host the browser already has open, so give addresses in full when Conn is also [opened from outside](../how-to/outside.md). This is apart from `neighbors`, which is where Conn itself reads them. [Every piece takes the same value](https://areed145.github.io/relay/reference/console/#going-to-another-piece) |

@@ -72,3 +72,14 @@ def test_a_variable_with_anything_around_it_is_refused(
     f.write_text(section.replace("SECRET", f'"{secret}"'))
     with pytest.raises(ValidationError, match="has to be the whole value"):
         load_config(f)
+
+
+def test_a_named_file_that_isnt_there_stops_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gone = tmp_path / "conn.yaml"
+    with pytest.raises(ValueError, match="--config names a config file that isn't there: .*conn.yaml"):
+        load_config(gone)
+    monkeypatch.setenv("CONN_CONFIG", str(gone))
+    with pytest.raises(ValueError, match=r"\$CONN_CONFIG names a config file that isn't there"):
+        load_config()
+    monkeypatch.setenv("CONN_CONFIG", "")
+    assert load_config()

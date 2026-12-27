@@ -160,9 +160,15 @@ ENV = {"CONN_SITE": ("site",), "CONN_TOKEN": ("http", "token"), "CONN_PORT": ("h
 
 def load_config(path: str | Path | None = None, **overrides: Any) -> Config:
     """Read ``path`` (or ``$CONN_CONFIG``), then ``CONN_*`` variables, then ``overrides``."""
+    named = "--config" if path else "$CONN_CONFIG"
     path = path or os.environ.get("CONN_CONFIG")
     raw: dict[str, Any] = {}
-    if path and Path(path).exists():
+    if path:
+        if not Path(path).exists() or Path(path).is_dir():  # on its defaults it would run without the token the file asks for
+            raise ValueError(
+                f"{named} names a config file that isn't there: {path}. Correct the path, or leave {named} empty "
+                "to run without a file"
+            )
         raw = yaml.safe_load(Path(path).read_text()) or {}
     for var, keys in ENV.items():
         if var in os.environ:
