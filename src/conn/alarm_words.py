@@ -182,6 +182,13 @@ def partly(g: Row) -> bool:
     return g.get("status") == "review" and any(c.get("true") is not None for c in g.get("conditions") or [])
 
 
+def going(asset: Any, monitor: Any, now: Sequence[Row]) -> str:
+    """Whether it is going off, by Sigint's open alerts. An alarm on its own has an asset for itself, and no ``monitor``
+    here. Of a site that is silent, nobody knows if it still is."""
+    mine = [x for x in now if asset and x["asset"] == asset and monitor in (None, x["monitor"])]
+    return "" if not mine else "going off, no news" if all(x["stale"] for x in mine) else "going off"
+
+
 def says_stage(g: Row) -> str:
     """How far along it is, when it isn't simply on."""
     status = g.get("status")
@@ -303,6 +310,11 @@ def says_title(r: Row) -> str:
     """What a rule's page says, with a gap for each thing that the event fills in."""
     said = re.sub(r"\{[^{}]*\}", "…", text(r.get("title")))
     return f"“{said}”" if re.search(r"[^…\s]", said) else ""
+
+
+def filled(template: Any) -> str:
+    """A text of a rule with the name of each thing that the event fills in: "(action) on (target)"."""
+    return re.sub(r"\{[^{}]*?(\w+)\W*\}", lambda m: f"({wordy(m[1]).lower()})", text(template))
 
 
 def says_fields(when: Row) -> str:

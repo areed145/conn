@@ -18,6 +18,7 @@ from .neighbors import NeighborError, Neighbors
 
 FOUND = 40  # things listed for a search: more than that needs a better word
 ASKED = 80  # of what a search found, how many are looked up to list each thing once
+SLOW = 8.0  # seconds: Sigint reads all of its events to find the open ones
 PATIENCE = 60.0  # seconds: noisy readings take Sigint a while to try, and a save waits for a run that is going on
 
 
@@ -125,6 +126,22 @@ async def ask(n: Neighbors, errors: dict[str, str], owner: str, path: str, what:
     except NeighborError as e:
         errors.setdefault(owner, f"it is too old to list {what}" if e.status == 404 else str(e))
         return []
+
+
+async def going_off(n: Neighbors) -> dict[str, Any]:
+    """What Sigint has an open alert about and tells people of: its ``asset`` and ``monitor``, since when, and since when its site
+    is silent (``stale``). An alarm that a person made has an asset of its own. Asked for apart from the lists: Sigint can take
+    seconds over it, and the alarms show without it. When it can't say, ``going_off`` is null and ``error`` says why."""
+    try:
+        got = await n.call("sigint", "GET", "/ops/events", params={"open": "true"}, timeout=SLOW)
+    except NeighborError as e:
+        return {"going_off": None, "error": str(e)}
+    # one that is held back, or on trial, tells nobody
+    told = [e for e in got if e.get("open") and e.get("sent", True) and (not e.get("suppressed") or "until" in e["suppressed"])]
+    now = [
+        {"asset": e["asset"], "monitor": e.get("monitor"), "since": e.get("start"), "stale": e.get("stale_since")} for e in told
+    ]
+    return {"going_off": now, "error": None}
 
 
 async def listing(n: Neighbors) -> dict[str, Any]:

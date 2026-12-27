@@ -189,6 +189,12 @@ function saysWho(rule) {
 
 /* One of its things is gone from Lattice, and Sigint judges it on the rest. */
 const partly = g => g.status === "review" && (g.conditions || []).some(c => c.true != null);
+/* Whether it is going off, by Sigint's open alerts (`now`). An alarm on its own has an asset for itself, and no monitor here. Of a
+   site that is silent, nobody knows if it still is. */
+function going(asset, monitor, now) {
+  const mine = now.filter(x => asset && x.asset === asset && [null, x.monitor].includes(monitor));
+  return !mine.length ? "" : mine.every(x => x.stale) ? "going off, no news" : "going off";
+}
 /* How far along it is, when it isn't simply on. */
 function saysStage(g) {
   if (g.stage === "draft") return "draft";
@@ -202,13 +208,48 @@ const titled = g => text(g.alarm.summary) || `Unfinished: ${bare(g.name || text(
 const UNREAD = "Sigint has it, but this page can't read it";
 function readable(f, otherwise) { try { return String(f()); } catch (e) { return otherwise; } }
 
+/* What is going off now. Sigint can take seconds over it, so what it said in the past minute stands while it is asked again. */
+let heard = {at: 0, now: null};
+const lastGoing = () => Date.now() - heard.at < 60000 ? heard.now : null;
+async function askGoing() {
+  const got = await api("/api/going-off").catch(e => ({error: e.message}));
+  heard = {at: Date.now(), now: got.error ? null : got.going_off};
+  return got.error ? `What is going off now isn't known: ${got.error}` : "";
+}
 async function alarmList() {
-  const v = await everything();
-  if (!v) return;
+  const again = !!document.getElementById("list"), v = await everything();
+  const busy = again && document.getElementById("find");
+  if (!v || busy && (busy.value || busy === document.activeElement)) return;  // they started to search while it was read
+  const at = again ? scrollY : 0, opened = () => [...document.querySelectorAll("#list details[open] b")].map(b => b.textContent);
+  const were = opened(), asks = v.site.length || v.alarms.length;
   main.innerHTML = `<h1>Alarms</h1><p class="meta">Everything that can page you or open a case. Tap one to change it.</p>
-    <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}` +
-    (cards(v) || (Object.keys(v.errors).length ? "" : `<p class="note">None yet.</p>`));
+    <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}
+    <input type="search" id="find" placeholder="Find an alarm" aria-label="Find an alarm" autocomplete="off"><p class="note" id="unknown">${asks && !lastGoing() ? "Asking what is going off now…" : ""}</p><div id="list"></div>`;
   document.getElementById("new").onclick = () => { draft = {kind: null, severity: "major", summary: "", consequence: "", response: "", within: "2h", quiet: false}; keep(); location.hash = "#/make/thing"; };
+  let rows = [];
+  const find = document.getElementById("find"), unknown = document.getElementById("unknown");
+  find.oninput = () => { document.getElementById("list").innerHTML = cards(rows, find.value) || (Object.keys(v.errors).length ? "" : `<p class="note">${rows.length ? "None has these words." : "None yet."}</p>`); };
+  const draw = open => {  // a person reading down it keeps their place
+    rows = rowsOf({...v, now: lastGoing() || []});
+    find.oninput();
+    document.querySelectorAll("#list details").forEach(d => { d.open = open.includes(d.querySelector("b").textContent); });
+  };
+  draw(were);
+  if (again) scrollTo(0, at);
+  if (!asks) return;
+  const why = await askGoing();
+  if (!find.isConnected) return;
+  unknown.className = why ? "err" : "note";
+  unknown.textContent = why;
+  draw(opened());
+}
+/* Says on an alarm's own page that it is going off, once Sigint has said so. */
+async function sayGoing(asset, monitor) {
+  const at = document.getElementById("going"), say = why => { at.innerHTML = why ? `<span class="err">${esc(why)}</span>` : chips(going(asset, monitor, lastGoing() || [])); };
+  if (!at) return;
+  say("");
+  const why = await askGoing();
+  if (at.isConnected) say(why);
 }
 
 /* Sigint doesn't look a draft's thing up until it is on, so ask what it is. */
@@ -229,7 +270,7 @@ async function alarmView(id) {
   if (!v.errors.sigint) try { change = draftOf(g, v.rule); } catch (e) {}  // a draft that makes no sense can still be removed
   const facts = [["Goes off when", readable(() => saysWhen(a, g.unit, g.conditions, g.tag), UNREAD)], ["Only in mode", modesOf(a).join(", ")], ["Watches", a.conditions ? "" : [bare(g.name) || text(a.entity) || text(a.place), text(a.role)].filter(Boolean).join(" · ")], ["Why it matters", a.consequence], ["What to do", a.response],
     ["Time to act", lasts(a.respond_within)], [trial ? "Would hear" : "Who hears", v.errors.dispatch || (unfinished && !v.rule) ? "" : saysWho(v.rule)]].filter(([, x]) => text(x));
-  main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
+  main.innerHTML = `<h1>${esc(titled(g))}</h1><p class="meta">${unfinished ? "" : priority(g)}<span id="going"></span><span>changed ${when(g.at)}${g.by ? " by " + esc(g.by) : ""}</span></p>
     ${unfinished ? `<div class="card"><p><b>A draft${/^agent:/.test(g.by || "") ? `, made by ${esc(g.by === "agent:seer" ? "Seer" : g.by.slice(6))}` : ""}.</b> It isn't watching anything.</p></div>` : trial ? trialCard(g) : ""}
     ${g.status === "active" && g.unsure ? `<div class="card"><p class="err">It can't tell whether to go off. ${saysSilent(g)}</p></div>` : ""}
     ${g.status === "active" && g.suppressed ? `<div class="card"><p><b>Held back.</b> ${esc(saysHeld(g))} since ${when(g.suppressed.since)}, so nothing new is told. What it finds is kept, and an alert somebody was told of still says when it ends.</p></div>` : ""}
@@ -240,6 +281,7 @@ async function alarmView(id) {
     ${v.errors.dispatch ? "" : `<div class="actions">${trial ? `<button class="primary wide" id="live">Turn it on</button><button class="wide" id="longer">Run the trial another week</button>` : ""}
       ${change ? `<button class="${trial ? "" : "primary "}wide" id="change">${unfinished ? "Finish it" : "Change it"}</button>` : ""}<button class="wide" id="remove">Remove it</button></div>`}<div id="shelf"></div>
     <p class="note"><a href="#/alarms">All alarms</a></p>`;
+  if (g.stage !== "draft" && !trial && !v.errors.sigint) sayGoing(g.asset, null);
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("change", () => { draft = change; keep(); location.hash = "#/make/what"; });
   const decide = (alarm, said) => async e => {

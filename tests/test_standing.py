@@ -34,7 +34,7 @@ def js(expr: str) -> Any:
     assert NODE
     script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js", "processes.js"))
     script += f"\nconst esc = x => String(x ?? '');\nconsole.log(JSON.stringify({expr}))"
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([NODE, "-"], input=script, capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 
@@ -77,7 +77,7 @@ def test_a_watch_on_a_piece_says_when_it_goes_off_and_who_hears() -> None:
     off = f"{{rules: {json.dumps([opens | {'on': False}])}, errors: {{}}}}"
     assert js(f"saysPieceHeard({sigint}, {off})") == "Nobody: what tells people about it is off"
     page = {"alarms": [], "site": [], "rules": [opens], "pieces": [PIECE | {"status": "stopped"}], "errors": {}}
-    html = js(f"cards({json.dumps(page)})")
+    html = js(f"cards(rowsOf({json.dumps(page)}))")
     assert re.findall(r"<b>(.*?)</b>", html) == ["Dispatch stopped", "Stopped pieces"]
     assert "#/piece/lake%3Adispatch" in html and "stopped now" in html
 
@@ -163,11 +163,126 @@ def test_every_alarm_is_in_one_list_by_name() -> None:
     made = KEPT | {"alarm": KEPT["alarm"] | {"summary": "Cellar is damp"}, "rule": None}
     changed = SITE_ALARM | {"change": {"low": 60}}
     v = {"alarms": [made], "site": [changed], "rules": [NOTE, HEARS], "errors": {}}
-    html = js(f"cards({json.dumps(v)})")
+    html = js(f"cards(rowsOf({json.dumps(v)}))")
     assert re.findall(r"<b>(.*?)</b>", html) == ["Bedroom is cold", "Cellar is damp", "Door opened", "Sigint alarms"]
     assert re.findall(r'href="#/([\w-]+)/', html) == ["site-alarm", "alarm", "rule", "rule"]
-    assert "<h2" not in html and "changed" not in html
-    assert js("cards({alarms: [], site: [], rules: [], errors: {}})") == ""
+    assert "changed" not in html
+    # rules that say who hears are apart from what goes off (areed145/conn#202)
+    assert re.findall(r"<h2>(.*?)</h2>", html) == ["Alarms (2)", "Who is told (2)"]
+    assert js("cards(rowsOf({alarms: [], site: [], rules: [], errors: {}}))") == ""
+
+
+def field(wells: int) -> dict[str, Any]:
+    """An alarm on each well's casing, an alarm on the compressor that is going off, and the rule that tells people."""
+    said = {"monitor": "limits:casing_p", "role": "casing_p", "unit": "psi", "settings": {"low": 920, "on_delay": "30min"}}
+    rows = [SITE_ALARM | said | {"id": f"GL-{i:02}:c", "asset": f"GL-{i:02}", "name": f"field/GL-{i:02}"}
+            for i in range(1, wells + 1)]  # fmt: skip
+    trip = SITE_ALARM | {"id": "GLC-B:speed", "name": "field/GLC-B", "settings": {"low": 300, "summary": "GLC-B tripped"},
+                         "asset": "GLC-B", "status": "review"}  # fmt: skip
+    now = [{"asset": "GLC-B", "monitor": "limits:temperature", "since": "2026-12-20T08:00:00Z", "stale": None}]
+    return {"alarms": [], "site": [*rows, trip], "rules": [HEARS], "errors": {}, "now": now}
+
+
+@needs_node
+def test_the_same_alarm_on_many_things_is_one_card_that_opens() -> None:
+    v = field(600)
+    v["site"][3] |= {"on": False}
+    html = js(f"cards(rowsOf({json.dumps(v)}))")
+    assert re.findall(r"<h2>(.*?)</h2>", html) == ["Going off now (1)", "Alarms (600)", "Who is told (1)"]
+    assert html.count("<details") == 1 and html.count('href="#/site-alarm/') == 601
+    head = html.split("<summary>")[1].split("</summary>")[0]
+    assert "600 things: GL-01, GL-02, GL-03…" in head and "1 off" in head and "Casing p: below 920 psi for 30 minutes" in head
+    assert "going off" in html.split("GLC-B tripped")[1][:300] and "not watching" in html.split("GLC-B tripped")[1][:400]
+    few = js(f"cards(rowsOf({json.dumps(field(3))}))")
+    assert "<details" not in few and "GL-02" in few
+
+
+@needs_node
+def test_a_search_finds_one_among_many() -> None:
+    v = json.dumps(field(600))
+    assert re.findall(r"<b>(.*?)</b>", js(f"cards(rowsOf({v}), 'gl-417 casing')")) == [
+        "GL-417 casing p: below 920 psi for 30 minutes"
+    ]
+    assert js(f"cards(rowsOf({v}), 'nothing like it')") == ""
+    many = js(f"cards(rowsOf({v}), 'casing')")
+    assert many.count("<a ") == 100 and "and 500 more" in many
+
+
+@needs_node
+def test_alarms_that_say_different_things_stay_apart() -> None:
+    v = field(5)
+    v["site"][0]["settings"] = {"low": 900, "summary": "GL-01 is out of gas"}
+    silent = {"monitor": "silent:casing_p", "settings": {"silent_after": "1h"}}
+    v["site"] += [g | silent | {"id": g["id"] + "s"} for g in v["site"][:5]]
+    html = js(f"cards(rowsOf({json.dumps(v)}))")
+    assert sorted(re.findall(r"<summary><b>(.*?)</b>.*?(\d+) things", html)) == [
+        ("Casing p: below 920 psi for 30 minutes", "4"), ("Casing p: no reading for 1 hour", "5")]  # fmt: skip
+
+
+@needs_node
+def test_a_group_says_only_what_is_true_of_all() -> None:
+    def tanks(*rows: tuple[str, int, str]) -> list[str]:
+        site = [SITE_ALARM | {"id": f"t{i}", "asset": f"t{i}", "name": f"field/{name}",
+                              "settings": {"high": high, "summary": says}}
+                for i, (name, high, says) in enumerate(rows)]  # fmt: skip
+        v = {"alarms": [], "site": site, "rules": [], "errors": {}}
+        return list(re.findall(r"<summary><b>(.*?)</b>", js(f"cards(rowsOf({json.dumps(v)}))")))
+
+    assert tanks(*((str(i), i * 10 + 5, "") for i in range(1, 5))) == []  # limits of 15 to 45: "1" isn't the thing in "15"
+    assert tanks(*((f"Tank {i}", i * 100, f"Over {i}00 psi") for i in range(1, 5))) == []
+    assert tanks(*((f"Tank {i}", 100, "Over 100 psi") for i in range(1, 5))) == ["Over 100 psi"]
+    assert tanks(*((f"T-{i}", 100, f"Tank {i} is full") for i in range(1, 5))) == ["Tank is full"]
+
+
+PAGE = """
+const at = {}, shown = [], esc = x => String(x ?? ""), errors = () => "";
+let scrollY = 0, answer;
+const scrollTo = (x, y) => { scrollY = y; };
+const main = {set innerHTML(html) {  // drawing it again scrolls to the top
+  if (at.find) at.find.isConnected = false;
+  scrollY = 0;
+  Object.assign(at, {new: {}, find: {value: "", isConnected: true},
+    unknown: {textContent: html.match(/id="unknown">(.*?)</)[1]}});
+  at.list = {groups: [], set innerHTML(x) {
+    this.html = x;
+    this.groups = [...x.matchAll(/<summary><b>(.*?)<\\/b>/g)].map(m =>
+      ({open: false, textContent: m[1], querySelector() { return this; }}));
+  }};
+}};
+const groups = () => at.list ? at.list.groups : [];
+const document = {getElementById: k => at[k], querySelectorAll: q => groups().filter(g => !q.includes("[open]") || g.open)};
+const api = path => path === "/api/going-off" ? new Promise(done => { answer = done; }) : Promise.resolve(v);
+const look = () => shown.push([at.unknown.textContent, at.list.html.includes("Going off now"),
+  groups().map(g => g.open), scrollY]);
+const pause = () => new Promise(done => setTimeout(done, 5));
+(async () => {
+  alarmList(); await pause(); look();
+  answer({going_off: now}); await pause(); look();
+  at.list.groups[0].open = true; scrollY = 900;
+  alarmList(); await pause(); look();
+  answer({going_off: now}); await pause(); look();
+  alarmList(); await pause(); answer({going_off: null, error: "too slow"}); await pause(); look();
+  alarmList(); at.find.value = "gl-05"; await pause(); shown.push(at.find.value);
+  console.log(JSON.stringify(shown));
+})();
+"""
+
+
+@needs_node
+def test_the_list_keeps_a_persons_place_when_it_is_drawn_again() -> None:
+    v = field(12)
+    now = v.pop("now")
+    assert NODE
+    script = "\n".join((STATIC / f).read_text() for f in ("alarms.js", "standing.js", "processes.js"))
+    script += f"\nconst v = {json.dumps(v)}, now = {json.dumps(now)};\n{PAGE}"
+    out = subprocess.run([NODE, "-"], input=script, capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    first, heard, again, same, unknown, search = json.loads(out.stdout)
+    assert first[:2] == ["Asking what is going off now…", False]
+    assert heard[:2] == ["", True]
+    assert again == same == ["", True, [True], 900]
+    assert unknown == ["What is going off now isn't known: too slow", False, [True], 900]
+    assert search == "gl-05"  # typed while the list was read again
 
 
 @needs_node
@@ -176,7 +291,7 @@ def test_two_alarms_of_one_thing_dont_look_the_same() -> None:
     door = SITE_ALARM | {"id": "d:limits:door", "monitor": "limits:door", "role": "door", "name": "lake/Front Door"}
     left = door | {"holds": True, "settings": {"high": 0.5, "on_delay": "10min", "summary": ""}}
     quiet = door | {"id": "d:silent:door", "monitor": "silent:door", "settings": {"silent_after": "1d", "summary": ""}}
-    html = js(f"cards({json.dumps({'alarms': [], 'site': [left, quiet], 'rules': [], 'errors': {}})})")
+    html = js(f"cards(rowsOf({json.dumps({'alarms': [], 'site': [left, quiet], 'rules': [], 'errors': {}})}))")
     assert re.findall(r"<b>(.*?)</b>", html) == ["Front Door: no reading for 1 day", "Front Door: open for 10 minutes"]
     assert js("['2min', '1d', '1D', '1h', '1min', '30s'].map(lasts)") == [
         "2 minutes", "1 day", "1 day", "1 hour", "1 minute", "30 seconds"]  # fmt: skip
@@ -242,5 +357,5 @@ def test_a_late_answer_is_not_drawn_over_the_page_a_person_went_to(view: str, le
       console.log(main.innerHTML === "the case");
     }}, 10);"""
     assert NODE
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([NODE, "-"], input=script, capture_output=True, text=True, timeout=30)
     assert out.stdout.strip() == json.dumps(left), out.stderr

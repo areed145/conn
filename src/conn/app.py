@@ -354,6 +354,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         Relay's watches on the pieces."""
         return await asked(alarms.came_with(c.neighbors.as_person(who.token)))
 
+    @app.get("/api/going-off")
+    async def going_off(who: Looking) -> Any:
+        """Which alarms are going off now, from Sigint's open alerts. It can take a few seconds."""
+        return await alarms.going_off(c.neighbors.as_person(who.token))
+
     @app.post("/api/alarms/try")
     async def attempt(who: Looking, body: TryIn) -> Any:
         """When an alarm that isn't saved would have gone off, from Sigint. Nothing is saved or sent."""

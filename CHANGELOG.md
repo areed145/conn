@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Alarms** on the phone works for a field with hundreds of wells (#202): the same alarm on many things is one card that opens, and **Find an
+  alarm** searches them all. What is going off now is on top, and Dispatch's rules that say who hears are apart from the alarms. The
+  terminal console has them in that order too, and shows a rule's text with "(action)" in place of `{data[action]}`.
 - **Alerts** puts what went wrong first, with the alerts it set off folded under it (#200): one trip of a compressor and the 24 alarms after
   it are one row, also on Home. A row names the thing, has its reading beside its limit, and leads to its case: `o` in the terminal
   console, **Case** in the web console. In `GET /api/panels/alerts` those alerts are now in their cause's `knock_ons`, no longer rows.
