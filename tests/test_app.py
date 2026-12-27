@@ -358,6 +358,32 @@ def test_the_phone_lists_an_alarm_raised_by_two_systems_once() -> None:
     assert "Seen a second way" not in one
 
 
+# relay#349: Lattice lists 500 at most, and says when there are more.
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_the_phone_says_when_a_case_affects_more_than_it_lists() -> None:
+    assert NODE
+    page = (Path(conn_app.__file__).parent / "static" / "mobile.html").read_text()
+    drawn = re.search(r"^function impact\(rows, truncated\) \{.*?^\}", page, re.S | re.M)
+    assert drawn
+    wells = json.dumps([{"id": f"w{i}", "name": f"GL-{i}"} for i in range(1, 8)])
+    script = f"const esc = String;\n{drawn[0]}\nconsole.log(impact({wells}, true) + '|' + impact({wells}, false));"
+    cut, whole = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout.split("|")
+    assert "7 or more, such as GL-1, GL-2, GL-3, GL-4, GL-5</p>" in cut
+    assert "or more" not in whole and "GL-5 and 2 more" in whole
+
+
+def test_a_case_that_affects_more_than_it_lists_says_so() -> None:
+    def drawn(**more: Any) -> str:
+        c = Console(file=io.StringIO(), width=100)
+        wells = [{"id": f"w{i}", "name": f"GL-{i}"} for i in range(1, 8)]
+        c.print(case_view({"case": {"id": "case_9", "title": "Unit B tripped", "impact": wells, **more}}))
+        return c.file.getvalue()  # type: ignore[attr-defined]
+
+    cut, whole = drawn(impact_truncated=True), drawn(impact_truncated=False)
+    assert "7 or more, such as GL-1, GL-2" in cut and "GL-6" not in cut
+    assert "or more" not in whole and "GL-7" in whole
+
+
 def test_an_alarm_raised_by_two_systems_is_listed_once() -> None:
     drawn = Console(file=io.StringIO(), width=100)
     drawn.print(case_view({"case": {"id": "case_9", "title": "Unit B tripped", "alerts": TWICE}}))
