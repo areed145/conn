@@ -14,7 +14,7 @@ from textual.pilot import Pilot
 from textual.widgets import Button, Input, OptionList, Static
 
 from conn.app import Conn, create_app
-from conn.asking import SETTLE, Asking, Followed, Thing, hint, offered, takes, value_of, verb_of, wants
+from conn.asking import SETTLE, Asking, EntityCommands, Followed, hint, offered, takes, value_of, verb_of, wants
 from conn.console import Server
 from conn.neighbors import Neighbors
 from conn.settings import Config
@@ -120,7 +120,7 @@ def said(app: ConnConsole, at: str) -> str:
 async def form(p: Pilot[Any], app: ConnConsole, down: int = 1) -> Asking:
     await until(p, lambda: app.tab == "places" and app._line() is not None)
     await p.press("a")
-    await until(p, lambda: isinstance(app.screen, Thing) and app.screen.row)
+    await until(p, lambda: isinstance(app.screen, EntityCommands) and app.screen.row)
     await p.pause(0.05)
     await p.press(*["down"] * down, "enter")
     await until(p, lambda: isinstance(app.screen, Asking))
@@ -162,7 +162,7 @@ async def test_a_light_is_asked_for_then_approved_and_followed(console, pieces, 
         assert "Turn on: " in str(app.screen.query(Static).first().content) and pieces.sent == []
         assert "worked: switch on" in said(app, "#says")
         await p.press("enter")  # held too long: it lands on "Don't"
-        await until(p, lambda: isinstance(app.screen, Thing))
+        await until(p, lambda: isinstance(app.screen, EntityCommands))
         assert pieces.sent == []
         await p.pause(0.1)
         await p.press("enter")
@@ -187,13 +187,13 @@ async def test_what_helm_does_not_allow_now_says_why_and_cannot_be_picked(consol
     async with app.run_test(size=(120, 40)) as p:
         await until(p, lambda: app.tab == "places" and app._line() is not None)
         await p.press("a")
-        await until(p, lambda: isinstance(app.screen, Thing) and app.screen.row)
+        await until(p, lambda: isinstance(app.screen, EntityCommands) and app.screen.row)
         await p.pause(0.05)
         option = app.screen.query_one(OptionList).get_option_at_index(0)
         assert option.disabled and "it is off already" in str(option.prompt)
         await p.press("down", "enter")
         await p.pause(0.1)
-        assert isinstance(app.screen, Thing)
+        assert isinstance(app.screen, EntityCommands)
 
 
 async def test_values_are_looked_at_by_helm_before_they_are_sent(console, pieces):

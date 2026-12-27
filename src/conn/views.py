@@ -261,3 +261,30 @@ async def command(n: Neighbors, command_id: str) -> dict[str, Any]:
         chain(n, c.get("correlation"), errors), live(n, target, errors), names(n, target)
     )
     return {"command": c, "name": called.get(c.get("target")), "timeline": timeline, "state": state, "errors": errors}
+
+
+async def trend_things(n: Neighbors, entities: list[str], namespace: str | None) -> Any:
+    """What Trends shows of some things, as Sigint has it."""
+    where = {"namespace": namespace} if namespace else {}
+    try:
+        return await n.call("sigint", "GET", "/ops/things", params={"entity": entities, **where}, timeout=18)
+    except NeighborError as e:
+        if e.status != 404 or e.detail != "Not Found":
+            raise
+
+    async def one(entity: str) -> dict[str, Any]:
+        try:
+            got = await n.get("sigint", "/ops/readings", entity=entity, namespace=namespace)
+        except NeighborError as e:
+            if e.status is None:
+                raise
+            return {"entity": None, "name": None, "kind": None, "readings": [], "note": e.detail}
+        name = str(got.get("name") or "").rpartition("/")[2]
+        blank: dict[str, Any] = {"watched": None, "limits": [], "alert": None, "moved": None, "stands": None, "states": None}
+        rows = [{"tag": r["tag"], "role": r["role"], "label": str(r["role"]).replace("_", " "), "unit": r.get("unit"),
+                 "entity": got.get("entity"), "thing": name, "now": r.get("now"), "at": r.get("at")} | blank
+                for r in got.get("readings") or [] if r.get("tag")]  # fmt: skip
+        return {"entity": got.get("entity"), "name": name, "kind": None, "readings": rows, "note": got.get("note")}
+
+    old = "this Sigint is too old to say what is in a room and what watches a reading: update it"
+    return {"at": None, "note": old, "things": await asyncio.gather(*(one(e) for e in entities))}

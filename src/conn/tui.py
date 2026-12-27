@@ -51,11 +51,12 @@ from .console import (
     Server,
     Unreachable,
 )
+from .layout import Kept, Reading, Shelf
 from .panels import cut_off
 from .story import Story
 from .switcher import Switching
 from .tabs import ALARMS, JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
-from .trends import Pick, Reading, Shelf, TrendsPane
+from .trends import Pick, TrendsPane
 
 THEME = Theme(
     name="areed145-dark",
@@ -182,7 +183,7 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
                    "\n       [b]u[/] undo the change, [b]l[/] another week of a trial, [b]x[/] remove")
     if TRENDS in tabs:
         out.append("[b]Trends[/], a panel\n       [b]a[/] add, [b]x[/] remove, [b]<[/] [b]>[/] move it, [b]enter[/] large,"
-                   "\n       [b]t[/] an hour, a day or a week")
+                   "\n       [b]space[/] chart its next reading, [b]p[/] pin that one, [b]t[/] an hour, a day or a week")
     if "system" in tabs:
         out.append("[b]System[/], a piece\n       [b]o[/] open its own console")
     return HELP.replace("ROWS", "\n".join(out))
@@ -561,6 +562,8 @@ class ConnConsole(Switching[None]):
         self.ids[TRENDS] = TRENDS
         shelf = Shelf(self.server.url, self.is_web, lambda url: self.open_url(url, new_tab=False))
         self.trends = TrendsPane(f"{i} Trends" if i < 10 else "Trends", self.server, shelf, info.get("trends") or [], TRENDS)
+        if {"save_alarm", "save_recipient"} <= self.allowed:
+            self.trends.start_alarm = lambda reading: self._make(None, reading)
         await tabs.add_pane(self.trends)
 
     @work(exclusive=True, group="poll")
@@ -1006,7 +1009,7 @@ class ConnConsole(Switching[None]):
                 draft = await alarm_maker.new_draft(server, on["tag"], await server.get("/api/readings", **on["where"]))
             elif draft is None:
                 pick = Pick(server, title="What should the alarm watch?")
-                if (got := await self.push_screen_wait(pick)) is None:
+                if not isinstance(got := await self.push_screen_wait(pick), Reading):
                     return
                 draft = await alarm_maker.new_draft(server, got.tag, pick.where)
             site = {"site": draft["site"]} if draft.get("site") else {}
@@ -1172,16 +1175,16 @@ class ConnConsole(Switching[None]):
         if target is None or line is None or len(self.screen_stack) > 1:
             return
         name = str(line.row.get("name") or target)
-        if (got := await self.push_screen_wait(asking.Thing(self.server, target, name))) is not None:
+        if (got := await self.push_screen_wait(asking.EntityCommands(self.server, target, name))) is not None:
             await self.push_screen_wait(asking.Followed(self.server, got, self.allowed))
             self.poll(now=True)
 
     def action_chart(self) -> None:
-        """Put one of the highlighted thing's readings on a panel in Trends."""
+        """Put the highlighted thing, or one of its readings, on a panel in Trends."""
         if (line := self._line()) and (found := line.row.get("id") or line.row.get("entity")) and self.trends:
-            self.push_screen(Pick(self.server, str(found), "Which reading to chart?"), self._charted)
+            self.push_screen(Pick(self.server, str(found), "A panel about what?", whole=True), self._charted)
 
-    def _charted(self, got: Reading | None) -> None:
+    def _charted(self, got: Kept | None) -> None:
         if got and self.trends:
             self.trends.add(got)  # before the tab is there, so that it knows where the focus goes
             self.action_tab(TRENDS)
@@ -1193,7 +1196,10 @@ class ConnConsole(Switching[None]):
         self._base("#home-page" if self.tab == HOME else f"#{self.ids[self.tab]}-rows", Widget).focus()
 
     def action_tab(self, name: str) -> None:
-        self._base("#tabs", TabbedContent).active = self.ids[name]
+        tabs = self._base("#tabs", TabbedContent)
+        if tabs.active != self.ids[name]:  # hidden with the focus in it, a tab can take the screen back when its focus moves on
+            tabs.screen.set_focus(None)
+        tabs.active = self.ids[name]
         self._focus()
 
     def action_look(self, name: str) -> None:
@@ -1223,7 +1229,7 @@ class ConnConsole(Switching[None]):
     def action_refresh(self) -> None:
         self.say("refreshing")
         if self.trends:
-            self.trends.next_at = 0.0
+            self.trends.next_at = self.trends.things_at = 0.0
         if self.info:
             self.poll(now=True)
         elif self.tabs == [HOME]:  # not while the tabs are being added

@@ -278,6 +278,16 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
                 raise HTTPException(502, "this Sigint is too old to show the past of a reading: update it") from e
             raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
 
+    @app.get("/api/trends/things")
+    async def trend_things(who: Looking, entity: list[str] = Query(max_length=24), namespace: str | None = None) -> Any:  # noqa: B008
+        """Things in Lattice with the readings of what is in them, how each is watched and which stands out, from Sigint. One that
+        is too old to say gives their readings alone, with ``watched`` null."""
+        n = c.neighbors.as_person(who.token)
+        try:
+            return await views.trend_things(n, entity, namespace)
+        except NeighborError as e:
+            raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
+
     @app.get("/api/story/{alert_id:path}")
     async def story(who: Looking, alert_id: str, add: list[str] | None = Query(None)) -> Any:  # noqa: B008
         """What explains an alert, from Sigint: the readings to draw beside it, when each moved, and what moved first.

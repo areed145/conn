@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A panel in **Trends** can be about a thing (#137): a freezer, a room or a well, with each of its readings, what watches it, and a chart
+  of the one that matters most now. What has an alert, is past its limit or moved comes first, and is charted at the next look. `space`
+  charts another reading, `p` pins one, `enter` shows them all, and `w` there makes an alarm on one that nothing watches. In the config,
+  `trends` takes an `entity`. New route `GET /api/trends/things`. It needs a Sigint with `GET /ops/things`; with an older one the panels
+  have the thing's own readings, without what watches them.
 - Hold equipment while you work on it (#151): **I'm working on it** on a thing's page of the phone stops every command to it and its parts
   until you say you're done. Everyone sees who is. Someone who may approve can lift it for them, after saying how they know that
   nobody is at it. The actions `hold` and `lift_hold` take `for_work` and `override`. It needs a Helm with holds for work; an older one
@@ -87,6 +92,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `c` on a thing in Places doesn't jump back to Places now and then (#137): the focus let go of the tab only after it was hidden.
 - **Accept** on a notification that didn't go through, such as after the sign-in ran out, opened the case without a word. The case says it
   now, over its answers (#131).
 - A reload of the terminal console in the browser comes back to its tab again, not to Home, also after a new sign-in (#134).
