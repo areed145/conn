@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Alarms with several conditions, and Seer's draft of one, in the terminal console (#140). The form adds, changes and leaves out conditions,
+  joined by all or any. `d` in Alarms describes an alarm to Seer, and the draft opens in the form with what you didn't say and what Seer
+  guessed marked.
 - **I'm working on it**, pause and lift in the terminal console (#161): `w`, `p` and `l` on a thing's screen (`a` in Places), as the phone has
   them. Lifting someone else's work asks how you know that nobody is at it, in Approvals too, where Helm always refused it before.
 - A panel in **Trends** can be about a thing (#137): a freezer, a room or a well, with each of its readings, what watches it, and a chart

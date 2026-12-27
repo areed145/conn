@@ -18,22 +18,17 @@ from textual.events import Resize
 from textual.widgets import Button, Input, Label, Select, SelectionList, Static
 
 from . import alarm_draft as D
+from . import alarm_seer
 from . import alarm_words as W
+from .alarm_parts import HOW, KINDS, MOST, Condition, condition_line, marked, settle
 from .alarms_tab import times_with
 from .chart import chart, number
 from .console import BAD, DIM, GOOD, INK, WARN, Row, Server, Unreachable, cell, clock, dim, grid
 from .forms import Paper
+from .layout import Reading
+from .trends import Pick
 
 WORDS = ("name", "site", "role", "unit", "summary", "consequence", "response", "lasting", "within", "severity", "to", "trigger")
-KINDS = {
-    "below": "below a limit", "above": "above a limit", "falling": "falling toward a limit", "rising": "rising toward a limit",
-    "on": "on or open too long", "off": "off or shut too long", "silent": "silent",
-}  # fmt: skip
-HOW = {
-    "limit": ("0min", "5min", "10min", "15min", "30min", "1h", "2h", "6h", "12h", "1D"),
-    "trend": ("1h", "2h", "4h", "6h", "12h", "1D", "2D", "3D"),
-    "silent": ("30min", "1h", "2h", "6h", "12h", "1D", "2D"),
-}
 WITHIN = ("15min", "30min", "1h", "2h", "4h", "8h", "1D", "2D")
 SEVERITY = (("minor", "minor"), ("major", "major"), ("severe", "severe"))
 OFTEN = 7  # more times in a week than this is more than once a day
@@ -121,8 +116,10 @@ def missing(d: Row) -> str:
         return "When is it wrong?"
     if D.lacks_limit(d):
         return "What is the limit? Give it as a number."
+    if any(not m.get("kind") for m in d.get("more") or []):
+        return "One of the other conditions doesn't say yet when it counts."
     if any(D.lacks_limit(m) for m in d.get("more") or []):
-        return "One of the conditions has no limit yet: say it on the phone's page."
+        return "One of the other conditions has no limit yet."
     if not (d.get("summary") or "").strip():
         return "What should the page say?"
     if not d.get("severity"):
@@ -139,6 +136,7 @@ class Maker(Paper["Row | None"]):
 
     def __init__(self, server: Server, draft: Row, hears: Row, modes: Row) -> None:
         super().__init__()
+        self.redrawing = False
         self.server, self.draft, self.hears = server, draft, hears
         # Sigint goes by the thing's mode or its site's, whichever has all the names: both at once would hold nothing back
         self.own: list[str] = list(modes["own"])
@@ -168,21 +166,34 @@ class Maker(Paper["Row | None"]):
 
     def compose(self) -> ComposeResult:
         d = self.draft
+        seer = d.get("seer") or {}
         head = "Change alarm" if self.there else "Finish alarm" if d.get("was") else "New alarm"
         with VerticalScroll(can_focus=False):
             what = "" if W.name_of(d["name"], d["role"]) == d["name"] else f" · {W.role_says(d['role']).lower()}"
             about = f"  {d['name']}{what}"
             yield Static(Text.assemble((head, f"bold {INK}"), about, (f"  {d.get('now') or ''}", DIM)), classes="title")
+            if seer:
+                yield Static(alarm_seer.said(d), id="seer")
+            if seer.get("left_out"):
+                yield Static(Text(f"Not in the alarm: {seer['left_out']}", BAD))
             kinds = [k for k in KINDS if k in D.LIMITS or not D.joined(d)]
             if (steps := d.get("steps")) is not None:  # a door has no limit, and a temperature isn't open
                 kinds = [k for k in kinds if k == "silent" or (k in D.FLIPS) == steps]
             yield Static("When", classes="heading")
             yield self.row("It is wrong when it is", self.pick("kind", [(KINDS[k], k) for k in kinds], d.get("kind")))
-            limit = W.num(d["limit"]) if isinstance(d.get("limit"), (int, float)) else str(d.get("limit") or "")
+            yield from marked(d, "kind")
+            limit = D.typed(d.get("limit"))
             yield self.row(f"Limit ({d['unit']})" if d.get("unit") else "Limit", self.box("limit", limit))
+            yield from marked(d, "limit")
             yield self.row("", self.pick("lasting", self._times(), d.get("lasting")))
+            yield from marked(d, "lasting")
+            for i, m in enumerate(d.get("more") or []):
+                yield Button(condition_line(d, m), id=f"more-{i}", classes="more", compact=True)
             if D.joined(d):
+                both = [("all of these are so", "all"), ("any of these is so", "any")]
+                yield self.row("It goes off when", self.pick("join", both, d.get("join") or "all"))
                 yield Static(id="joined", classes="note")
+            yield Button("+ Add a condition, such as only when it's freezing outside", id="also", classes="more", compact=True)
             says = {
                 "own-modes": "Only in these of its own modes",
                 "modes": "Or in these of the site" if self.own else "Only in these modes",
@@ -193,13 +204,18 @@ class Maker(Paper["Row | None"]):
                     yield self.row(says[which], SelectionList(*some, id=which, classes="field", compact=True))
             if self.own or self.modes:
                 yield Static("None picked is all of them.", classes="note")
+                yield from marked(d, "modes")
             yield Static("What it means", classes="heading")
             yield self.row("What the page says", self.box("summary", d.get("summary"), max_length=200))
             yield self.row("Why it matters", self.box("consequence", d.get("consequence"), "The food spoils"))
+            yield from marked(d, "consequence")
             yield self.row("What to do", self.box("response", d.get("response"), "Check the door is shut and it has power"))
+            yield from marked(d, "response")
             yield self.row("How bad if nobody acts", self.pick("severity", list(SEVERITY), d.get("severity")))
+            yield from marked(d, "severity")
             within = [("no hurry", ""), *times_with(d.get("within"), WITHIN)]
             yield self.row("Time to act", self.pick("within", within, d.get("within") or ""))
+            yield from marked(d, "within")
             yield Static("Who hears", classes="heading")
             yield self.row("Who", self.pick("to", [(self._who(r), r["role"]) for r in self.roles], d.get("to")))
             loud = [("a loud page, and a case", False), ("a quiet page: no sound, no case", True)]
@@ -234,7 +250,10 @@ class Maker(Paper["Row | None"]):
         if value is Select.NULL or d.get(name) == value:
             return
         before = sort_of(d.get("kind"))
+        if name == "kind" and d.get("holds") and (value in D.FLIPS) != (d.get("kind") in D.FLIPS):
+            d["holds"] = False
         d[name] = value
+        settle(self, d, name)
         if name == "kind" and ((now := sort_of(value)) != before or not d.get("lasting")):  # how far ahead isn't how long
             if d.get("lasting") not in HOW[now]:
                 d["lasting"] = "10min" if now == "limit" else "6h"
@@ -247,6 +266,8 @@ class Maker(Paper["Row | None"]):
     @on(Input.Changed)
     def _typed(self, ev: Input.Changed) -> None:
         name = str(ev.input.id)
+        if ev.value.strip() != D.typed(self.draft.get(name)):  # not when it is only drawn
+            settle(self, self.draft, name)
         if name == "limit":
             self.draft["limit"] = ev.value.strip()
         else:
@@ -267,9 +288,12 @@ class Maker(Paper["Row | None"]):
                             other.deselect(m)
                 picked += [m for m in other.selected if m not in picked]
         self.draft["modes"] = picked or [m for other in self.query(SelectionList) for m in other.selected]
+        settle(self, self.draft, "modes")
 
     def _follow(self) -> None:
         """What follows from the rest: which fields there are, and the form's own words until a person has theirs."""
+        if self.redrawing:
+            return
         d = self.draft
         limited = d.get("kind") not in (*D.FLIPS, "silent")
         self.query_one("#limit-row").display = limited
@@ -288,7 +312,53 @@ class Maker(Paper["Row | None"]):
         )
         if D.joined(d):
             whole = W.says_when(D.alarm_of(d), "", D.seen_of(d))
-            self.query_one("#joined", Static).update(Text(f"{whole}. The other conditions are changed on the phone's page."))
+            self.query_one("#joined", Static).update(Text(f"{whole}."))
+        for i, m in enumerate(d.get("more") or []):  # and / or, as they are joined
+            self.query_one(f"#more-{i}", Button).label = condition_line(d, m)
+        self.query_one("#also").display = d.get("kind") in D.LIMITS and len(d.get("more") or []) < MOST
+
+    # -- the other conditions --
+    @on(Button.Pressed, ".more")
+    def _condition(self, ev: Button.Pressed) -> None:
+        if not self.busy and self.is_current:
+            self._change(None if ev.button.id == "also" else int(str(ev.button.id).partition("-")[2]))
+
+    @work(group="maker", exclusive=True)
+    async def _change(self, at: int | None) -> None:
+        d = self.draft
+        more: list[Row] = list(d.get("more") or [])
+        if at is None:
+            pick = Pick(self.server, title="What else has to be so?")
+            if not isinstance(got := await self.app.push_screen_wait(pick), Reading):
+                return
+            self.hold("asking what it is now")
+            try:
+                new = await new_draft(self.server, got.tag, pick.where)
+            except Unreachable as e:
+                return self.let_go(str(e))
+            self.let_go()
+            space, its = (d.get("was") or d.get("thing") or {}).get("namespace"), new["thing"].get("namespace")
+            if space and its != space:
+                return self.why(f"{new['name']} is in another namespace, and one alarm can only watch things in one.")
+            m = {k: new[k] for k in ("watch", "name", "role", "unit", "now", "steps", "kind")}
+            m |= {"limit": "", "lasting": "0min", "not": False}
+        else:
+            m = more[at]
+        changed = await self.app.push_screen_wait(Condition(m, d.get("join") or "all", at is None))
+        if changed is None:
+            return
+        if at is None:
+            more.append(changed)
+        elif changed:
+            more[at] = changed
+        else:
+            del more[at]
+        d["more"] = more
+        self.redrawing = True  # what a field says meanwhile finds half a form
+        await self.recompose()
+        self.redrawing = False
+        self._follow()
+        self.query_one("#also" if at is None or not changed else f"#more-{at}").focus()
 
     # -- what is done with it --
     @on(Input.Submitted)
@@ -421,6 +491,8 @@ def tried_view(d: Row, v: Row | None, why: str, mind: list[str], width: int) -> 
     else:
         out += _past(d, a, v, width)
     out += [Text(W.upper(x), style=BAD) for x in mind]
+    if left := (d.get("seer") or {}).get("left_out"):
+        out.append(Text(f"Not in the alarm: {left}", style=BAD))
     return Group(*out)
 
 

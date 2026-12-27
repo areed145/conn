@@ -4,16 +4,20 @@ test_alarm_draft.py."""
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Iterator
 from typing import Any
 
 import httpx
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import Button, Input, OptionList, Select, SelectionList
+from textual.widgets import Button, Input, OptionList, Select, SelectionList, Static
 
+from conn import alarm_draft as D
 from conn.alarm_draft import Unsaved
-from conn.alarm_maker import Maker, Tried
+from conn.alarm_maker import Maker, Tried, tried_view
+from conn.alarm_parts import Condition
+from conn.alarm_seer import Describe, from_seer
 from conn.app import Conn, create_app
 from conn.console import Server
 from conn.neighbors import Neighbors
@@ -21,7 +25,8 @@ from conn.settings import Config
 from conn.trends import Pick
 from conn.tui import ConnConsole
 
-from .test_alarms import JOINED, KEPT, RULE
+from .test_alarm_draft import same
+from .test_alarms import JOINED, KEPT, RULE, needs_node, row, seers
 from .test_alarms_tab import Pieces, go_to, says, until
 
 FREEZER = {
@@ -47,12 +52,16 @@ class Making(Pieces):
         self.tried: list[Any] = []
         self.has: Any = KEPT  # what Sigint has as door-open
         self.things: list[dict[str, Any]] = []
+        self.seer: Any = None  # what Seer answers to a sentence
 
     def __call__(self, r: httpx.Request) -> httpx.Response:
         path = f"{r.url.host}{r.url.path}"
         if path == "sigint/ops/alarms/try":
             self.tried.append(httpx.Response(200, content=r.content).json())
             return self.week if isinstance(self.week, httpx.Response) else httpx.Response(200, json=self.week)
+        if path == "seer/drafts/alarm":
+            self.asked = httpx.Response(200, content=r.content).json()
+            return self.seer if isinstance(self.seer, httpx.Response) else httpx.Response(200, json=self.seer)
         if path == "sigint/ops/readings":
             tag = r.url.params["entity"].removeprefix("ha=").removeprefix("lt-")
             some = [x for x in FREEZER["readings"] if x["tag"] == tag]  # type: ignore[index]
@@ -88,10 +97,11 @@ def pieces() -> Making:
 
 @pytest.fixture
 def console(pieces: Making) -> Iterator[Any]:
-    def make(**kw: Any) -> ConnConsole:
+    def make(seer: bool = False, **kw: Any) -> ConnConsole:
+        there = ("lattice", "sigint", "dispatch", "relay", *(["seer"] if seer else []))
         cfg = Config.model_validate({
             "site": "lake", "viewer": "adam", "panels": ["alerts", "health"], "live": {"enabled": False},
-            "neighbors": {n: {"url": f"http://{n}"} for n in ("lattice", "sigint", "dispatch", "relay")},
+            "neighbors": {n: {"url": f"http://{n}"} for n in there},
         })  # fmt: skip
         app = create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(pieces))))
         return ConnConsole(Server("http://conn", transport=httpx.ASGITransport(app=app)), splash=False, tab="alarms", **kw)
@@ -433,3 +443,193 @@ async def test_a_console_that_only_looks_makes_none(console: Any) -> None:
         await p.press("n")
         await p.pause(0.1)
         assert len(app.screen_stack) == 1 and not app.check_action("new_alarm", ())
+
+
+# -- several conditions (areed145/conn#140) --
+LID = {"entity": "lt-binary_sensor.lid", "role": "lid"}
+
+
+async def add_the_lid(p: Pilot[Any], app: ConnConsole, form: Maker) -> Condition:
+    form.query_one("#also", Button).press()
+    await until(p, lambda: isinstance(app.screen, Pick))
+    await p.press(*"freezer")
+    await until(p, lambda: app.screen.query_one(OptionList).option_count == 1)
+    await p.press("enter", "enter")
+    await until(p, lambda: app.screen.query_one(OptionList).option_count == 2)
+    app.screen.query_one(OptionList).highlighted = 1
+    await p.press("enter")
+    await until(p, lambda: isinstance(app.screen, Condition) and app.screen.query("#lasting #label"))
+    await p.pause(0.05)
+    assert isinstance(app.screen, Condition)
+    return app.screen
+
+
+@pytest.mark.parametrize("size", [(120, 50), (46, 40)])
+async def test_a_condition_is_added_changed_and_left_out(console: Any, pieces: Making, size: tuple[int, int]) -> None:
+    app = console()
+    async with app.run_test(size=size) as p:
+        form = await start(p, app)
+        await above_ten(p, form)
+        one = await add_the_lid(p, app, form)
+        assert not one.query_one("#limit-row").display and one.m["kind"] == "on"  # a lid has no limit
+        one.query_one("#not", Select).value = True
+        await p.pause(0.05)
+        one.query_one("#done", Button).press()
+        await until(p, lambda: app.screen is form and form.query("#more-0") and form.query("#join #label"))
+        assert str(form.query_one("#more-0", Button).label) == "Unless Chest Freezer lid on or open ›"
+        above = {"entity": "lt-sensor.freezer", "role": "temperature", "high": 10, "on_delay": "10min"}
+        lid = LID | {"high": 0.5, "holds": True}
+        assert D.alarm_of(form.draft)["conditions"] == {"all": [above, {"not": lid}]}
+        assert form.query_one("#limit", Input).value == "10" and form.query_one("#response", Input).value == "Shut the lid"
+        assert not {"silent", "rising"} & {v for _, v in form.query_one("#kind", Select)._options}  # alone only
+        # any of them, and for a while
+        form.query_one("#join", Select).value = "any"
+        await until(p, lambda: "Or not" in str(form.query_one("#more-0", Button).label))
+        form.query_one("#more-0", Button).press()
+        await until(p, lambda: isinstance(app.screen, Condition) and app.screen.query("#lasting #label"))
+        await p.pause(0.05)
+        app.screen.query_one("#not", Select).value = False
+        app.screen.query_one("#lasting", Select).value = "30min"
+        await p.pause(0.05)
+        app.screen.query_one("#done", Button).press()
+        await until(p, lambda: app.screen is form and "30 min" in str(form.query_one("#more-0", Button).label))
+        assert D.alarm_of(form.draft)["conditions"] == {"any": [above, lid | {"on_delay": "30min"}]}
+        # it is tried and turned on as that
+        form.query_one("#try", Button).press()
+        await until(p, lambda: isinstance(app.screen, Tried))
+        assert pieces.tried[-1]["conditions"]["any"][1] == lid | {"on_delay": "30min"}
+        await p.press("escape")
+        await until(p, lambda: app.screen is form)
+        # and left out, it is one on the reading again
+        form.query_one("#more-0", Button).press()
+        await until(p, lambda: isinstance(app.screen, Condition) and app.screen.query("#drop"))
+        app.screen.query_one("#drop", Button).press()
+        await until(p, lambda: app.screen is form and not form.query("#more-0"))
+        alarm = D.alarm_of(form.draft)
+        assert "conditions" not in alarm
+        assert alarm["limit"] == {"high": 10, "on_delay": "10min"} and alarm["role"] == "temperature"
+
+
+async def test_a_condition_without_its_limit_isnt_taken_and_a_cancelled_one_changes_nothing(console: Any) -> None:
+    app = console()
+    async with app.run_test(size=(120, 50)) as p:
+        form = await start(p, app)
+        await above_ten(p, form)
+        before = json.dumps(form.draft)
+        one = await add_the_lid(p, app, form)
+        one.m |= {"kind": "below"}
+        one.query_one("#done", Button).press()
+        await p.pause(0.05)
+        assert app.screen is one and "What is the limit?" in str(one.query_one("#why", Static).content)
+        await p.press("escape")
+        await until(p, lambda: app.screen is form)
+        assert json.dumps(form.draft) == before
+
+
+# -- Seer's draft --
+async def described(p: Pilot[Any], app: ConnConsole) -> None:
+    await until(p, lambda: app.screen_stack[0].query("#alarms-rows"))
+    await until(p, lambda: app.check_action("describe_alarm", ()))
+    await p.press("d")
+    await until(p, lambda: isinstance(app.screen, Describe))
+    await p.press(*"too warm", "enter")
+
+
+SEERS = {
+    "id": "door-open", "text": "too warm", "alarm": {"summary": "Porch warm", "response": "Open a window"},
+    "left_out": "after dark",
+    "conditions": [row("above", None, "45min", "limit") | {"reading": {
+        "entity": "lt-7", "namespace": "home", "role": "temperature", "name": "lake/Porch", "unit": "°F", "steps": False}}],
+    "missing": ["limit", "severity", "modes"], "guessed": ["response"],
+}  # fmt: skip
+
+
+async def test_seers_draft_opens_in_the_form_with_its_marks(console: Any, pieces: Making) -> None:
+    pieces.seer = SEERS
+    app = console(seer=True)
+    async with app.run_test(size=(120, 60)) as p:
+        await described(p, app)
+        form = await the_form(p, app)
+        assert pieces.asked == {"text": "too warm"}
+
+        def marks() -> dict[str, str]:
+            return {str(x.id): str(x.content) for x in form.query(Static) if str(x.id).endswith("-mark") and x.display}
+
+        unsaid = dict.fromkeys(("limit-mark", "modes-mark", "severity-mark"), "not said")
+        assert marks() == unsaid | {"response-mark": "Seer's guess"}
+        everything = " ".join(str(x.content) for x in form.query(Static))
+        assert "Seer filled this in" in everything and "Not in the alarm: after dark" in everything
+        form.query_one("#limit", Input).value = "90"
+        form.query_one("#severity", Select).value = "minor"
+        form.query_one("#response", Input).value = "Open two windows"
+        await p.pause(0.05)
+        assert marks() == {"modes-mark": "not said"}
+        form.query_one("#modes", SelectionList).select("home")
+        await p.pause(0.05)
+        assert marks() == {} and D.alarm_of(form.draft)["limit"] == {"high": 90, "on_delay": "45min"}
+        form.query_one("#try", Button).press()
+        await until(p, lambda: isinstance(app.screen, Tried) and app.screen.query("#on"))
+        await p.pause(0.1)
+        assert isinstance(app.screen, Tried)
+        shown = tried_view(app.screen.draft, app.screen.got, app.screen.no, app.screen.mind, 80)
+        assert "Not in the alarm: after dark" in "".join(str(x) for x in shown.renderables)  # type: ignore[attr-defined]
+        app.screen.query_one("#on", Button).press()
+        await until(p, lambda: ("PUT", "sigint/ops/alarms/door-open") in pieces.kept)  # the same draft, finished
+        await until(p, lambda: len(app.screen_stack) == 1 and told(app))
+
+
+async def test_what_seer_found_nothing_to_watch_for_is_picked(console: Any, pieces: Making) -> None:
+    one = row("above", 200, None, "reading", "minutes") | {"reading": None}
+    pieces.seer = SEERS | {"id": None, "conditions": [one]}
+    app = console(seer=True)
+    async with app.run_test(size=(120, 60)) as p:
+        await described(p, app)
+        await until(p, lambda: isinstance(app.screen, Pick))
+        await p.press("escape")  # and it is still there
+        await until(p, lambda: app.making is not None)
+        form = await start(p, app)
+        d = form.draft
+        assert (d["kind"], d["limit"], d["lasting"], d["role"]) == ("above", "200", "0min", "temperature")
+        assert D.mark_of(d, "limit") == "Seer's guess" and D.mark_of(d, "kind") == ""  # Seer didn't know the unit
+
+
+async def test_a_seer_that_is_away_says_so_and_keeps_the_sentence(console: Any, pieces: Making) -> None:
+    pieces.seer = httpx.Response(503, json={"detail": "no model"})
+    app = console(seer=True)
+    async with app.run_test(size=(120, 50)) as p:
+        await described(p, app)
+        await until(p, lambda: "no model" in str(app.screen.query_one("#why", Static).content))
+        assert app.screen.query_one("#text", Input).value == "too warm"
+        pieces.seer = {"id": "door-open", "alarm": []}
+        await p.press("enter")
+        await until(p, lambda: "in the list of alarms" in str(app.screen.query_one("#why", Static).content))
+
+
+async def test_without_seer_there_is_nothing_to_describe_it_to(console: Any) -> None:
+    app = console()
+    async with app.run_test(size=(120, 50)) as p:
+        await until(p, lambda: app.check_action("new_alarm", ()))
+        assert not app.check_action("describe_alarm", ())
+
+
+@needs_node
+@pytest.mark.parametrize("said", [
+    SEERS,
+    SEERS | {"conditions": [row("on", None, "10min"), row("above", None, "30min", "limit"), row("above", 5, None, "minutes")],
+             "missing": ["limit", "minutes", "modes"], "alarm": {"conditions": {"any": []}, "modes": ["away"]}},
+    SEERS | {"id": None, "conditions": [row("silent", None, None, "reading") | {"reading": None}]},
+])  # fmt: skip
+async def test_seers_draft_is_the_one_the_phone_has(said: dict[str, Any]) -> None:
+    class Page:
+        async def get(self, path: str, **_: Any) -> Any:
+            return {"alarm": {"id": "a", "version": 1}} if path.startswith("/api/alarms/") else {"site": "lake"}
+
+    ours, theirs = await from_seer(Page(), said), seers(said)["d"]  # type: ignore[arg-type]
+
+    def plain(d: Any) -> Any:  # whether it is on or off is worked out later there
+        d = same(d)
+        for x in (d, *d["more"]):
+            x.pop("steps", None)
+        return d
+
+    assert plain(ours) == plain(theirs)

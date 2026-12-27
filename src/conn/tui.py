@@ -31,7 +31,7 @@ from textual.theme import Theme
 from textual.widget import Widget
 from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedContent, TabPane
 
-from . import alarm_maker, alarms_tab, asking, holding, workflows
+from . import alarm_maker, alarm_seer, alarms_tab, asking, holding, workflows
 from . import console as C
 from .alarm_words import upper
 from .console import (
@@ -180,8 +180,9 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
         if TRENDS in tabs:
             out[-1] += ", [b]c[/] chart it in Trends"
     if "alarms" in tabs and "change_alarm" in allowed:
-        out.append("[b]Alarms[/], what can page you\n       [b]n[/] new, [b]e[/] change, [b]o[/] turn off or on,"
-                   "\n       [b]u[/] undo the change, [b]l[/] another week of a trial, [b]x[/] remove")
+        out.append("[b]Alarms[/], what can page you\n       [b]n[/] new, [b]d[/] describe one to Seer, [b]e[/] change,"
+                   "\n       [b]o[/] turn off or on,"
+                   " [b]u[/] undo the change, [b]l[/] another week of a trial, [b]x[/] remove")
     if TRENDS in tabs:
         out.append("[b]Trends[/], a panel\n       [b]a[/] add, [b]x[/] remove, [b]<[/] [b]>[/] move it, [b]enter[/] large,"
                    "\n       [b]space[/] chart its next reading, [b]p[/] pin that one, [b]t[/] an hour, a day or a week")
@@ -319,6 +320,7 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
         keys.append(Binding("s", "app.workflows", "steps"))
     if name == "alarms":
         keys.append(Binding("n", "app.new_alarm", "new"))
+        keys.append(Binding("d", "app.describe_alarm", "describe one"))
         keys += [Binding(key, f"app.alarm('{what}')", says) for what, (key, says) in alarms_tab.KEYS.items()]
     keys += [Binding("slash", "app.filter", "filter"), Binding("escape", "app.unfilter", "clear", show=False)]
     kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
@@ -730,6 +732,9 @@ class ConnConsole(Switching[None]):
             return bool(self.trends and (line := self._line()) and (line.row.get("id") or line.row.get("entity")))
         if action == "new_alarm":
             return self.tab == "alarms" and {"save_alarm", "save_recipient"} <= self.allowed
+        if action == "describe_alarm":
+            needs = {"draft_alarm", "save_alarm", "save_recipient"}
+            return self.tab == "alarms" and needs <= self.allowed and "seer" in self.info.get("neighbors", ())
         if action == "alarm":
             return str(parameters[0]) in self._alarm_takes()
         if action == "filter" and self.tab in (HOME, TRENDS):
@@ -946,10 +951,16 @@ class ConnConsole(Switching[None]):
         self._make(None)
 
     @work(group="act")
-    async def _make(self, alarm_id: str | None, on: Row | None = None) -> None:
+    async def action_describe_alarm(self) -> None:
+        """Say what an alarm is for, and go on with what Seer makes of it."""
+        if len(self.screen_stack) == 1 and (draft := await self.push_screen_wait(alarm_seer.Describe(self.server))):
+            self._make(None, seers=draft)
+
+    @work(group="act")
+    async def _make(self, alarm_id: str | None, on: Row | None = None, seers: Row | None = None) -> None:
         """Make an alarm, or change one that a person made. A new one that was left half filled in is there again, unless it is
-        ``on`` a reading that is picked already."""
-        draft, server, tab = None if alarm_id or on else self.making, self.server, self.tab
+        ``on`` a reading that is picked already, or ``seers`` draft."""
+        draft, server, tab = seers or (None if alarm_id or on else self.making), self.server, self.tab
         try:
             if alarm_id and (draft := self.partly.get(alarm_id)) is None:
                 draft = await alarm_maker.draft_from(server, alarm_id)
@@ -959,11 +970,15 @@ class ConnConsole(Switching[None]):
                     return
             elif on:
                 draft = await alarm_maker.new_draft(server, on["tag"], await server.get("/api/readings", **on["where"]))
-            elif draft is None:
+            elif draft is None or "watch" not in draft:  # Seer didn't find what to watch
                 pick = Pick(server, title="What should the alarm watch?")
                 if not isinstance(got := await self.push_screen_wait(pick), Reading):
+                    if draft and self.making is None:
+                        self.making = draft
+                        self.notify("n in Alarms goes on where you left it", timeout=6)
                     return
-                draft = await alarm_maker.new_draft(server, got.tag, pick.where)
+                new = await alarm_maker.new_draft(server, got.tag, pick.where)
+                draft = alarm_seer.onto(draft, new) if draft else new
             site = {"site": draft["site"]} if draft.get("site") else {}
             hears = await server.get("/api/hears", **site)
             modes = await alarm_maker.modes_for(server, draft)
@@ -975,7 +990,7 @@ class ConnConsole(Switching[None]):
         saved = await self.push_screen_wait(alarm_maker.Maker(server, draft, hears, modes))
         if not alarm_id:
             left = None if saved or draft.get("moved") else draft
-            mine = self.making if on else None  # one that was left half filled in before stays that one
+            mine = self.making if on or seers else None  # one that was left half filled in before stays that one
             self.making = mine or left
             if left and not mine:
                 self.notify("n in Alarms goes on where you left it", timeout=6)

@@ -30,6 +30,8 @@ class Paper(ModalScreen[T]):
                               border: round {ACCENT}; }}
     Paper .buttons {{ height: auto; margin-top: 1; }}
     Paper Button {{ margin-right: 1; min-width: 10; }}
+    Paper Button.more {{ width: 100%; margin: 0; content-align: left middle; text-align: left; background: {PANEL}; }}
+    Paper Button.more:focus {{ background: {LINE}; }}
     Paper #why {{ color: {BAD}; height: auto; }}
     Paper .row {{ height: auto; margin: 0; }}
     Paper .row > Label {{ width: 24; color: {DIM}; }}
