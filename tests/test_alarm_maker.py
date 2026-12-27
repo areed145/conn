@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import Button, Input, OptionList, Select, SelectionList, Static
+from textual.widgets import Button, Input, Label, OptionList, Select, SelectionList, Static
 
 from conn import alarm_draft as D
 from conn.actions import DRAFTING
@@ -308,6 +308,15 @@ async def test_a_things_own_modes_are_offered_apart_from_its_sites(console: Any,
         own.deselect_all()
         await p.pause(0.05)
         assert form.draft["modes"] == []
+
+
+async def test_a_sensor_is_offered_the_modes_of_what_it_is_part_of(console: Any, pieces: Making) -> None:
+    pieces.things = [{"entity": "lt-gl12", "name": "lake/GL-12", "mode": "workover", "modes": ["producing", "workover"]}]
+    app = console()
+    async with app.run_test(size=(120, 45)) as p:
+        form = await start(p, app)
+        assert form.query_one("#own-modes", SelectionList).option_count == 2
+        assert any("Only in these modes of GL-12" in str(x.render()) for x in form.query(Label))
 
 
 async def test_a_draft_is_finished_with_its_name_unit_and_modes(console: Any, pieces: Making) -> None:
