@@ -99,15 +99,15 @@ def sent(e: Unreachable) -> bool:
     return not isinstance(e, Refused) and e.status != 401 and " answered 401:" not in str(e)
 
 
-class Thing(ModalScreen["str | None"]):
+class EntityCommands(ModalScreen["str | None"]):
     """One thing: what holds it, what can be asked of it, and what was asked before. Gives the id of a command to follow."""
 
     DEFAULT_CSS = f"""
-    Thing {{ background: {CANVAS}; }}
-    Thing > VerticalScroll {{ padding: 1 2; }}
-    Thing OptionList {{ height: auto; max-height: 16; background: {CANVAS}; border: round {LINE}; }}
-    Thing OptionList:focus {{ border: round {ACCENT}; }}
-    Thing #before {{ margin-top: 1; }}
+    EntityCommands {{ background: {CANVAS}; }}
+    EntityCommands > VerticalScroll {{ padding: 1 2; }}
+    EntityCommands OptionList {{ height: auto; max-height: 16; background: {CANVAS}; border: round {LINE}; }}
+    EntityCommands OptionList:focus {{ border: round {ACCENT}; }}
+    EntityCommands #before {{ margin-top: 1; }}
     """
     BINDINGS = [Binding("r", "again", "refresh"), Binding("escape", "back", "back")]
 

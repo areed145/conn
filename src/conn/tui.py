@@ -1175,7 +1175,7 @@ class ConnConsole(Switching[None]):
         if target is None or line is None or len(self.screen_stack) > 1:
             return
         name = str(line.row.get("name") or target)
-        if (got := await self.push_screen_wait(asking.Thing(self.server, target, name))) is not None:
+        if (got := await self.push_screen_wait(asking.EntityCommands(self.server, target, name))) is not None:
             await self.push_screen_wait(asking.Followed(self.server, got, self.allowed))
             self.poll(now=True)
 
