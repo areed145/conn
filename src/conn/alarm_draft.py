@@ -58,6 +58,8 @@ def limit_of(d: Row) -> Row:
         out["on_delay"] = d["lasting"]
     if kind in FLIPS or d.get("holds"):
         out["holds"] = True
+    elif d.get("unheld"):  # somebody said so over the API, and leaving it out means the opposite
+        out["holds"] = False
     return out
 
 
@@ -67,7 +69,8 @@ def words_of(x: Row) -> Row:
     limit = x["low"] if low else x.get("high")
     flips = x.get("holds") and limit == 0.5
     kind = ("off" if low else "on") if flips else "below" if low else "above"
-    return {"kind": kind, "limit": limit, "holds": bool(x.get("holds")), "lasting": x.get("on_delay") or "0min"}
+    unheld = {"unheld": True} if x.get("holds") is False else {}
+    return {"kind": kind, "limit": limit, "holds": bool(x.get("holds")), **unheld, "lasting": x.get("on_delay") or "0min"}
 
 
 def joined(d: Row) -> bool:

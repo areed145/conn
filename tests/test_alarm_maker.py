@@ -11,12 +11,12 @@ from typing import Any
 import httpx
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import Button, Input, OptionList, Select, SelectionList, Static
+from textual.widgets import Button, Input, Label, OptionList, Select, SelectionList, Static
 
 from conn import alarm_draft as D
 from conn.actions import DRAFTING
 from conn.alarm_draft import Unsaved
-from conn.alarm_maker import Maker, Tried, tried_view
+from conn.alarm_maker import Maker, Tried, modes_for, tried_view
 from conn.alarm_parts import Condition, steps_of
 from conn.alarm_seer import Describe, from_seer
 from conn.app import Conn, create_app
@@ -308,6 +308,31 @@ async def test_a_things_own_modes_are_offered_apart_from_its_sites(console: Any,
         own.deselect_all()
         await p.pause(0.05)
         assert form.draft["modes"] == []
+
+
+async def test_a_sensor_is_offered_the_modes_of_what_it_is_part_of(console: Any, pieces: Making) -> None:
+    pieces.things = [{"entity": "lt-gl12", "name": "lake/GL-12", "mode": "workover", "modes": ["producing", "workover"]}]
+    app = console()
+    async with app.run_test(size=(120, 45)) as p:
+        form = await start(p, app)
+        assert form.query_one("#own-modes", SelectionList).option_count == 2
+        assert any("Only in these modes of GL-12" in str(x.render()) for x in form.query(Label))
+
+
+async def test_an_alarm_on_a_place_is_offered_the_places_modes() -> None:
+    asked: list[dict[str, Any]] = []
+
+    class Asked:
+        async def get(self, path: str, **q: Any) -> Any:
+            asked.append(q)
+            own = {"entity": "lt-nursery", "name": "lake/Nursery", "modes": ["nap", "awake"]}
+            return [own] if path == "/api/modes/things" else [{"site": "lake", "modes": ["home", "away"]}]
+
+    room = {"place": "ha_area=lake/nursery"}
+    d = {"site": "lake", "watch": room, "was": room | {"namespace": "home", "role": "temperature"}}
+    got = await modes_for(Asked(), d)  # type: ignore[arg-type]
+    assert got == {"own": ["nap", "awake"], "whose": "lake/Nursery", "site": ["home", "away"]}
+    assert asked[-1] == {"entity": "ha_area=lake/nursery", "namespace": "home"}
 
 
 async def test_a_draft_is_finished_with_its_name_unit_and_modes(console: Any, pieces: Making) -> None:

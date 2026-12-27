@@ -43,12 +43,13 @@ function limitOf(d) {
   const flips = d.kind === "on" || d.kind === "off", l = {[d.kind === "below" || d.kind === "off" ? "low" : "high"]: flips ? 0.5 : +d.limit};
   if (d.lasting && d.lasting !== "0min") l.on_delay = d.lasting;
   if (flips || d.holds) l.holds = true;
+  else if (d.unheld) l.holds = false;  // somebody said so over the API, and leaving it out means the opposite
   return l;
 }
 /* And back: the kind, the limit and how long, for the form. */
 function wordsOf(l) {
   const low = l.low != null, flips = l.holds && (low ? l.low : l.high) === 0.5;
-  return {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !!l.holds, lasting: l.on_delay || "0min"};
+  return {kind: flips ? low ? "off" : "on" : low ? "below" : "above", limit: low ? l.low : l.high, holds: !!l.holds, ...(l.holds === false ? {unheld: true} : {}), lasting: l.on_delay || "0min"};
 }
 /* From a number to on or off, or back: what it was on the other side is there again. "Above" must not come back as "below". */
 function flipped(x, first) { if (x.kind !== "silent") [x.kind, x.other] = [x.other || first, x.kind]; }
@@ -313,8 +314,17 @@ async function showPace(newest) {
 }
 const saysPace = every => { const t = lasts(every); return `The page can come up to ${t} later than this, because readings are checked every ${t}.`; };
 /* Which modes an alarm applies in, of those its thing or its site has: none pressed is all of them. Sigint goes by the mode of one
-   of the two, the one that has all the names, so names of both at once would hold nothing back. */
-const ownModes = (d, rows) => (joined(d) ? [d.was, d.watch, d.thing] : [d.watch, d.thing, d.was]).map(x => x && x.entity && rows.find(m => m.entity === x.entity)).find(Boolean) || null;
+   of the two, the one that has all the names, so names of both at once would hold nothing back. A sensor without a mode goes by the
+   nearest thing it is part of that has one, such as its well, and whose says its name. */
+async function ownModes(d, ask) {
+  const of = (joined(d) ? [d.was, d.watch, d.thing] : [d.watch, d.thing, d.was]).filter(x => x && (x.entity || x.place));
+  const ids = [...new Set(of.map(x => x.entity || x.place))], space = of.map(x => x.namespace).find(Boolean);
+  for (const id of ids) {
+    const near = (await ask(id, space).catch(() => [])).find(m => (m.modes || []).length);
+    if (near) return {...near, whose: ids.includes(near.entity) ? null : near.name};
+  }
+  return null;
+}
 function pressed(on, m, lists) {
   if (on.includes(m)) return on.filter(x => x !== m);
   const same = lists.filter(l => l.includes(m));
@@ -323,7 +333,7 @@ function pressed(on, m, lists) {
 async function showModes(d, newest) {
   const [site, own] = await Promise.all([  // the alarm can be made without
     api("/api/modes").then(v => v.find(m => m.site === d.site) || null).catch(() => null),
-    api("/api/modes/things").then(v => ownModes(d, v)).catch(() => null)]);
+    ownModes(d, (id, space) => api(`/api/modes/things?entity=${encodeURIComponent(id)}` + (space ? `&namespace=${encodeURIComponent(space)}` : "")))]);
   const box = document.getElementById("modes");
   const show = () => {
     box.innerHTML = modeField(d, site, own);
@@ -334,12 +344,12 @@ async function showModes(d, newest) {
   if (box && newest()) show();
 }
 function modeField(d, site, own) {
-  const on = d.modes || [], mine = own ? own.modes : [], rest = [...new Set([...(site ? site.modes : []), ...on.filter(m => !mine.includes(m))])];
+  const whose = own && own.whose ? bare(own.whose) : "", on = d.modes || [], mine = own ? own.modes : [], rest = [...new Set([...(site ? site.modes : []), ...on.filter(m => !mine.includes(m))])];
   const group = names => `<div class="picks" role="group">${names.map(m => `<button type="button" data-mode="${esc(m)}" aria-pressed="${on.includes(m)}">${esc(m)}</button>`).join("")}</div>`;
   const now = (whose, x) => x && x.mode ? ` ${esc(whose)} is in mode ${esc(x.mode)} now.` : "";
   if (!mine.length && !rest.length) return "";
-  return field("Only in these modes" + mark(d, "modes"), `${mine.length ? `<p class="label">Its own</p>${group(mine)}` : ""}${mine.length && rest.length ? `<p class="label">Of the whole site</p>` : ""}${rest.length ? group(rest) : ""}
-    <p class="note">${on.length ? "In any other mode what it finds is kept, and nobody is told." : "None picked, so it always counts."}${mine.length && rest.length ? " Pick its own or the site's, not both." : ""}${now("It", own)}${site ? now(site.site, site) : ""}</p>`);
+  return field("Only in these modes" + mark(d, "modes"), `${mine.length ? `<p class="label">${whose ? `Of ${esc(whose)}` : "Its own"}</p>${group(mine)}` : ""}${mine.length && rest.length ? `<p class="label">Of the whole site</p>` : ""}${rest.length ? group(rest) : ""}
+    <p class="note">${on.length ? "In any other mode what it finds is kept, and nobody is told." : "None picked, so it always counts."}${mine.length && rest.length ? ` Pick ${whose ? `${esc(whose)}'s` : "its own"} or the site's, not both.` : ""}${now(whose || "It", own)}${site ? now(site.site, site) : ""}</p>`);
 }
 const picks = (name, map, now, more = "") => `<div class="picks ${more}" role="group">` + Object.entries(map).map(([k, x]) =>
   `<button type="button" data-set="${name}" data-to="${esc(k)}" aria-pressed="${k === String(now)}">${x}</button>`).join("") + `</div>`;
@@ -476,7 +486,7 @@ async function readingsOf(d, thing, found, current) {
     if (d.seer && lasting !== d.lasting) d.seer.missing.push("minutes");
     const said = d.id || d.seer ? {kind: sort, limit: goesOn ? d.limit : "", lasting, first: {kind: sort, lasting}} : {first: null};
     if (d.seer && !d.id && String(d.limit ?? "") !== "") d.seer.guessed.push("limit");  // Seer didn't know the unit
-    Object.assign(d, {was: null, flip: false, other: null, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
+    Object.assign(d, {was: null, flip: false, other: null, unheld: false, watch, more, thing: {entity: v.entity, namespace: v.namespace, tag_scheme: v.tag_scheme, role_attribute: v.role_attribute}, name: bare(v.name), site: v.site,
       role: r.role, tag: r.tag, unit: r.unit || "", steps: flips, now: now(r), kind: flips ? "on" : "below", lasting: "10min", limit: "", to: null, trigger: null}, said);
     keep(); location.hash = "#/make/what";
   };

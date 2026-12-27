@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An alarm on a place, such as a room, offers the place's own modes when it is changed (#177).
+- An alarm on a sensor offers the modes of what the sensor is part of, such as its well's *producing* and *workover*, and says whose
+  they are, on the phone and in the terminal (#149). It needs a Sigint with `GET /ops/modes/things?entity=`.
 - An alarm on a lock says **locked** and **unlocked**, one on a door **open** and **shut**, and one on a switch or a lamp **on** and
   **off** (#61), on the phone and in the terminal console. Which state of a lock is which goes by its tag, since a `lock.` and a
   `binary_sensor.` on one read the other way round. For alarms that are saved already it needs a Sigint that names their `tag`; with an
@@ -106,6 +109,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Changing an alarm whose limit says `"holds": false` keeps that (#70). It was left out, and Sigint takes a limit without it as true, so
+  the alarm counted its delay another way than before.
+- What happened on a case names the step each line is about (#38). Two steps that ended with their case read as the same line, such
+  as "cleared" twice. With a newer Dispatch it also says who had a step that someone else finished or handed off.
+- A case's steps in the terminal name who finished each one, not who took it first, and a case somebody declined or merged says so
+  instead of *not done* (#174).
 - A sign-in can wait an hour for its passkey, not ten minutes, and one that fails leads back to the case that was opened (#167). Before,
   **Sign in** went to the terminal console, and the case was lost.
 - Conn no longer says now and then that a busy piece did not answer (#162). It lets an idle connection go before the piece does,

@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import conn
-from conn.alarm_draft import alarm_of, draft_of
+from conn import alarm_draft as D
 from conn.app import Conn, create_app
 from conn.neighbors import Neighbors
 from conn.settings import Config
@@ -121,6 +121,12 @@ def test_the_modes_an_alarm_can_apply_in(c: TestClient, owners: Owners) -> None:
     well = lake | {"entity": "lt-gl12", "mode": "workover", "modes": ["producing", "workover"]}
     owners.answers["GET", "sigint/ops/modes/things"] = httpx.Response(200, json=[well])
     assert c.get("/api/modes/things").json() == [well]
+    assert c.get("/api/modes/things?entity=lt-gl12").json() == [well]
+    assert c.get("/api/modes/things?entity=lt-casing").json() == []  # an older Sigint, which can't tell the nearest
+    near = well | {"name": "GL-12"}
+    owners.answers["GET", "sigint/ops/modes/things"] = httpx.Response(200, json=[near])
+    assert c.get("/api/modes/things?entity=lt-casing&namespace=wells").json() == [near]
+    assert owners.calls[-1][2] == {"entity": "lt-casing", "namespace": "wells"}
     owners.answers["GET", "sigint/ops/modes"] = httpx.Response(500)
     assert c.get("/api/modes").status_code >= 500
 
@@ -225,9 +231,20 @@ def test_the_form_offers_a_things_own_modes_apart_from_its_sites() -> None:
     site = {"site": "field", "mode": "home", "modes": ["home", "shut"]}
     watches = [DRAFT | {"watch": None, "thing": {"entity": "lt-gl12"}}, DRAFT | {"watch": {"entity": "lt-gl12"}}]
     watches.append(DRAFT | {"watch": {"entity": "lt-casing"}, "thing": {"entity": "lt-gl12"}})
+    ask = f"async id => id === 'lt-gl12' ? [{json.dumps(well)}] : []"
     for d in watches:
-        assert js(f"ownModes({json.dumps(d)}, [{json.dumps(well)}])") == well
-    assert js(f"ownModes({json.dumps(DRAFT)}, [{json.dumps(well | {'entity': 'lt-other'})}])") is None
+        assert js(f"ownModes({json.dumps(d)}, {ask})") == well | {"whose": None}
+    assert js(f"ownModes({json.dumps(DRAFT)}, {ask})") is None
+    above = well | {"name": "field/GL-12"}  # it has none itself, and goes by the well it is part of
+    casing = {"watch": {"entity": "lt-casing"}, "thing": {"entity": "lt-casing", "namespace": "wells"}}
+    near = js(f"ownModes({json.dumps(DRAFT | casing)}, async (id, space) => space === 'wells' ? [{json.dumps(above)}] : [])")
+    assert near == above | {"whose": "field/GL-12"}
+    room = DRAFT | {"thing": None, "watch": {"place": "ha_area=lake/nursery"}, "was": {"place": "ha_area=lake/nursery"}}
+    of_it = js(f"ownModes({json.dumps(room)}, async id => id === 'ha_area=lake/nursery' ? [{json.dumps(above)}] : [])")
+    assert of_it == near  # an alarm on a place goes by the place's own
+    theirs = js(f"(globalThis.esc = String, modeField)({{}}, {json.dumps(site)}, {json.dumps(near)})")
+    assert "Of GL-12" in theirs and "Its own" not in theirs and "GL-12 is in mode workover now" in theirs
+    assert "Pick GL-12's or the site's, not both." in theirs
 
     lists = json.dumps([well["modes"], site["modes"]])
     assert js(f"pressed(['home'], 'producing', {lists})") == ["producing"]  # both would hold nothing back
@@ -252,6 +269,9 @@ def test_an_alarm_that_says_more_than_the_form_is_left_alone() -> None:
         assert js(f"draftOf({{id: 'a', version: 1, alarm: {json.dumps(alarm)}}}, null)") is None, more
     kept = DOOR | {"cause": "A latch", "where": {"platform": "zha"}, "class": "alarm"}
     assert js(f"alarmOf(draftOf({{id: 'a', version: 1, alarm: {json.dumps(kept)}}}, null))") == kept  # what it doesn't show stays
+    unheld = DOOR | {"role": "level", "limit": {"high": 9, "on_delay": "10min", "holds": False}}  # leaving it out means true
+    assert js(f"alarmOf(draftOf({{id: 'a', version: 1, alarm: {json.dumps(unheld)}}}, null))") == unheld
+    assert D.alarm_of(D.draft_of({"id": "a", "version": 1, "alarm": unheld}, None) or {}) == unheld
 
 
 JOINED = {
@@ -983,8 +1003,8 @@ NEW_NAME = {"entity": "lt-1", "role": "door", "summary": "Open", "limit": {"high
 
 def test_how_bad_it_is_reads_under_either_name_in_the_terminal() -> None:
     for more in ({}, {"severity": "severe"}):  # Sigint sends both until nothing reads the old one (areed145/relay#403)
-        d = draft_of({"id": "a", "version": 1, "name": "Door", "alarm": NEW_NAME | more}, None)
-        assert d and d["severity"] == "severe" and alarm_of(d)["severity"] == "severe"
+        d = D.draft_of({"id": "a", "version": 1, "name": "Door", "alarm": NEW_NAME | more}, None)
+        assert d and d["severity"] == "severe" and D.alarm_of(d)["severity"] == "severe"
 
 
 @needs_node
