@@ -153,9 +153,15 @@ def test_a_case_shows_every_step_and_which_one_it_is_at() -> None:
     case = {"about": "Keep the pipes from freezing", "steps": [{"name": n, "title": n.upper()} for n in names],
             "tasks": [{"step": "triage", "state": "done"}, {"step": "heat", "state": "claimed"}]}  # fmt: skip
     script = f"const esc = String, titleOf = s => s.title;\n{found.group()}\n"
-    script += f"const c = {json.dumps(case)};\nconsole.log(JSON.stringify([steps(c), steps({{...c, steps: undefined}})]))"
+    script += f"const c = {json.dumps(case)};\n"
+    script += "const heat = {step: 'heat', state: 'cancelled'};"
+    script += "const gone = state => steps({...c, tasks: [{...heat, command: state && {state}}]});"
+    script += "\nconsole.log(JSON.stringify([steps(c), steps({...c, steps: undefined}), "
+    script += "...['confirmed', 'confirming', 'rejected', null].map(gone)]))"
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30)
-    shown, older = json.loads(out.stdout)
+    shown, older, *gone = json.loads(out.stdout)
+    # the case closed on the step: because what it asked Helm for worked, or before anything came of it
+    assert [re.search("HEAT <[^>]*>([^<]*)", x)[1] for x in gone] == ["done", "sent", "not done", "not done"]  # type: ignore[index]
     assert [re.sub("<[^>]*>", "", x) for x in re.findall("<li.*?</li>", shown)] == ["TRIAGE done", "HEAT now", "CONSTRUCTOR"]
     assert "Keep the pipes from freezing" in shown and older == ""
 
