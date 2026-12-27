@@ -175,6 +175,23 @@ def test_a_case_lists_its_steps_with_who_did_each(cfg: Config, conn: Conn, fake:
     assert lines[at + 1] == "Keep the pipes from freezing"
     assert re.fullmatch(r"✓ Triage  adam, Jan 02 \d\d:00", lines[at + 2])
     assert lines[at + 3 : at + 6] == ["› Check the heat  now, queue on-call", "· Call", "· Say what it was"]
+    # kim took it and adam finished it: Dispatch keeps who took it, and its history says who finished
+    v["case"]["tasks"][1] |= {"id": "t2", "assignee": "kim"}
+    v["case"]["history"] = [
+        {"kind": "work.task.claimed", "actor": "kim", "data": {"task_id": "t2"}},
+        {"kind": "work.task.completed", "actor": "adam", "data": {"task_id": "t2"}},
+    ]
+    assert re.search(r"✓ Triage  adam, Jan 02", said()) and "kim" not in said()
+    tasks = v["case"]["tasks"]
+    v["case"]["tasks"] = [tasks[1] | {"state": "cancelled"}]
+    v["case"]["history"][1]["kind"] = "work.task.cancelled"
+    assert "– Triage  not done" in said()  # the alarm cleared, or somebody closed the case
+    v["case"]["triage"] = "declined"
+    assert re.search(r"✓ Triage  declined by adam, Jan 02", said())
+    v["case"] |= {"triage": "merged", "history": []}
+    assert re.search(r"✓ Triage  merged, Jan 02", said())  # nothing says by whom, and kim only took it
+    v["case"]["tasks"] = [tasks[1], tasks[2] | {"state": "cancelled"}]
+    assert "– Check the heat  not done" in said()
     v["case"]["steps"] = v["case"]["steps"][:1]
     assert "Steps" not in said()  # the only step is the one above
     del v["case"]["steps"]
