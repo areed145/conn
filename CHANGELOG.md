@@ -111,6 +111,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A command that waits because somebody works on other equipment says which, on the phone and in the terminal, and so do the
+  question and the button that lift the hold (#188). The phone called it *This thing and its parts*, so a person could have checked the
+  wrong thing and freed what somebody was still working on.
 - Changing an alarm whose limit says `"holds": false` keeps that (#70). It was left out, and Sigint takes a limit without it as true, so
   the alarm counted its delay another way than before.
 - What happened on a case names the step each line is about (#38). Two steps that ended with their case read as the same line, such

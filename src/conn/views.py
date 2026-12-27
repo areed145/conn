@@ -267,7 +267,12 @@ async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
 
         actions = [a | {"reasons": [said(r) for r in a.get("reasons") or []]} for a in actions]
     return {"id": target, "name": called.get(target), "state": state, "actions": actions, "commands": last,
-            "holds": [h for h in held if h.get("target") == target], "errors": errors}
+            "holds": [h | {"name": called.get(target)} for h in held if h.get("target") == target], "errors": errors}
+
+
+def _held(c: dict[str, Any], called: dict[str, str]) -> dict[str, Any]:
+    """A command with what each hold on it is on, by name: it can be on something else than the command's own thing."""
+    return c | {"holds": [h | {"name": called.get(h.get("target") or "")} for h in c["holds"]]} if c.get("holds") else c
 
 
 async def commands(n: Neighbors) -> dict[str, Any]:
@@ -289,8 +294,8 @@ async def commands(n: Neighbors) -> dict[str, Any]:
         n.get("helm", "/commands", state="pending"), n.get("helm", "/commands", limit=30), holds(n), sites()
     )
     recent = [c for c in last if c.get("state") != "pending"][:10]
-    called = await names(n, (c.get("target") for c in [*waiting, *recent]))
-    waiting, recent = ([c | {"name": called.get(c.get("target"))} for c in some] for some in (waiting, recent))
+    called = await names(n, (x.get("target") for c in [*waiting, *recent] for x in (c, *(c.get("holds") or []))))
+    waiting, recent = ([_held(c, called) | {"name": called.get(c.get("target"))} for c in some] for some in (waiting, recent))
     return {"waiting": waiting, "holds": held or [], "recent": recent,
             "sites": [] if held is None else sorted(at), "errors": errors}
 
@@ -301,9 +306,11 @@ async def command(n: Neighbors, command_id: str) -> dict[str, Any]:
     errors: dict[str, str] = {}
     target = [c["target"]] if c.get("target") else []
     timeline, state, called = await asyncio.gather(
-        chain(n, c.get("correlation"), errors), live(n, target, errors), names(n, target)
+        chain(n, c.get("correlation"), errors), live(n, target, errors),
+        names(n, [*target, *(h.get("target") for h in c.get("holds") or [])]),
     )
-    return {"command": c, "name": called.get(c.get("target")), "timeline": timeline, "state": state, "errors": errors}
+    name = called.get(c.get("target"))
+    return {"command": _held(c, called), "name": name, "timeline": timeline, "state": state, "errors": errors}
 
 
 async def trend_things(n: Neighbors, entities: list[str], namespace: str | None) -> Any:

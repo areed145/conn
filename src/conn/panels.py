@@ -344,7 +344,7 @@ async def holds(n: Neighbors) -> list[dict[str, Any]] | None:
         c = waiting.get(h.get("command_id") or "")
         return f"{called.get(c['target'], c['target'])}: {c['action']}" if c else str(h.get("command_id"))
 
-    return [h | {"what": what(h)} for h in found]
+    return [h | {"what": what(h), **({"name": called.get(h["target"], h["target"])} if h.get("target") else {})} for h in found]
 
 
 class Answers:

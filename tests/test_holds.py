@@ -6,15 +6,18 @@ import asyncio
 import json
 import shutil
 import subprocess
+from io import StringIO
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from rich.console import Console
 
 import conn
 from conn.app import Conn, create_app
+from conn.console import command_view
 from conn.neighbors import Neighbors
 from conn.settings import Config
 
@@ -97,15 +100,51 @@ def test_who_is_asked_what_before_a_hold_for_work_is_lifted() -> None:
     askLift([{...work, by: "adam"}, work, work], "adam");
     [0, 1, 2].forEach(i => els[`why-lift-${i} send`].onclick());
     const no = [["l.turn_on", "held"], ["l.turn_off", "held"], ["l.turn_off", "late"]];
-    console.log(JSON.stringify([sent, holdScope(work) + holdWords(work),
+    console.log(JSON.stringify([sent, holdScope(work, "t") + holdWords(work),
       refusals(no.map(([action, r]) => ({action, allowed: false, reasons: [r]})))]));"""
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
     assert json.loads(out.stdout) == [[
         ["lift_hold", "h", {"reason": "I'm clear of it"}],
-        "Say how you know that nobody is at it",
+        "Say how you know that nobody is at t",
         ["lift_hold", "h", {"reason": "I saw them leave", "override": True}],
     ], "This thing and its parts are on hold by kate, who is working on it",
         ["Turn on, Turn off: held", "Turn off: late"]]  # fmt: skip
+
+
+WORK = HOLD | {"target": "ent_VALVE", "for_work": True}
+
+
+def test_a_command_says_by_name_what_is_worked_on(phone: TestClient, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Helm has a command wait for a hold on what its thing is part of, and for any hold for work when it can't tell."""
+    monkeypatch.setitem(conftest.COMMAND, "target", "ent_BOLT")
+    monkeypatch.setitem(conftest.COMMAND, "holds", [WORK])
+    v = phone.get("/api/command/cmd_1").json()
+    assert v["command"]["target"] == "ent_BOLT" and v["command"]["holds"][0]["name"] == "Main loop valve"
+    [c] = phone.get("/api/commands").json()["waiting"]
+    assert c["holds"][0]["name"] == "Main loop valve"
+    fake.holds = [WORK]
+    assert phone.get("/api/commands").json()["holds"][0]["name"] == "Main loop valve"
+    assert phone.get("/api/thing/ent_VALVE").json()["holds"][0]["name"] == "Main loop valve"
+    out = StringIO()
+    Console(file=out, width=100).print(command_view(v))
+    assert "on hold with Main loop valve and its parts by kate" in out.getvalue() and "this thing" not in out.getvalue()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_lifting_a_hold_for_work_says_what_it_frees() -> None:
+    script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
+    const esc = String, when = String, work = {id: "h", target: "ent_COMP", name: "Compressor 2", by: "kate", for_work: true};
+    const row = commandRow({id: "c", target: "ent_FAN", action: "x", holds: [work]}, "Fan");
+    console.log(JSON.stringify([holdScope(work, "ent_FAN"), holdScope(work, "ent_COMP"),
+      holdScope({...work, name: null}, "ent_FAN"), lifts(work, "adam"), lifts(work, "kate"),
+      elsewhere(work, "ent_FAN"), elsewhere(work, "ent_COMP"), row]));"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    fan, comp, unnamed, other, own, note, none, row = json.loads(out.stdout)
+    assert (fan, comp) == ("Compressor 2 and its parts are ", "This thing and its parts are ")
+    assert unnamed == "ent_COMP and its parts are "
+    assert all("Compressor 2" in x for x in (*other, *own[::2], note)) and own[3] == ""
+    assert "frees all of Compressor 2" in note and none == ""
+    assert "Compressor 2 and its parts are on hold by kate" in row
 
 
 def test_a_hold_says_what_it_is_on(phone: TestClient, fake: Fake) -> None:
