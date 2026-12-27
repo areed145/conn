@@ -35,14 +35,15 @@ async def doubts(n: Neighbors, people: set[str]) -> tuple[dict[str, str], dict[s
 
 
 async def on_call(n: Neighbors) -> list[dict[str, Any]]:
-    """Who holds each role now, from Dispatch, with a ``warning`` when a page to them might not arrive, and in
-    ``unreached`` why, by person, for those it is known not to reach."""
+    """Who holds each role now, from Dispatch, with a ``warning`` when a page to them might not arrive, in
+    ``doubts`` why, by person, and in ``unreached`` the same for those it is known not to reach."""
     roles = list(await n.get("dispatch", "/api/on-call"))
     why, lost = await doubts(n, {p for r in roles for p in r.get("people") or []})
     return [
         r
         | {
             "warning": "; ".join(f"{p}: {why[p]}" for p in r.get("people") or [] if p in why) or None,
+            "doubts": {p: why[p] for p in r.get("people") or [] if p in why},
             "unreached": {p: lost[p] for p in r.get("people") or [] if p in lost},
         }
         for r in roles

@@ -736,6 +736,10 @@ def attention(panels: dict[str, Row], on_call: list[Row]) -> list[tuple[str, Tex
         out.append(("holds", Text(many(n, "thing is on hold", "things are on hold"), style=WARN)))
     if n := len(yours):
         out.append(("work", Text(many(n, "task for you", "tasks for you") + late(yours), style=WARN)))
+    unsure: dict[str, list[str]] = {}  # by why: when Relay doesn't answer it is everybody, for one reason
+    for p, why in {p: why for r in on_call for p, why in (r.get("doubts") or {}).items() if p not in lost}.items():
+        unsure.setdefault(why, []).append(p)
+    out += [("on_call", Text(f"pages might not reach {', '.join(who)}: {why}", style=WARN)) for why, who in unsure.items()]
     return out
 
 

@@ -145,6 +145,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "A page might not arrive" names each person once with their roles (#207). On the phone your own comes first, with a link to put it right, and
+  the others' are folded; it had a row for each role. In the terminal they are on Home and System, and no longer in the table of cases.
 - "Hand it to someone" offers the people to pick from, on the phone and in the terminal: who is on call, then who is next (#205). It was an
   empty field that refused a name Dispatch doesn't know. A handover's "To" has them in that order too, and both say when there is nobody. A
   step that somebody else has can only go to a queue, so there the phone no longer offers it.

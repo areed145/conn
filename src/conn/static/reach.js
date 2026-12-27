@@ -111,12 +111,28 @@ async function arrived(test) {
   await reachView();
 }
 
-/* On the first page: who is on call and might not be reached. Drawn again at once, as the pieces are. */
-let lastOnCall = "";
-function onCallWarning() {
-  api("/api/on-call").then(rows => {
-    const bad = rows.filter(r => r.warning);
-    lastOnCall = bad.length ? `<h2>A page might not arrive</h2><div class="card">${bad.map(r => `<p class="err"><span class="label">${esc(r.role)} now</span>${esc(r.warning)}</p>`).join("")}</div>` : "";
-    const d = document.getElementById("on-call"); if (d) d.innerHTML = lastOnCall;
-  }).catch(() => {});
+/* On the first page: who is on call and might not be reached, each person once with their roles. Yours comes first, with the way to
+   put it right; the others' are folded, since only they can. Drawn again at once, as the pieces are. */
+let whoIsOn = {rows: [], viewer: ""}, othersOpen = false;
+function mightNotArrive(rows, viewer) {
+  const people = new Map();
+  for (const r of rows) for (const [who, why] of Object.entries(r.doubts || {})) people.set(who, {why, roles: [...(people.get(who) || {roles: []}).roles, r.role]});
+  const mine = people.get(viewer);
+  people.delete(viewer);
+  const others = [...people].map(([who, x]) => `<p><b>${esc(who)}</b>: ${esc(x.why)}<span class="label">on call as ${esc(x.roles.join(", "))}</span></p>`);
+  return (mine ? `<h2>A page to you might not arrive</h2><div class="card"><p class="err">${esc(mine.why)}<span class="label">you are on call as ${esc(mine.roles.join(", "))}</span></p>
+      <p><a href="#/reach">Change or test how you are reached</a></p></div>` : "") +
+    (others.length ? `<details id="others-reach" class="card"${othersOpen ? " open" : ""}><summary>A page to ${others.length === 1 ? "1 other person" : `${others.length} others`} on call might not arrive</summary>${others.join("")}</details>` : "");
+}
+/* What was last heard goes up at once, and what is heard now takes its place. The list stays open once it was opened. */
+function onCallWarning(viewer) {
+  const show = () => {
+    const d = document.getElementById("on-call");
+    if (!d) return;
+    d.innerHTML = mightNotArrive(whoIsOn.rows, whoIsOn.viewer);
+    const others = document.getElementById("others-reach");
+    if (others) others.ontoggle = () => { othersOpen = others.open; };
+  };
+  show();
+  api("/api/on-call").then(rows => { whoIsOn = {rows, viewer}; show(); }).catch(() => {});
 }

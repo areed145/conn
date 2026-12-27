@@ -500,7 +500,7 @@ def test_a_page_that_loads_late_isnt_drawn_over_the_case_opened_since(left: str)
       location.hash = "#/case/7"; await route(); const html = main.innerHTML;
       answer.forEach(f => f()); await leaving; return [answer.length > 0, html.includes("Freezer"), main.innerHTML === html];
     """
-    assert case_page("null", then=go, more='let lastOnCall = "";' + views + command) == [True, True, True]
+    assert case_page("null", then=go, more=views + command) == [True, True, True]
 
 
 def answering(steps: str) -> Any:
