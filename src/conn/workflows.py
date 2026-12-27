@@ -137,6 +137,13 @@ def filled(p: Row, was: Row | None, title: str, who: str, sla: str, late: str) -
     return out
 
 
+def not_done(p: Row, command: Row) -> str:
+    """Where a case goes when Helm doesn't do what a step asked for."""
+    to = command.get("otherwise")
+    named = next((title_of(s) for s in steps_of(p) if s["name"] == to), to)
+    return f"Refused, or not seen to work: goes to {named}" if to else "Refused, or not seen to work: a person does it by hand"
+
+
 def step_says(p: Row, i: int, mark: str = "") -> Text:
     """One step as the picture has it."""
     s = steps_of(p)[i]
@@ -144,9 +151,12 @@ def step_says(p: Row, i: int, mark: str = "") -> Text:
     facts = [who_says(p, s, i), time_says(p, s)]
     facts += ["fills in a form"] if s.get("form") else []
     facts += ["says what they decided"] if s.get("decision") else []
+    facts += [f"asks Helm for {k.get('action')}"] if (k := s.get("command")) else []
     out.append("\n    " + " · ".join(facts), DIM)
     if late := late_says(p, s):
         out.append(f"\n    {late}", DIM)
+    if k:
+        out.append(f"\n    {not_done(p, k)}", DIM)
     return out
 
 

@@ -150,13 +150,36 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
     return components([x for rows in found for x in rows])
 
 
+ON_ITS_WAY = {"new", "pending", "running", "confirming"}
+
+
+def _asked(c: dict[str, Any]) -> dict[str, Any] | None:
+    """The command that the open step of a case asked Helm for, while nobody knows yet what comes of it. While the case is in
+    triage it is the one that accepting asks for, and its state is ``triage``: that step's own, or the next one's."""
+    task = next((t for t in c.get("tasks") or [] if t.get("state") in ("ready", "claimed")), None)
+    if task is None:
+        return None
+    k, state = task.get("command") or {}, None
+    if c.get("triage") == "pending":
+        steps = c.get("steps") or []
+        at = next((i for i, s in enumerate(steps) if s.get("name") == task.get("step")), None)
+        following = steps[at + 1].get("command") if at is not None and at + 1 < len(steps) else None
+        k, state = k or following or {}, "triage"
+        k = k | {"target": k.get("target") or next(iter(c.get("entities") or []), None)} if k else k
+    if not k or (state is None and k.get("state") not in ON_ITS_WAY):
+        return None
+    return {"task_id": task.get("id")} | {f: k.get(f) for f in ("id", "state", "action", "params", "target")} | (
+        {"state": state} if state else {}
+    )
+
+
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
     """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live values of
     what it is about, what Seer found when it looked into it (``investigation``), what earlier cases taught (``lessons``), the
     ``queues`` somebody holds, for handing a step on, where there is a Helm the ``things`` it is about, by name, to ask for a
-    command on, the ``others`` it can be part of while it waits for triage, and, while its site is quiet, which site that is
-    and when it was last heard (``no_news``). That says ``cut_off`` too when the site works the case and Dispatch can't reach
-    it, so nothing here can answer it."""
+    command on, the command its step ``asked`` Helm for while nobody knows what comes of it, the ``others`` it can be part of
+    while it waits for triage, and, while its site is quiet, which site that is and when it was last heard (``no_news``). That
+    says ``cut_off`` too when the site works the case and Dispatch can't reach it, so nothing here can answer it."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
@@ -178,10 +201,11 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
             return None
 
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
+    asked = _asked(c)
     timeline, state, quiet, (roles, could), looked, (learned, called) = await asyncio.gather(
         told(), live(n, c.get("entities") or [], errors), quiet_sites(n), asyncio.gather(queues(), rest()),
         investigation(n, case_id, errors),
-        asyncio.gather(lessons(n, case_id, errors), names(n, about)),
+        asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])])),
     )
     site = case_site(c)
     no_news = None
@@ -191,7 +215,7 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "lessons": learned,
             "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
-            "errors": errors}
+            "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
 
 
 async def others(n: Neighbors, c: dict[str, Any]) -> list[dict[str, Any]]:

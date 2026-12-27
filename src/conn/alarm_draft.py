@@ -64,13 +64,14 @@ def limit_of(d: Row) -> Row:
 
 
 def words_of(x: Row) -> Row:
-    """And back: the kind, the limit and how long, for the form."""
+    """And back: the kind, the limit and how long, for the form. On and off always hold: ``holds`` is a number's."""
     low = x.get("low") is not None
     limit = x["low"] if low else x.get("high")
     flips = x.get("holds") and limit == 0.5
     kind = ("off" if low else "on") if flips else "below" if low else "above"
     unheld = {"unheld": True} if x.get("holds") is False else {}
-    return {"kind": kind, "limit": limit, "holds": bool(x.get("holds")), **unheld, "lasting": x.get("on_delay") or "0min"}
+    return {"kind": kind, "limit": limit, "holds": bool(x.get("holds")) and not flips, **unheld,
+            "lasting": x.get("on_delay") or "0min"}
 
 
 def joined(d: Row) -> bool:

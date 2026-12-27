@@ -63,6 +63,16 @@ def test_a_workflow_reads_the_same_on_the_phone() -> None:
         assert [F.opens_it(p), F.spoken(p["name"]), ours] == their
 
 
+def test_a_step_that_asks_helm_says_so_and_where_a_no_leads() -> None:
+    asks = {"action": "climate.set_temperature", "otherwise": "visit"}
+    heat = {"name": "heat", "role": "ops", "command": asks}
+    p: dict[str, Any] = {"started_by": [], "steps": [heat, {"name": "visit", "title": "Drive out"}]}
+    said = F.step_says(p, 0).plain
+    assert "asks Helm for climate.set_temperature" in said and "Refused, or not seen to work: goes to Drive out" in said
+    del asks["otherwise"]
+    assert "a person does it by hand" in F.step_says(p, 0).plain and "Refused" not in F.step_says(p, 1).plain
+
+
 def test_a_step_keeps_what_the_form_does_not_show() -> None:
     got = F.filled(HOUSE, FIX, "Fix it", "role:ops", "1h", "")
     assert got == {"name": "fix_it", "form": FIX["form"], "decision": FIX["decision"], "role": "ops", "sla": "1h"}

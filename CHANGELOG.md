@@ -7,10 +7,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Shelve its alarm** and **Put the repair off** on a case on the phone (areed145/relay#54, areed145/relay#68). Shelving takes a time and a
-  reason, and putting off a day, a reason and the limits that hold until then. The case says until when, why and by whom, and can be taken
-  up again. An alarm a person made can be shelved on its own page too, when it is about something at Conn's own site. **Shelved and put off** (`#/aside`, and the `aside` panel) lists all of
-  it, and a handover shows it to the next person. It needs a Dispatch with `GET /shelved`.
+- **Shelve its alarm** and **Put the repair off** on a case on the phone (areed145/relay#54, areed145/relay#68). Shelving takes a time and
+  a reason, and putting off a day, a reason and the limits that hold until then. The case says until when, why and by whom, and can be
+  taken up again. An alarm a person made can be shelved on its own page too, when it is about something at Conn's own site. **Shelved and
+  put off** (`#/aside`, and the `aside` panel) lists all of it, and a handover shows it to the next person. It needs a Dispatch with `GET
+  /shelved`.
+- A case whose step asked Helm for a command by itself shows what it asks for, and one tap goes to say yes or no (areed145/relay#225). Doing it by
+  hand is still there, second. The terminal console says it too, and **How cases are worked** shows which steps ask for a command, and
+  where the case goes when it isn't done. `GET /api/case/{id}` has `asked`. It needs a Dispatch with such steps.
 - **Part of another** lists the other open cases to pick from, those that opened nearest in time first, on the phone and in the terminal
   (#77). It asked for the other case's id.
 - An alarm on a place, such as a room, offers the place's own modes when it is changed (#177).
@@ -115,11 +119,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- With sign-in on, only a person themselves can see how they are reached (#192). The shared token could read anybody's addresses with
+  `?viewer=`.
+- Signing out holds for the whole browser (#190). A console or page open in another tab went to sign in again by itself, and a provider
+  that still knew the person let them straight back in. Now it takes a tap on **Sign in**, and the provider is asked to see who it is.
 - A command that waits because somebody works on other equipment says which, on the phone and in the terminal, and so do the
   question and the button that lift the hold (#188). The phone called it *This thing and its parts*, so a person could have checked the
   wrong thing and freed what somebody was still working on.
+- An alarm that is switched between a number and on or off, or to another kind, and back keeps the time it had, on the phone and
+  in the terminal. One that is made a number no longer keeps a setting nobody sees (#52).
 - Changing an alarm whose limit says `"holds": false` keeps that (#70). It was left out, and Sigint takes a limit without it as true, so
   the alarm counted its delay another way than before.
+- An alarm on several conditions says in the terminal how long a number counts after it was read, as it does on the phone (#180). A
+  limit on its own counts until the next reading, so adding a condition changed that without a word.
 - What happened on a case names the step each line is about (#38). Two steps that ended with their case read as the same line, such
   as "cleared" twice. With a newer Dispatch it also says who had a step that someone else finished or handed off.
 - A case's steps in the terminal name who finished each one, not who took it first, and a case somebody declined or merged says so

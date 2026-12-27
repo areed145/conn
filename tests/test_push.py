@@ -435,7 +435,7 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
       const priority = () => "", steps = priority, stepForm = priority;
       const investigation = priority, impact = priority, decided = priority, decisionForm = priority, wireDecision = priority;
       const learned = priority, lookBack = priority, wireLookBack = priority, toLookBackOn = priority;
-      var toAsk = priority;  // commands.js, when it is there, has its own
+      var toAsk = priority, askedFor = priority;  // commands.js, when it is there, has its own
       const alerts = priority, values = priority, timeline = priority, errors = priority;
       let api = async () => ({{case: {{id: "7", title: "Freezer", state: "open", triage: "{triage}",
         data: {{response: "Look"}}}}}});
