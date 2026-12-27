@@ -318,9 +318,10 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await asked(alarms.modes(c.neighbors.as_person(who.token)))
 
     @app.get("/api/modes/things")
-    async def thing_modes(who: Looking) -> Any:
-        """The same of each thing with a mode of its own, such as a well in workover, by its Lattice id (``entity``)."""
-        return await asked(alarms.thing_modes(c.neighbors.as_person(who.token)))
+    async def thing_modes(who: Looking, entity: str | None = None, namespace: str | None = None) -> Any:
+        """The same of each thing with a mode of its own, such as a well in workover, by its Lattice id (``entity``). With
+        ``entity``, only of the one whose modes an alarm on that would go by: its own, or the nearest it is part of."""
+        return await asked(alarms.thing_modes(c.neighbors.as_person(who.token), entity, namespace))
 
     @app.get("/api/alarms")
     async def made(who: Looking) -> Any:

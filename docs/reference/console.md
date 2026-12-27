@@ -387,7 +387,9 @@ stays in the browser tab.
 ![An alarm on trial](../assets/screens/phone-alarm-trial.png){ width="320" }
 
 **Only in these modes** makes an alarm for some of the site's operating modes, such as motion inside while it is away. The names are the
-site's own, and are there once Relay has said which mode it is in; with none picked the alarm always counts. In any other mode what it
+site's own, and are there once Relay has said which mode it is in; with none picked the alarm always counts. A thing
+with modes of its own, such as a well that is producing or in workover, has them listed apart, and so has anything that is part of it:
+the form says whose they are. In any other mode what it
 finds is kept and nobody is told, and the alarm's page says it is held back. What still goes on when the mode changes is told then.
 
 ![An alarm for one operating mode](../assets/screens/phone-alarm-modes.png){ width="320" }

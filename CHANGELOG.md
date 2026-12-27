@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An alarm on a sensor offers the modes of what the sensor is part of, such as its well's *producing* and *workover*, and says whose
+  they are, on the phone and in the terminal (#149). It needs a Sigint with `GET /ops/modes/things?entity=`.
 - An alarm on a lock says **locked** and **unlocked**, one on a door **open** and **shut**, and one on a switch or a lamp **on** and
   **off** (#61), on the phone and in the terminal console. Which state of a lock is which goes by its tag, since a `lock.` and a
   `binary_sensor.` on one read the other way round. For alarms that are saved already it needs a Sigint that names their `tag`; with an

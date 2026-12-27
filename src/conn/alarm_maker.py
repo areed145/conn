@@ -141,6 +141,7 @@ class Maker(Paper["Row | None"]):
         self.server, self.draft, self.hears = server, draft, hears
         # Sigint goes by the thing's mode or its site's, whichever has all the names: both at once would hold nothing back
         self.own: list[str] = list(modes["own"])
+        self.whose = modes.get("whose")
         self.modes = list(dict.fromkeys([*modes["site"], *(m for m in draft.get("modes") or [] if m not in self.own)]))
         d = draft
         triggers = list(hears.get("triggers") or [])
@@ -196,7 +197,7 @@ class Maker(Paper["Row | None"]):
                 yield Static(id="joined", classes="note")
             yield Button("+ Add a condition, such as only when it's freezing outside", id="also", classes="more", compact=True)
             says = {
-                "own-modes": "Only in these of its own modes",
+                "own-modes": f"Only in these modes of {W.bare(self.whose)}" if self.whose else "Only in these of its own modes",
                 "modes": "Or in these of the site" if self.own else "Only in these modes",
             }
             for which, names in (("own-modes", self.own), ("modes", self.modes)):
@@ -541,16 +542,23 @@ def _row(r: Row, a: Row) -> Row:
 
 
 async def modes_for(server: Server, d: Row) -> Row:
-    """The operating modes of what a draft watches (``own``), and of its ``site``. The alarm can be made without."""
+    """The operating modes of what a draft watches (``own``), or of the nearest it is part of, named in ``whose``, and those of
+    its ``site``. The alarm can be made without."""
     of = [d.get(k) or {} for k in (("was", "watch", "thing") if D.joined(d) else ("watch", "thing", "was"))]
     out: Row = {"own": [], "site": []}
     with contextlib.suppress(Unreachable):
-        out["site"] = _modes(await server.get("/api/modes"), "site", d.get("site"))
-    with contextlib.suppress(Unreachable):
-        things = await server.get("/api/modes/things")
-        out["own"] = next((m for x in of if x.get("entity") and (m := _modes(things, "entity", x["entity"]))), [])
+        rows = await server.get("/api/modes")
+        out["site"] = next((_names(m) for m in rows if m.get("site") == d.get("site")), [])
+    ids = list(dict.fromkeys(str(x["entity"]) for x in of if x.get("entity")))
+    space = next(({"namespace": x["namespace"]} for x in of if x.get("namespace")), {})
+    for entity in ids:
+        with contextlib.suppress(Unreachable):
+            rows = await server.get("/api/modes/things", entity=entity, **space)
+            if near := next((m for m in rows if m.get("modes")), None):
+                whose = None if near.get("entity") in ids else near.get("name")
+                return out | {"own": _names(near), "whose": whose}
     return out
 
 
-def _modes(rows: list[Row], key: str, value: Any) -> list[str]:
-    return next(([str(x) for x in m.get("modes") or []] for m in rows if m.get(key) == value), [])
+def _names(m: Row) -> list[str]:
+    return [str(x) for x in m.get("modes") or []]
