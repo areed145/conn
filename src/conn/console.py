@@ -487,6 +487,9 @@ def _steps(c: Row) -> list[RenderableType]:
     if len(steps) < 2:  # there is only the one it is on
         return []
     latest = {t.get("step"): t for t in c.get("tasks") or []}  # a step that is worked again has a task for each time
+    ends = ("work.task.completed", "work.task.cancelled")
+    ended = {(m.get("data") or {}).get("task_id"): m.get("actor") for m in c.get("history") or [] if m.get("kind") in ends}
+    answered = c.get("triage") if c.get("triage") in ("declined", "merged") else None  # its first step ended with it, unfinished
     out: list[RenderableType] = [Text(""), heading("Steps")]
     if c.get("about"):
         out.append(dim(c["about"]))
@@ -497,8 +500,13 @@ def _steps(c: Row) -> list[RenderableType]:
         t = latest.get(s.get("name")) or {}
         title = str(s.get("title") or str(s.get("name")).replace("_", " ").replace("-", " ").capitalize())
         when = clock(t.get("updated"))
+        by = ended.get(t.get("id")) or t.get("assignee")  # whoever ended it may not be who took it
         if t.get("state") == "done":
-            mark, says, style = Text("✓", style=GOOD), ", ".join(x for x in (t.get("assignee"), when) if x), DIM
+            mark, says, style = Text("✓", style=GOOD), ", ".join(x for x in (by, when) if x), DIM
+        elif t.get("state") == "cancelled" and answered and s is steps[0]:  # a later one was only dropped
+            who = ended.get(t.get("id"))
+            says = ", ".join(x for x in (f"{answered} by {who}" if who else answered, when) if x)
+            mark, style = Text("✓", style=GOOD), DIM
         elif t.get("state") == "cancelled":
             mark, says, style = Text("–", style=DIM), "not done", DIM
         elif t:

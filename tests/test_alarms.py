@@ -120,6 +120,12 @@ def test_the_modes_an_alarm_can_apply_in(c: TestClient, owners: Owners) -> None:
     well = lake | {"entity": "lt-gl12", "mode": "workover", "modes": ["producing", "workover"]}
     owners.answers["GET", "sigint/ops/modes/things"] = httpx.Response(200, json=[well])
     assert c.get("/api/modes/things").json() == [well]
+    assert c.get("/api/modes/things?entity=lt-gl12").json() == [well]
+    assert c.get("/api/modes/things?entity=lt-casing").json() == []  # an older Sigint, which can't tell the nearest
+    near = well | {"name": "GL-12"}
+    owners.answers["GET", "sigint/ops/modes/things"] = httpx.Response(200, json=[near])
+    assert c.get("/api/modes/things?entity=lt-casing&namespace=wells").json() == [near]
+    assert owners.calls[-1][2] == {"entity": "lt-casing", "namespace": "wells"}
     owners.answers["GET", "sigint/ops/modes"] = httpx.Response(500)
     assert c.get("/api/modes").status_code >= 500
 
@@ -224,9 +230,20 @@ def test_the_form_offers_a_things_own_modes_apart_from_its_sites() -> None:
     site = {"site": "field", "mode": "home", "modes": ["home", "shut"]}
     watches = [DRAFT | {"watch": None, "thing": {"entity": "lt-gl12"}}, DRAFT | {"watch": {"entity": "lt-gl12"}}]
     watches.append(DRAFT | {"watch": {"entity": "lt-casing"}, "thing": {"entity": "lt-gl12"}})
+    ask = f"async id => id === 'lt-gl12' ? [{json.dumps(well)}] : []"
     for d in watches:
-        assert js(f"ownModes({json.dumps(d)}, [{json.dumps(well)}])") == well
-    assert js(f"ownModes({json.dumps(DRAFT)}, [{json.dumps(well | {'entity': 'lt-other'})}])") is None
+        assert js(f"ownModes({json.dumps(d)}, {ask})") == well | {"whose": None}
+    assert js(f"ownModes({json.dumps(DRAFT)}, {ask})") is None
+    above = well | {"name": "field/GL-12"}  # it has none itself, and goes by the well it is part of
+    casing = {"watch": {"entity": "lt-casing"}, "thing": {"entity": "lt-casing", "namespace": "wells"}}
+    near = js(f"ownModes({json.dumps(DRAFT | casing)}, async (id, space) => space === 'wells' ? [{json.dumps(above)}] : [])")
+    assert near == above | {"whose": "field/GL-12"}
+    room = DRAFT | {"thing": None, "watch": {"place": "ha_area=lake/nursery"}, "was": {"place": "ha_area=lake/nursery"}}
+    of_it = js(f"ownModes({json.dumps(room)}, async id => id === 'ha_area=lake/nursery' ? [{json.dumps(above)}] : [])")
+    assert of_it == near  # an alarm on a place goes by the place's own
+    theirs = js(f"(globalThis.esc = String, modeField)({{}}, {json.dumps(site)}, {json.dumps(near)})")
+    assert "Of GL-12" in theirs and "Its own" not in theirs and "GL-12 is in mode workover now" in theirs
+    assert "Pick GL-12's or the site's, not both." in theirs
 
     lists = json.dumps([well["modes"], site["modes"]])
     assert js(f"pressed(['home'], 'producing', {lists})") == ["producing"]  # both would hold nothing back

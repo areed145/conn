@@ -95,10 +95,13 @@ async def modes(n: Neighbors) -> Any:
         raise
 
 
-async def thing_modes(n: Neighbors) -> Any:
-    """The same of each thing with a mode of its own, such as a well in workover. None from a Sigint older than those."""
+async def thing_modes(n: Neighbors, entity: str | None, namespace: str | None) -> Any:
+    """The same of each thing with a mode of its own, such as a well in workover, or only of the one an alarm on ``entity`` goes
+    by: its own, or that of the nearest it is part of, with its ``name``. None from a Sigint older than those."""
     try:
-        return await n.get("sigint", "/ops/modes/things")
+        rows = await n.get("sigint", "/ops/modes/things", entity=entity, namespace=namespace)
+        # a Sigint that can't tell the nearest gives them all, without names
+        return rows if entity is None else [m for m in rows if m.get("name") or m.get("entity") == entity]
     except NeighborError as e:
         if e.status == 404:
             return []
