@@ -241,6 +241,38 @@ def test_a_value_is_asked_for_within_what_helm_said() -> None:
         "Heat to <b>65</b>, Cool to <b>76</b>", "Temperature <b>72</b>", "<b>on</b>"]  # fmt: skip
 
 
+def test_a_command_asked_for_from_a_case_carries_the_case(phone: TestClient, fake: Fake) -> None:
+    v = phone.get("/api/case/case_9").json()
+    assert [t["id"] for t in v["things"]] == v["case"]["entities"]
+    ask = {"action": "valve.open_valve", "case_id": "case_9"}
+    assert act(phone, "request_command", "ent_VALVE", **ask).status_code == 200
+    assert fake.calls[-1][:3] == ("helm", "POST", "/commands")
+    assert {k: fake.calls[-1][3][k] for k in ("case_id", "correlation")} == {"case_id": "case_9", "correlation": "m_open"}
+    sent = [c for c in fake.calls if c[1] == "POST"]
+    assert act(phone, "request_command", "ent_VALVE", **ask | {"case_id": "nope"}).status_code == 404
+    assert [c for c in fake.calls if c[1] == "POST"] == sent  # nobody knows that case
+    fake.down.add("dispatch")
+    assert act(phone, "request_command", "ent_VALVE", **ask).status_code == 200  # an open case's valve can't wait for Dispatch
+    assert fake.calls[-1][3]["case_id"] == "case_9" and "correlation" not in fake.calls[-1][3]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_case_links_to_what_can_be_asked_and_the_command_says_which_case() -> None:
+    script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
+    const esc = String, document = {querySelectorAll: () => []}, location = {}, sent = [];
+    let acting = false, turn = 0;
+    const api = async (path, {body}) => { sent.push(JSON.parse(body).fields); return {id: "cmd_1", state: "pending"}; };
+    (async () => {
+      await ask("lt-1", {action: "light.turn_on"}, "", {}, "case_9");
+      await ask("lt-1", {action: "light.turn_on"}, "");
+      console.log(JSON.stringify([toAsk([], "case_9"), toAsk(undefined, "case_9"), toAsk([{id: "lt-1", name: null}], "case 9"),
+        sent.map(x => x.case_id ?? null)]));
+    })();"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    none, missing, one, cases = json.loads(out.stdout)
+    assert (none, missing, cases) == ("", "", ["case_9", None]) and 'href="#/thing/lt-1/case%209">lt-1</a>' in one
+
+
 def test_a_person_asks_for_a_command(phone: TestClient, fake: Fake) -> None:
     assert act(phone, "request_command", "ent_VALVE").status_code == 422
     assert act(phone, "request_command", "", action="valve.open_valve").status_code == 422

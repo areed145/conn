@@ -24,14 +24,15 @@ from rich.text import Text
 from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Vertical, VerticalScroll
 from textual.content import Content
+from textual.css.query import NoMatches
 from textual.screen import ModalScreen
 from textual.theme import Theme
 from textual.widget import Widget
-from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static, TabbedContent, TabPane
+from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedContent, TabPane
 
-from . import alarm_maker, alarms_tab, workflows
+from . import alarm_maker, alarms_tab, asking, holding, workflows
 from . import console as C
 from .alarm_words import upper
 from .console import (
@@ -51,11 +52,13 @@ from .console import (
     Server,
     Unreachable,
 )
+from .forms import Ask
+from .layout import Kept, Reading, Shelf
 from .panels import cut_off
 from .story import Story
 from .switcher import Switching
 from .tabs import ALARMS, JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
-from .trends import Pick, Reading, Shelf, TrendsPane
+from .trends import Pick, TrendsPane
 
 THEME = Theme(
     name="areed145-dark",
@@ -149,7 +152,8 @@ LEARNED = [
 APPROVALS = {"approve_command", "reject_command", "cancel_command", "request_command", "hold", "lift_hold"}
 
 
-def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: set[str], explains: bool = True) -> str:
+def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: set[str], explains: bool = True,
+             asks: bool = True) -> str:  # fmt: skip
     """The keys, and under each tab only the ones this console offers there."""
     where = {
         "triage": ("Cases", "a case to triage"), "cases": ("Cases", "any case"),
@@ -172,6 +176,8 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
         out.append(f"[b]Cases[/], any time\n       [b]{BIG.key}[/] say which cases are big")
     if "places" in tabs:
         out.append("[b]Places[/]\n       [b]→[/] open, [b]←[/] close, or [b]enter[/]")
+        if asks:
+            out[-1] += ", [b]a[/] ask for a command"
         if TRENDS in tabs:
             out[-1] += ", [b]c[/] chart it in Trends"
     if "alarms" in tabs and "change_alarm" in allowed:
@@ -179,7 +185,7 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
                    "\n       [b]u[/] undo the change, [b]l[/] another week of a trial, [b]x[/] remove")
     if TRENDS in tabs:
         out.append("[b]Trends[/], a panel\n       [b]a[/] add, [b]x[/] remove, [b]<[/] [b]>[/] move it, [b]enter[/] large,"
-                   "\n       [b]t[/] an hour, a day or a week")
+                   "\n       [b]space[/] chart its next reading, [b]p[/] pin that one, [b]t[/] an hour, a day or a week")
     if "system" in tabs:
         out.append("[b]System[/], a piece\n       [b]o[/] open its own console")
     return HELP.replace("ROWS", "\n".join(out))
@@ -276,64 +282,6 @@ class Help(ModalScreen[None]):
         self.close()
 
 
-class Ask(ModalScreen["dict[str, str] | None"]):
-    """A question before anything is sent: what will happen to what, and what the owner needs to know. Gives the typed
-    fields, or None when the person thinks better of it."""
-
-    DEFAULT_CSS = f"""
-    Ask {{ align: center middle; background: {CANVAS} 60%; }}
-    Ask > VerticalScroll {{ width: 64; max-width: 96%; height: auto; max-height: 96%; padding: 1 2; background: {PANEL};
-                            border: round {ACCENT}; }}
-    Ask Input {{ border: round {LINE}; background: {CANVAS}; }}
-    Ask Input:focus {{ border: round {ACCENT}; }}
-    Ask #what {{ color: {DIM}; margin-bottom: 1; }}
-    Ask #missing {{ color: {BAD}; height: auto; }}
-    Ask Horizontal {{ height: auto; margin-top: 1; }}
-    Ask Button {{ margin-right: 2; min-width: 12; }}
-    """
-    BINDINGS = [Binding("escape", "cancel", "cancel")]
-
-    def __init__(self, question: str, about: str, send: str, fields: list[tuple[str, str, bool]],
-                 now: dict[str, str] | None = None) -> None:
-        super().__init__()
-        self.question, self.about, self.send = question, about, send
-        self.fields = fields  # name, hint, whether it is needed
-        self.now = now or {}  # what a field says already
-
-    def compose(self) -> ComposeResult:
-        with VerticalScroll(can_focus=False):
-            yield Static(Text(self.question, style=f"bold {INK}"))
-            yield Static(Text(self.about), id="what")
-            for i, (name, hint, _) in enumerate(self.fields):
-                if len(self.fields) > 1 or name not in hint:
-                    yield Label(Text(name.replace("_", " "), style=DIM))
-                yield Input(self.now.get(name, ""), placeholder=hint, id=f"field-{i}")
-            yield Static(id="missing")
-            with Horizontal():
-                yield Button(Text(self.send.capitalize()), variant="primary", id="send")
-                yield Button("Cancel", id="cancel")
-
-    def on_mount(self) -> None:
-        self.query(Input if self.fields else Button).first().focus()
-
-    @on(Input.Submitted)
-    @on(Button.Pressed, "#send")
-    def _send(self) -> None:
-        if not self.is_current:  # a second Enter, waiting behind the one that sent it
-            return
-        got = {name: self.query_one(f"#field-{i}", Input).value.strip() for i, (name, _, _) in enumerate(self.fields)}
-        missing = [name for name, _, needed in self.fields if needed and not got[name]]
-        if missing:
-            self.query_one("#missing", Static).update(Text(f"fill in: {', '.join(missing)}"))
-            return
-        self.dismiss({k: v for k, v in got.items() if v})
-
-    @on(Button.Pressed, "#cancel")
-    def action_cancel(self) -> None:
-        if self.is_current:
-            self.dismiss(None)
-
-
 class Rows(DataTable[Any]):
     """A panel's table."""
 
@@ -364,6 +312,7 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
     if "health" in tab.panels:
         keys.append(Binding("o", "app.open_piece", "open"))
     if name == "places":
+        keys.append(Binding("a", "app.command", "ask for"))
         keys.append(Binding("c", "app.chart", "chart"))
     if name in ("cases", "alerts"):
         keys.append(Binding("y", "app.explain", "why"))
@@ -557,23 +506,29 @@ class ConnConsole(Switching[None]):
         self.ids[TRENDS] = TRENDS
         shelf = Shelf(self.server.url, self.is_web, lambda url: self.open_url(url, new_tab=False))
         self.trends = TrendsPane(f"{i} Trends" if i < 10 else "Trends", self.server, shelf, info.get("trends") or [], TRENDS)
+        if {"save_alarm", "save_recipient"} <= self.allowed:
+            self.trends.start_alarm = lambda reading: self._make(None, reading)
         await tabs.add_pane(self.trends)
 
     @work(exclusive=True, group="poll")
     async def poll(self, now: bool = False) -> None:
         """Read the current tab now and then every few seconds, and sooner when Conn says it changed."""
-        while True:
-            if self.tab == TRENDS and self.trends:
-                await self.trends.read()
-                self._summary()
-            elif now or self.tab != HOME:  # Home was read with the panels
-                await self._read(self.tab)
-            now = True
-            for _ in range(int(self.every)):
-                await asyncio.sleep(1)
-                here = self.layout[self.tab].panels if self.tab in self.layout else ()
-                if self.stale and (self.tab == HOME or self.stale & set(here)):
-                    break
+        try:
+            while True:
+                if self.tab == TRENDS and self.trends:
+                    await self.trends.read()
+                    self._summary()
+                elif now or self.tab != HOME:  # Home was read with the panels
+                    await self._read(self.tab)
+                now = True
+                for _ in range(int(self.every)):
+                    await asyncio.sleep(1)
+                    here = self.layout[self.tab].panels if self.tab in self.layout else ()
+                    if self.stale and (self.tab == HOME or self.stale & set(here)):
+                        break
+        except NoMatches:
+            if self.is_running:
+                raise  # else the console is closing: its widgets go first, and then this
 
     async def _read(self, name: str) -> None:
         try:
@@ -770,6 +725,8 @@ class ConnConsole(Switching[None]):
             return self._act_on(str(parameters[0])) is not None
         if action == "workflows":
             return "cases" in self.tabs and self.tab in ("cases", "alarms")
+        if action == "command":
+            return self._thing() is not None
         if action == "explain":
             return self._alert_of(self._line()) is not None
         if action == "big_cases":
@@ -814,6 +771,15 @@ class ConnConsole(Switching[None]):
             else:
                 self._send(action, target, ({"result": _typed(row, got)} if form else {}) | ({"decision": made} if made else {}))
 
+        if name == "lift_hold":
+            who = str(self.info.get("person") or self.server.viewer or self.info.get("viewer") or "")
+
+            def lifts(got: dict[str, str] | None) -> None:
+                if got is not None:
+                    self._send(action, target, holding.lifted(row, who, got))
+
+            self.push_screen(holding.lift(row, who, str(row.get("what") or "")), lifts)
+            return
         options = [f"{i} {o}" for i, o in enumerate((asked or {}).get("options") or [], 1)]  # a line each: a phone is narrow
         self.push_screen(Ask(action.question, "\n".join([title_of(row), *options]), action.says, fields + form), answered)
 
@@ -1000,7 +966,7 @@ class ConnConsole(Switching[None]):
                 draft = await alarm_maker.new_draft(server, on["tag"], await server.get("/api/readings", **on["where"]))
             elif draft is None:
                 pick = Pick(server, title="What should the alarm watch?")
-                if (got := await self.push_screen_wait(pick)) is None:
+                if not isinstance(got := await self.push_screen_wait(pick), Reading):
                     return
                 draft = await alarm_maker.new_draft(server, got.tag, pick.where)
             site = {"site": draft["site"]} if draft.get("site") else {}
@@ -1155,12 +1121,27 @@ class ConnConsole(Switching[None]):
     def _toggle_place(self, ev: DataTable.RowSelected) -> None:
         self.action_open_place(key=ev.row_key.value or "")  # the cursor may have moved on
 
-    def action_chart(self) -> None:
-        """Put one of the highlighted thing's readings on a panel in Trends."""
-        if (line := self._line()) and (found := line.row.get("id") or line.row.get("entity")) and self.trends:
-            self.push_screen(Pick(self.server, str(found), "Which reading to chart?"), self._charted)
+    def _thing(self) -> str | None:
+        line = self._line() if self.tab == "places" else None
+        return asking.offered(self.info, self.allowed, line.row if line else None)
 
-    def _charted(self, got: Reading | None) -> None:
+    @work(group="act")
+    async def action_command(self) -> None:
+        """Ask for a command on the highlighted thing, and follow it."""
+        target, line = self._thing(), self._line()
+        if target is None or line is None or len(self.screen_stack) > 1:
+            return
+        name = str(line.row.get("name") or target)
+        if (got := await self.push_screen_wait(asking.EntityCommands(self.server, target, name, self.allowed))) is not None:
+            await self.push_screen_wait(asking.Followed(self.server, got, self.allowed))
+            self.poll(now=True)
+
+    def action_chart(self) -> None:
+        """Put the highlighted thing, or one of its readings, on a panel in Trends."""
+        if (line := self._line()) and (found := line.row.get("id") or line.row.get("entity")) and self.trends:
+            self.push_screen(Pick(self.server, str(found), "A panel about what?", whole=True), self._charted)
+
+    def _charted(self, got: Kept | None) -> None:
         if got and self.trends:
             self.trends.add(got)  # before the tab is there, so that it knows where the focus goes
             self.action_tab(TRENDS)
@@ -1172,7 +1153,10 @@ class ConnConsole(Switching[None]):
         self._base("#home-page" if self.tab == HOME else f"#{self.ids[self.tab]}-rows", Widget).focus()
 
     def action_tab(self, name: str) -> None:
-        self._base("#tabs", TabbedContent).active = self.ids[name]
+        tabs = self._base("#tabs", TabbedContent)
+        if tabs.active != self.ids[name]:  # hidden with the focus in it, a tab can take the screen back when its focus moves on
+            tabs.screen.set_focus(None)
+        tabs.active = self.ids[name]
         self._focus()
 
     def action_look(self, name: str) -> None:
@@ -1202,14 +1186,15 @@ class ConnConsole(Switching[None]):
     def action_refresh(self) -> None:
         self.say("refreshing")
         if self.trends:
-            self.trends.next_at = 0.0
+            self.trends.next_at = self.trends.things_at = 0.0
         if self.info:
             self.poll(now=True)
         elif self.tabs == [HOME]:  # not while the tabs are being added
             self.start()
 
     def action_help(self) -> None:
-        self.push_screen(Help(help_for(self.tabs, self._offered, self.allowed, self.trends is not None)))
+        asks = asking.offered(self.info, self.allowed, {"id": "any"}) is not None
+        self.push_screen(Help(help_for(self.tabs, self._offered, self.allowed, self.trends is not None, asks)))
 
     def action_filter(self) -> None:
         box = self._base("#filter", Input)

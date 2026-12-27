@@ -16,12 +16,15 @@ from textual.events import DescendantFocus
 from textual.pilot import Pilot
 from textual.widgets import OptionList, Static
 
+from conn.about import AboutLarge, AboutPanel
 from conn.app import Conn, create_app
 from conn.chart import chart, exact, number, onoff, past
-from conn.console import Server
+from conn.console import Server, Unreachable
+from conn.layout import KEPT, MOST, About, Layout, Reading
 from conn.neighbors import Neighbors
 from conn.settings import Config
-from conn.trends import KEPT, MOST, Large, Layout, Pick, Reading, Trend, TrendsPane
+from conn.trend import Large, Trend
+from conn.trends import Pick, TrendsPane
 from conn.tui import ConnConsole
 
 NOW = datetime(2026, 12, 26, 20, tzinfo=UTC)
@@ -55,12 +58,36 @@ READINGS = {
 }  # fmt: skip
 
 
+LIMITS = {"by": "limits", "held": None}
+
+
+def thing(entity: str, stands: dict[str, str]) -> dict[str, Any]:
+    """What Sigint says of a thing. The freezer has a limit, and nothing watches the bedroom."""
+    if entity not in READINGS:
+        return {"entity": None, "name": None, "kind": None, "readings": [], "note": f"Lattice has no {entity}"}
+    name = READINGS[entity]["name"].partition("/")[2]
+    rows = []
+    for r in READINGS[entity]["readings"]:
+        s = stands.get(r["tag"])
+        alert = {"id": "e1", "severity": "warning", "state": "open", "start": NOW.isoformat(), "summary": "The freezer is warm"}
+        rows.append({
+            "tag": r["tag"], "role": r["role"], "label": r["role"], "unit": r["unit"], "entity": entity, "thing": name,
+            "now": r["now"], "at": NOW.isoformat(), "states": ["shut", "open"] if r["role"] == "door" else None,
+            "moved": None, "stands": s, "alert": alert if s == "alert" else None,
+            "watched": [LIMITS] if r["tag"] == FREEZER else [], "limits": [WARM] if r["tag"] == FREEZER else []})  # fmt: skip
+    return {"entity": entity, "name": name, "kind": "device", "readings": rows, "note": None}
+
+
 class House:
     """Sigint and Lattice with a freezer, a room and its door."""
 
     def __init__(self) -> None:
         self.asked: list[httpx.QueryParams] = []
         self.history: httpx.Response | None = None
+        self.things_asked: list[httpx.QueryParams] = []
+        self.things: httpx.Response | None = None
+        self.stands: dict[str, str] = {}  # by tag
+        self.old = False  # a Sigint without GET /ops/things
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         host, path, q = req.url.host, req.url.path, req.url.params
@@ -71,6 +98,13 @@ class House:
             return self.history or httpx.Response(200, json={
                 "since": SINCE.isoformat(), "until": NOW.isoformat(), "note": None,
                 "tags": [PAST.get(t, row(t)) for t in q.get_list("tag")]})  # fmt: skip
+        if (host, path) == ("sigint", "/ops/things"):
+            if self.old:
+                return httpx.Response(404, json={"detail": "Not Found"})
+            self.things_asked.append(q)
+            return self.things or httpx.Response(200, json={
+                "at": NOW.isoformat(), "note": None,
+                "things": [thing(i, self.stands) for i in q.get_list("entity")]})  # fmt: skip
         if (host, path) == ("sigint", "/ops/readings"):
             return httpx.Response(200, json=READINGS[q["entity"]])
         if (host, path) == ("lattice", "/api"):
@@ -128,13 +162,18 @@ async def until(p: Pilot[Any], what: Any) -> None:
 
 
 def names(app: ConnConsole) -> list[str]:
-    return [t.reading.name for t in app.screen_stack[0].query(Trend)]
+    return [t.about.name if isinstance(t, AboutPanel) else t.reading.name for t in app.screen_stack[0].query(Trend)]
 
 
 def ready(app: ConnConsole, n: int) -> Any:
     def is_so() -> bool:
         found = list(app.screen_stack[0].query(Trend))
-        return len(found) == n and all(t.row is not None and "reading its past" not in says(t) for t in found)
+        some = [t.thing if isinstance(t, AboutPanel) else t.row for t in found]
+        if len(found) != n or any(x is None for x in some):
+            return False
+        # what a panel has is drawn a moment after it is there
+        early = ("reading its past", "reading what is in it")
+        return all(said.strip() and not any(e in said for e in early) for said in map(says, found))
 
     return is_so
 
@@ -175,25 +214,28 @@ async def test_a_reading_is_found_by_its_things_name(console: Any, tmp_path: Pat
         await p.press("enter")
         await until(p, lambda: isinstance(app.focused, OptionList))
         await p.press("enter")
-        await until(p, lambda: app.screen.query_one(OptionList).option_count == 2)
-        await p.press("down", "enter")
+        await until(p, lambda: app.screen.query_one(OptionList).option_count == 3)  # all of it, and its two readings
+        await p.press("down", "down", "enter")
         await until(p, ready(app, 1))
         assert names(app) == ["Bedroom temperature"]
-        # a thing with one reading needs no second choice
+        # a thing with one reading needs no second choice, and is a panel about the thing
         await p.press("a", *"freezer")
         await until(p, lambda: isinstance(app.screen, Pick) and app.screen.query_one(OptionList).option_count == 1)
         await p.press("down", "enter")
         await until(p, ready(app, 2))
-        assert names(app)[1] == "Chest Freezer temperature"
+        assert names(app)[1] == "Chest Freezer"
     kept = json.loads((tmp_path / "conn" / "trends.json").read_text())["http://conn"]
-    assert kept["panels"] == [[ROOM, "Bedroom temperature", "°F"], [FREEZER, "Chest Freezer temperature", "°F"]]
+    assert kept["panels"] == [[ROOM, "Bedroom temperature", "°F"], ["", "Chest Freezer", {"thing": "lt-1", "in": "home"}]]
 
 
 async def test_a_thing_with_no_reading_leaves_the_others_to_pick(console: Any) -> None:
+    """Where one reading is asked for, as for an alarm."""
     app = console()
     async with app.run_test(size=(120, 45)) as p:
         await until(p, lambda: app.tab == "trends")
-        await p.press("a", *"garage")
+        app.push_screen(Pick(app.server))
+        await until(p, lambda: isinstance(app.screen, Pick))
+        await p.press(*"garage")
         await until(p, lambda: isinstance(app.screen, Pick) and app.screen.query_one(OptionList).option_count == 1)
         await p.press("enter", "enter")
         await until(p, lambda: "Garage has no reading of its own" in says(app.screen.query_one("#says", Static)))
@@ -245,7 +287,7 @@ async def test_a_thing_in_places_goes_to_trends(console: Any) -> None:
         await until(p, lambda: app.tab == "places" and app.query_one("#places-rows").row_count)  # type: ignore[attr-defined]
         await p.press("c")
         await until(p, ready(app, 1))
-        assert app.tab == "trends" and names(app) == ["Chest Freezer temperature"]
+        assert app.tab == "trends" and names(app) == ["Chest Freezer"]
 
 
 async def test_the_one_added_from_places_has_the_focus(console: Any) -> None:
@@ -254,9 +296,9 @@ async def test_the_one_added_from_places_has_the_focus(console: Any) -> None:
         await until(p, lambda: app.tab == "places" and app.query_one("#places-rows").row_count)  # type: ignore[attr-defined]
         await p.press("c")
         await until(p, ready(app, 3))
-        await until(p, lambda: app.trends.current and app.trends.current.reading.tag == FREEZER)
+        await until(p, lambda: app.trends.current and app.trends.current.tag == FREEZER)
         await p.pause(0.3)  # and it stays there
-        assert app.trends.current.reading.tag == FREEZER
+        assert app.trends.current.tag == FREEZER
 
 
 async def test_the_new_one_gets_the_focus_whatever_comes_late(console: Any, monkeypatch: Any) -> None:
@@ -276,7 +318,7 @@ async def test_the_new_one_gets_the_focus_whatever_comes_late(console: Any, monk
         await p.press("c")
         await until(p, ready(app, 3))
         await p.pause(0.3)
-        assert app.trends.current and app.trends.current.reading.tag == FREEZER
+        assert app.trends.current and app.trends.current.tag == FREEZER
 
 
 async def test_tab_moves_on_after_the_tab_was_shown_again(console: Any) -> None:
@@ -514,3 +556,229 @@ async def test_a_name_with_brackets_or_odd_spaces_is_kept_and_shown(console: Any
         assert app.query_one(Trend)._border_title.plain == "Tank [A]\u00a0[/b]"
         assert app.trends.chosen.text().isprintable()
         assert Layout.read(app.trends.chosen.text()) == app.trends.chosen
+
+
+# -- a panel about a thing --
+BEDROOM = {"entity": "lt-2", "name": "Bedroom"}
+
+
+def about(app: ConnConsole, i: int = 0) -> AboutPanel:
+    return list(app.screen_stack[0].query(AboutPanel))[i]
+
+
+async def look_again(p: Pilot[Any], app: Any) -> None:
+    n = app.trends.things_at
+    await p.press("r")
+    await until(p, lambda: app.trends.things_at > n)
+
+
+async def test_a_thing_lists_its_readings_and_charts_one(console: Any, house: House) -> None:
+    app = console(trends=[{"entity": "lt-1", "name": "Chest Freezer"}, BEDROOM, ALL[2]])
+    async with app.run_test(size=(140, 45)) as p:
+        await until(p, ready(app, 3))
+        assert [q.get_list("entity") for q in house.things_asked] == [["lt-1", "lt-2"]]  # both in one
+        freezer, room = says(about(app)), says(about(app, 1))
+        assert "▸● Temperature  20 °F  above 15" in freezer and str(about(app).border_subtitle) == "all watched"
+        assert "▸○ Door" in room and "shut" in room and "70.5 °F" in room and "not watched" in room
+        assert str(about(app, 1).border_subtitle) == "nothing watches it"
+        assert any("\u2801" <= c <= "\u28ff" for c in freezer)
+        assert set(house.asked[-1].get_list("tag")) == {FREEZER, DOOR}  # what is charted, each once
+
+
+async def test_space_charts_the_next_and_p_pins_it(console: Any, house: House) -> None:
+    app = console(trends=[BEDROOM])
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, ready(app, 1))
+        await p.press("space")
+        await until(p, lambda: about(app).tag == ROOM and ROOM in app.trends._tags and "reading its past" not in says(about(app)))
+        assert house.asked[-1].get_list("tag") == [ROOM] and len(house.things_asked) == 1
+        await p.press("p")
+        await until(p, lambda: "Door" not in says(about(app)) and "pinned" in str(about(app).border_subtitle))
+    again = console(trends=[BEDROOM])
+    async with again.run_test(size=(120, 40)) as p:
+        await until(p, ready(again, 1))
+        assert again.trends.chosen.panels == [About("lt-2", "Bedroom", None, (ROOM,))]
+        assert "Door" not in says(about(again))
+        await p.press("p")
+        await until(p, lambda: "Door" in says(about(again)))
+
+
+async def test_what_needs_a_look_is_charted_at_the_next_look(console: Any, house: House) -> None:
+    app = console(trends=[BEDROOM])
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, ready(app, 1))
+        assert about(app).tag == DOOR
+        house.stands = {ROOM: "alert"}
+        await look_again(p, app)
+        await until(p, lambda: about(app).tag == ROOM and "The freezer is warm, since" in str(about(app).border_subtitle))
+        assert app.trends.says()[0].startswith("1 with an alert, trends: 1 over")
+        await p.press("space")  # a person can still chart another
+        await look_again(p, app)
+        assert about(app).tag == DOOR
+
+
+async def test_a_pinned_panel_says_that_another_needs_a_look(console: Any, house: House) -> None:
+    app = console(trends=[BEDROOM])
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, ready(app, 1))
+        await p.press("p")  # the door
+        house.stands = {ROOM: "past"}
+        await look_again(p, app)
+        await until(p, lambda: "Temperature needs a look" in says(about(app)))
+        assert about(app).tag == DOOR and app.trends.says()[0].startswith("1 past its limit")
+
+
+async def test_the_large_one_has_every_reading_and_can_watch_one(console: Any, house: House) -> None:
+    app = console(trends=[BEDROOM])
+    async with app.run_test(size=(110, 40)) as p:
+        await until(p, ready(app, 1))
+        made: list[dict[str, Any]] = []
+        app.trends.start_alarm = made.append
+        await p.press("enter")
+        await until(p, lambda: isinstance(app.screen, AboutLarge))
+        await p.press("down")
+        one = app.screen.query_one("#about-one", Static)
+        await until(p, lambda: ROOM in says(one) and any("\u2801" <= c <= "\u28ff" for c in says(one)))
+        assert "nothing watches it" in says(one)
+        await p.press("p", "enter")
+        await until(p, lambda: not isinstance(app.screen, AboutLarge))
+        assert about(app).about.pins == (ROOM,) and about(app).tag == ROOM
+        await p.press("enter")
+        await until(p, lambda: isinstance(app.screen, AboutLarge))
+        await p.press("w")
+        await until(p, lambda: made)
+        assert made[0]["tag"] == ROOM and made[0]["where"] == {"entity": "lt-2"}
+
+
+async def test_an_older_sigint_still_draws_a_thing(console: Any, house: House) -> None:
+    house.old = True
+    app = console(trends=[BEDROOM, {"entity": "lt-3", "name": "Garage"}])
+    async with app.run_test(size=(140, 45)) as p:
+        await until(p, ready(app, 2))
+        text = says(about(app))
+        assert "Door" in text and "70.5 °F" in text and "watched" not in text + str(about(app).border_subtitle)
+        assert "nothing in it has a reading" in says(about(app, 1))
+        assert "too old" in app.trends.says()[0]
+
+
+@pytest.mark.parametrize("answer", [
+    httpx.Response(200, json={"things": []}),
+    httpx.Response(200, json={"things": [{"readings": [{"tag": 3}]}]}),
+    httpx.Response(502, json={"detail": "Lattice can't be read"}),
+])  # fmt: skip
+async def test_things_that_cant_be_read_leave_the_readings(console: Any, house: House, answer: httpx.Response) -> None:
+    house.things = answer
+    app = console(trends=[BEDROOM, ALL[1]])
+    async with app.run_test(size=(140, 45)) as p:
+        await until(p, ready(app, 2))
+        assert "70.5 °F" in says(list(app.query(Trend))[1])
+        assert app.trends.says()[1] and "trends:" not in app.trends.says()[0]
+        house.things = None  # and it comes back by itself
+        await look_again(p, app)
+        await until(p, lambda: "Door" in says(about(app)))
+
+
+async def test_a_thing_that_is_gone_says_so(console: Any) -> None:
+    app = console(trends=[{"entity": "lt-9", "name": "Old Shed"}])
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, ready(app, 1))
+        await until(p, lambda: "Lattice has no lt-9" in says(about(app)))
+        assert app.trends.says() == ("trends: 1 over the last day", "")  # and it isn't reading for ever
+        assert names(app) == ["Old Shed"]
+        await p.press("space", "p", "enter")  # nothing to do, and nothing breaks
+        await until(p, lambda: isinstance(app.screen, AboutLarge))
+        await p.press("p", "w", "escape")
+        await until(p, lambda: not isinstance(app.screen, AboutLarge))
+
+
+def test_a_layout_with_things_is_kept_and_read() -> None:
+    mine = Layout([About("lt-1", "Röom", "home", (ROOM, DOOR)), Reading(FREEZER, "Freezer", "°F"), About("lt-2", "B")], "7D")
+    assert Layout.read(mine.text()) == mine and mine.text().isascii()
+    # one from before there were panels about a thing
+    old = '{"span": "1D", "panels": [["lake/sensor.room", "Bedroom temperature", "\u00b0F"]]}'
+    assert Layout.read(old) == Layout([Reading(ROOM, "Bedroom temperature", "°F")])
+    assert Layout.read('{"panels": [["", "x", {"name": "x"}]]}') is None
+    # a Conn from before them leaves out rows with no tag, and has the readings still
+    import json
+
+    assert [r[0] for r in json.loads(mine.text())["panels"]] == ["", FREEZER, ""]
+
+
+def test_the_config_names_a_thing_or_a_reading() -> None:
+    from pydantic import ValidationError
+
+    for bad in ({"name": "x"}, {"name": "x", "tag": ROOM, "entity": "lt-1"}):
+        with pytest.raises(ValidationError, match="either an entity or a tag"):
+            Config.model_validate({"trends": [bad]})
+
+
+def reading(tag: str, **kw: Any) -> dict[str, Any]:
+    return {"tag": tag, "label": tag, "now": 1.0, "unit": None, "states": None, "watched": [], "limits": [], "stands": None} | kw
+
+
+def test_what_matters_most_comes_first() -> None:
+    from conn.about import charted, how, listed
+
+    rows = [reading("a"), reading("b", watched=[LIMITS]), reading("c", stands="moved"), reading("d", stands="past"),
+            reading("e", watched=[{"by": "silent", "held": "away"}])]  # fmt: skip
+    got = listed(About("x", "x"), rows)
+    assert [r["tag"] for r in got] == ["d", "c", "b", "a", "e"]  # one whose alarm is held back isn't watched now
+    assert how(rows[4]).plain == "silence, not in away"
+    assert (charted(got, None) or {})["tag"] == "d" and (charted(got, "a") or {})["tag"] == "a"
+    silent = [reading("a", now=None, watched=[LIMITS]), reading("b")]
+    assert (charted(silent, None) or {})["tag"] == "b"  # there is something to draw
+
+
+def test_names_go_before_how_it_is_watched_on_a_phone() -> None:
+    from conn.about import lines_of
+
+    rows = [reading("Chest Freezer Temperature"), reading("Chest Freezer Battery")]
+    assert [line.plain.rstrip() for line in lines_of(rows, 42)] == [
+        " ○ Chest Freezer Temperature  1", " ○ Chest Freezer Battery      1"]  # fmt: skip
+    assert "not watched" in lines_of(rows, 60)[0].plain
+
+
+async def test_one_that_isnt_pinned_can_be_charted_beside_the_pins(console: Any, house: House) -> None:
+    app = console(trends=[BEDROOM])
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, ready(app, 1))
+        await p.press("p", "enter")  # the door is pinned
+        await until(p, lambda: isinstance(app.screen, AboutLarge))
+        await p.press("down", "enter")
+        await until(p, lambda: not isinstance(app.screen, AboutLarge))
+        assert about(app).tag == ROOM and about(app).about.pins == (DOOR,)
+        assert "Door" in says(about(app)) and "Temperature" in says(about(app))
+        house.stands = {ROOM: "alert"}
+        await look_again(p, app)
+        assert about(app).tag == ROOM  # it is the one that needs a look
+        await p.press("p")  # now it is too
+        assert about(app).about.pins == (DOOR, ROOM)
+        await p.press("p")
+        assert about(app).about.pins == (DOOR,) and about(app).tag == DOOR
+
+
+async def test_a_part_of_a_large_thing_is_not_all_of_it(console: Any, house: House) -> None:
+    more = "there is more in it than is looked at here"
+    house.things = httpx.Response(200, json={"note": None, "things": [thing("lt-1", {}) | {"note": more}]})
+    app = console(trends=[{"entity": "lt-1", "name": "Chest Freezer"}])
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, ready(app, 1))
+        assert str(about(app).border_subtitle) == "1 of the first 1 watched"
+        await p.press("enter")
+        await until(p, lambda: isinstance(app.screen, AboutLarge))
+        assert more in says(app.screen.query_one("#about-one", Static))
+
+
+async def test_the_large_one_says_that_the_past_cant_be_read(console: Any, house: House) -> None:
+    house.history = httpx.Response(502, json={"detail": "the historian is away"})
+    app = console(trends=[BEDROOM])
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, lambda: ready(app, 1)() and "historian" in app.trends.says()[0])
+        await p.press("enter")
+        await until(p, lambda: isinstance(app.screen, AboutLarge))
+        await until(p, lambda: "the historian is away" in says(app.screen.query_one("#about-one", Static)))
+
+
+async def test_no_more_things_at_once_than_there_are_panels(console: Any) -> None:
+    with pytest.raises(Unreachable, match="at most 24"):
+        await console().server.get("/api/trends/things", entity=["lt-2"] * 25)

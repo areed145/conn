@@ -55,3 +55,20 @@ def test_the_lake_gives_every_piece_its_token(monkeypatch: pytest.MonkeyPatch) -
         monkeypatch.setenv(name, "t")
     cfg = load_config(deploy / "conn.lake.yaml")
     assert [k for k, n in cfg.neighbors.items() if not n.token] == []
+
+
+@pytest.mark.parametrize("section", [
+    "http: {token: SECRET}",
+    'neighbors: {helm: {url: "http://h", token: SECRET}}',
+    'sign_in: {issuer: "http://i", client_id: conn, url: "http://c", client_secret: SECRET}',
+])
+@pytest.mark.parametrize("secret", ["p-${SOME_SECRET}", " ${SOME_SECRET} ", "${SOME_SECRET:-}", "${A}${B}", "${SOME_SECRET"])
+def test_a_variable_with_anything_around_it_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, section: str, secret: str
+) -> None:
+    """It used to be taken as text, so the text in the file was the password."""
+    monkeypatch.setenv("SOME_SECRET", "s3")
+    f = tmp_path / "conn.yaml"
+    f.write_text(section.replace("SECRET", f'"{secret}"'))
+    with pytest.raises(ValidationError, match="has to be the whole value"):
+        load_config(f)

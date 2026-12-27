@@ -15,7 +15,7 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 | **Alerts** | What is in alarm now, then what cleared lately | `alerts` |
 | **Alarms** | [Everything that can page you](#alarms) or open a case, whether it is going off or not. There when Conn reads Sigint or Dispatch | none: the pieces that own them |
 | **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
-| **Trends** | A panel for each [reading you pick](#trends), with a chart of its past. There when Conn reads Sigint | none: it is your own |
+| **Trends** | A panel for each [thing or reading you pick](#trends), with what each reading is now, what watches it and a chart of its past. There when Conn reads Sigint | none: it is your own |
 | **Approvals** | Commands that wait for a yes, then what people have on hold | `commands`, `holds` |
 | **System** | Whether everything works, with what doesn't at the top: people whom pages don't reach, sites, pieces and sources | `health`, `sites`, `sources` |
 | **Seer's answers** | Seer's latest answers | `answers` |
@@ -48,13 +48,14 @@ The keys at the bottom are the ones the highlighted row takes.
 | `g` | On Cases: say which cases are big enough to ask for that. Typing what the config file says goes back to it |
 | `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
 | `a`, `x`, `p`, `w` | On a command: approve it, reject it and say why, pause it, or withdraw your own |
-| `l` | On something on hold: lift that, and say why |
+| `l` | On something on hold: lift that, and say why. For [someone else's work](#working-on-equipment), say how you know that nobody is at it |
 | `a` | On Seer's answers: ask a question |
 | `n` | In Alarms: make [a new alarm](#a-new-alarm) |
 | `y` | In Cases and Alerts: [why](#why-an-alarm-went-off), what moved around the alarm and what moved first |
 | `s` | In Cases and Alarms: [how each kind of case is worked](#workflows), and change it |
 | `e`, `o`, `u`, `l`, `x` | On an [alarm](#alarms): change it, turn it off or on, go back to the original, run a trial another week, remove it |
-| `c` | On a thing in Places: chart one of its readings in [Trends](#trends) |
+| `a` | On a thing in Places: [ask for a command](#asking-for-a-command), when you are signed in |
+| `c` | On a thing in Places: a panel about it, or one of its readings, in [Trends](#trends) |
 | `→`, `←`, `enter` | On a thing in [Places](#where-things-are): open it, close it, or whichever it isn't |
 | `o`, `enter` | On a piece: open its console |
 
@@ -153,6 +154,36 @@ The numbers over the charts are the moments listed under them. Moments too close
 [Sigint](https://areed145.github.io/sigint/explanation/ops-os/#explain-an-alert) picks the readings, from what Lattice says is around the
 thing. It has to be one that has a historian to read. An alarm of another site's Sigint isn't explained here.
 
+## Asking for a command
+
+![Setting a thermostat: Helm has looked at the value, and nothing is sent yet](../assets/screens/terminal-ask.png)
+
+`a` on a thing in Places shows what [Helm](https://areed145.github.io/helm/) offers you there, and why it wouldn't do some of it now. Pick
+one, read what will happen, and press its button. Enter in a field sends nothing. When a command takes a value, Helm first says what it
+would do with yours, and other values are looked at again.
+
+Then the screen follows the command until Helm says how it ended. Where your own approval is enough, `a` gives it there, and `x` withdraws a
+command that still waits. You can leave: one that waits is in Approvals, and the thing's own screen has its last few under **Before**.
+
+**Nothing is sent twice.** When there is no clear answer, the request may have arrived all the same, so the screen says so and points to
+**Before**, where it shows if it did. After a sign-in that ran out, nothing was sent: open the console again and ask there.
+
+### Working on equipment
+
+The same screen has the holds on a thing, and three more keys:
+
+| Key | Does |
+|---|---|
+| `w` | **I'm working on it**: nothing in Ops OS switches the thing or its parts until you say you're done |
+| `p` | Pause it: no command to it runs until someone lifts that |
+| `l` | Lift a hold, your own first: with more than one, Approvals has each. Your own work needs no reason. For someone else's, ask them, then say how you know that nobody is at it |
+
+It is not a lock: a switch on the wall still works, so isolate the equipment first. Helm decides who may lift a hold, and its answer shows as
+it is. When there is no clear answer, look at what the screen says is on hold before you try again.
+
+Only a person who [signed in](../how-to/sign-in.md) is offered this. A console with the shared token isn't, nor is one that runs with
+`--read-only` or `--no-approvals`.
+
 ## Workflows
 
 ![A workflow with a new step in its draft](../assets/screens/terminal-workflows.png)
@@ -181,22 +212,38 @@ sentence is on the [phone's page](#how-cases-are-worked-on-the-phone).
 
 ## Trends
 
-![Six readings with their value now, a chart of the last day and their alarm limits](../assets/screens/terminal-trends.png)
+![Five things with their readings, what watches each and a chart of the one that matters](../assets/screens/terminal-trends.png)
 
-Each panel is a reading you picked: its value now, a chart of the last day, and the limits of the alarms on it as a dotted line. What
-is past a limit is red.
+Each panel is about a thing you picked: a freezer, a room, a well. It lists the thing's readings and those of what is in it, each
+with its value now and how it is watched, above a chart of the last day. A panel can also be one reading.
+
+| Mark | It says |
+|---|---|
+| Red dot | An alert is open about it, or it is past its limit |
+| Yellow diamond | It moved: it isn't as it was for most of the day. Sigint judges that as it does when it [explains an alarm](#why-an-alarm-went-off) |
+| Green dot | An alarm or a detector watches it, and it is fine |
+| Hollow dot | Nothing watches it, or what does isn't on in the mode the site is in now |
+
+What has an alert or is past its limit comes first, then what moved, then what is watched, and the first is charted. When another
+reading gets an alert or passes its limit, the panel charts that one at the next look. The last line says how many of the readings are
+watched, or the alert about the one that is charted.
 
 | Key | Does |
 |---|---|
-| `a` | Add a panel: type part of a thing's name, pick it, then pick its reading. `c` on a thing in Places does the same for that thing |
+| `a` | Add a panel: type part of a thing's name, pick it, then all of it or one of its readings. `c` on a thing in Places does the same for that thing |
+| `space` | Chart the thing's next reading |
+| `p` | Pin the reading that is charted, or let go of it. A panel with pins shows only those, and one you go to with `enter` in the large view until you go to another. It says so when another of the thing's readings needs a look |
 | `x` | Remove the panel |
 | `<`, `>` | Move the panel one place earlier or later |
 | `t` | The last hour, day or week, for all of them |
-| `enter` | One panel over the whole screen, with its lowest and highest, each alarm on it and its tag |
+| `enter` | One panel over the whole screen. A thing's has all of its readings: go through them to see the past and the alarms of each, `p` pins, `enter` charts it in the panel, and `w` makes an alarm on one that nothing watches |
 | Arrows, `tab` | Go to another panel |
 
 **What you see**
 
+- **How it is watched** is beside each reading where there is room: "above 15" is its limit, "silence" is an alarm for when it stops
+  reporting, "trend" is one that goes by where it is heading, and "part of an alarm" is one of several conditions.
+- **A room** has the readings of the devices in it. A house has those of its rooms, but not of the devices in them.
 - **A faint dotted line** in a chart is a stretch with no readings, at the last value before it. A door or a switch only says
   something when it changes, so it is drawn as it was left.
 - **"since 14:10"** under a panel is when its last reading came, if that is a while ago for the time the chart shows.
@@ -209,6 +256,9 @@ is past a limit is red.
 **Your panels are kept** in your browser, for each browser apart, or in `~/.config/conn/trends.json` when you open the console
 with `conn` in a shell. Conn's server doesn't have them. The [config](configuration.md) can say which ones a person starts with who
 hasn't arranged any. There can be 24.
+
+A Sigint without `GET /ops/things` can't say what watches a reading or what is in a room. The panels then have the thing's own
+readings and their charts, and the last line of the screen says to update it.
 
 ![Trends on a phone](../assets/screens/terminal-trends-phone.png){ width="320" }
 

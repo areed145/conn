@@ -6,13 +6,16 @@ from __future__ import annotations
 from typing import Any, TypeVar
 
 from rich.text import Text
+from textual import on
+from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.events import DescendantFocus, Resize
 from textual.screen import ModalScreen
 from textual.widget import Widget
-from textual.widgets import Input, Label, Select, Static
+from textual.widgets import Button, Input, Label, Select, Static
 
-from .console import ACCENT, BAD, CANVAS, DIM, LINE, PANEL
+from .console import ACCENT, BAD, CANVAS, DIM, INK, LINE, PANEL
 
 T = TypeVar("T")
 NARROW = 70  # fewer columns than this is a phone: labels go above their fields, and buttons under each other
@@ -93,3 +96,61 @@ class Paper(ModalScreen[T]):
         if self.at:
             self.at.focus()
         self.why(says)
+
+
+class Ask(ModalScreen["dict[str, str] | None"]):
+    """A question before anything is sent: what will happen to what, and what the owner needs to know. Gives the typed
+    fields, or None when the person thinks better of it."""
+
+    DEFAULT_CSS = f"""
+    Ask {{ align: center middle; background: {CANVAS} 60%; }}
+    Ask > VerticalScroll {{ width: 64; max-width: 96%; height: auto; max-height: 96%; padding: 1 2; background: {PANEL};
+                            border: round {ACCENT}; }}
+    Ask Input {{ border: round {LINE}; background: {CANVAS}; }}
+    Ask Input:focus {{ border: round {ACCENT}; }}
+    Ask #what {{ color: {DIM}; margin-bottom: 1; }}
+    Ask #missing {{ color: {BAD}; height: auto; }}
+    Ask Horizontal {{ height: auto; margin-top: 1; }}
+    Ask Button {{ margin-right: 2; min-width: 12; }}
+    """
+    BINDINGS = [Binding("escape", "cancel", "cancel")]
+
+    def __init__(self, question: str, about: str, send: str, fields: list[tuple[str, str, bool]],
+                 now: dict[str, str] | None = None) -> None:
+        super().__init__()
+        self.question, self.about, self.send = question, about, send
+        self.fields = fields  # name, hint, whether it is needed
+        self.now = now or {}  # what a field says already
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll(can_focus=False):
+            yield Static(Text(self.question, style=f"bold {INK}"))
+            yield Static(Text(self.about), id="what")
+            for i, (name, hint, _) in enumerate(self.fields):
+                if len(self.fields) > 1 or name not in hint:
+                    yield Label(Text(name.replace("_", " "), style=DIM))
+                yield Input(self.now.get(name, ""), placeholder=hint, id=f"field-{i}")
+            yield Static(id="missing")
+            with Horizontal():
+                yield Button(Text(self.send.capitalize()), variant="primary", id="send")
+                yield Button("Cancel", id="cancel")
+
+    def on_mount(self) -> None:
+        self.query(Input if self.fields else Button).first().focus()
+
+    @on(Input.Submitted)
+    @on(Button.Pressed, "#send")
+    def _send(self) -> None:
+        if not self.is_current:  # a second Enter, waiting behind the one that sent it
+            return
+        got = {name: self.query_one(f"#field-{i}", Input).value.strip() for i, (name, _, _) in enumerate(self.fields)}
+        missing = [name for name, _, needed in self.fields if needed and not got[name]]
+        if missing:
+            self.query_one("#missing", Static).update(Text(f"fill in: {', '.join(missing)}"))
+            return
+        self.dismiss({k: v for k, v in got.items() if v})
+
+    @on(Button.Pressed, "#cancel")
+    def action_cancel(self) -> None:
+        if self.is_current:
+            self.dismiss(None)

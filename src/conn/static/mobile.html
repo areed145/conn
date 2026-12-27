@@ -457,7 +457,7 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${lookBack(c)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact)}${alerts(c.alerts)}${values(v.state)}${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");
   if (folded) folded.ontoggle = () => folded.open ? unfolded.add(v.investigation.id) : unfolded.delete(v.investigation.id);
@@ -538,7 +538,7 @@ async function route() {
   try {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
-    else if (kind === "thing" && id) await thingView(decodeURIComponent(id));
+    else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && decodeURIComponent(part));
     else if (kind === "commands") await commandsView();
     else if (kind === "places") await placesView();
     else if (kind === "alarms") await alarmList();

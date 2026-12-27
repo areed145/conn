@@ -36,7 +36,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment; if it is unset, the log says so at start, and the screen says which variable is missing when the piece asks for it. `timeout` is in seconds. `sign_in: true` marks an owner that checks sign-ins itself: what a signed-in person reads and does there goes with their own sign-in, not Conn's token. |
 | `panels` | Which panels show, in order. See [Panels](../explanation/panels.md). |
 | `hierarchies` | Which of Lattice's hierarchies the `hierarchy` panel shows, in order, such as `[location]`. Left out, it shows every one a namespace declares, so name them when one isn't about places (a network, say). |
-| `trends` | What the console's [Trends](console.md#trends) starts with, for whoever has arranged nothing there: `[{tag: lake/sensor.chest_freezer_temperature, name: Chest freezer}]`, 24 at most. `tag` is as Sigint has it, which `GET /api/readings` says, and `unit` is only for one that Sigint has none for. |
+| `trends` | What the console's [Trends](console.md#trends) starts with, for whoever has arranged nothing there: `[{entity: ha_area=lake/garage, name: Garage}, {tag: lake/sensor.outdoor_temperature, name: Outdoor}]`, 24 at most. `entity` is a Lattice reference or id, for a panel about that thing (`namespace` when it isn't the one Sigint reads). `tag` is for one reading, as Sigint has it, which `GET /api/readings` says, and `unit` is only for one that Sigint has none for. |
 | `watch` | The Lattice kinds an alarm can be about, such as `[device, entity]`. One that is part of another of these kinds shows as that one, so each thing is listed once with what it has, and other kinds (a room) are left out. Left out, a search lists everything Lattice finds. |
 | `live` | `enabled` (default on when `relay` is a neighbor), `watch` to replace a panel's subject patterns, `retry` in seconds. See [Live updates](../explanation/live.md). |
 
@@ -49,4 +49,4 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `CONN_CONSOLE_SIGN_IN` | `http.console_sign_in`: `false` lets anyone who can reach Conn open the [console](console.md#in-the-browser) |
 | `CONN_URL` | The Conn that `conn` with no command opens |
 
-An empty `CONN_TOKEN` is the same as an unset one: it never turns off the token the file asks for. To run without a token, leave `http.token` out of the file. With `token: "${NAME}"`, Conn won't start if that variable isn't set.
+An empty `CONN_TOKEN` is the same as an unset one: it never turns off the token the file asks for. To run without a token, leave `http.token` out of the file. With `token: "${NAME}"`, Conn won't start if that variable isn't set. A variable has to be the whole value, here and in a neighbor's `token` and `sign_in.client_secret`: with anything around it, or with a default, Conn won't start.

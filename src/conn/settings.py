@@ -45,10 +45,18 @@ class HttpConfig(Model):
         return got if v else None
 
 
+_REF = re.compile(r"\$\{(\w+)\}")
+
+
 def env(value: str | None) -> str | None:
-    """``${NAME}`` reads the environment, so secrets stay out of config files."""
-    if value and value.startswith("${") and value.endswith("}"):
-        return os.environ.get(value[2:-1]) or None
+    """``${NAME}`` reads the environment, so secrets stay out of the file. Unset is the same as no secret.
+
+    It has to be the whole value. With anything around it, the text itself would be the secret.
+    """
+    if value and (ref := _REF.fullmatch(value)):
+        return os.environ.get(ref[1]) or None
+    if value and "${" in value:
+        raise ValueError('a variable has to be the whole value, as in "${NAME}", with nothing around it and no default')
     return value
 
 
@@ -109,11 +117,20 @@ class LiveConfig(Model):
 
 
 class TrendReading(Model):
-    """A reading that the terminal console's Trends tab starts with."""
+    """A thing in Lattice, or one reading, that the terminal console's Trends tab starts with a panel for."""
 
-    tag: str = Field(examples=["lake/sensor.chest_freezer_temperature"], description="As Sigint's GET /ops/readings names it")
+    entity: str | None = Field(None, examples=["ha_area=lake/garage"], description="A Lattice reference or id")
+    namespace: str | None = Field(None, description="The entity's, when it isn't the one Sigint reads")
+    tag: str | None = Field(None, examples=["lake/sensor.chest_freezer_temperature"],
+                            description="Or one reading, as Sigint's GET /ops/readings names it")
     name: str = Field(description="What its panel is called")
-    unit: str | None = Field(None, description="Only for one that Sigint has no unit for")
+    unit: str | None = Field(None, description="Only for a reading that Sigint has no unit for")
+
+    @model_validator(mode="after")
+    def _one(self) -> TrendReading:
+        if bool(self.entity) == bool(self.tag):
+            raise ValueError("a panel in trends needs either an entity or a tag")
+        return self
 
 
 class Config(Model):
