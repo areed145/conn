@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case whose step asked Helm for a command by itself shows what it asks for, and one tap goes to say yes or no (areed145/relay#225). Doing it by
+  hand is still there, second. The terminal console says it too, and **How cases are worked** shows which steps ask for a command, and
+  where the case goes when it isn't done. `GET /api/case/{id}` has `asked`. It needs a Dispatch with such steps.
 - **Part of another** lists the other open cases to pick from, those that opened nearest in time first, on the phone and in the terminal
   (#77). It asked for the other case's id.
 - An alarm on a place, such as a room, offers the place's own modes when it is changed (#177).
