@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The phone's first page lists **Your work**, the steps you have and when each is due, and leads to all **Open cases** (#198). A case you
+  accepted was nowhere on it.
 - A case whose step asked Helm for a command by itself shows what it asks for, and one tap goes to say yes or no (areed145/relay#225). Doing it by
   hand is still there, second. The terminal console says it too, and **How cases are worked** shows which steps ask for a command, and
   where the case goes when it isn't done. `GET /api/case/{id}` has `asked`. It needs a Dispatch with such steps.

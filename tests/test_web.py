@@ -87,8 +87,45 @@ def test_a_priority_says_that_it_is_one(given: str, color: str) -> None:
     assert said.stdout.strip() == f'<span class="chip {color}">{name} priority</span>'
 
 
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_what_you_accepted_stays_on_the_phones_first_page() -> None:
+    found = re.search(r"^function yourWork\(.*?^}$", PHONE, re.M | re.S)
+    assert found and NODE
+    uses = tuple(f"function {name}(" for name in ("esc", "priority", "when", "to"))
+    lines = [x for x in PHONE.splitlines() if x.startswith(uses)]
+
+    cases = [{"id": "c1", "site": "hewie", "triage": "accepted", "title": "title of c1", "data": {"assignee": "jo"}},
+             {"id": "c2", "triage": "pending", "title": "title of c2", "data": {}}]  # fmt: skip
+
+    def shown(rows: list[dict[str, Any]], me: str = "jo", cases: list[dict[str, Any]] = cases) -> str:
+        said = f"console.log(yourWork({json.dumps(rows)}, {json.dumps(cases)}, {json.dumps(me)}))"
+        script = "\n".join([*lines, found.group(), said])
+        return subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
+
+    def step(case: str, **more: Any) -> dict[str, Any]:
+        return {"case_id": case, "case": f"title of {case}", "title": "Respond", "priority": "urgent", "assignee": "jo"} | more
+
+    mine = shown([step("c1", due="2020-01-01T00:00:00Z")])
+    assert "Your work" in mine and mine.count('href="#/case/c1"') == 1 and "title of c1" in mine and 'class="overdue"' in mine
+    assert "hewie" in mine  # two sites can have the same alarm
+    seers = shown([])  # what is next is Seer's, so Dispatch lists no step for whoever accepted it
+    assert "Your work" in seers and 'href="#/case/c1"' in seers and "No step of it is yours now" in seers
+    assert shown([], me="kim").strip() == "" == shown([], me="").strip()
+    assert shown([step("c2", assignee=None)], cases=cases[1:]).strip() == ""  # it is in the triage list
+    both = shown([step("c1", assignee=None)])  # the next step waits in the queue of a role jo has
+    assert "For anyone with your role" in both and both.count('href="#/case/c1"') == 1
+    two = shown([step("c1"), step("c1", assignee=None, title="Verify")])
+    assert "Your work" in two and "Verify" in two
+    free = shown([step("c3", assignee=None)], cases=[])
+    assert "For anyone with your role" in free and "Your work" not in free
+    offer = {"by": "jo", "person": "kim"}
+    assert "offered to kim" in shown([step("c1", offer=offer)])  # still jo's until kim accepts
+    assert "offered to kim" in shown([step("c3", assignee=None, offer=offer)], me="pat")  # nobody has it, so pat can still see it
+    assert shown([step("c3", offer=offer)], me="kim").strip() == ""  # in the list of what is offered to kim
+
+
 def test_no_page_on_the_phone_shows_a_bare_priority() -> None:
-    assert PHONE.count("${priority(c)}") == 4 and "esc(c.priority)" not in PHONE
+    assert PHONE.count("${priority(c)}") == 5 and "esc(c.priority)" not in PHONE
 
 
 @pytest.mark.skipif(NODE is None, reason="needs node")
