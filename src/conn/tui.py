@@ -316,6 +316,8 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
         keys.append(Binding("c", "app.chart", "chart"))
     if name in ("cases", "alerts"):
         keys.append(Binding("y", "app.explain", "why"))
+    if name == "alerts":
+        keys.append(Binding("o", "app.case_of_alert", "its case"))
     if name in ("cases", "alarms"):
         keys.append(Binding("s", "app.workflows", "steps"))
     if name == "alarms":
@@ -652,7 +654,8 @@ class ConnConsole(Switching[None]):
         line = self.lines[name][key]
         self.about[name] = line.about
         row, whole = line.row, self._whole(line)
-        draw = C.place_view if line.panel == "hierarchy" else _every_view if key == VALUES else C.row_view
+        views: dict[str, Callable[[Row], RenderableType]] = {"hierarchy": C.place_view, "alerts": C.alert_view}
+        draw = _every_view if key == VALUES else views.get(line.panel, C.row_view)
         if line.panel == ALARMS:
             draw = self._alarm_view
         if self.shown.get(name) != key:
@@ -669,6 +672,8 @@ class ConnConsole(Switching[None]):
         name, row = line.panel, line.row
         if name in ("cases", "undecided", "retrospectives") and row.get("id"):
             return f"/api/case/{row['id']}", C.case_view
+        if name == "alerts" and row.get("case_id"):
+            return f"/api/case/{row['case_id']}", lambda got: C.alert_view(row, got)
         if name == "work" and row.get("case_id"):
             return f"/api/case/{row['case_id']}", C.case_view
         if name == "commands" and row.get("id"):
@@ -749,6 +754,8 @@ class ConnConsole(Switching[None]):
             return "cases" in self.tabs and self.tab in ("cases", "alarms")
         if action == "command":
             return self._thing() is not None
+        if action == "case_of_alert":
+            return self._case_line() is not None
         if action == "explain":
             return self._alert_of(self._line()) is not None
         if action == "big_cases":
@@ -901,6 +908,19 @@ class ConnConsole(Switching[None]):
             return str(line.row["id"]), None
         case = line.row.get("case_id") if line.panel == "work" else line.row.get("id") if line.panel in CASES else None
         return (None, str(case)) if case else None
+
+    def _case_line(self) -> str | None:
+        """The key of the row under Cases of the case that the highlighted alert is on, when it is open there."""
+        line = self._line() if self.tab == "alerts" else None
+        about = f"case/{line.row['case_id']}" if line and line.row.get("case_id") else None
+        return next((k for k, x in self.lines.get("cases", {}).items() if about and x.about == about), None)
+
+    def action_case_of_alert(self) -> None:
+        """Go to the case, where it can be accepted and worked."""
+        if key := self._case_line():
+            self.action_look("cases")
+            self._draw("cases")
+            self._table("cases").move_cursor(row=list(self._visible("cases")).index(key))
 
     @work(group="act")
     async def action_explain(self) -> None:

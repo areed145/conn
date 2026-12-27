@@ -154,6 +154,7 @@ class Pieces:
         self.asked: list[tuple[str, list[str]]] = []
         self.story: httpx.Response | None = None
         self.looked: dict[str, str] = {}
+        self.more: list[dict[str, Any]] = []  # other open cases
         self.alerts: list[dict[str, Any]] = [
             {"id": "ev0", "joined": "grouped", "state": "open"}, {"id": "ev1", "joined": "opened", "state": "open"}]  # fmt: skip
         self.case = {"id": "case_1", "title": "Freezer is warm", "state": "open", "triage": "pending", "priority": "high",
@@ -178,7 +179,7 @@ class Pieces:
                 "data": {"alert_id": "ev1", "summary": "Freezer is warm", "started": at(6.6), "priority": "high"}}])  # fmt: skip
         if host == "dispatch" and path == "/cases":
             triage = req.url.params.get("triage")
-            return httpx.Response(200, json=[self.case] if triage in (None, "pending") else [])
+            return httpx.Response(200, json=[*self.more, self.case] if triage in (None, "pending") else [])
         if host == "dispatch" and path == "/cases/case_1":
             return httpx.Response(200, json=self.case | {"alerts": self.alerts, "facts": [], "steps": []})
         return httpx.Response(200, json=[])
@@ -219,6 +220,14 @@ def shown(app: ConnConsole) -> str:
     return c.export_text()
 
 
+def detail(app: ConnConsole, name: str) -> str:
+    from rich.console import Console
+
+    c = Console(width=100, record=True, file=open("/dev/null", "w"))
+    c.print(app.query_one(f"#{name}-detail", Static).content)
+    return c.export_text()
+
+
 async def opened(p: Pilot[Any], app: ConnConsole) -> Story:
     await until(p, lambda: app._line() is not None)
     await p.press("y")
@@ -241,6 +250,20 @@ async def test_y_on_an_alert_explains_it(console, pieces, size):
         await p.press("escape")
         await p.pause()
         assert not isinstance(app.screen, Story)
+
+
+async def test_an_alert_shows_its_case_and_o_goes_to_it(console, pieces):
+    pieces.case |= {"site": "lake", "data": {"_alerts": {"ev1": "open"}}}
+    other = pieces.case | {"id": "case_0", "title": "Another", "data": {}}
+    pieces.more = [other]
+    app = console()
+    async with app.run_test(size=(120, 50)) as p:
+        await until(p, lambda: app._line() is not None and app._case_line())
+        await until(p, lambda: "Its case" in detail(app, "alerts"))
+        await p.press("o")
+        await until(p, lambda: app.tab == "cases")
+        await p.pause(0.1)
+        assert app._line().row["id"] == "case_1"
 
 
 async def test_a_second_key_does_not_close_what_is_under_it(console, pieces):

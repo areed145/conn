@@ -240,7 +240,7 @@ class Tab:
 JOINED: dict[str, Tab] = {
     "cases": Tab("Cases", ("work", "handovers", "undecided", "retrospectives", "triage", "cases", "on_call"),
                  ("title", "next", "priority", "due", "site", "mark", "no_news_since"), ("due", "state", "title"), cases),
-    "alerts": Tab("Alerts", ("alerts",), few=("summary", "state", "time")),
+    "alerts": Tab("Alerts", ("alerts",), few=("summary", "set_off", "state", "time")),
     "alarms": Tab("Alarms", (ALARMS,), ("title", "goes_off", "who_hears", "state"), ("state", "title"), alarms),
     "places": Tab("Places", ("hierarchy", "state"), ("name", "value", "quality", "age_s"), ("name", "value"), places),
     "approvals": Tab("Approvals", ("commands", "holds"), ("what", "state", "by", "reason", "since"),

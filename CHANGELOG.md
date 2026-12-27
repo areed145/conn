@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Alerts** puts what went wrong first, with the alerts it set off folded under it (#200): one trip of a compressor and the 24 alarms after
+  it are one row, also on Home. A row names the thing, has its reading beside its limit, and leads to its case: `o` in the terminal
+  console, **Case** in the web console. In `GET /api/panels/alerts` those alerts are now in their cause's `knock_ons`, no longer rows.
 - A case says how bad it was, in the words of the page about it (#199): "0 rpm at 17:00, below 300 since 14:50", on the phone, in what a
   tapped notification opens and in the terminal console. **Now** has the latest readings of what an open case is about, from Sigint.
 - **Shelve its alarm** and **Put the repair off** on a case on the phone (areed145/relay#54, areed145/relay#68). Shelving takes a time and

@@ -23,7 +23,7 @@ consumer on the bus.
 
 | Panel | Watches |
 |---|---|
-| `alerts` | `sigint.*.alert.>` |
+| `alerts` | `sigint.*.alert.>`, and `work.*.case.>` because an alert says which case it is on |
 | `work` | `work.*.task.>`, `work.*.handover.>`, and a site going quiet or coming back |
 | `on_call` | `work.*.rota.>` (a shift that changes by the clock shows at the next full redraw) |
 | `cases` | `work.*.case.>` |

@@ -322,6 +322,32 @@ def _minutes(s: Any) -> str:
     return span(float(s)) if isinstance(s, (int, float)) and s else ""
 
 
+def alert_view(r: Row, case: Row | None = None) -> RenderableType:
+    """An alert in full: what it is about, what it set off, and the case it is on, as its owner has it."""
+    about: list[tuple[str, RenderableType]] = [
+        (k, x if isinstance(x, Text) else str(x))
+        for k, x in (
+            ("about", r.get("name")), ("reading", r.get("reading")), ("state", cell("state", r.get("state"))),
+            ("priority", cell("priority", r.get("priority"))), ("opened", cell("time", r.get("time"))),
+            ("cleared", cell("ended", r.get("ended"))), ("set off by", r.get("set_off_by")), ("do", r.get("response")),
+            ("why it matters", r.get("consequence")), ("likely cause", r.get("cause")), ("site", r.get("site")),
+        )
+        if x
+    ]  # fmt: skip
+    out: list[RenderableType] = [Text(str(r.get("summary")), style=f"bold {INK}"), grid(*about)]
+    listed = {a.get("id") for a in ((case or {}).get("case") or {}).get("alerts") or []}
+    if (under := r.get("knock_ons")) and not {x.get("alert_id") for x in under} <= listed:  # the case lists them too
+        out += [Text(""), heading(f"Set off by it ({r['set_off']})")]
+        out.append(grid(*((str(x.get("state")), Text.assemble(str(x.get("summary")), (f"  {x.get('name') or ''}", DIM),
+                                                             (f"  {x['reading']}" if x.get("reading") else "", DIM)))
+                          for x in under)))  # fmt: skip
+    if case:
+        out += [Text(""), heading("Its case"), case_view(case)]
+    elif not r.get("case_id"):
+        out += [Text(""), dim("No case is known for it.")]
+    return Group(*out)
+
+
 def place_view(r: Row) -> RenderableType:
     """A thing in the hierarchy in full: each of its values, when it came and why it may no longer hold."""
     facts: list[tuple[str, RenderableType]] = [("kind", str(r.get("kind") or "")), ("id", str(r.get("id") or ""))]
