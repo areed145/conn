@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from . import __version__, alarms, aside, processes, reach, views
 from .actions import ACTIONS, act
 from .live import Live
+from .measures import MOST_DAYS, measures
 from .neighbors import NeighborError, Neighbors
 from .node import mount_basics
 from .panels import Hierarchy, Panel, build_panels, render
@@ -257,6 +258,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def on_call(who: Looking) -> Any:
         """Who holds each role now, from Dispatch, with a ``warning`` when a page might not reach them."""
         return await asked(reach.on_call(c.neighbors.as_person(who.token)))
+
+    @app.get("/api/measures")
+    async def handled(who: Looking, days: int = Query(7, ge=1, le=MOST_DAYS)) -> dict[str, Any]:
+        """How well the last ``days`` of alarms were handled, from Sigint, Dispatch and Helm, each number beside its target."""
+        return await measures(c.neighbors.as_person(who.token), days)
 
     @app.get("/api/hierarchy")
     async def hierarchy(who: Looking, open: list[str] | None = Query(None)) -> dict[str, Any]:  # noqa: B008

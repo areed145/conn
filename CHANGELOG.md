@@ -12,6 +12,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   taken up again. An alarm a person made can be shelved on its own page too, when it is about something at Conn's own site. **Shelved and
   put off** (`#/aside`, and the `aside` panel) lists all of it, and a handover shows it to the next person. It needs a Dispatch with `GET
   /shelved`.
+- **How alarms are handled**, on the phone at `/m/#/measures`: what Sigint, Dispatch and Helm count about the last day, week or month, each
+  number beside its target (#187). The targets are `measures` in the config. `GET /api/measures` has the same, and the
+  web page links to it. It needs a Sigint, a Dispatch and a Helm that count these.
 - The page of a command that waits says what whoever approves it goes by (#201): when it runs out, how many approvals it needs and from
   whom, what Helm checked and whether anything stops it now, the latest readings of the equipment, and the title of the case. Someone
   Helm would refuse is told why, without an Approve button. What was checked and the refusal need Helm with areed145/helm#73.
