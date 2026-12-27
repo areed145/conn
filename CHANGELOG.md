@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Shelve its alarm** and **Put the repair off** on a case on the phone (areed145/relay#54, areed145/relay#68). Shelving takes a time and
+  a reason, and putting off a day, a reason and the limits that hold until then. The case says until when, why and by whom, and can be
+  taken up again. An alarm a person made can be shelved on its own page too, when it is about something at Conn's own site. **Shelved and
+  put off** (`#/aside`, and the `aside` panel) lists all of it, and a handover shows it to the next person. It needs a Dispatch with `GET
+  /shelved`.
 - **How alarms are handled**, on the phone at `/m/#/measures`: what Sigint, Dispatch and Helm count about the last day, week or month, each
   number beside its target (#187). The targets are `measures` in the config. `GET /api/measures` has the same, and the
   web page links to it. It needs a Sigint, a Dispatch and a Helm that count these.

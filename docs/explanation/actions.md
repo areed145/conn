@@ -12,6 +12,11 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `accept_case` | Dispatch `POST /cases/{id}/accept` | `{"person": viewer}`: triage says it is real, and the viewer takes it |
 | `decline_case` | Dispatch `POST /cases/{id}/decline` | `{"by": viewer, "reason": fields.reason}`: a false alarm, which Dispatch tells Sigint |
 | `merge_case` | Dispatch `POST /cases/{id}/merge` | `{"by": viewer, "into": fields.into}`: part of another case |
+| `shelve_case` | Dispatch `POST /cases/{id}/shelve` | `{"by": viewer, "until": fields.until, "reason": fields.reason}`: [shelve](https://areed145.github.io/dispatch/explanation/shelving/) the case's alarms for a while |
+| `defer_case` | Dispatch `POST /cases/{id}/defer` | `{"by": viewer, "due": fields.due, "reason": fields.reason, "limits": fields.limits}`: [put its repair off](https://areed145.github.io/dispatch/explanation/shelving/#deferring-a-repair), or change that |
+| `resume_case` | Dispatch `POST /cases/{id}/resume` | `{"person": viewer}`: take a shelved or deferred case up again now |
+| `shelve_alarm` | Dispatch `POST /shelved` | `{"alarm": target, "by": viewer, "until": ..., "reason": ..., "entity": ..., "site": ..., "title": ...}`, from the same `fields`: shelve one alarm by its name |
+| `return_alarm` | Dispatch `POST /shelved/{id}/return` | `{"person": viewer}`: return it to service now |
 | `decide_case` | Dispatch `POST /cases/{id}/decisions` | `{"by": viewer, "decided": ..., "why": ..., "options": ..., "evidence": ...}`, from the same `fields`: [what the viewer decided](https://areed145.github.io/dispatch/explanation/cases/#decisions), also on a case that has closed |
 | `write_retrospective` | Dispatch `POST /cases/{id}/retrospective` | `{"by": viewer, "lesson": ..., "why": ..., "follow_ups": [...]}`, from the same `fields`: [what the viewer learned](https://areed145.github.io/dispatch/explanation/cases/#retrospectives) from a case that is over |
 | `skip_retrospective` | Dispatch `POST /cases/{id}/retrospective/skip` | `{"by": viewer, "reason": fields.reason}`: there is nothing to learn from it |

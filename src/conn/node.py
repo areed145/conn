@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 _JS, _SVG, _PNG = "text/javascript", "image/svg+xml", "image/png"
 _STATIC = {
     "alarms.js": _JS,
+    "aside.js": _JS,
     "standing.js": _JS,
     "forms.js": _JS,
     "lessons.js": _JS,

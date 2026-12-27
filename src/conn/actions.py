@@ -17,6 +17,11 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "accept_case": ("dispatch", "/cases/{id}/accept"),
     "decline_case": ("dispatch", "/cases/{id}/decline"),
     "merge_case": ("dispatch", "/cases/{id}/merge"),
+    "shelve_case": ("dispatch", "/cases/{id}/shelve"),
+    "defer_case": ("dispatch", "/cases/{id}/defer"),
+    "resume_case": ("dispatch", "/cases/{id}/resume"),
+    "shelve_alarm": ("dispatch", "/shelved"),
+    "return_alarm": ("dispatch", "/shelved/{id}/return"),
     "decide_case": ("dispatch", "/cases/{id}/decisions"),
     "write_retrospective": ("dispatch", "/cases/{id}/retrospective"),
     "skip_retrospective": ("dispatch", "/cases/{id}/retrospective/skip"),
@@ -74,10 +79,16 @@ KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "proces
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
-    if action in ("accept_case", "accept_handover", "withdraw_handover"):
+    if action in ("accept_case", "accept_handover", "withdraw_handover", "resume_case", "return_alarm"):
         return {"person": viewer}
     if action in ("decline_case", "decline_handover", "skip_retrospective"):
         return {"by": viewer, "reason": str(fields.get("reason", ""))}
+    if action in ("shelve_case", "shelve_alarm", "defer_case"):
+        end = "due" if action == "defer_case" else "until"
+        if missing := [x for x in (end, "reason") if not str(fields.get(x) or "").strip()]:
+            raise ValueError(f"{action} needs fields.{' and fields.'.join(missing)}")
+        more = {"defer_case": ("limits",), "shelve_alarm": ("entity", "site", "title")}.get(action, ())
+        return {"by": viewer, end: fields[end], "reason": str(fields["reason"])} | {k: fields[k] for k in more if fields.get(k)}
     if action == "merge_case":
         if not fields.get("into"):
             raise ValueError("merge_case needs fields.into: the case this one is part of")
@@ -180,6 +191,10 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=REACH_PATIENCE)
     if action == "draft_alarm":
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=DRAFTING)
+    if action == "shelve_alarm":
+        if not target:
+            raise ValueError("shelve_alarm needs a target: the alarm's name")
+        return await n.post(neighbor, path, {"alarm": target} | body(action, viewer, fields))
     if action == "request_command":
         if not target or not fields.get("action"):
             raise ValueError("request_command needs a target, the Lattice id of a thing, and fields.action: what to do to it")
@@ -207,6 +222,6 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
             raise ValueError("draft_process needs a target: the process's name")
         sent = {"process": target} | body(action, viewer, fields)
         return await n.call(neighbor, "POST", path, json=sent, timeout=DRAFTING)
-    if neighbor == "dispatch" and path.startswith(("/cases/", "/tasks/")):
+    if neighbor == "dispatch" and path.startswith(("/cases/", "/tasks/", "/shelved/")):
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=PASSED_ON)
     return await n.post(neighbor, path, body(action, viewer, fields))
