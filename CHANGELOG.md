@@ -150,6 +150,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The automatic review of a pull request waits for the agents it starts, and no longer ends with nothing reviewed (areed145/relay#427).
 - The terminal's details read as words (#208). A site or a source says "every 20 s, quiet after 2 missed" where it had "interval s 20.0" and
   "grace 2", an answer of Seer's names the lessons it recalled and why where it had JSON, and a reading with nothing in it says "no value",
   not "None".
