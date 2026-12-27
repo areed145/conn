@@ -14,7 +14,7 @@ from typing import Any
 from .names import names
 from .neighbors import NeighborError, Neighbors
 from .panels import case_site, components, cut_off, holds, quiet_sites
-from .readings import beside, readings
+from .readings import beside, measured, readings
 
 
 def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, Any]:
@@ -173,12 +173,13 @@ def _asked(c: dict[str, Any]) -> dict[str, Any] | None:
 
 
 async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
-    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the live values of
-    what it is about, what Seer found when it looked into it (``investigation``), what earlier cases taught (``lessons``), the
-    ``queues`` somebody holds, for handing a step on, where there is a Helm the ``things`` it is about, by name, to ask for a
-    command on, the command its step ``asked`` Helm for while nobody knows what comes of it, the ``others`` it can be part of
-    while it waits for triage, and, while its site is quiet, which site that is and when it was last heard (``no_news``). That
-    says ``cut_off`` too when the site works the case and Dispatch can't reach it, so nothing here can answer it."""
+    """A case from Dispatch (with the alerts it holds and what it affects), its chain, what Seer said about it, the ``reading``
+    it opened on, the live values of what it is about, with its latest readings while it is open, what Seer found when it looked
+    into it (``investigation``), what earlier cases taught (``lessons``), the ``queues`` somebody holds, for handing a step on,
+    where there is a Helm the ``things`` it is about, by name, to ask for a command on, the command its step ``asked`` Helm for
+    while nobody knows what comes of it, the ``others`` it can be part of while it waits for triage, and, while its site is
+    quiet, which site that is and when it was last heard (``no_news``). That says ``cut_off`` too when the site works the case
+    and Dispatch can't reach it, so nothing here can answer it."""
     c = await n.get("dispatch", f"/cases/{case_id}")
     errors: dict[str, str] = {}
 
@@ -199,11 +200,14 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
             errors["dispatch"] = str(e)
             return None
 
+    async def latest() -> list[dict[str, Any]]:  # one page's worth: a case can be about a whole site
+        return await readings(n, (c.get("entities") or [])[:3], errors) if c.get("state") == "open" else []
+
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
     asked = _asked(c)
-    timeline, state, quiet, (roles, could), looked, (learned, called) = await asyncio.gather(
-        told(), live(n, c.get("entities") or [], errors), quiet_sites(n), asyncio.gather(queues(), rest()),
-        investigation(n, case_id, errors),
+    timeline, (state, more), quiet, (roles, could), looked, (learned, called) = await asyncio.gather(
+        told(), asyncio.gather(live(n, c.get("entities") or [], errors), latest()), quiet_sites(n),
+        asyncio.gather(queues(), rest()), investigation(n, case_id, errors),
         asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])])),
     )
     site = case_site(c)
@@ -212,7 +216,8 @@ async def case(n: Neighbors, case_id: str) -> dict[str, Any]:
         no_news = {"site": c["copied"].get("site"), "since": c["copied"].get("heard"), "cut_off": True}
     elif site in quiet and c.get("state") == "open":
         no_news = {"site": site, "since": quiet[site]}
-    return {"case": c, "timeline": timeline, "state": state, "no_news": no_news, "investigation": looked, "lessons": learned,
+    return {"case": c, "reading": measured(c), "timeline": timeline, "state": beside(state, more),
+            "no_news": no_news, "investigation": looked, "lessons": learned,
             "queues": roles, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
             "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
 
