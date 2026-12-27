@@ -22,9 +22,10 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
+from .errors import Refused as Refused
+from .errors import Row as Row
+from .errors import Unreachable as Unreachable
 from .links import SAYS
-
-Row = dict[str, Any]
 
 CANVAS, PANEL, LINE = "#111217", "#181b1f", "#2c2f35"
 INK, DIM = "#f3f1ee", "#9fa1ab"
@@ -94,16 +95,6 @@ def clean(v: Any) -> Any:
 
 
 # -- reading a Conn --
-class Unreachable(Exception):
-    """Conn didn't answer, or not as it should; the message is for the reader."""
-
-    status: int | None = None  # what it answered with, when it did
-
-
-class Refused(Unreachable):
-    """Conn, or the piece an action went to, understood and said no: nothing was done."""
-
-
 class Server:
     """A running ``conn serve``, over its HTTP API. ``viewer`` is who is looking, when it isn't that Conn's own viewer."""
 

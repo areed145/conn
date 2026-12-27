@@ -1,5 +1,6 @@
-"""An alarm that is being made, and how it is saved: the terminal's half of what ``static/alarms.js`` does on the phone
-(areed145/conn#119). A draft has the same fields as there, and the tests give both the same drafts.
+"""An alarm that is being made, and how it is saved (areed145/conn#119). A draft has the same fields as on the phone, and the
+tests give ``static/alarms.js`` the same drafts. The steps for saving one are only here (areed145/conn#203): the terminal calls
+:func:`turn_on`, and the phone sends its draft to ``POST /api/alarms/save``, which is :func:`saved_step`.
 
 An alarm has two owners: Sigint has the alarm, and Dispatch who hears about it. So the order in which they are asked matters, and
 what to do when one says no, or says nothing, after the other said yes (docs/explanation/actions.md).
@@ -7,6 +8,8 @@ what to do when one says no, or says nothing, after the other said yes (docs/exp
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import math
 import re
@@ -15,9 +18,10 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
+from weakref import WeakValueDictionary
 
 from . import alarm_words as W
-from .console import Refused, Row, Unreachable
+from .errors import Refused, Row, Unreachable
 
 Call = Callable[[str, str, Row], Awaitable[Any]]  # an action, the alarm's id and its fields
 Look = Callable[[str], Awaitable[Any]]  # what an address of Conn's own API gives
@@ -293,13 +297,25 @@ async def _left_rule(alarm_id: str, look: Look) -> bool:
         return False
 
 
-async def turn_on(d: Row, call: Call, look: Look, stage: str = "on", keep: Callable[[], None] = lambda: None) -> Row:
+async def turn_on(d: Row, call: Call, look: Look, stage: str = "on") -> Row:
     """Save the draft as a ``draft``, on ``trial`` or ``on``. Gives its ``id``, what Sigint ``saved``, and why who hears was
     ``lost``, for a draft that Dispatch wouldn't take it for.
 
     Both owners check it first, then Dispatch is told who hears, then Sigint starts watching: it is never on with the wrong people
     told. A refusal puts who hears back, also what an earlier try changed. No answer isn't a refusal: the alarm may be on, so who
-    hears stays as it should be then, and the next save first finds out what came of it."""
+    hears stays as it should be then, and the next save first finds out what came of it.
+
+    It is two steps, :func:`check` and :func:`send`, for the phone: its own copy of the draft has the try in it before anything is
+    sent, so it knows of one whose answer never reached it."""
+    while True:
+        lost = await check(d, call, look, stage)
+        if (saved := await send(d, call, look)) is not None:
+            return {"id": d["id"], "lost": lost, "saved": saved}
+
+
+async def check(d: Row, call: Call, look: Look, stage: str = "on") -> str:
+    """Find out what came of earlier tries, and have both owners check this one. The draft then has it as the last of its
+    ``tries``, under the ``id`` it gets. Gives why who hears was lost."""
     if d.get("tries"):
         await _settle(d, call, look)
     reword(d)
@@ -317,17 +333,6 @@ async def turn_on(d: Row, call: Call, look: Look, stage: str = "on", keep: Calla
             d["until"] = (now + TRIAL).isoformat()  # the same for a retry
         alarm["trial_until"] = d["until"]
     lost = ""
-
-    async def no(e: Unreachable) -> Row:
-        left = await _put_back(d, call, look)
-        if e.status == 409 and d.get("version") != v:  # an earlier try arrived after all
-            return await turn_on(d, call, look, stage, keep)
-        if left:
-            both: Unreachable = Refused(f"{e}{left}")
-            both.status = e.status
-            raise both
-        raise e
-
     n = 0
     while True:
         n += 1
@@ -347,30 +352,50 @@ async def turn_on(d: Row, call: Call, look: Look, stage: str = "on", keep: Calla
             if not d.get("id") and e.status == 409 and n < 20:  # another alarm has that id
                 continue
             if d.get("tries") and refused(e):
-                return await no(e)
+                await _said_no(d, e, v, call, look)
+                return await check(d, call, look, stage)
             raise
-    one: Row = {"alarm": alarm, "rule": rule, "open": False}
-    d |= {"id": alarm_id, "tries": [*(d.get("tries") or []), one]}
-    keep()  # before anything is sent, so a new start knows of it too
-    if rule:
+    d |= {"id": alarm_id, "tries": [*(d.get("tries") or []), {"alarm": alarm, "rule": rule, "open": False}]}
+    return lost
+
+
+async def send(d: Row, call: Call, look: Look) -> Row | None:
+    """Send the last try that :func:`check` left in the draft. Gives what Sigint said, or None when an earlier try had arrived
+    after all, so that it has to be checked again."""
+    one, v, w = d["tries"][-1], d.get("version"), d.get("ruleVersion")
+    if one["rule"]:
         try:
-            said = await call("save_recipient", alarm_id, {"rule": rule, "version": w}) or {}
+            said = await call("save_recipient", d["id"], {"rule": one["rule"], "version": w}) or {}
         except Unreachable as e:
             if refused(e):
-                return await no(e)
+                await _said_no(d, e, v, call, look)
+                return None
             raise no_answer("Dispatch") from e
         d["ruleVersion"] = said.get("version") or w
     one["open"] = True
-    keep()
     try:
-        saved = await call("save_alarm", alarm_id, {"alarm": alarm, "version": v}) or {}
+        saved = await call("save_alarm", d["id"], {"alarm": one["alarm"], "version": v}) or {}
     except Unreachable as e:
         if not refused(e):
             raise no_answer("Sigint") from e
         one["open"] = False
-        return await no(e)
+        await _said_no(d, e, v, call, look)
+        return None
     d["tries"] = None
-    return {"id": alarm_id, "lost": lost, "saved": saved}
+    return dict(saved)
+
+
+async def _said_no(d: Row, e: Unreachable, version: Any, call: Call, look: Look) -> None:
+    """An owner refused it, for a draft that was at ``version``. Puts who hears back and tells the refusal, unless it came because
+    an earlier try arrived after all: then it can be checked again."""
+    left = await _put_back(d, call, look)
+    if e.status == 409 and d.get("version") != version:
+        return
+    if left:
+        both = Refused(f"{e}{left}")
+        both.status = e.status
+        raise both
+    raise e
 
 
 async def _settle(d: Row, call: Call, look: Look) -> Row | None:
@@ -471,6 +496,38 @@ async def _put_back(d: Row, call: Call, look: Look) -> str:
             return f". {x}"
         return ". Who hears about it couldn't be put back: check it before you leave"
     return ""
+
+
+KEEPS = ("id", "version", "ruleVersion", "wasRule", "tries", "back", "until")  # of a draft, what saving it changes
+
+
+_AT: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()  # by alarm id, while a step is at it
+
+
+async def saved_step(d: Row, step: str, stage: str, call: Call, look: Look) -> Row:
+    """One of the two steps for a page that keeps its own draft: Conn keeps none. Gives what the draft is to hold from now on, as
+    ``draft``, whatever became of the step, and with it the outcome: of ``check`` why who hears was ``lost``, of ``send`` the
+    ``id`` and what Sigint ``saved``, or that it is to be checked ``again``. ``error`` says why it wasn't done.
+
+    One alarm's steps wait for each other. A page that lost Conn's answer can save again while Conn is still at the last one, and
+    what that one puts back would be what the new one had just checked. A draft without an id has nothing to put back yet."""
+    async with _AT.setdefault(str(d["id"]), asyncio.Lock()) if d.get("id") else contextlib.nullcontext():
+        return await _step(d, step, stage, call, look)
+
+
+async def _step(d: Row, step: str, stage: str, call: Call, look: Look) -> Row:
+    got: Row = {}
+    try:
+        if step == "check":
+            got["lost"] = await check(d, call, look, stage)
+        elif (saved := await send(d, call, look)) is None:
+            got["again"] = True
+        else:
+            got |= {"id": d["id"], "saved": saved}
+    except Unreachable as e:
+        got["error"] = {"message": str(e), "status": e.status, "unknown": getattr(e, "unknown", False),
+                        "moved": getattr(e, "moved", False)}  # fmt: skip
+    return got | {"draft": {k: d.get(k) for k in KEEPS}}
 
 
 def dumps(d: Row) -> str:

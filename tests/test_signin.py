@@ -278,3 +278,17 @@ def test_how_someone_is_reached_is_only_theirs_to_see(c: TestClient, provider: P
     assert c.get("/api/reach", params={"viewer": "adam"}).status_code == 403 and len(fake.calls) == before
     c.get("/api/reach")
     assert [call[:3] for call in fake.calls[before:]] == [("relay", "GET", "/api/reach/bea")]
+
+
+def test_an_alarm_is_saved_as_whoever_signed_in(c: TestClient, provider: Provider, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+
+    async def save(n: Any, viewer: str, *rest: Any) -> dict[str, Any]:
+        asked.append(viewer)
+        return {}
+
+    monkeypatch.setattr("conn.app.alarm_saving.save", save)
+    sign_in(c, provider)
+    draft = {"role": "temperature", "summary": "Cold", "thing": {"entity": "lt-1"}, "severity": "major"}
+    r = c.post("/api/alarms/save", json={"draft": draft, "step": "check", "stage": "draft"})
+    assert (r.status_code, asked) == (200, ["bea"]), r.text

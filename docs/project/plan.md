@@ -15,6 +15,10 @@ them and the command waiting for approval in one place, and acts on each through
 - **No store, no bus.** Conn reads HTTP APIs only, Relay's included, so it can run anywhere that can reach them.
 - **Every neighbor is optional,** and one that is down empties only its own panels.
 - **Actions are an allowlist of owner API calls.** The owner decides; its refusal is shown, not second-guessed.
+- **The steps for saving an alarm are Conn's, once.** An alarm has two owners, Sigint and Dispatch, and saving one is a fixed order of their
+  actions with a way back. The phone and the terminal each had a copy, which had to change together. Now both use Conn's, which still
+  stores nothing and decides nothing: the draft goes along with the request, and each owner may refuse. Sigint could have taken both,
+  but then it would own who is told, which is Dispatch's (#203).
 - **Agents get the same overview** over HTTP and MCP, read-only; they act through each piece's own MCP server.
 - **Separate repo, contracts not imports.** Conn imports nothing from the other pieces. Lattice ids are the only
   shared keys.

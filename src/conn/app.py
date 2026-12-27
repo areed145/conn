@@ -14,15 +14,16 @@ import logging
 import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
-from typing import Any
+from datetime import datetime
+from typing import Any, Literal
 from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import __version__, alarms, aside, processes, reach, views
+from . import __version__, alarm_saving, alarms, aside, processes, reach, views
 from .actions import ACTIONS, act
 from .live import Live
 from .measures import MOST_DAYS, measures
@@ -30,7 +31,7 @@ from .neighbors import NeighborError, Neighbors
 from .node import mount_basics
 from .panels import Hierarchy, Panel, build_panels, render
 from .settings import Config
-from .signin import Door, Looking, mount_sign_in
+from .signin import Door, Looking, Viewer, mount_sign_in
 
 log = logging.getLogger("conn")
 
@@ -40,6 +41,44 @@ class ActIn(BaseModel):
     target: str | None = Field(None, description="The task or command id the action is on")
     fields: dict[str, Any] = Field(default_factory=dict)
     viewer: str | None = None
+
+
+class TryOut(BaseModel):
+    """One try to save an alarm, as :func:`conn.alarm_draft.check` left it in the draft."""
+
+    alarm: dict[str, Any]
+    rule: dict[str, Any] | None = None
+    open: bool = False
+
+
+class DraftIn(BaseModel, extra="allow"):
+    """An alarm that is being made, as the page keeps it. What an alarm says of it is Sigint's to judge."""
+
+    id: str | None = None
+    version: int | None = None
+    ruleVersion: int | None = None  # noqa: N815 - the page's own name for it
+    wasRule: dict[str, Any] | None = None  # noqa: N815
+    until: str | None = None
+    tries: list[TryOut] | None = Field(None, max_length=100)
+
+    @field_validator("until")
+    @classmethod
+    def _is_a_time(cls, v: str | None) -> str | None:
+        if v is not None and datetime.fromisoformat(v).tzinfo is None:
+            raise ValueError("until needs its offset, such as 2026-12-24T18:00:00-06:00")
+        return v  # as it was: the same text again is the same alarm again
+
+
+class SaveIn(BaseModel):
+    draft: DraftIn
+    step: Literal["check", "send"]
+    stage: Literal["draft", "trial", "on"] = "on"
+
+    @model_validator(mode="after")
+    def _is_checked(self) -> SaveIn:
+        if self.step == "send" and not (self.draft.id and self.draft.tries):
+            raise ValueError("a draft is sent once it is checked: it has an id and its tries then")
+        return self
 
 
 class PreviewIn(BaseModel):
@@ -189,6 +228,14 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
             return await load
         except NeighborError as e:
             raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
+
+    def acting(who: Viewer, viewer: str | None = None) -> str:
+        """Whose action it is, or a refusal when nobody can say."""
+        if cfg.sign_in and who.name is None:
+            raise HTTPException(403, "the shared token may only read once sign-in is on: sign in to act")
+        if who.name and viewer not in (None, who.name):
+            raise HTTPException(403, f"you are signed in as {who.name}, so you can't act as {viewer}")
+        return who.name or viewer or cfg.viewer
 
     @app.get("/api/case/{case_id}")
     async def case(who: Looking, case_id: str, viewer: str | None = None) -> dict[str, Any]:
@@ -365,6 +412,15 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """When an alarm that isn't saved would have gone off, from Sigint. Nothing is saved or sent."""
         return await asked(alarms.attempt(c.neighbors.as_person(who.token), body.alarm, body.since))
 
+    @app.post("/api/alarms/save")
+    async def save(who: Looking, body: SaveIn) -> dict[str, Any]:
+        """One step of saving an alarm that a page is making: ``check`` it with Sigint and Dispatch, then ``send`` it. The page
+        keeps the draft. What it is to hold from now on comes back, whatever became of the step."""
+        viewer, draft = acting(who), body.draft.model_dump()
+        if why := alarm_saving.unreadable(draft):  # said before anything is sent, so a 422 means that nothing was
+            raise HTTPException(422, why)
+        return await alarm_saving.save(c.neighbors.as_person(who.token), viewer, draft, body.step, body.stage)
+
     @app.get("/api/alarms/{alarm_id}")
     async def alarm(who: Looking, alarm_id: str) -> Any:
         """One alarm from Sigint, with who hears about it, from Dispatch."""
@@ -394,11 +450,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def do(who: Looking, body: ActIn) -> Any:
         """Forward one action to the piece that owns it. Its answer, or its refusal, comes back unchanged.
         Once people sign in, an action needs a signed-in person, and is theirs whatever ``viewer`` says."""
-        if cfg.sign_in and who.name is None:
-            raise HTTPException(403, "the shared token may only read once sign-in is on: sign in to act")
-        if who.name and body.viewer not in (None, who.name):
-            raise HTTPException(403, f"you are signed in as {who.name}, so you can't act as {body.viewer}")
-        viewer = who.name or body.viewer or cfg.viewer
+        viewer = acting(who, body.viewer)
         try:
             return await act(c.neighbors.as_person(who.token), body.action, viewer, body.target, body.fields)
         except LookupError as e:
