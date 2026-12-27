@@ -75,11 +75,12 @@ def field() -> Field:
     return Field()
 
 
-def page(field: Field, viewer: str, *without: str) -> dict[str, Any]:
+def page(field: Field, viewer: str, *without: str, opened_by: str | None = None) -> dict[str, Any]:
     near = {n: {"url": f"http://{n}"} for n in ("relay", "dispatch", "helm", "lattice", "sigint") if n not in without}
     cfg = Config.model_validate({"site": "home", "viewer": viewer, "neighbors": near})
     c = TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(field)))))
-    got: dict[str, Any] = c.get("/api/command/cmd_7").raise_for_status().json()
+    asked = c.get("/api/command/cmd_7", params={"viewer": opened_by} if opened_by else {})
+    got: dict[str, Any] = asked.raise_for_status().json()
     return got
 
 
@@ -106,6 +107,25 @@ def test_whoever_helm_would_refuse_is_told_so(field: Field) -> None:
     assert v["command"]["refuses"] == {"approve": REFUSED} and f"You can't approve this: {REFUSED}." in drawn(v)
     field.command["checks"] = {"policy": "start", "looks_at": [], "stops": ["more than 2 per hour on lt-glcb"]}
     assert "more than 2 per hour" in drawn(page(field, "jo"))
+
+
+def test_a_console_opened_by_someone_else_is_told_about_them(field: Field) -> None:
+    v = page(field, "jo", opened_by="kate")
+    assert v["viewer"] == "kate" and v["command"]["refuses"] == {}
+
+
+def test_a_reading_in_alarm_comes_before_all_that_moved(field: Field) -> None:
+    field.readings = [reading(f"r{i}", i, stands="moved") for i in range(9)] + [reading("temp", 9, stands="past"),
+                                                                              reading("trip", 1, stands="alert")]  # fmt: skip
+    assert [x["component"] for x in page(field, "kate")["state"]][:3] == ["trip", "temp", "r0"]
+
+
+def test_a_value_that_relay_has_too_is_there_once(field: Field, monkeypatch: Any) -> None:
+    said = [{"entity": "lt-glcb", "components": {"SPEED": {"value": 1, "quality": "good"}}}]
+    monkeypatch.setattr("tests.conftest.STATE", said)
+    field.command["target"] = "lt-538b57c98d"
+    monkeypatch.setattr("conn.readings.spaces", lambda n, ids: asyncio.sleep(0, {"lt-glcb": "field"}))
+    assert [x["component"] for x in page(field, "kate")["state"]].count("speed") == 0
 
 
 def test_a_token_that_is_someones_own_still_shows_the_command(field: Field) -> None:
@@ -160,7 +180,10 @@ def test_the_phone_hides_what_helm_would_refuse() -> None:
     assert buttons == ["pause"]
     stopped = {"looks_at": [], "stops": ["too hot"]}
     html, buttons = shown("kate", checks=stopped, approvals=[{"by": "lee"}], approvals_needed=2)
-    assert "too hot" in html and "Nothing stops it now" not in html and "2 approvals from control-room, has lee's" in html
+    assert "too hot" in html and "Helm checked" not in html and "Nothing stops it now" not in html
+    assert "2 approvals from control-room, has lee's" in html
+    html, buttons = shown("kate", holds=[{"by": "lee", "command_id": "cmd_7"}])
+    assert "approve" not in buttons and "Nothing stops it now" not in html
     old = {k: None for k in ("checks", "expires", "approvers")}  # an older Helm: as before
     assert sorted(shown("jo", **old)[1]) == ["approve", "pause", "withdraw"]
     assert shown("kate", state="succeeded")[1] == []

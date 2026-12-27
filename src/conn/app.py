@@ -206,12 +206,12 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await one(views.commands(c.neighbors.as_person(who.token))) | {"viewer": who.name or cfg.viewer}
 
     @app.get("/api/command/{command_id}")
-    async def command(who: Looking, command_id: str) -> dict[str, Any]:
+    async def command(who: Looking, command_id: str, viewer: str | None = None) -> dict[str, Any]:
         """One command from Helm, with its chain of messages on Relay, the case it was asked for and, while it waits, the live
-        values of its target."""
-        viewer = who.name or ("" if cfg.sign_in else cfg.viewer)  # where people sign in, nobody is looking until they do
-        v = await one(views.command(c.neighbors.as_person(who.token), command_id, viewer))
-        return v | {"viewer": who.name or cfg.viewer}
+        values of its target and what Helm would say to the viewer's yes."""
+        me = who.name or viewer or cfg.viewer  # whom an action would be from
+        by = "" if cfg.sign_in and not (who.name or viewer) else me  # where people sign in, nobody is looking until they do
+        return await one(views.command(c.neighbors.as_person(who.token), command_id, by)) | {"viewer": me}
 
     @app.post("/api/preview")
     async def preview(who: Looking, body: PreviewIn) -> dict[str, Any]:

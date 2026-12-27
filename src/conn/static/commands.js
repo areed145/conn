@@ -75,8 +75,9 @@ function deciding(c) {
   const rows = [
     c.expires ? `<p><span class="label">Runs out</span>${when(c.expires)}</p>` : "",
     need ? `<p><span class="label">Needs</span>${need} approval${need > 1 ? "s" : ""}${from ? ` from ${from}` : ""}${by.length ? `, has ${by.join(" and ")}'s` : ""}</p>` : "",
-    k ? `<p><span class="label">Helm checked</span>${(k.looks_at || []).map(esc).join("; ") || "that a policy allows it"}</p>
-      ${stops.map(s => `<p class="err">${esc(s)}</p>`).join("") || `<p class="note">Nothing stops it now. Helm checks again before it runs.</p>`}` : ""].join("");
+    k && ((k.looks_at || []).length || !stops.length) ? `<p><span class="label">Helm checked</span>${(k.looks_at || []).map(esc).join("; ") || "that a policy allows it"}</p>` : "",
+    stops.map(s => `<p class="err">${esc(s)}</p>`).join(""),
+    k && !stops.length && !(c.holds || []).length ? `<p class="note">Nothing stops it now. Helm checks again before it runs.</p>` : ""].join("");
   return rows && `<div class="card">${rows}</div>`;
 }
 

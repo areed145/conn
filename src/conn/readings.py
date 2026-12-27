@@ -13,6 +13,7 @@ from .neighbors import NeighborError, Neighbors
 
 WAIT = 2.5  # seconds for all of them: the rest of the page is worth more than the values
 MOST = 8
+ORDER = ["alert", "past", "moved", None]  # what stands out most, first: after a trip everything on a unit moves
 
 
 async def readings(n: Neighbors, things: Iterable[str], errors: dict[str, str]) -> list[dict[str, Any]]:
@@ -28,7 +29,7 @@ async def readings(n: Neighbors, things: Iterable[str], errors: dict[str, str]) 
             asks = [n.get("sigint", "/ops/things", entity=ids, namespace=space) for space, ids in by_space.items()]
             found = await asyncio.gather(*asks)
             rows = [x for got in found for t in got["things"] for x in t["readings"]]
-            out = [_row(x) for x in sorted(rows, key=lambda x: not x.get("stands")) if x.get("now") is not None]
+            out = [_row(x) for x in sorted(rows, key=_order) if x.get("now") is not None]
     except TimeoutError:
         errors["sigint"] = "sigint didn't say the latest values in time"
         return []
@@ -39,6 +40,16 @@ async def readings(n: Neighbors, things: Iterable[str], errors: dict[str, str]) 
     except (KeyError, TypeError, ValueError):
         return []
     return out[:MOST]
+
+
+def _order(x: dict[str, Any]) -> int:
+    return ORDER.index(x.get("stands")) if x.get("stands") in ORDER else len(ORDER)
+
+
+def beside(state: list[dict[str, Any]], more: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Relay's last values and the readings that aren't among them already."""
+    have = {(x.get("entity"), str(x.get("component")).replace("_", " ").lower()) for x in state}
+    return [*state, *(x for x in more if (x.get("entity"), str(x.get("component")).lower()) not in have)]
 
 
 def _row(x: dict[str, Any]) -> dict[str, Any]:

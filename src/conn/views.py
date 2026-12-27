@@ -14,7 +14,7 @@ from typing import Any
 from .names import names
 from .neighbors import NeighborError, Neighbors
 from .panels import case_site, components, cut_off, holds, quiet_sites
-from .readings import readings
+from .readings import beside, readings
 
 
 def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, Any]:
@@ -358,7 +358,7 @@ async def command(n: Neighbors, command_id: str, viewer: str = "") -> dict[str, 
         names(n, [*target, *(h.get("target") for h in c.get("holds") or [])]), asked_for(), latest(),
     )
     name = called.get(c.get("target"))
-    return {"command": _held(c, called), "name": name, "timeline": timeline, "state": [*state, *more], "case": case_of,
+    return {"command": _held(c, called), "name": name, "timeline": timeline, "state": beside(state, more), "case": case_of,
             "errors": errors}
 
 

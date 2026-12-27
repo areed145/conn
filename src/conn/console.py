@@ -610,7 +610,7 @@ def command_view(v: Row) -> RenderableType:
         ("id", str(c.get("id"))),
     ]
     waits, checks = c.get("state") == "pending", c.get("checks") or {}
-    if waits and checks:
+    if waits and checks and (checks.get("looks_at") or not checks.get("stops")):
         rows.insert(-1, ("checked", "; ".join(checks.get("looks_at") or []) or "that a policy allows it"))
     if waits and c.get("expires"):
         rows.insert(-1, ("runs out", clock(c["expires"])))
