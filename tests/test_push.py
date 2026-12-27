@@ -542,7 +542,8 @@ def answering(steps: str) -> Any:
           return {viewer: "kate", handover: {id: "3", by: "adam", role: "x", state: "offered"}};
         const triage = path.endsWith("/7") ? "pending" : "accepted";
         const others = [{id: "the door", title: "Door"}];
-        return {others, case: {id: path.split("/").at(-1), title: "Freezer", state: "open", triage, tasks: [task]}};
+        const id = path.split("/").at(-1);
+        return {others, viewer: "adam", case: {id, title: "Freezer", state: "open", triage, tasks: [task]}};
       };
       const route = async () => { turn++; const [, kind, id] = location.hash.split("/");
         if (kind === "case") await caseView(id); else if (kind === "handover") await handoverView(id);
@@ -580,6 +581,15 @@ def test_a_note_to_hand_a_step_on_is_for_that_step_and_who_has_it(then: str) -> 
     back = "await go('#/case/8'); return [shown('person'), shown('brief')];"
     assert answering(start + back) == [["bob", False], ["about step a", False]]
     assert answering(f"{start} task = {{...task, {then}}}; {back}") == [["", True], ["", True]]
+
+
+@needs_node
+def test_a_step_someone_else_has_is_not_offered_to_a_person() -> None:
+    """Dispatch lets only its holder offer it; anyone can put it in a queue."""
+    seen = """const has = () => ["give", "free"].map(id => main.html.includes(`id="${id}"`));
+      await go("#/case/8"); const mine = has(); task = {...task, assignee: "kate"}; await route(); const theirs = has();
+      task = {...task, assignee: null}; await route(); return [mine, theirs, has()];"""
+    assert answering(seen) == [[True, True], [False, True], [True, True]]
 
 
 @needs_node

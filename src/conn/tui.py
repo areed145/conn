@@ -849,15 +849,19 @@ class ConnConsole(Switching[None]):
         self.push_screen(Ask(action.question, "\n".join([title_of(row), *options]), action.says, fields + form), answered)
 
     async def _open_steps(self, case_id: str) -> tuple[list[Row], list[str]]:
-        """A case's open steps, and the queues somebody holds."""
+        """A case's open steps, and who could take one: whoever is on call or next, and the queues somebody holds. A step that
+        somebody else has can go to a queue, and only they can offer it to a person."""
         got = await self.server.get(f"/api/case/{case_id}")
-        return [t for t in got["case"].get("tasks") or [] if t.get("state") in ("ready", "claimed")], got.get("queues") or []
+        steps = [t for t in got["case"].get("tasks") or [] if t.get("state") in ("ready", "claimed")]
+        theirs = all(t.get("assignee") not in (None, "", got.get("viewer")) for t in steps)
+        people = [] if theirs else (got.get("people") or [])[:4]
+        return steps, [*people, *(f"queue:{q}" for q in (got.get("queues") or [])[:4])]
 
     @work(group="act")
     async def _ask_step(self, action: Action, panel: str, case_id: str, title: str) -> None:
         """Ask about an open step of a case, whoever has it. The panel has only the case, so its steps are read first."""
         try:
-            steps, queues = await self._open_steps(case_id)
+            steps, takers = await self._open_steps(case_id)
         except Unreachable as e:
             return self.notify(str(e), severity="warning", markup=False)
         if len(self.screen_stack) > 1 or self.tab != panel:  # they went on to something else meanwhile
@@ -865,7 +869,7 @@ class ConnConsole(Switching[None]):
         if not steps:
             return self.notify("this case has no open step", severity="warning")
         many = len(steps) > 1
-        hint = ", ".join([*(f"queue:{q}" for q in queues[:4]), "agent:NAME or a person"]) if queues else action.hint
+        hint = ", ".join([*takers, "agent:NAME or a person"]) if takers else action.hint
         fields = [("step", f"its number, 1 to {len(steps)}", True)] if many else []
         fields += [("to", hint, True), ("note", "what they should know", False)]
         steps_say = ", ".join((f"{i} " if many else "") + f"{t.get('title')} ({C.holder(t)})" for i, t in enumerate(steps, 1))

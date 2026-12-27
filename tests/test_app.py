@@ -286,6 +286,8 @@ def test_a_case_names_the_open_cases_it_can_be_part_of(
 def test_a_case_names_the_queues_its_step_can_go_to(cfg: Config, conn: Conn) -> None:
     c = client(cfg, conn)  # without an on_call panel, as by default
     assert "on_call" not in cfg.panels and c.get("/api/case/case_9").json()["queues"] == ["on-call"]
+    assert c.get("/api/case/case_9").json()["people"] == ["kate"]  # who looks is adam, who is on call
+    assert c.get("/api/case/case_9", params={"viewer": "kate"}).json()["people"] == ["adam"]
     page = c.get("/m/").text
     assert "v.queues" in page and 'act("handoff_task", step.id, {queue, note})' in page
 

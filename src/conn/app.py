@@ -191,9 +191,10 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
             raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
 
     @app.get("/api/case/{case_id}")
-    async def case(who: Looking, case_id: str) -> dict[str, Any]:
+    async def case(who: Looking, case_id: str, viewer: str | None = None) -> dict[str, Any]:
         """One case from Dispatch, with its chain of messages on Relay and the live values of its entities."""
-        return await one(views.case(c.neighbors.as_person(who.token), case_id))
+        me = who.name or viewer or cfg.viewer
+        return await one(views.case(c.neighbors.as_person(who.token), case_id, me)) | {"viewer": me}
 
     @app.get("/api/thing/{target}")
     async def thing(who: Looking, target: str) -> dict[str, Any]:

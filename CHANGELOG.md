@@ -145,6 +145,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "Hand it to someone" offers the people to pick from, on the phone and in the terminal: who is on call, then who is next (#205). It was an
+  empty field that refused a name Dispatch doesn't know. A handover's "To" has them in that order too, and both say when there is nobody. A
+  step that somebody else has can only go to a queue, so there the phone no longer offers it.
 - "What happened" on the phone is in the terminal's words, "alert opened" where it said `sigint.alert.opened`, and a case says "waits for triage"
   or "open, accepted", there and in the terminal, where it said "open · pending" (#204).
 - Home in the terminal counts one new case once (#206). It said "1 case waits for triage" and "1 task for you" about the same step.
