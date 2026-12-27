@@ -10,45 +10,33 @@ Without ``sign_in`` in the config nothing here applies: the viewer is the config
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import hashlib
-import hmac
 import json
 import logging
 import secrets
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from html import escape
 from typing import Annotated, Any
 from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
-import jwt
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from .id_token import LEEWAY, Provider, ProviderDown, SignInError, same
 from .settings import Config, SignInConfig
 
 log = logging.getLogger("conn.signin")
 
-# Signatures made with a private key only: an HMAC "signed" with a public key must never pass.
-ALGORITHMS = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"]
-LEEWAY = 30  # seconds of clock difference allowed between the provider and this host
-REFETCH = 60  # seconds between two looks at the provider's keys for a key id nobody has seen
-RETRY = 5  # seconds to leave a provider alone after it failed to answer
-FRESH = 3600  # seconds after which the keys are read again, so one the provider withdrew stops counting
 COOKIE = "conn_sign_in"
 FLOW = "conn_sign_in_flow_"  # what a sign-in under way must come back with
 FLOW_S = 3600  # a page opened at night can wait a while for its passkey; Pocket ID gives up after an hour too
 COOKIE_MAX = 3900  # browsers drop a cookie over 4096 bytes, name and attributes included
 SIGNED_OUT = "conn_signed_out"  # someone signed out here: nobody is signed in again without a tap and a look at who it is
 SIGNED_OUT_S = 400 * 86400  # the longest a browser keeps a cookie
-
-
-class SignInError(ValueError):
-    """A token that doesn't prove who someone is."""
 
 
 @dataclass(frozen=True)
@@ -60,91 +48,40 @@ class Viewer:
     token: str | None = None
 
 
-class Provider:
-    """The OpenID Connect provider: its addresses and keys, fetched once and kept."""
+class SignIn:
+    """The OpenID Connect provider people sign in with, and who its tokens name."""
 
     def __init__(self, cfg: SignInConfig, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.cfg = cfg
         self._transport = transport
-        self._doc: dict[str, Any] = {}
-        self._keys: dict[str | None, jwt.PyJWK] = {}
-        self._read = self._next = float("-inf")
-        self._failed = False
-        self._lock = asyncio.Lock()
+        self.provider = Provider(cfg.issuer, cfg.client_id, cfg.name_claim, self._get)
 
     def http(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=self.cfg.timeout, transport=self._transport)
 
-    async def _fetch(self) -> None:
-        base = self.cfg.issuer.rstrip("/")
+    async def _get(self, url: str) -> Any:
         async with self.http() as http:
-            found = await http.get(f"{base}/.well-known/openid-configuration")
-            found.raise_for_status()
-            doc = found.json()
-            if str(doc.get("issuer", "")).rstrip("/") != base:
-                raise ValueError(f"it calls itself {doc.get('issuer')!r}")
-            got = await http.get(doc["jwks_uri"])
-            got.raise_for_status()
-        keys: dict[str | None, jwt.PyJWK] = {}
-        for raw in got.json()["keys"]:
             try:
-                keys[raw.get("kid")] = jwt.PyJWK(raw)
-            except jwt.PyJWTError:  # a kind of key this library doesn't know; the others still work
-                log.info("skipped the sign-in key %s", raw.get("kid"))
-        self._doc, self._keys = doc, keys
-
-    async def _look(self, have: Callable[[], bool]) -> bool:
-        """Whether ``have()`` holds, once the provider has been asked if need be. 503 if it can't be asked."""
-        # What is already here never waits for a provider that is slow or down.
-        if have() and (self._lock.locked() or time.monotonic() - self._read < FRESH):
-            return True
-        async with self._lock:
-            now = time.monotonic()
-            if now >= self._next and (not have() or now - self._read >= FRESH):
-                try:
-                    await self._fetch()
-                    self._read = time.monotonic()
-                    self._next, self._failed = self._read + REFETCH, False
-                except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
-                    self._next, self._failed = time.monotonic() + RETRY, True
-                    log.warning("can't read the sign-in settings of %s: %s", self.cfg.issuer, e)
-        if not have() and self._failed:
-            raise HTTPException(503, f"can't sign anyone in: {self.cfg.issuer} did not answer")
-        return have()
+                return (await http.get(url)).raise_for_status().json()
+            except (httpx.HTTPError, httpx.InvalidURL) as e:
+                raise ConnectionError(str(e)) from e
 
     async def endpoint(self, name: str) -> str:
-        if not await self._look(lambda: name in self._doc):
+        """One of the provider's addresses."""
+        try:
+            found = await self.provider.look(lambda: self.provider.doc.get(name))
+        except ProviderDown as e:
+            raise HTTPException(503, f"can't sign anyone in: {e}") from e
+        if found is None:
             raise HTTPException(503, f"can't sign anyone in: {self.cfg.issuer} has no {name}")
-        return str(self._doc[name])
+        return str(found)
 
     async def person(self, token: str) -> tuple[str, dict[str, Any]]:
         """The person an ID token names, and all it says about them."""
         try:
-            kid = jwt.get_unverified_header(token).get("kid")
-            if not await self._look(lambda: kid in self._keys):
-                raise SignInError("it is signed with a key the provider doesn't have")
-            claims: dict[str, Any] = jwt.decode(
-                token,
-                self._keys[kid],
-                algorithms=ALGORITHMS,
-                audience=self.cfg.client_id,
-                leeway=LEEWAY,
-                options={"require": ["exp", "iat", "iss", "aud", "sub"], "verify_iss": False},
-            )
-        except jwt.PyJWTError as e:
-            raise SignInError(str(e)) from e
-        if str(claims["iss"]).rstrip("/") != self.cfg.issuer.rstrip("/"):
-            raise SignInError("another provider issued it")
-        name = claims.get(self.cfg.name_claim)
-        if not isinstance(name, str) or not name.strip():
-            raise SignInError(f"it has no {self.cfg.name_claim}")
-        if name.strip().lower().partition(":")[0].strip() in ("agent", "service"):
-            raise SignInError(f"{name!r} is not a name a person can have here")
-        return name.strip(), claims
-
-
-def _same(a: str, b: str) -> bool:
-    return hmac.compare_digest(a.encode(), b.encode())
+            return await self.provider.person(token)
+        except ProviderDown as e:
+            raise HTTPException(503, f"can't sign anyone in: {e}") from e
 
 
 def _origin(url: str) -> tuple[str, str] | None:
@@ -167,13 +104,13 @@ class Door:
     def __init__(self, cfg: Config, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.token = cfg.http.token
         self.cfg = cfg.sign_in
-        self.provider = Provider(cfg.sign_in, transport) if cfg.sign_in else None
+        self.provider = SignIn(cfg.sign_in, transport) if cfg.sign_in else None
 
     async def who(self, request: Request) -> Viewer:
         if not self.token and self.provider is None:
             return Viewer()
         got = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
-        if got and self.token and _same(got, self.token):
+        if got and self.token and same(got, self.token):
             return Viewer()
         if self.provider is None:
             raise HTTPException(401, "a valid bearer token is required")
@@ -303,12 +240,12 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
         mine, away = FLOW + state[:8], request.cookies.get(SIGNED_OUT, "")
         try:
             flow = json.loads(base64.urlsafe_b64decode(request.cookies.get(mine, "")))
-            begun = _same(state, flow["state"]) and {"nonce", "verifier", "next"} <= flow.keys()
+            begun = same(state, flow["state"]) and {"nonce", "verifier", "next"} <= flow.keys()
         except (ValueError, KeyError, TypeError, AttributeError):
             begun = False
         if not begun:
             r: Response = _page("That sign-in didn't start here", f"Start again from {home}, in the same browser.", 400)
-        elif away and not _same(away, str(flow.get("after"))):  # begun before the last sign-out
+        elif away and not same(away, str(flow.get("after"))):  # begun before the last sign-out
             r = _page("Signed out", "Someone signed out of Conn in this browser.", 401, local_path(str(flow["next"])), fresh=True)
         elif error or not code:
             r = _page("Not signed in", error_description or error or "The sign-in provider sent no code.", 401,
@@ -317,7 +254,7 @@ def mount_sign_in(app: FastAPI, door: Door) -> None:
             try:
                 token = await token_for(code, str(flow["verifier"]))
                 _, claims = await provider.person(token)
-                if not _same(str(claims.get("nonce", "")), str(flow["nonce"])):
+                if not same(str(claims.get("nonce", "")), str(flow["nonce"])):
                     raise SignInError("it answers another sign-in")
                 if len(token) > COOKIE_MAX:
                     raise SignInError("it is too big for a cookie: have the provider send only the groups Ops OS uses")
