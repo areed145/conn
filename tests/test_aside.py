@@ -86,12 +86,12 @@ def test_nothing_is_set_aside_without_an_end_and_a_reason(web: TestClient, dispa
 
 
 def test_the_list_and_the_panel(web: TestClient, dispatch: Dispatch) -> None:
-    assert web.get("/api/aside").json() == {"shelved": [SHELVED, OUT], "deferrals": [DEFERRED]}
+    assert web.get("/api/aside").json() == {"site": "home", "shelved": [SHELVED, OUT], "deferrals": [DEFERRED]}
     panel = web.get("/api/panels/aside").json()
     assert [(r["title"], r["what"], r["until"]) for r in panel["rows"]] == [  # an alarm out of service is part of its repair
         ("Sensor is dead", "repair put off", DEFERRED["due"]), ("Front door <open>", "shelved", SHELVED["until"])]  # fmt: skip
     dispatch.old = True
-    assert web.get("/api/aside").json() == {"shelved": None, "deferrals": None}
+    assert web.get("/api/aside").json() == {"site": "home", "shelved": None, "deferrals": None}
     assert web.get("/api/panels/aside").json()["rows"] == [] and web.get("/api/panels/aside").json()["error"] is None
     dispatch.down = {"dispatch"}
     assert web.get("/api/aside").status_code == 502
@@ -150,16 +150,13 @@ def test_an_alarm_is_found_on_the_shelf_only_where_it_is() -> None:
     asked = [
         {"alarm": "front-door"},
         {"alarm": "front-door", "about": "ent_G"},
-        {"alarm": "front-door", "site": "hewie"},
         {"alarm": "x"},
     ]
-    assert js(f"{json.dumps(asked)}.map(x => covers({json.dumps(on)}, x))") == [True, False, False, False]
-    part = [
-        {"about": "ent_F", "site": "lake"},
-        {"site": "lake"},
-    ]  # one that may be about more than the one thing it is shelved on
-    assert js(f"{json.dumps(part)}.map(x => partOnly({json.dumps(on)}, x))") == [False, True]
-    assert js(f"partOnly({json.dumps(SHELVED)}, {{}})") is False
+    assert js(f"{json.dumps(asked)}.map(x => covers({json.dumps(on)}, x))") == [True, False, False]
+    of = json.dumps({"about": "ent_F"})
+    assert js(f"[['lake', {of}], ['lake', {{}}], ['hewie', {of}]].map(([home, x]) => partOnly({json.dumps(on)}, x, home))") == [
+        False, True, True]  # fmt: skip
+    assert js(f"partOnly({json.dumps(SHELVED)}, {{}}, 'lake')") is False
     card = js(f"shelvedCard({json.dumps(SHELVED)}, 0)")
     assert "Front door &lt;open>" in card and "Went off 2 times since, and is still on" in card
 
@@ -194,19 +191,17 @@ def drawn(shelf: str, alarm: dict[str, Any]) -> dict[str, Any]:
 
 
 @needs_node
-def test_an_alarms_own_page_says_what_is_shelved_and_shelves_it_at_its_site() -> None:
-    alarm = {"alarm": "front-door", "title": "Front door", "site": "hewie", "about": "ent_F"}
-    got = drawn("return {shelved: []}", alarm)
-    [(action, target, fields)] = got["sent"]
-    assert (action, target, fields["site"]) == (
-        "shelve_alarm",
-        "front-door",
-        "hewie",
-    )  # its Dispatch refuses if that isn't its own
-    rows = json.dumps({"shelved": [SHELVED]})
-    assert "Shelve it for a while" not in drawn(f"return {rows}", alarm)["html"]
-    rows = json.dumps({"shelved": [SHELVED | {"entity": "ent_F", "site": "hewie", "case_id": "case_9"}]})
-    got = drawn(f"return {rows}", alarm | {"about": None})  # it watches more than the one thing it was shelved on
+def test_an_alarms_own_page_says_what_is_shelved_and_shelves_it_at_home_only() -> None:
+    def page(alarm: dict[str, Any], *rows: dict[str, Any]) -> dict[str, Any]:
+        return drawn(f"return {json.dumps({'site': 'lake', 'shelved': rows})}", alarm)
+
+    alarm = {"alarm": "front-door", "title": "Front door", "site": "lake", "about": "ent_F"}
+    [(action, target, fields)] = page(alarm)["sent"]
+    assert (action, target, "site" in fields) == ("shelve_alarm", "front-door", False)
+    far = page(alarm | {"site": "hewie"})  # who works it isn't known here, so nothing is offered that may not hold
+    assert far["sent"] == [] and "Shelve it for a while" not in far["html"] and "open one of its cases" in far["html"]
+    assert "Shelve it for a while" not in page(alarm, SHELVED)["html"]
+    got = page(alarm | {"about": None}, SHELVED | {"entity": "ent_F", "site": "lake", "case_id": "case_9"})
     assert "It still rings for anything else." in got["html"] and "Shelve it for a while" in got["html"]
     assert "Can't tell whether it is shelved: gone" in drawn('throw new Error("gone")', alarm)["html"]
     assert drawn("return {shelved: null}", alarm) == {"html": "", "sent": []}

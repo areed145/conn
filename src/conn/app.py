@@ -239,7 +239,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     @app.get("/api/aside")
     async def set_aside(who: Looking) -> dict[str, Any]:
         """The shelved alarms and the repairs put off, from Dispatch. Each is null when that is too old to say."""
-        return await one(aside.listing(c.neighbors.as_person(who.token)))
+        return {"site": cfg.site} | await one(aside.listing(c.neighbors.as_person(who.token)))
 
     @app.get("/api/reach")
     async def ways(who: Looking, viewer: str | None = None) -> Any:
