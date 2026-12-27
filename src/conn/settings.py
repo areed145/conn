@@ -18,7 +18,7 @@ _TOKEN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 class Model(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)  # a value in an error can be a secret
 
 
 class HttpConfig(Model):
