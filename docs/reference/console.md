@@ -312,7 +312,7 @@ The web page is at `/web`, with every panel on one page. The phone's page is at 
 command from a page's link. Both list the pieces with their health and a link to each.
 
 Under the triage queue, **Your work** lists the steps you have, what is escalated or most urgent first, so a case you accepted stays there until
-your part is done. **For anyone with your role** lists the steps nobody has taken yet. **Open cases** has every open case, whoever has it.
+your part is done, also while someone else, such as Seer, has the step before yours. **For anyone with your role** lists the steps nobody has taken yet. **Open cases** has every open case, whoever has it.
 
 On the phone, a step that asks what you decided has a button for each of its options, and room for something else. **Say what you
 decided** is on any case you work, and cases that closed before you said are listed above the triage queue.
