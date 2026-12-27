@@ -765,6 +765,10 @@ class ConnConsole(Switching[None]):
             return self._thing() is not None
         if action == "case_of_alert":
             return self._case_line() is not None
+        if action == "fold":
+            row = line.row if self.tab == "alerts" and (line := self._line()) else {}
+            head = row.get("under") or (row.get("id") if row.get("knock_ons") else None)
+            return head is not None and (head in self.unfolded) is parameters[0]
         if action == "explain":
             return self._alert_of(self._line()) is not None
         if action == "big_cases":

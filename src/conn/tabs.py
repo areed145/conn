@@ -165,7 +165,7 @@ def alerts(got: Rows, _: bool) -> list[Line]:
     for r in got.get("alerts", []):
         out.append(Line("alerts", r, r))
         for x in r.get("knock_ons") or []:
-            out.append(Line("alerts", x | {"under": r["id"]}, x | {"summary": f"    {x.get('summary')}"}))
+            out.append(Line("alerts", x | {"under": r["id"]}, x | {"summary": Text(f"    {x.get('summary')}")}))
     return out
 
 

@@ -285,9 +285,12 @@ async def test_what_an_alert_set_off_unfolds_and_leads_to_a_case_of_its_own(cons
         await until(p, lambda: app._line() is not None and app._case_line())
         await until(p, lambda: "on another case" in detail(app, "alerts"))
         assert app._table("alerts").row_count == 1
+        assert app.check_action("fold", (False,)) and not app.check_action("fold", (True,))
         await p.press("right", "down")
         await until(p, lambda: app._line().row.get("under") and "Its case" in detail(app, "alerts"))
         assert "Close the well" in detail(app, "alerts")
+        assert str(app._table("alerts").get_row_at(1)[0]) == "    Freezer is warm"  # what is under it is seen to be
+        assert app.check_action("fold", (True,)) and not app.check_action("fold", (False,))
         await p.press("y")
         await until(p, lambda: isinstance(app.screen, Story) and app.screen.story)
         assert pieces.asked[-1][0] == "/ops/events/ev1/story"
@@ -306,6 +309,7 @@ async def test_an_alert_that_cleared_says_so_though_its_case_cant_be_read(consol
     app = console()
     async with app.run_test(size=(120, 50)) as p:
         await until(p, lambda: app._line() is not None and "Its case" in detail(app, "alerts"))
+        assert not app.check_action("fold", (False,))  # it set nothing off
         pieces.broken = True
         pieces.messages = [ALERT, ALERT | {"id": "m2", "kind": "sigint.alert.closed", "time": at(6.9),
                                            "data": {"alert_id": "ev1", "ended": at(6.9)}}]  # fmt: skip
