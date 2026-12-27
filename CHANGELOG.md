@@ -10,6 +10,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **How alarms are handled**, on the phone at `/m/#/measures`: what Sigint, Dispatch and Helm count about the last day, week or month, each
   number beside its target (#187). The targets are `measures` in the config. `GET /api/measures` has the same, and the
   web page links to it. It needs a Sigint, a Dispatch and a Helm that count these.
+- The page of a command that waits says what whoever approves it goes by (#201): when it runs out, how many approvals it needs and from
+  whom, what Helm checked and whether anything stops it now, the latest readings of the equipment, and the title of the case. Someone
+  Helm would refuse is told why, without an Approve button. What was checked and the refusal need Helm with areed145/helm#73.
 - The phone's first page lists **Your work**, the steps you have and when each is due, and leads to all **Open cases** (#198). A case you
   accepted was nowhere on it.
 - A case whose step asked Helm for a command by itself shows what it asks for, and one tap goes to say yes or no (areed145/relay#225). Doing it by
@@ -100,6 +103,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The review check on a pull request fails when nothing was reviewed, warns when it was only skimmed and prints how the review ended,
+  and the drills job runs every drill in Relay's `drill/` (areed145/relay#406, areed145/relay#419).
 - The alarm form reads an alarm's `consequence_level`, Sigint's new name for its `severity`, and the old one too (#172).
 - What a decision says about the steps it came under is labeled *steps*, in the terminal console and on the phone, where it said *playbook* (#154).
 - Where people sign in with a provider, the terminal console opens with that sign-in and acts as the person (#134). Before, it asked for the
