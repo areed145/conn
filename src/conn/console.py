@@ -465,6 +465,9 @@ def case_view(v: Row) -> RenderableType:
         else:
             says = f"No news from {quiet['site']}{since}, so this may have changed"
         out.append(Text(says, style=BAD))
+    for x in c.get("retired") or []:  # Lattice no longer has it: a person says what that means for the case
+        by, why = f" by {x['by']}" if x.get("by") else "", f": {x['why']}" if x.get("why") else ""
+        out.append(Text(f"{x.get('name') or x['id']} was retired in Lattice {clock(x.get('at'))}{by}{why}", style=WARN))
     if now and now.get("mark"):
         out.append(Text(str(now["mark"]), style=WARN))
     if v.get("asked"):

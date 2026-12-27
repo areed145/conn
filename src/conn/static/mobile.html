@@ -299,6 +299,10 @@ function values(rows) {
   return `<h2>Now</h2><div class="card">` + rows.map(v => `<div class="val"><span>${esc(v.component)}<span class="label">${esc(v.name)} · ${ago(v.age_s)}</span></span>
     <b class="q-${esc(v.quality)}" title="${esc(v.why || v.quality)}">${esc(v.value)}</b></div>`).join("") + `</div>`;
 }
+function retired(rows) {  // what the case is about that Lattice no longer has: a person says what that means for it
+  return (rows || []).length ? `<div class="card">` + rows.map(x =>
+    `<p class="err">${esc(x.name || x.id)} was retired in Lattice ${when(x.at)}${x.by ? " by " + esc(x.by) : ""}${x.why ? ": " + esc(x.why) : ""}</p>`).join("") + `</div>` : "";
+}
 function alerts(rows) {  // the alarms that joined this case: knock-ons Sigint marked, and cases a person merged in
   const block = (heading, some) => {
     if (!some.length) return "";
@@ -494,6 +498,7 @@ async function caseView(id) {
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
     ${asideCard(c, away)}
+    ${retired(c.retired)}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
     ${v.reading ? `<div class="card"><p id="reading">${measured(v.reading)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}

@@ -432,7 +432,7 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
       const document = {{getElementById: id => main.innerHTML.includes(`id="${{id}}"`) ? el(id) : null,
         querySelector: () => over}};
       const esc = x => String(x ?? ""), when = esc, mins = esc, toast = () => {{}}, act = (...a) => acts.push(a);
-      const priority = () => "", steps = priority, stepForm = priority;
+      const priority = () => "", steps = priority, stepForm = priority, retired = priority;
       const investigation = priority, impact = priority, decided = priority, decisionForm = priority, wireDecision = priority;
       const learned = priority, lookBack = priority, wireLookBack = priority, toLookBackOn = priority;
       var toAsk = priority, askedFor = priority;  // commands.js, when it is there, has its own
@@ -531,7 +531,8 @@ def answering(steps: str) -> Any:
         querySelectorAll: q => q.startsWith(".actions") ? Object.values(els).filter(e => e.onclick)
           : main.querySelectorAll()};
       const esc = x => String(x ?? ""), when = esc, mins = esc, none = () => "", toast = m => said.push(m), to = h => h.person;
-      const priority = none, impact = none, investigation = none, alerts = none, values = none, timeline = none, errors = none;
+      const priority = none, impact = none, investigation = none, alerts = none, values = none, timeline = none;
+      const errors = none, retired = none;
       const decided = none, decisionForm = none, wireDecision = none;
       const learned = none, lookBack = none, wireLookBack = none;
       const steps = none, stepForm = none, scope = none, asksFor = () => false;

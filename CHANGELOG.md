@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case says when a thing it is about was retired in Lattice, by whom and why (areed145/relay#381), on the phone and in the terminal
+  console. It needs a Dispatch that says so (`retired` on the case).
 - **Alarms** on the phone works for a field with hundreds of wells (#202): the same alarm on many things is one card that opens, and **Find an
   alarm** searches them all. What is going off now is on top, and Dispatch's rules that say who hears are apart from the alarms. The
   terminal console has them in that order too, and shows a rule's text with "(action)" in place of `{data[action]}`.
