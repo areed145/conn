@@ -206,6 +206,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """The commands that wait, the holds, the latest that ran or didn't, and the sites that can be put on hold."""
         return await one(views.commands(c.neighbors.as_person(who.token))) | {"viewer": who.name or cfg.viewer}
 
+    @app.get("/api/latest")
+    async def latest(who: Looking, entity: list[str] = Query(max_length=100)) -> dict[str, Any]:  # noqa: B008
+        """The latest values of what a case is about, from Relay and Sigint. It can take a few seconds."""
+        return await views.latest(c.neighbors.as_person(who.token), entity)
+
     @app.get("/api/command/{command_id}")
     async def command(who: Looking, command_id: str, viewer: str | None = None) -> dict[str, Any]:
         """One command from Helm, with its chain of messages on Relay, the case it was asked for and, while it waits, the live

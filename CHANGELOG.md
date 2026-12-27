@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A case says how bad it was, in the words of the page about it (#199): "0 rpm at 17:00, below 300 since 14:50", on the phone, in what a
+  tapped notification opens and in the terminal console. **Now** has the latest readings of what an open case is about, from Sigint.
 - **Shelve its alarm** and **Put the repair off** on a case on the phone (areed145/relay#54, areed145/relay#68). Shelving takes a time and
   a reason, and putting off a day, a reason and the limits that hold until then. The case says until when, why and by whom, and can be
   taken up again. An alarm a person made can be shelved on its own page too, when it is about something at Conn's own site. **Shelved and
