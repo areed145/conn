@@ -15,7 +15,7 @@ from typing import Any
 from rich.text import Text
 
 from . import console as C
-from .console import ACCENT, BAD, DIM, GOOD, WARN, Row
+from .console import ACCENT, BAD, DIM, GOOD, WARN, Row, on_hold
 
 # What identifies a row that has no id of its own.
 PARTS = ("piece", "site", "entity", "component", "source", "role", "person")
@@ -39,7 +39,7 @@ def title_of(row: Row) -> str:
         given = f" ({row['with']})" if row.get("with") else ""
         return f"{row.get('name') or row.get('target')}{found}: {row['action']}{given}"
     if row.get("what") and row.get("by"):
-        return f"{row['what']}, on hold by {row['by']}" + (f": {row['reason']}" if row.get("reason") else "")
+        return f"{row['what']}, {on_hold(row)}"
     return str(row.get("title") or row.get("question") or row.get("offered") or key_of(row))
 
 

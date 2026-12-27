@@ -179,6 +179,12 @@ class Server:
 
 
 # -- small parts --
+def on_hold(h: Row, what: str = "") -> str:
+    """Who has something on hold, and why."""
+    works = ", who is working on it" if h.get("for_work") else ""
+    return f"on hold{what} by {h.get('by')}{works}" + (f": {h['reason']}" if h.get("reason") else "")
+
+
 def holder(step: Row) -> str:
     """Who has a step, or whose queue it waits in."""
     return str(step.get("assignee") or (f"queue {step['queue']}" if step.get("queue") else "nobody"))
@@ -568,7 +574,7 @@ def command_view(v: Row) -> RenderableType:
         out.append(said)
     for h in c.get("holds") or []:
         on = "" if h.get("command_id") else " with everything " + (f"at {h['site']}" if h.get("site") else "to this thing")
-        out.append(Text(f"on hold{on} by {h['by']}" + (f": {h['reason']}" if h.get("reason") else ""), style=WARN))
+        out.append(Text(on_hold(h, on), style=WARN))
     out += [Text(""), grid(*rows)]
     if c.get("params"):
         out += [Text(""), heading("With"), as_json(c["params"])]

@@ -24,14 +24,14 @@ from rich.text import Text
 from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Vertical, VerticalScroll
 from textual.content import Content
 from textual.screen import ModalScreen
 from textual.theme import Theme
 from textual.widget import Widget
-from textual.widgets import Button, DataTable, Footer, Header, Input, Label, Static, TabbedContent, TabPane
+from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedContent, TabPane
 
-from . import alarm_maker, alarms_tab, asking, workflows
+from . import alarm_maker, alarms_tab, asking, holding, workflows
 from . import console as C
 from .alarm_words import upper
 from .console import (
@@ -51,6 +51,7 @@ from .console import (
     Server,
     Unreachable,
 )
+from .forms import Ask
 from .layout import Kept, Reading, Shelf
 from .panels import cut_off
 from .story import Story
@@ -278,64 +279,6 @@ class Help(ModalScreen[None]):
 
     def on_click(self) -> None:
         self.close()
-
-
-class Ask(ModalScreen["dict[str, str] | None"]):
-    """A question before anything is sent: what will happen to what, and what the owner needs to know. Gives the typed
-    fields, or None when the person thinks better of it."""
-
-    DEFAULT_CSS = f"""
-    Ask {{ align: center middle; background: {CANVAS} 60%; }}
-    Ask > VerticalScroll {{ width: 64; max-width: 96%; height: auto; max-height: 96%; padding: 1 2; background: {PANEL};
-                            border: round {ACCENT}; }}
-    Ask Input {{ border: round {LINE}; background: {CANVAS}; }}
-    Ask Input:focus {{ border: round {ACCENT}; }}
-    Ask #what {{ color: {DIM}; margin-bottom: 1; }}
-    Ask #missing {{ color: {BAD}; height: auto; }}
-    Ask Horizontal {{ height: auto; margin-top: 1; }}
-    Ask Button {{ margin-right: 2; min-width: 12; }}
-    """
-    BINDINGS = [Binding("escape", "cancel", "cancel")]
-
-    def __init__(self, question: str, about: str, send: str, fields: list[tuple[str, str, bool]],
-                 now: dict[str, str] | None = None) -> None:
-        super().__init__()
-        self.question, self.about, self.send = question, about, send
-        self.fields = fields  # name, hint, whether it is needed
-        self.now = now or {}  # what a field says already
-
-    def compose(self) -> ComposeResult:
-        with VerticalScroll(can_focus=False):
-            yield Static(Text(self.question, style=f"bold {INK}"))
-            yield Static(Text(self.about), id="what")
-            for i, (name, hint, _) in enumerate(self.fields):
-                if len(self.fields) > 1 or name not in hint:
-                    yield Label(Text(name.replace("_", " "), style=DIM))
-                yield Input(self.now.get(name, ""), placeholder=hint, id=f"field-{i}")
-            yield Static(id="missing")
-            with Horizontal():
-                yield Button(Text(self.send.capitalize()), variant="primary", id="send")
-                yield Button("Cancel", id="cancel")
-
-    def on_mount(self) -> None:
-        self.query(Input if self.fields else Button).first().focus()
-
-    @on(Input.Submitted)
-    @on(Button.Pressed, "#send")
-    def _send(self) -> None:
-        if not self.is_current:  # a second Enter, waiting behind the one that sent it
-            return
-        got = {name: self.query_one(f"#field-{i}", Input).value.strip() for i, (name, _, _) in enumerate(self.fields)}
-        missing = [name for name, _, needed in self.fields if needed and not got[name]]
-        if missing:
-            self.query_one("#missing", Static).update(Text(f"fill in: {', '.join(missing)}"))
-            return
-        self.dismiss({k: v for k, v in got.items() if v})
-
-    @on(Button.Pressed, "#cancel")
-    def action_cancel(self) -> None:
-        if self.is_current:
-            self.dismiss(None)
 
 
 class Rows(DataTable[Any]):
@@ -823,6 +766,15 @@ class ConnConsole(Switching[None]):
             else:
                 self._send(action, target, ({"result": _typed(row, got)} if form else {}) | ({"decision": made} if made else {}))
 
+        if name == "lift_hold":
+            who = str(self.info.get("person") or self.server.viewer or self.info.get("viewer") or "")
+
+            def lifts(got: dict[str, str] | None) -> None:
+                if got is not None:
+                    self._send(action, target, holding.lifted(row, who, got))
+
+            self.push_screen(holding.lift(row, who, str(row.get("what") or "")), lifts)
+            return
         options = [f"{i} {o}" for i, o in enumerate((asked or {}).get("options") or [], 1)]  # a line each: a phone is narrow
         self.push_screen(Ask(action.question, "\n".join([title_of(row), *options]), action.says, fields + form), answered)
 
@@ -1175,7 +1127,7 @@ class ConnConsole(Switching[None]):
         if target is None or line is None or len(self.screen_stack) > 1:
             return
         name = str(line.row.get("name") or target)
-        if (got := await self.push_screen_wait(asking.EntityCommands(self.server, target, name))) is not None:
+        if (got := await self.push_screen_wait(asking.EntityCommands(self.server, target, name, self.allowed))) is not None:
             await self.push_screen_wait(asking.Followed(self.server, got, self.allowed))
             self.poll(now=True)
 

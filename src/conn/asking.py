@@ -6,6 +6,7 @@ read what will happen and pressed the button for it, and nothing is ever sent tw
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from time import monotonic
 from typing import Any
 
@@ -19,8 +20,9 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Input, OptionList, Select, Static
 from textual.widgets.option_list import Option
 
-from .console import ACCENT, BAD, CANVAS, DIM, INK, LINE, WARN, Refused, Row, Server, Unreachable, clock, command_view
-from .forms import Paper
+from . import holding
+from .console import ACCENT, BAD, CANVAS, DIM, INK, LINE, WARN, Refused, Row, Server, Unreachable, clock, command_view, on_hold
+from .forms import Ask, Paper
 
 SAYS = {
     "set_temperature": "Set the temperature", "turn_on": "Turn on", "turn_off": "Turn off", "lock": "Lock", "unlock": "Unlock",
@@ -109,11 +111,19 @@ class EntityCommands(ModalScreen["str | None"]):
     EntityCommands OptionList:focus {{ border: round {ACCENT}; }}
     EntityCommands #before {{ margin-top: 1; }}
     """
-    BINDINGS = [Binding("r", "again", "refresh"), Binding("escape", "back", "back")]
+    BINDINGS = [
+        Binding("w", "work", "I'm working on it"),
+        Binding("p", "pause", "pause it"),
+        Binding("l", "lift", "lift the hold"),
+        Binding("r", "again", "refresh"),
+        Binding("escape", "back", "back"),
+    ]
 
-    def __init__(self, server: Server, target: str, name: str) -> None:
+    def __init__(self, server: Server, target: str, name: str, allowed: set[str]) -> None:
         super().__init__()
-        self.server, self.target, self.called = server, target, name
+        self.server, self.target, self.called, self.allowed = server, target, name, allowed
+        self.told: Text | None = None  # how the last hold or lift went
+        self.sending = False  # a hold or a lift, and how it went isn't known yet
         self.row: Row | None = None
         self.asking = False  # a form is open, or on its way
 
@@ -138,8 +148,9 @@ class EntityCommands(ModalScreen["str | None"]):
             self.row = await self.server.get(f"/api/thing/{self.target}")
         except Unreachable as e:
             e = Unreachable(RAN_OUT.capitalize()) if e.status == 401 else e
+            told = [self.told] if self.told else []
             if self.is_attached:
-                self.query_one("#thing", Static).update(Group(self._title(), Text(f"{e} (r asks again)", BAD)))
+                self.query_one("#thing", Static).update(Group(self._title(), *told, Text(f"{e} (r asks again)", BAD)))
             return
         if self.is_attached:
             self.draw(self.row)
@@ -148,8 +159,9 @@ class EntityCommands(ModalScreen["str | None"]):
         self.called = str(v.get("name") or self.called)
         out: list[RenderableType] = [self._title()]
         out += [
-            Text(f"on hold by {h['by']}" + (f": {h['reason']}" if h.get("reason") else ""), WARN) for h in v.get("holds") or []
+            Text(f"{holding.scope(h)} {on_hold(h)}", WARN) for h in v.get("holds") or []
         ]
+        out += [self.told] if self.told else []
         out += [Text(str(e), BAD) for e in (v.get("errors") or {}).values()]
         offers = list({a["action"]: a for a in v.get("actions") or []}.values())
         out.append(Text("What do you want to ask for?" if offers else "Helm offers you nothing here.", DIM))
@@ -163,6 +175,7 @@ class EntityCommands(ModalScreen["str | None"]):
             some.highlighted = at if at is not None and at < len(offers) else None
             some.focus()
         self.query_one("#before", Static).update(before(v.get("commands") or []))
+        self.refresh_bindings()
 
     @staticmethod
     def _offer(a: Row) -> Text:
@@ -188,11 +201,68 @@ class EntityCommands(ModalScreen["str | None"]):
         elif self.is_attached:  # what it was may have changed meanwhile
             self.read()
 
+    # -- holds --
+    def _may(self) -> set[str]:
+        """What a person can do about holds now. What Helm lets them, it says itself."""
+        v = self.row
+        if self.sending or v is None or (v.get("errors") or {}).get("helm"):
+            return set()
+        holds, viewer = v.get("holds") or [], v.get("viewer")
+        can = {"lift"} if holds and "lift_hold" in self.allowed else set()
+        if "hold" in self.allowed:
+            can |= {"pause"} if v.get("actions") and not holds else set()
+            can |= set() if any(h.get("for_work") and h.get("by") == viewer for h in holds) else {"work"}
+        return can
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        return action in self._may() if action in ("work", "pause", "lift") else super().check_action(action, parameters)
+
+    def action_work(self) -> None:
+        self._hold(holding.work(self.called), "hold", self.target, lambda got: {"on": "thing", "for_work": True} | got)
+
+    def action_pause(self) -> None:
+        self._hold(holding.pause(self.called), "hold", self.target, lambda got: {"on": "thing"} | got)
+
+    def action_lift(self) -> None:
+        v = self.row or {}
+        viewer = str(v.get("viewer") or "")
+        if h := holding.first(v.get("holds") or [], viewer):
+            ask = holding.lift(h, viewer, self.called)
+            self._hold(ask, "lift_hold", str(h["id"]), lambda got: holding.lifted(h, viewer, got))
+
+    def _hold(self, ask: Ask, action: str, target: str, fields: Callable[[Row], Row]) -> None:
+        if not self.asking and self.is_current:
+            self.asking = True
+            self._held(ask, action, target, fields)
+
+    @work(group="ask")
+    async def _held(self, ask: Ask, action: str, target: str, fields: Callable[[Row], Row]) -> None:
+        try:
+            if (got := await self.app.push_screen_wait(ask)) is None:
+                return
+            self.sending, self.told = True, Text("sending: wait for Helm's answer", WARN)
+            self.draw(self.row or {})
+            try:
+                await self.server.act(action, target, fields(got))
+                self.told = None  # what is on hold says it
+            except Unreachable as e:
+                if sent(e):
+                    self.told = Text(f"No clear answer: {e}. It may have been done all the same: see what is on hold here.", BAD)
+                else:
+                    # In its own words alone: an older Helm can have done a part of it, which Conn then says.
+                    self.told = Text(f"Not done: {RAN_OUT}" if e.status == 401 else str(e), BAD)
+        finally:
+            self.asking = self.sending = False
+        if self.is_attached:
+            self.read()
+
     def action_again(self) -> None:
-        self.read()
+        if not self.sending:
+            self.told = None
+            self.read()
 
     def action_back(self) -> None:
-        if self.is_current:
+        if self.is_current and not self.sending:  # else nobody would hear whether it is on hold
             self.dismiss(None)
 
 

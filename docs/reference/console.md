@@ -48,7 +48,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `g` | On Cases: say which cases are big enough to ask for that. Typing what the config file says goes back to it |
 | `a`, `x`, `w` | On a handover: accept it, decline it, or withdraw your own |
 | `a`, `x`, `p`, `w` | On a command: approve it, reject it and say why, pause it, or withdraw your own |
-| `l` | On something on hold: lift that, and say why |
+| `l` | On something on hold: lift that, and say why. For [someone else's work](#working-on-equipment), say how you know that nobody is at it |
 | `a` | On Seer's answers: ask a question |
 | `n` | In Alarms: make [a new alarm](#a-new-alarm) |
 | `y` | In Cases and Alerts: [why](#why-an-alarm-went-off), what moved around the alarm and what moved first |
@@ -167,6 +167,19 @@ command that still waits. You can leave: one that waits is in Approvals, and the
 
 **Nothing is sent twice.** When there is no clear answer, the request may have arrived all the same, so the screen says so and points to
 **Before**, where it shows if it did. After a sign-in that ran out, nothing was sent: open the console again and ask there.
+
+### Working on equipment
+
+The same screen has the holds on a thing, and three more keys:
+
+| Key | Does |
+|---|---|
+| `w` | **I'm working on it**: nothing in Ops OS switches the thing or its parts until you say you're done |
+| `p` | Pause it: no command to it runs until someone lifts that |
+| `l` | Lift a hold, your own first: with more than one, Approvals has each. Your own work needs no reason. For someone else's, ask them, then say how you know that nobody is at it |
+
+It is not a lock: a switch on the wall still works, so isolate the equipment first. Helm decides who may lift a hold, and its answer shows as
+it is. When there is no clear answer, look at what the screen says is on hold before you try again.
 
 Only a person who [signed in](../how-to/sign-in.md) is offered this. A console with the shared token isn't, nor is one that runs with
 `--read-only` or `--no-approvals`.
