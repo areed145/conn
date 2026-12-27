@@ -94,6 +94,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Closing the terminal console just as it reads a tab again no longer ends with an error.
+- Conn won't start with a secret such as `"p-${NAME}"` or `"${NAME:-}"` (areed145/relay#231). A variable has to be the whole
+  value: with anything around it, the text in the file was taken as the secret.
 - `c` on a thing in Places doesn't jump back to Places now and then (#137): the focus let go of the tab only after it was hidden.
 - **Accept** on a notification that didn't go through, such as after the sign-in ran out, opened the case without a word. The case says it
   now, over its answers (#131).

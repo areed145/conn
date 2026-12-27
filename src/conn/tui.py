@@ -26,6 +26,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.content import Content
+from textual.css.query import NoMatches
 from textual.screen import ModalScreen
 from textual.theme import Theme
 from textual.widget import Widget
@@ -512,18 +513,22 @@ class ConnConsole(Switching[None]):
     @work(exclusive=True, group="poll")
     async def poll(self, now: bool = False) -> None:
         """Read the current tab now and then every few seconds, and sooner when Conn says it changed."""
-        while True:
-            if self.tab == TRENDS and self.trends:
-                await self.trends.read()
-                self._summary()
-            elif now or self.tab != HOME:  # Home was read with the panels
-                await self._read(self.tab)
-            now = True
-            for _ in range(int(self.every)):
-                await asyncio.sleep(1)
-                here = self.layout[self.tab].panels if self.tab in self.layout else ()
-                if self.stale and (self.tab == HOME or self.stale & set(here)):
-                    break
+        try:
+            while True:
+                if self.tab == TRENDS and self.trends:
+                    await self.trends.read()
+                    self._summary()
+                elif now or self.tab != HOME:  # Home was read with the panels
+                    await self._read(self.tab)
+                now = True
+                for _ in range(int(self.every)):
+                    await asyncio.sleep(1)
+                    here = self.layout[self.tab].panels if self.tab in self.layout else ()
+                    if self.stale and (self.tab == HOME or self.stale & set(here)):
+                        break
+        except NoMatches:
+            if self.is_running:
+                raise  # else the console is closing: its widgets go first, and then this
 
     async def _read(self, name: str) -> None:
         try:
