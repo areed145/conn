@@ -109,11 +109,20 @@ class LiveConfig(Model):
 
 
 class TrendReading(Model):
-    """A reading that the terminal console's Trends tab starts with."""
+    """A thing in Lattice, or one reading, that the terminal console's Trends tab starts with a panel for."""
 
-    tag: str = Field(examples=["lake/sensor.chest_freezer_temperature"], description="As Sigint's GET /ops/readings names it")
+    entity: str | None = Field(None, examples=["ha_area=lake/garage"], description="A Lattice reference or id")
+    namespace: str | None = Field(None, description="The entity's, when it isn't the one Sigint reads")
+    tag: str | None = Field(None, examples=["lake/sensor.chest_freezer_temperature"],
+                            description="Or one reading, as Sigint's GET /ops/readings names it")
     name: str = Field(description="What its panel is called")
-    unit: str | None = Field(None, description="Only for one that Sigint has no unit for")
+    unit: str | None = Field(None, description="Only for a reading that Sigint has no unit for")
+
+    @model_validator(mode="after")
+    def _one(self) -> TrendReading:
+        if bool(self.entity) == bool(self.tag):
+            raise ValueError("a panel in trends needs either an entity or a tag")
+        return self
 
 
 class Config(Model):
