@@ -208,7 +208,7 @@ class Background(Model):
     attribution: str = Field(description="What the service asks to be shown on the map")
     link: str | None = Field(None, pattern=r"^https?://", description="Where its attribution leads")
     max_zoom: int = Field(19, ge=1, le=24, description="The closest it has tiles for")
-    photo: bool = Field(False, description="It is pictures from above, so it isn't darkened when the page is dark")
+    photo: bool = Field(False, description="It is pictures from above, so names and lines are drawn light over it")
     projects: list[str] = Field(min_length=1, description="The Lattice namespaces it may be asked for")
 
     @field_validator("url")

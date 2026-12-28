@@ -63,6 +63,12 @@ button:focus-visible, a:focus-visible, select:focus-visible, .leaflet-marker-ico
 /* What is on the map. A state has a mark of its own as well as a color. */
 .leaflet-container { font: inherit; } .leaflet-container a { color: var(--accent); }
 .dark-ground { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.85) saturate(.6); }
+/* Over a photo names are white on a dark edge in both themes, and the photo is a little darker, so that a mark stands out. */
+.photo-ground { filter: brightness(.72) saturate(.85); }
+.photo .leaflet-overlay-pane { filter: drop-shadow(0 0 1.5px rgba(0,0,0,.9)); }
+.photo .leaflet-marker-pane { --bg: #000000; --fg: #ffffff; --muted: #f1f1f1; --no: #ff8080; --warn: #ffc93c; --on-no: #111217; }
+.photo .name span, .photo .mark span { text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000; }
+.photo .leaflet-control-scale-line { color: #ffffff; border-color: #ffffff; text-shadow: 0 0 3px #000; }
 .mark, .square, .name { display: grid; place-items: center; background: none; border: 0; }
 .mark span { font: 700 15px/1 "JetBrains Mono", monospace; color: var(--muted); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
 .mark.alarm span, .mark.set_off span { color: var(--no); } .mark.reached span, .mark.hold span { color: var(--warn); }

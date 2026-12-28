@@ -65,18 +65,20 @@ for the projects named with it. On a screen over all projects a background shows
 ```yaml
 map:
   backgrounds:
-    - name: Streets
-      url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-      attribution: "© OpenStreetMap contributors"
-      link: "https://www.openstreetmap.org/copyright"
-      projects: [field, airfield]
-    - name: Photo
+    - name: Satellite
       url: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
       attribution: "USDA, USGS The National Map: Orthoimagery"
       max_zoom: 16
       photo: true
       projects: [field, airfield]
+    - name: Streets
+      url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+      attribution: "© OpenStreetMap contributors"
+      link: "https://www.openstreetmap.org/copyright"
+      projects: [field, airfield]
 ```
+
+The first one shows until a person picks another, or none. Their browser remembers it.
 
 | Key | Default | What it is |
 |---|---|---|
@@ -85,7 +87,7 @@ map:
 | `attribution` | required | What the service asks to be shown. It is always on the map |
 | `link` | | Where that text leads, such as the service's page about its license |
 | `max_zoom` | `19` | The closest it has tiles for. Closer than that, the last ones are stretched |
-| `photo` | `false` | Pictures from above, which stay as they are when the page is dark |
+| `photo` | `false` | Pictures from above: names and lines are drawn light over them |
 | `projects` | required | The projects it may be asked for: Lattice namespaces |
 
 Each service has its own terms, so read them first. OpenStreetMap's allow

@@ -65,7 +65,7 @@ function mark(where, cls, html, size, title, onPick, above = 0) {
 function draw() {
   if (!data) return;
   under.clearLayers(); shapes.clearLayers(); marks.clearLayers();
-  const line = css("--shape"), no = css("--no"), warn = css("--warn"), accent = css("--accent");
+  const line = at("map").classList.contains("photo") ? "#ffffff" : css("--shape"), no = css("--no"), warn = css("--warn"), accent = css("--accent");
   const seen = t => !hidden.has("kind:" + t.properties.kind);
   data.layers.forEach((l, i) => { if (files[l.id] && !hidden.has("file:" + l.id)) drawFile(files[l.id], css(tint(i))); });
 
@@ -239,13 +239,15 @@ const isDark = () => { const t = document.documentElement.dataset.theme; return 
 function grounds() {
   const some = data.backgrounds, wanted = localStorage.getItem("conn-map-ground"), name = wanted === "" ? "" : (some.find(g => g.name === wanted) || some[0] || {name: ""}).name;
   at("grounds").hidden = !some.length;
-  at("grounds").innerHTML = some.length ? [...some.map(g => g.name), ""].map(x => `<button data-ground="${esc(x)}" aria-pressed="${x === name}">${esc(x || "None")}</button>`).join("") : "";
-  const g = some.find(g => g.name === name);
+  at("grounds").innerHTML = some.length ? [...some.map(g => g.name), ""].map(x => `<button data-ground="${esc(x)}" aria-pressed="${x === name}">${esc(x || "Plain")}</button>`).join("") : "";
+  const g = some.find(g => g.name === name), was = at("map").classList.contains("photo"), photo = !!(g && g.photo);
+  at("map").classList.toggle("photo", photo);
+  if (was !== photo) draw();  // lines are lighter over a photo
   if ((ground && ground.key) === (g && g.url)) return;
   if (ground) ground.remove();
   ground = null;
   if (!g) return;
-  ground = L.tileLayer(g.url, {maxZoom: 22, maxNativeZoom: g.max_zoom, attribution: /^https?:/.test(g.link || "") ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.attribution)}</a>` : esc(g.attribution), className: g.photo || !isDark() ? "" : "dark-ground"});
+  ground = L.tileLayer(g.url, {maxZoom: 22, maxNativeZoom: g.max_zoom, attribution: /^https?:/.test(g.link || "") ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.attribution)}</a>` : esc(g.attribution), className: g.photo ? "photo-ground" : isDark() ? "dark-ground" : ""});
   ground.key = g.url;
   let some_came = false;
   ground.on("tileload", () => { some_came = true; says(); }).on("tileerror", () => { if (!some_came) says(`The background doesn't load, so the map is drawn without it.`); }).addTo(map);
