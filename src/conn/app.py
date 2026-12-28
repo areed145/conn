@@ -15,7 +15,7 @@ import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import httpx
@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import __version__, alarm_saving, alarms, aside, processes, reach, views
 from .actions import ACTIONS, act
+from .by_project import Projects
 from .live import Live
 from .measures import MOST_DAYS, measures
 from .neighbors import NeighborError, Neighbors
@@ -34,6 +35,9 @@ from .settings import Config
 from .signin import Door, Looking, Viewer, mount_sign_in
 
 log = logging.getLogger("conn")
+
+
+Project = Annotated[str | None, Query(min_length=1, description="Only of this project, as GET /api/projects names it")]
 
 
 class ActIn(BaseModel):
@@ -101,17 +105,26 @@ class Conn:
         self.neighbors = neighbors or Neighbors(cfg)
         self.panels: list[Panel] = build_panels(cfg.panels)
         self.live = Live(cfg.live, self.neighbors, self.panels)
+        self.projects = Projects()
 
-    async def overview(self, viewer: str | None = None, token: str | None = None) -> list[dict[str, Any]]:
+    async def asking(self, token: str | None = None, project: str | None = None) -> Neighbors:
+        """The neighbors as whoever is looking asks them, about one project or all."""
+        return await self.projects.only(self.neighbors.as_person(token), project)
+
+    async def overview(
+        self, viewer: str | None = None, token: str | None = None, project: str | None = None
+    ) -> list[dict[str, Any]]:
         """Every panel for ``viewer``; ``token`` is the sign-in of whoever is looking, if they signed in."""
-        who, n = viewer or self.cfg.viewer, self.neighbors.as_person(token)
+        who, n = viewer or self.cfg.viewer, await self.asking(token, project)
         return list(await asyncio.gather(*(render(p, n, who) for p in self.panels)))
 
-    async def panel(self, name: str, viewer: str | None = None, token: str | None = None) -> dict[str, Any]:
+    async def panel(
+        self, name: str, viewer: str | None = None, token: str | None = None, project: str | None = None
+    ) -> dict[str, Any]:
         p = next((p for p in self.panels if p.name == name), None)
         if p is None:
             raise LookupError(f"no panel {name!r}")
-        return await render(p, self.neighbors.as_person(token), viewer or self.cfg.viewer)
+        return await render(p, await self.asking(token, project), viewer or self.cfg.viewer)
 
 
 def _serve_terminal(app: FastAPI, cfg: Config, door: Door) -> bool:
@@ -204,14 +217,20 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
+    @app.get("/api/projects")
+    async def projects(who: Looking) -> list[dict[str, Any]]:
+        """The projects that the pieces work, this node's own first: each a namespace in Lattice (``name``) with its ``sites``,
+        whether it is an ``exercise``, and how many cases are ``open`` there and ``urgent``. Empty when no piece here can say."""
+        return await c.projects.listed(c.neighbors.as_person(who.token))
+
     @app.get("/api/overview")
-    async def overview(who: Looking, viewer: str | None = None) -> list[dict[str, Any]]:
-        return await c.overview(viewer or who.name, who.token)
+    async def overview(who: Looking, viewer: str | None = None, project: Project = None) -> list[dict[str, Any]]:
+        return await c.overview(viewer or who.name, who.token, project)
 
     @app.get("/api/panels/{name}")
-    async def panel(who: Looking, name: str, viewer: str | None = None) -> dict[str, Any]:
+    async def panel(who: Looking, name: str, viewer: str | None = None, project: Project = None) -> dict[str, Any]:
         try:
-            return await c.panel(name, viewer or who.name, who.token)
+            return await c.panel(name, viewer or who.name, who.token, project)
         except LookupError as e:
             raise HTTPException(404, str(e)) from e
 
@@ -250,9 +269,9 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await one(views.thing(c.neighbors.as_person(who.token), target, viewer)) | {"viewer": viewer}
 
     @app.get("/api/commands")
-    async def commands(who: Looking) -> dict[str, Any]:
+    async def commands(who: Looking, project: Project = None) -> dict[str, Any]:
         """The commands that wait, the holds, the latest that ran or didn't, and the sites that can be put on hold."""
-        return await one(views.commands(c.neighbors.as_person(who.token))) | {"viewer": who.name or cfg.viewer}
+        return await one(views.commands(await c.asking(who.token, project))) | {"viewer": who.name or cfg.viewer}
 
     @app.get("/api/latest")
     async def latest(who: Looking, entity: list[str] = Query(max_length=100)) -> dict[str, Any]:  # noqa: B008
@@ -282,9 +301,9 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await one(views.handover(c.neighbors.as_person(who.token), viewer or who.name or cfg.viewer))
 
     @app.get("/api/handovers")
-    async def offers(who: Looking, viewer: str | None = None) -> dict[str, Any]:
+    async def offers(who: Looking, viewer: str | None = None, project: Project = None) -> dict[str, Any]:
         """The open handovers to or from the viewer, from Dispatch."""
-        return await one(views.offers(c.neighbors.as_person(who.token), viewer or who.name or cfg.viewer))
+        return await one(views.offers(await c.asking(who.token, project), viewer or who.name or cfg.viewer))
 
     @app.get("/api/handover/{handover_id}")
     async def handover(who: Looking, handover_id: str) -> dict[str, Any]:
@@ -293,9 +312,9 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return {"viewer": who.name or cfg.viewer, "handover": h}
 
     @app.get("/api/aside")
-    async def set_aside(who: Looking) -> dict[str, Any]:
+    async def set_aside(who: Looking, project: Project = None) -> dict[str, Any]:
         """The shelved alarms and the repairs put off, from Dispatch. Each is null when that is too old to say."""
-        return {"site": cfg.site} | await one(aside.listing(c.neighbors.as_person(who.token)))
+        return {"site": cfg.site} | await one(aside.listing(await c.asking(who.token, project)))
 
     @app.get("/api/reach")
     async def ways(who: Looking, viewer: str | None = None) -> Any:
@@ -308,9 +327,9 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await asked(reach.mine(c.neighbors.as_person(who.token), me))
 
     @app.get("/api/on-call")
-    async def on_call(who: Looking) -> Any:
+    async def on_call(who: Looking, project: Project = None) -> Any:
         """Who holds each role now, from Dispatch, with a ``warning`` when a page might not reach them."""
-        return await asked(reach.on_call(c.neighbors.as_person(who.token)))
+        return await asked(reach.on_call(await c.asking(who.token, project)))
 
     @app.get("/api/measures")
     async def handled(who: Looking, days: int = Query(7, ge=1, le=MOST_DAYS)) -> dict[str, Any]:
@@ -318,11 +337,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await measures(c.neighbors.as_person(who.token), days)
 
     @app.get("/api/hierarchy")
-    async def hierarchy(who: Looking, open: list[str] | None = Query(None)) -> dict[str, Any]:  # noqa: B008
+    async def hierarchy(who: Looking, open: list[str] | None = Query(None), project: Project = None) -> dict[str, Any]:  # noqa: B008
         """Where things are, from Lattice, each with its last value, from Relay: the tops, and what is under each id in
         ``open``. Without it the tops are open; ``open=`` alone closes everything. A panel, as ``/api/panels/{name}`` has it."""
         opened = None if open is None else {x for x in open if x}
-        return await render(Hierarchy(opened), c.neighbors.as_person(who.token), who.name or cfg.viewer)
+        return await render(Hierarchy(opened), await c.asking(who.token, project), who.name or cfg.viewer)
 
     @app.get("/api/things")
     async def things(who: Looking, q: str) -> Any:
@@ -392,15 +411,15 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await asked(alarms.thing_modes(c.neighbors.as_person(who.token), entity, namespace))
 
     @app.get("/api/alarms")
-    async def made(who: Looking) -> Any:
+    async def made(who: Looking, project: Project = None) -> Any:
         """The alarms people made one at a time, from Sigint, each with who hears about it, from Dispatch."""
-        return await asked(alarms.listing(c.neighbors.as_person(who.token)))
+        return await asked(alarms.listing(await c.asking(who.token, project)))
 
     @app.get("/api/site-alarms")
-    async def came_with(who: Looking) -> Any:
+    async def came_with(who: Looking, project: Project = None) -> Any:
         """What else can reach a person: the alarms a site came with, from Sigint, Dispatch's page rules and triggers, and
         Relay's watches on the pieces."""
-        return await asked(alarms.came_with(c.neighbors.as_person(who.token)))
+        return await asked(alarms.came_with(await c.asking(who.token, project)))
 
     @app.get("/api/going-off")
     async def going_off(who: Looking) -> Any:
@@ -432,9 +451,9 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await asked(alarms.rule_of(c.neighbors.as_person(who.token), alarm_id))
 
     @app.get("/api/processes")
-    async def worked(who: Looking) -> Any:
+    async def worked(who: Looking, project: Project = None) -> Any:
         """How each kind of case is worked: the processes a person may change, from Dispatch, each with any draft."""
-        return await asked(processes.listing(c.neighbors.as_person(who.token)))
+        return await asked(processes.listing(await c.asking(who.token, project)))
 
     @app.get("/api/processes/{name:path}")
     async def process(who: Looking, name: str) -> Any:

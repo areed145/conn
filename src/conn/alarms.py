@@ -153,7 +153,8 @@ async def listing(n: Neighbors) -> dict[str, Any]:
         ask(n, errors, "dispatch", "/api/recipients", "who hears about an alarm"),
     )
     by_alarm = {r["alarm"]: r for r in told}
-    return {"alarms": [{**a, "rule": by_alarm.get(a["id"])} for a in alarms], "errors": errors}
+    rows = [{**a, "rule": by_alarm.get(a["id"])} for a in alarms]
+    return {"alarms": n.only.of(rows) if n.only else rows, "errors": errors}
 
 
 async def came_with(n: Neighbors) -> dict[str, Any]:
@@ -169,6 +170,8 @@ async def came_with(n: Neighbors) -> dict[str, Any]:
         ask(n, errors, "dispatch", "/api/standing-rules", "its page rules and triggers"),
         watches(),
     )
+    if n.only:  # but Relay's watches are on the pieces, which work every project
+        site, rules = n.only.of(site), n.only.of(rules)
     return {"site": site, "rules": rules, "pieces": pieces, "errors": errors}
 
 

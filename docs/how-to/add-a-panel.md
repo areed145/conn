@@ -21,6 +21,9 @@ class Entities:
 
 Return the owner's rows as they are. Conn adds nothing to the data, so every row stays the owner's own.
 
+Where the pieces work several [projects](../reference/console.md#projects), Conn shows the rows whose `site` is in the one a person picked, and
+those without a `site`. Set `every_project = True` on a panel whose rows are the same for all of them.
+
 ## 2. Register it
 
 In your package's `pyproject.toml`:

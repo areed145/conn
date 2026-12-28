@@ -57,9 +57,9 @@ from .console import (
 from .forms import Ask
 from .layout import Kept, Reading, Shelf
 from .panels import cut_off
+from .projects import Picking
 from .readings import beside
 from .story import Story, Which
-from .switcher import Switching
 from .tabs import ALARMS, JOINED, MOVED, TRENDS, VALUES, Line, Tab, columns_for, drawn, errors_of, lines_of, tabs_for, title_of
 from .trends import Pick, TrendsPane
 
@@ -203,6 +203,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]tab[/]    to the detail below, and back
 [b]/[/]      filter this tab
 [b]esc[/]    clear the filter
+[b]N[/]      another project, or all of them,
+         when there are several
 [b]r[/]      refresh now
 [b]0[/]      go to another piece, when it is set up
 [b]q[/]      quit
@@ -334,11 +336,13 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
     kind: type[TabPane] = type("PanelPane", (TabPane,), {"BINDINGS": keys})
     rows = {"places": PlaceRows, "alerts": AlertRows}.get(name, Rows)
     table = rows(id=f"{tid}-rows", cursor_type="row", cursor_foreground_priority="renderable")
-    return kind(Content(title), Vertical(table, VerticalScroll(Static(id=f"{tid}-detail"), classes="page")), id=tid)
+    detail = VerticalScroll(Static(id=f"{tid}-detail"), classes="page")
+    return kind(Content(title), Static(classes="choices"), Vertical(table, detail), id=tid)
 
 
-class ConnConsole(Switching[None]):
+class ConnConsole(Picking[None]):
     TITLE = "conn"
+    OPEN_SAYS = ("case or alert is open", "cases or alerts are open")
     ENABLE_COMMAND_PALETTE = False
     CSS = f"""
     Screen {{ background: {CANVAS}; }}
@@ -407,6 +411,7 @@ class ConnConsole(Switching[None]):
         yield Header(icon="")
         with TabbedContent(id="tabs"):
             with TabPane("1 Home", id=HOME):
+                yield Static(classes="choices")
                 with VerticalScroll(classes="page", id="home-page"):
                     yield Static(C.dim("asking the pieces"), id="home-view")
         yield Input(id="filter", placeholder="words to look for")
@@ -461,6 +466,7 @@ class ConnConsole(Switching[None]):
 
     def _redraw(self) -> None:
         with self._till_closed():
+            self.draw_choices()
             if self.tab == HOME:
                 self._draw_home()
             elif self.tab in self.layout:
@@ -477,8 +483,10 @@ class ConnConsole(Switching[None]):
         while not self.info:
             try:
                 info = await self.server.get("/api/info")
+                await self._read_projects()
                 overview, self.on_call = await asyncio.gather(
-                    self.server.get("/api/overview"), self._who_is_on_call("dispatch" in info.get("neighbors", ()))
+                    self.server.get("/api/overview", **self.of_project),
+                    self._who_is_on_call("dispatch" in info.get("neighbors", ()))
                 )
             except Unreachable as e:
                 self.say(str(e), BAD)
@@ -515,6 +523,7 @@ class ConnConsole(Switching[None]):
                 if name == before:
                     await self._add_trends(tabs, info, len(self.ids) + 1)
             self.info = info
+            self.draw_choices()  # on the tabs that are there now
             self.where = self.sub_title = f"{site} · {viewer}"
         self._draw_home()
         self._summary()
@@ -556,11 +565,16 @@ class ConnConsole(Switching[None]):
 
     async def _read(self, name: str) -> None:
         try:
+            await self._read_projects()
+            shown = self.project
             if name == HOME:
                 self.stale.clear()
                 overview, self.on_call = await asyncio.gather(
-                    self.server.get("/api/overview"), self._who_is_on_call("dispatch" in self.info.get("neighbors", ()))
+                    self.server.get("/api/overview", **self.of_project),
+                    self._who_is_on_call("dispatch" in self.info.get("neighbors", ()))
                 )
+                if shown != self.project:  # another was picked meanwhile, and that is being read
+                    return
                 got = {p["name"]: p for p in overview}
                 if self.opened is not None and "hierarchy" in got:  # the overview doesn't know what is open there
                     got["hierarchy"] = await self._places()
@@ -575,6 +589,8 @@ class ConnConsole(Switching[None]):
                 read = await asyncio.gather(*(self._panel(p) for p in panels))
                 if name == "system":
                     self.on_call = await self._who_is_on_call("dispatch" in self.info.get("neighbors", ()))
+                if shown != self.project:
+                    return
                 fresh: dict[str, Row] = dict(zip(panels, read, strict=True))
                 if asked != self.opened:  # something was opened meanwhile, and that is being read
                     fresh.pop("hierarchy", None)
@@ -585,14 +601,29 @@ class ConnConsole(Switching[None]):
         except Unreachable as e:
             self.say(str(e), BAD)
 
+    async def _read_projects(self) -> None:
+        """Which projects there are. When Conn can't say, those there were: an older one has none."""
+        with contextlib.suppress(Unreachable):
+            if rows := await self.server.get("/api/projects"):
+                self.projects_read(rows)
+
+    def project_changed(self) -> None:
+        """Nothing of the one before stays on the screen, and what was open in its places isn't there in this one."""
+        self.panels = {name: p | {"rows": [], "error": None} for name, p in self.panels.items()}
+        self.on_call, self.opened = [], None
+        self._sort()
+        self._redraw()
+        self._summary()
+        self.poll(True)
+
     async def _panel(self, name: str) -> Any:
         """One panel. When Conn can't give it, its last rows and why, so that the tab's other panels go on."""
         try:
             if name == "hierarchy" and self.opened is not None:
                 return await self._places()
             if name == ALARMS:
-                return await alarms_tab.read(self.server)
-            return await self.server.get(f"/api/panels/{name}")
+                return await alarms_tab.read(self.server, self.of_project)
+            return await self.server.get(f"/api/panels/{name}", **self.of_project)
         except Unreachable as e:
             return self.panels[name] | {"error": str(e)}
 
@@ -601,12 +632,12 @@ class ConnConsole(Switching[None]):
         down."""
         with contextlib.suppress(Unreachable):
             if asked:
-                return list(await self.server.get("/api/on-call"))
+                return list(await self.server.get("/api/on-call", **self.of_project))
         return []
 
     async def _places(self) -> Any:
         """The hierarchy with what is open here."""
-        return await self.server.get("/api/hierarchy", open=sorted(self.opened or ()) or [""])
+        return await self.server.get("/api/hierarchy", open=sorted(self.opened or ()) or [""], **self.of_project)
 
     @work(exclusive=True, group="follow")
     async def follow(self) -> None:

@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- One project at a time (areed145/relay#456). Where the pieces work several, `N` in the terminal console picks one, or all of them, from a line
+  at the top of each tab, and the web page and the phone have the same line. Conn opens on the project of its own site, and says when another
+  that is real has something open. `GET /api/projects` and the MCP tool `list_projects` list them, and the overview, each panel and the lists
+  take `project=`. A panel of your own can set `every_project`.
 - People with a token of their own in place of a sign-in (areed145/relay#492): `http.callers`, each with a `name` and a `token`. Their
   actions are theirs and nobody else's, and go to an owner that checks sign-ins with that token. So the made-up people of an exercise can
   work in a Conn that asks real ones to sign in.
