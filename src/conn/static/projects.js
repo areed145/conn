@@ -4,7 +4,7 @@
 const EVERY = "*";
 const projects = {rows: [], here: ""};
 /* The lists that are of one project. A page about one thing, where a link lands, reads them whole: it can be of any. */
-const LISTS = /^\/api\/(overview|panels\/[^/?]+|commands|aside|on-call|hierarchy|map|alarms|site-alarms|processes|handovers)(\?|$)/;
+const LISTS = /^\/api\/(overview|panels\/[^/?]+|commands|aside|on-call|hierarchy|map|map\/moving|alarms|site-alarms|processes|handovers)(\?|$)/;
 const ONE_THING = /^#\/(case|command|thing|alarm|site-alarm|rule|piece|process|handover|make)\/./;
 function ofProject(path) {
   if (projects.rows.length < 2 || !projects.here || projects.here === EVERY || !LISTS.test(path) || ONE_THING.test(location.hash)) return path;
