@@ -96,6 +96,8 @@ class Fake:
         self.rule: dict[str, Any] | None = None  # which cases are big; None: this Dispatch is too old to say
         self.lessons: list[dict[str, Any]] | None = None  # what Seer says earlier cases taught
         self.drafts: list[dict[str, Any]] | None = None  # the lessons Seer drafted; None: it is too old to draft any
+        self.known: dict[str, Any] = {}  # Seer's pages by the thing they are about
+        self.changes: list[dict[str, Any]] | None = None  # what Seer would change on them; None: it is too old
         self.investigations: list[dict[str, Any]] | None = None  # Seer's; None: it is too old to have them
         self.waits: list[float] = []
         self.task: dict[str, Any] = TASK  # the viewer's
@@ -154,6 +156,12 @@ class Fake:
             ("dispatch", "DELETE", "/api/retrospective-rule"): self.rule,
             ("seer", "GET", "/cases/case_9/lessons"): self.lessons,
             ("seer", "GET", "/drafts/lessons"): self.drafts,
+            ("seer", "GET", "/drafts/knowledge"): self.changes and [
+                d for d in self.changes if req.url.params.get("entity") in (None, d["entity"])],
+            **{("seer", "GET", f"/knowledge/{i}"): p for i, p in self.known.items()},
+            ("seer", "POST", "/drafts/knowledge/knd_1/accept"): {"version": 1},
+            ("seer", "POST", "/drafts/knowledge/knd_1/decline"): {"state": "declined"},
+            ("seer", "POST", "/knowledge/ent_VALVE/statements/stm_1/confirm"): {"version": 2},
             ("seer", "POST", "/drafts/lessons/lsd_1/accept"): {"id": "lsn_1"},
             ("seer", "POST", "/drafts/lessons/lsd_1/decline"): {"id": "lsd_1", "state": "declined"},
             ("dispatch", "GET", "/cases"): (self.owed if req.url.params.get("decision_owed_by") else

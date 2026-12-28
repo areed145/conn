@@ -22,6 +22,9 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `skip_retrospective` | Dispatch `POST /cases/{id}/retrospective/skip` | `{"by": viewer, "reason": fields.reason}`: there is nothing to learn from it |
 | `accept_lesson` | Seer `POST /drafts/lessons/{id}/accept` | `{"by": viewer, "title": fields.title, "body": fields.body}`: what [Seer drafted from a case](https://areed145.github.io/seer/explanation/lessons/#drafted-from-a-closed-case) is a lesson, in these words when they are given |
 | `decline_lesson` | Seer `POST /drafts/lessons/{id}/decline` | `{"by": viewer, "why": fields.why}`: it isn't, and that case is never drafted from again |
+| `accept_knowledge` | Seer `POST /drafts/knowledge/{id}/accept` | `{"by": viewer, "words": fields.words, "without": fields.without}`: what Seer drafted about a thing is [known](https://areed145.github.io/seer/explanation/knowledge/). `words` is the viewer's own text for a change by its key, and `without` the keys to leave out |
+| `decline_knowledge` | Seer `POST /drafts/knowledge/{id}/decline` | `{"by": viewer, "why": fields.why}`: it isn't, and what is known stays as it is |
+| `confirm_statement` | Seer `POST /knowledge/{id}/statements/{statement}/confirm` | `{"by": viewer}`: the statement `fields.statement` about the thing `target` still holds, on the viewer's word |
 | `change_retrospective_rule`, `restore_retrospective_rule` | Dispatch `PUT`, `DELETE /api/retrospective-rule` | `fields.rule`, which cases are big, with `fields.version` as the query |
 | `claim_task` | Dispatch `POST /tasks/{id}/claim` | `{"person": viewer}` |
 | `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result, "decision": fields.decision, "stay_closed": fields.stay_closed}`. `decision` is `{"decided", "why"}`, for a step that asks for one. `stay_closed` is why the case this ends is to stay closed though its alarm is still on |

@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- What is known about a thing, from Seer, shows on the thing's page with what each statement rests on, and on its cases (areed145/relay#599). A change that Seer
+  drafted can be accepted, reworded, accepted in part or declined there, and a statement in doubt can be said to hold. The panel `knowledge_drafts` lists what
+  waits, also on the phone's first page. The actions are `accept_knowledge`, `decline_knowledge` and `confirm_statement`. `GET /api/thing/{id}` has `known` and
+  `knowledge_draft`, and `GET /api/case/{id}` has `known`. It needs a Seer that drafts them (`draft_knowledge`).
 - A lesson that Seer drafted from a case that is over shows on the case's page, each part with its evidence, to accept, reword or decline (areed145/relay#28).
   The panel `lesson_drafts` lists those that wait, also on the phone's first page. The actions are `accept_lesson` and `decline_lesson`, and
   `GET /api/case/{id}` has `lesson_draft`. It needs a Seer that drafts them (`draft_lessons`).

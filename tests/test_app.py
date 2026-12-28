@@ -522,6 +522,37 @@ def test_a_case_has_what_earlier_ones_taught(cfg: Config, conn: Conn, fake: Fake
     assert v["lessons"] == [] and v["errors"]["seer"]
 
 
+def test_a_person_says_what_is_known_about_a_thing(cfg: Config, conn: Conn, fake: Fake) -> None:
+    cfg.panels = ["knowledge_drafts"]
+    c = TestClient(create_app(cfg, Conn(cfg, conn.neighbors)))
+    v = c.get("/api/thing/ent_VALVE").json()
+    assert v["known"] is v["knowledge_draft"] is None and "seer" not in v["errors"], "an older Seer keeps none"
+    its = c.get("/api/case/case_9").json()
+    assert its["known"] == [] and "seer" not in its["errors"]
+    [thing] = its["case"]["entities"][:1]
+    says = [{"id": "stm_1", "text": "It sticks"}]
+    fake.known = {i: {"entity": i, "name": "X", "statements": says} for i in ("ent_VALVE", thing)}
+    changes = [{"text": "Oil it", "was": ""}, {"text": "", "was": "It sticks"}]
+    fake.changes = [{"id": "knd_1", "entity": "ent_VALVE", "changes": changes}]
+    v = c.get("/api/thing/ent_VALVE").json()
+    assert v["known"] == fake.known["ent_VALVE"] and v["knowledge_draft"] == fake.changes[0]
+    assert c.get("/api/case/case_9").json()["known"] == [fake.known[thing]]
+    assert c.get("/api/panels/knowledge_drafts").json()["rows"][0]["change"] == "Oil it; take out: It sticks"
+
+    def act(action: str, target: str, **fields: Any) -> int:
+        return c.post("/api/act", json={"action": action, "target": target, "fields": fields}).status_code
+
+    assert act("accept_knowledge", "knd_1", by="kate", words={"c1": "Oil"}, without=["c2"]) == 200
+    assert fake.calls[-1] == ("seer", "POST", "/drafts/knowledge/knd_1/accept",
+                              {"by": "adam", "words": {"c1": "Oil"}, "without": ["c2"]})  # fmt: skip
+    assert act("decline_knowledge", "knd_1", why="No") == 200 and fake.calls[-1][3] == {"by": "adam", "why": "No"}
+    assert act("confirm_statement", "ent_VALVE") == 422
+    assert act("confirm_statement", "ent_VALVE", statement="stm_1") == 200
+    assert fake.calls[-1] == ("seer", "POST", "/knowledge/ent_VALVE/statements/stm_1/confirm", {"by": "adam"})
+    fake.down = {"seer"}
+    assert c.get("/api/thing/ent_VALVE").json()["errors"]["seer"]
+
+
 def test_a_person_says_whether_what_seer_drafted_is_a_lesson(cfg: Config, conn: Conn, fake: Fake) -> None:
     cfg.panels = ["lesson_drafts"]
     c = TestClient(create_app(cfg, Conn(cfg, conn.neighbors)))

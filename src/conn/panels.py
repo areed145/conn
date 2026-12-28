@@ -377,6 +377,18 @@ class LessonDrafts:
         return list(await n.get("seer", "/drafts/lessons", limit=100))
 
 
+class KnowledgeDrafts:
+    """What Seer would change in what is known about a thing. Any person can say whether it is right, on the thing's page."""
+
+    name, title, needs = "knowledge_drafts", "What is known, to check", "seer"
+    columns = ["name", "change", "at"]
+    watches = ["agents.*.knowledge.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        return [d | {"change": "; ".join(c["text"] or f"take out: {c['was']}" for c in d["changes"])}
+                for d in await n.get("seer", "/drafts/knowledge", limit=100)]  # fmt: skip
+
+
 class Triage:
     name, title, needs = "triage", "To triage", "dispatch"
     columns = ["title", "priority", "loss", "site", "opened", "due", "no_news_since"]
@@ -525,7 +537,7 @@ class Answers:
 
 BUILTIN: dict[str, type[Any]] = {
     p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
-                      SetAside, Commands, Holds, Answers, LessonDrafts, State,
+                      SetAside, Commands, Holds, Answers, LessonDrafts, KnowledgeDrafts, State,
                         Hierarchy, Sources, Sites)}
 
 
