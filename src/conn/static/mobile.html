@@ -124,6 +124,12 @@
   button.place[aria-expanded="true"] .turn::before { content: "▾"; } .place.part { min-height: 40px; padding-left: calc(30px + var(--deep) * 14px); border-top-style: dashed; }
   .q-stale { color: var(--muted); }
   ol.steps { margin: 0 0 8px; padding-left: 22px; } ol.steps li { padding: 4px 0; } ol.steps li.done, ol.steps li.sent, ol.steps li.not-done { color: var(--muted); }
+  .option { display: block; width: 100%; text-align: left; padding: 12px 14px; margin: 10px 0; border-radius: 12px; border: 1px solid var(--line);
+            background: var(--surface); color: var(--fg); font: 15px "DM Sans", sans-serif; cursor: pointer; }
+  .option.best { border-color: var(--accent); } .option .top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .option .sum { font-family: "JetBrains Mono", monospace; font-size: 18px; } .option .risk { display: block; color: var(--warn); font-size: 14px; }
+  .option .bar { display: flex; height: 6px; margin: 6px 0; border-radius: 3px; overflow: hidden; background: var(--surface-2); }
+  .option .bar .spent { background: var(--accent); } .option .bar .lost { background: var(--warn); }
   ul.facts { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; } ul.facts li { padding: 3px 0; overflow-wrap: anywhere; }
   .cause { padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; } .cause.out { color: var(--muted); }
   .many summary { padding: 0; } .many summary b { color: var(--fg); } .many summary .meta { margin-top: 6px; } .many a.case { background: none; border: 0; box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; margin: 0; padding: 10px 0; }
@@ -156,6 +162,7 @@
 <script src="/static/commands.js"></script>
 <script src="/static/processes.js"></script>
 <script src="/static/lessons.js"></script>
+<script src="/static/options.js"></script>
 <script src="/static/push.js"></script>
 <script src="/static/reach.js"></script>
 <script src="/static/settings.js"></script>
@@ -530,6 +537,7 @@ async function caseView(id) {
         ${up ? `<div class="actions"><button class="wide" id="see">See the case first</button></div>` : ""}</div></div>` : ""}
     ${open && !pending && step && step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
+    ${open && !pending && !away ? optionsCard(step, v.options) : ""}
     ${open && !pending && !away && step ? `<div class="actions"><button class="${v.asked ? "" : "primary "}wide" id="done">${v.asked ? "I did it by hand" : `Done: ${esc(step.title)}`}</button>
         ${step.offer || (v.viewer && step.assignee && step.assignee !== v.viewer) ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button>
@@ -584,6 +592,7 @@ async function caseView(id) {
     if (!step.still_on && (!step.decision || !step.decision.options.length)) fill.querySelector("input, textarea, select").focus();  // the options are to tap
   });
   wireDecision(document.getElementById("fill") || main, "step");
+  wireOptions(() => { const b = document.getElementById("done"); if (b && !b.disabled) b.click(); });
   on("say", () => {
     turn++;
     document.getElementById("say").disabled = true;
@@ -601,7 +610,8 @@ async function caseView(id) {
     const got = filledIn(step.form, fill);
     if (got.missing) return toast(`Fill in: ${got.missing}`);
     const stays = document.getElementById("stays"), why = stays ? stays.value.trim() : "";
-    act("complete_task", step.id, {result: got.result, ...(said.made ? {decision: said.made} : {}), ...(why ? {stay_closed: why} : {})});
+    const by = said.made ? wentBy(step, v.options, said.made.decided) : [];
+    act("complete_task", step.id, {result: got.result, ...(said.made ? {decision: {...said.made, ...(by.length ? {evidence: by} : {})}} : {}), ...(why ? {stay_closed: why} : {})});
   });
   on("give", () => { document.getElementById("whom").hidden = false; document.getElementById("where").hidden = true; });
   on("free", () => { document.getElementById("where").hidden = false; document.getElementById("whom").hidden = true; });

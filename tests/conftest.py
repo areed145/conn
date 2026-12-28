@@ -95,6 +95,7 @@ class Fake:
         self.big: list[dict[str, Any]] = []  # over, and somebody is asked to look back on them
         self.rule: dict[str, Any] | None = None  # which cases are big; None: this Dispatch is too old to say
         self.lessons: list[dict[str, Any]] | None = None  # what Seer says earlier cases taught
+        self.options: dict[str, Any] | None = None  # what Seer makes of a step's options; None: it is too old to compare any
         self.drafts: list[dict[str, Any]] | None = None  # the lessons Seer drafted; None: it is too old to draft any
         self.known: dict[str, Any] = {}  # Seer's pages by the thing they are about
         self.changes: list[dict[str, Any]] | None = None  # what Seer would change on them; None: it is too old
@@ -155,6 +156,7 @@ class Fake:
             ("dispatch", "PUT", "/api/retrospective-rule"): self.rule,
             ("dispatch", "DELETE", "/api/retrospective-rule"): self.rule,
             ("seer", "GET", "/cases/case_9/lessons"): self.lessons,
+            ("seer", "GET", "/cases/case_9/options"): self.options,
             ("seer", "GET", "/drafts/lessons"): self.drafts,
             ("seer", "GET", "/drafts/knowledge"): self.changes and [
                 d for d in self.changes if req.url.params.get("entity") in (None, d["entity"])],

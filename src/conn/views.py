@@ -135,6 +135,20 @@ async def lessons(n: Neighbors, case_id: str, errors: dict[str, str]) -> list[di
         return []
 
 
+async def options(n: Neighbors, c: dict[str, Any], errors: dict[str, str]) -> dict[str, Any] | None:
+    """What each option at the case's open step is expected to cost, from Seer. None when the step has no estimates, or
+    Seer is too old to compare them: then the estimates stand alone."""
+    asks = any((t.get("decision") or {}).get("estimates") for t in c.get("tasks") or [])
+    if not asks or not n.has("seer"):
+        return None
+    try:
+        return dict(await n.get("seer", f"/cases/{c['id']}/options"))
+    except NeighborError as e:
+        if e.status != 404:
+            errors["seer"] = str(e)
+        return None
+
+
 async def lesson_draft(n: Neighbors, c: dict[str, Any], errors: dict[str, str]) -> dict[str, Any] | None:
     """The lesson Seer drafted from a case that is over, while it waits for a person. None from a Seer too old to draft any."""
     if c.get("state") == "open" or not n.has("seer"):
@@ -249,7 +263,8 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     (``says``), its chain, what Seer said about it, the ``reading``
     it opened on, the live values of what it is about, what Seer found when it looked
     into it (``investigation``), what is ``known`` about
-    the first things it is about, what earlier cases taught (``lessons``), the ``queues`` somebody holds and the ``people``
+    the first things it is about, what earlier cases taught (``lessons``), what each option would cost where a person decides
+    (``options``), the ``queues`` somebody holds and the ``people``
     besides ``viewer`` who are on call or next, for handing a step on,
     where there is a Helm the ``things`` it is about, by name, to ask for a command on, the command its step ``asked`` Helm for
     while nobody knows what comes of it, the lesson that Seer drafted from it once it is over and that nobody has accepted or
@@ -279,12 +294,13 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
 
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
     asked = _asked(c)
-    timeline, state, quiet, ((roles, people), could), (looked, drafted, pages), (learned, called) = await asyncio.gather(
+    timeline, state, quiet, ((roles, people), could), (looked, drafted, pages), (learned, called, costs) = await asyncio.gather(
         told(), live(n, c.get("entities") or [], errors), quiet_sites(n),
         asyncio.gather(held(), rest()),
         asyncio.gather(investigation(n, case_id, errors), lesson_draft(n, c, errors),
                        known(n, (c.get("entities") or [])[:3], errors)),  # a flood has dozens
-        asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])])),
+        asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])]),
+                       options(n, c, errors)),
     )
     site = news_from(c)
     no_news = None
@@ -294,6 +310,7 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
         no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "says": standing(c), "reading": measured(c), "timeline": timeline, "state": state,
             "no_news": no_news, "investigation": looked, "known": pages, "lessons": learned, "lesson_draft": drafted,
+            "options": costs,
             "queues": roles, "people": people, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
             "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
 
