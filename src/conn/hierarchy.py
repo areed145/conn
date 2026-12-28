@@ -40,7 +40,7 @@ async def _trees(n: Neighbors, space: str) -> list[Row]:
     return list(await asyncio.gather(*(n.get("lattice", f"{at}/{quote(x, safe='')}/tree", **whole) for x in names)))
 
 
-async def _values(n: Neighbors) -> dict[str, list[Row]]:
+async def last_values(n: Neighbors) -> dict[str, list[Row]]:
     """Relay's last values by Lattice id. One past its expiry is still the last there was, with the quality ``stale``."""
     out: dict[str, list[Row]] = {}
     for e in await n.get("relay", "/api/state"):
@@ -144,7 +144,7 @@ async def rows(n: Neighbors, opened: set[str] | None = None) -> list[Row]:
     async def last() -> dict[str, list[Row]] | None:
         nonlocal missing
         try:
-            return await _values(n)
+            return await last_values(n)
         except NeighborError as e:
             missing = e
             return None

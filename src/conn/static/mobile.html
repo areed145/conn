@@ -482,7 +482,7 @@ async function home() {
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + yourWork(work.rows || [], [...open, ...rows], viewer || about.viewer || "") + (work.error && work.error !== p.error ? `<p class="err">Your work can't be shown: ${esc(work.error)}</p>` : "") +
-    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="#/${to}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
+    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ["reach", "How to reach me"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
   onCallWarning(viewer || about.viewer || ""); commandsLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
@@ -504,6 +504,7 @@ async function caseView(id) {
   main.innerHTML = `<h1>${esc(c.title)}</h1>
     <p class="meta">${priority(c)}<span>${esc(v.says)}</span>
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
+    ${open && (c.entities || []).length ? `<p class="meta"><a href="/map#case=${encodeURIComponent(c.id)}">On the map</a></p>` : ""}
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
     ${asideCard(c, away)}
     ${closedWithItOn(c)}

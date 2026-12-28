@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import __version__, alarm_saving, alarms, aside, processes, reach, views
+from . import __version__, alarm_saving, alarms, aside, processes, reach, site_map, views
 from .actions import ACTIONS, act
 from .by_project import Projects
 from .live import Live
@@ -342,6 +342,17 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         ``open``. Without it the tops are open; ``open=`` alone closes everything. A panel, as ``/api/panels/{name}`` has it."""
         opened = None if open is None else {x for x in open if x}
         return await render(Hierarchy(opened), await c.asking(who.token, project), who.name or cfg.viewer)
+
+    @app.get("/api/map")
+    async def on_the_map(who: Looking, project: Project = None) -> dict[str, Any]:
+        """Where things are, as GeoJSON, with what is wrong, what it reaches and what is being done about it. ``errors`` says
+        which pieces couldn't add their part."""
+        return await one(site_map.site_map(await c.asking(who.token, project)))
+
+    @app.get("/api/map/layers/{layer_id:path}")
+    async def map_layer(who: Looking, layer_id: str) -> dict[str, Any]:
+        """What a map file holds that isn't a thing, such as roads, as GeoJSON from Dossier."""
+        return await one(site_map.layer(c.neighbors.as_person(who.token), layer_id))
 
     @app.get("/api/things")
     async def things(who: Looking, q: str) -> Any:

@@ -39,6 +39,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment; if it is unset, the log says so at start, and the screen says which variable is missing when the piece asks for it. `timeout` is in seconds. `sign_in: true` marks an owner that checks sign-ins itself: what a signed-in person reads and does there goes with their own sign-in, not Conn's token. |
 | `panels` | Which panels show, in order. See [Panels](../explanation/panels.md). |
 | `hierarchies` | Which of Lattice's hierarchies the `hierarchy` panel shows, in order, such as `[location]`. Left out, it shows every one a namespace declares, so name them when one isn't about places (a network, say). |
+| `map.backgrounds` | Pictures under the [map](console.md#the-map), such as streets or photos from above, from an outside service. None by default. See [Map backgrounds](#map-backgrounds). |
 | `trends` | What the console's [Trends](console.md#trends) starts with, for whoever has arranged nothing there: `[{entity: ha_area=lake/garage, name: Garage}, {tag: lake/sensor.outdoor_temperature, name: Outdoor}]`, 24 at most. `entity` is a Lattice reference or id, for a panel about that thing (`namespace` when it isn't the one Sigint reads). `tag` is for one reading, as Sigint has it, which `GET /api/readings` says, and `unit` is only for one that Sigint has none for. |
 | `watch` | The Lattice kinds an alarm can be about, such as `[device, entity]`. One that is part of another of these kinds shows as that one, so each thing is listed once with what it has, and other kinds (a room) are left out. Left out, a search lists everything Lattice finds. |
 | `measures` | The targets that [how alarms are handled](../explanation/measures.md#targets) is held against |
@@ -54,3 +55,39 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `CONN_URL` | The Conn that `conn` with no command opens |
 
 An empty `CONN_TOKEN` is the same as an unset one: it never turns off the token the file asks for. To run without a token, leave `http.token` out of the file. With `token: "${NAME}"`, Conn won't start if that variable isn't set. A variable has to be the whole value, here and in a neighbor's `token` and `sign_in.client_secret`: with anything around it, or with a default, Conn won't start.
+
+## Map backgrounds
+
+The map draws what Lattice and Dossier have, on a plain ground. A background under it comes from an outside service that serves
+tiles, and **that service sees which area is looked at**. So Conn asks nobody until its config names a service, and then only
+for the projects named with it. On a screen over all projects a background shows only when every one of them is named.
+
+```yaml
+map:
+  backgrounds:
+    - name: Streets
+      url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+      attribution: "© OpenStreetMap contributors"
+      link: "https://www.openstreetmap.org/copyright"
+      projects: [field, airfield]
+    - name: Photo
+      url: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
+      attribution: "USDA, USGS The National Map: Orthoimagery"
+      max_zoom: 16
+      photo: true
+      projects: [field, airfield]
+```
+
+| Key | Default | What it is |
+|---|---|---|
+| `name` | required | What the map's switch calls it |
+| `url` | required | Where its tiles are, with `{x}`, `{y}` and `{z}` |
+| `attribution` | required | What the service asks to be shown. It is always on the map |
+| `link` | | Where that text leads, such as the service's page about its license |
+| `max_zoom` | `19` | The closest it has tiles for. Closer than that, the last ones are stretched |
+| `photo` | `false` | Pictures from above, which stay as they are when the page is dark |
+| `projects` | required | The projects it may be asked for: Lattice namespaces |
+
+Each service has its own terms, so read them first. OpenStreetMap's allow
+[light use in a browser](https://operations.osmfoundation.org/policies/tiles/), with its name on the map, and no downloading ahead. The
+USGS has photos of the United States only. For a place that nobody outside should learn of, serve the tiles yourself and give that address.

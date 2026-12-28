@@ -199,6 +199,30 @@ class MeasuresConfig(Model):
         return v
 
 
+class Background(Model):
+    """A picture under the map, from an outside service that serves tiles. It learns which area is looked at, so it is only asked
+    for the projects named here."""
+
+    name: str = Field(examples=["Streets"])
+    url: str = Field(pattern=r"^https?://", examples=["https://tile.openstreetmap.org/{z}/{x}/{y}.png"])
+    attribution: str = Field(description="What the service asks to be shown on the map")
+    link: str | None = Field(None, pattern=r"^https?://", description="Where its attribution leads")
+    max_zoom: int = Field(19, ge=1, le=24, description="The closest it has tiles for")
+    photo: bool = Field(False, description="It is pictures from above, so it isn't darkened when the page is dark")
+    projects: list[str] = Field(min_length=1, description="The Lattice namespaces it may be asked for")
+
+    @field_validator("url")
+    @classmethod
+    def _tiles(cls, v: str) -> str:
+        if not all(x in v for x in ("{x}", "{y}", "{z}")):
+            raise ValueError("a background's url needs {x}, {y} and {z}")
+        return v
+
+
+class MapConfig(Model):
+    backgrounds: list[Background] = Field(default_factory=list, description="None: the map asks nobody outside")
+
+
 class Config(Model):
     site: str = "local"
     viewer: str = Field("me", description="Whose work the console shows, for whoever hasn't signed in")
@@ -211,6 +235,7 @@ class Config(Model):
                                        description="What Trends starts with, for whoever has arranged nothing there")
     watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
+    map: MapConfig = Field(default_factory=MapConfig)
     measures: MeasuresConfig = Field(default_factory=MeasuresConfig, description="The targets beside how alarms are handled")
 
     @field_validator("site")

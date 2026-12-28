@@ -56,6 +56,7 @@ from .console import (
 )
 from .forms import Ask
 from .layout import Kept, Reading, Shelf
+from .map_screen import MapScreen
 from .panels import cut_off
 from .projects import Picking
 from .readings import beside
@@ -206,6 +207,7 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]esc[/]    clear the filter
 [b]N[/]      another project, or all of them,
          when there are several
+[b]M[/]      the map, on the highlighted row's place
 [b]r[/]      refresh now
 [b]0[/]      go to another piece, when it is set up
 [b]q[/]      quit
@@ -370,6 +372,7 @@ class ConnConsole(Picking[None]):
         *(Binding(str(i), f"tab_at({i})", f"tab {i}", show=False) for i in range(1, 10)),
         Binding("left_square_bracket", "step(-1)", "tab before", show=False),
         Binding("right_square_bracket", "step(1)", "tab after", show=False),
+        Binding("M", "map", "map"),
         Binding("r", "refresh", "refresh"),
     ]
 
@@ -812,6 +815,8 @@ class ConnConsole(Picking[None]):
             return self._act_on(str(parameters[0])) is not None
         if action == "workflows":
             return "cases" in self.tabs and self.tab in ("cases", "alarms")
+        if action == "map":
+            return "lattice" in self.info.get("neighbors", ())
         if action == "command":
             return self._thing() is not None
         if action == "case_of_alert":
@@ -996,9 +1001,36 @@ class ConnConsole(Picking[None]):
     def action_case_of_alert(self) -> None:
         """Go to the case, where it can be accepted and worked."""
         if key := self._case_line():
-            self.action_look("cases")
-            self._draw("cases")
-            self._table("cases").move_cursor(row=list(self._visible("cases")).index(key))
+            self._go_to_case(key)
+
+    def _go_to_case(self, key: str) -> None:
+        self.action_look("cases")
+        self._draw("cases")
+        self._table("cases").move_cursor(row=list(self._visible("cases")).index(key))
+
+    @work(group="act")
+    async def action_map(self) -> None:
+        """Where the highlighted row is, with everything else that is open. A case picked there opens under Cases."""
+        if len(self.screen_stack) > 1:
+            return
+        row = line.row if (line := self._line()) else {}
+        if case := row.get("case_id") if line and line.panel != "alerts" else None:  # a step says which case, not where
+            known = [c for p in ("cases", "triage") for c in self.panels.get(p, {}).get("rows", [])]
+            row = next((c for c in known if c.get("id") == case), row)
+        start = [str(i) for i in [*(row.get("entities") or []), row.get("entity"), row.get("target"), row.get("id")] if i]
+        found = await self.push_screen_wait(MapScreen(self.server, self.of_project, start, self.every))
+        if found is None or "cases" not in self.layout:
+            return
+        if (key := self._row_of(found)) is None:  # opened since Cases was read
+            await self._read("cases")
+            key = self._row_of(found)
+        if key:
+            self._go_to_case(key)
+        else:
+            self.notify("that case is no longer open", severity="warning")
+
+    def _row_of(self, case: str) -> str | None:
+        return next((k for k, x in self.lines.get("cases", {}).items() if x.about == f"case/{case}"), None)
 
     @work(group="act")
     async def action_explain(self) -> None:

@@ -1,0 +1,181 @@
+"""A site's map: where things are, from Lattice, with what is wrong, what it reaches and what is being done about it
+(areed145/conn#251).
+
+Lattice says where things are and what is in what, Sigint's alerts what is in alarm, Dispatch the open cases with what each
+reaches and its next step, Helm what is on hold, Relay what has gone without news, and Dossier the layers of a map file that
+aren't things, such as roads. Conn joins them by Lattice id and keeps nothing. Everything but the places can be missing:
+``errors`` says what is.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Iterable
+from typing import Any
+from urllib.parse import quote
+
+from .hierarchy import last_values
+from .neighbors import NeighborError, Neighbors, Partly
+from .panels import Alerts, holds, open_cases, quiet_sites, said_by
+
+Row = dict[str, Any]
+MOST_ASKED = 1000  # things that Lattice says the place of in one answer
+MOST_STEPS = 40  # cases that are asked for in full, for their next step: the most urgent ones
+WORST = ("alarm", "set_off", "reached", "hold", "no_news")  # what is so of a thing, the worst first
+OLD = "this Lattice is too old to have a map: update it"
+
+
+def _chunks(ids: Iterable[str]) -> list[list[str]]:
+    got = list(dict.fromkeys(i for i in ids if i))
+    return [got[i : i + MOST_ASKED] for i in range(0, len(got), MOST_ASKED)] or [[]]
+
+
+class _Places:
+    """The map of each namespace Conn may read, as one, and where on it any thing is."""
+
+    def __init__(self, n: Neighbors, spaces: list[str]) -> None:
+        self.n, self.spaces = n, spaces
+        self.of: dict[str, str] = {}
+        self.features: list[Row] = []
+        self.links: list[list[str]] = []
+        self.problems: list[Row] = []
+
+    async def _ask(self, space: str, ids: list[str]) -> Row:
+        try:
+            got: Row = await self.n.get("lattice", f"/api/ns/{quote(space, safe='')}/map", of=",".join(ids) or None)
+        except NeighborError as e:
+            raise NeighborError(OLD) if e.status == 404 else e from e
+        self.of |= {i: at for i, at in got["of"].items() if at}
+        return got
+
+    async def read(self, ids: Iterable[str]) -> None:
+        """The map, and where ``ids`` are on it."""
+        first, *more = _chunks(ids)
+        for got in await asyncio.gather(*(self._ask(s, first) for s in self.spaces)):
+            self.features += got["features"]
+            self.links += got["links"]
+            self.problems += got["problems"]
+        await asyncio.gather(*(self._ask(s, x) for s in self.spaces for x in more))
+
+    async def also(self, ids: Iterable[str]) -> None:
+        """Where more things are."""
+        await asyncio.gather(*(self._ask(s, x) for x in _chunks(i for i in ids if i not in self.of) if x for s in self.spaces))
+
+    def at(self, ids: Iterable[str | None]) -> list[str]:
+        return list(dict.fromkeys(self.of[i] for i in ids if i and i in self.of))
+
+
+def _next(case: Row) -> Row | None:
+    """The open step of a case, and who has it."""
+    t = next((t for t in case.get("tasks") or [] if t.get("state") in ("ready", "claimed")), None)
+    return t and {"title": t.get("title"), "who": t.get("assignee"), "queue": t.get("queue"), "due": t.get("due"),
+                  "late": bool(t.get("escalated"))}  # fmt: skip
+
+
+async def _cases(n: Neighbors) -> list[Row]:
+    """The open cases, the most urgent first, each with its next step where Dispatch says it."""
+
+    async def one(c: Row) -> Row:
+        try:
+            return c | {"tasks": (await n.get("dispatch", f"/cases/{c['id']}")).get("tasks")}
+        except NeighborError:
+            return c
+
+    found = await open_cases(n)
+    if n.only:
+        found = n.only.of(found)
+    return [*await asyncio.gather(*(one(c) for c in found[:MOST_STEPS])), *found[MOST_STEPS:]]
+
+
+async def _layers(n: Neighbors) -> list[Row]:
+    got = await n.get("dossier", "/api/layers", project=n.only.name if n.only else None)
+    return [{k: x.get(k) for k in ("id", "name", "source", "features", "bbox")} for x in got["items"]]
+
+
+async def layer(n: Neighbors, layer_id: str) -> Any:
+    """One layer of a map file, as Dossier has it: a GeoJSON FeatureCollection."""
+    return await n.get("dossier", f"/api/layers/{quote(layer_id, safe='')}")
+
+
+SAID = ("id", "title", "priority", "triage", "opened", "due", "loss", "exercise", "no_news_since")  # as Dispatch has it
+
+
+async def site_map(n: Neighbors) -> Row:
+    """The map, as GeoJSON in longitude and latitude, with what is so on it now.
+
+    Each feature is a thing, with ``name``, ``kind``, ``in`` (the thing on the map that it is in) and ``state``, the worst
+    that is so of it or of something in it that has no place of its own (:data:`WORST`, or null). ``cases`` are the open ones,
+    the most urgent first and numbered (``n``), ``at`` where they are and ``reaches`` what they reach there. ``alerts`` are
+    those that no case is open for. ``links`` go from a thing to what a failure of it reaches."""
+    errors: dict[str, str] = {}
+
+    async def ask(piece: str, load: Any, without: Any) -> Any:
+        """What a piece says, or ``without`` when it isn't here or doesn't answer."""
+        if not n.has(piece):
+            load.close()
+            return without
+        try:
+            return await load
+        except Partly as e:  # which case an alert is on, and the cases say that too
+            return e.rows
+        except NeighborError as e:
+            errors[piece] = str(e)
+            return without
+
+    spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
+    if n.only:
+        spaces = [s for s in spaces if n.only.has_space(s)]
+    cases, rows, held, values, quiet, layers = await asyncio.gather(
+        ask("dispatch", _cases(n), []), ask("relay", Alerts().rows(n, ""), []), ask("helm", holds(n), []),
+        ask("relay", last_values(n), {}), quiet_sites(n), ask("dossier", _layers(n), []),
+    )  # fmt: skip
+    if n.only:
+        rows, held = n.only.of(rows), n.only.of(held or [])
+        quiet = {s: at for s, at in quiet.items() if n.only.has_site(s)}
+    causes = [r for r in rows if r["state"] == "open"]
+    set_off = [x for r in rows for x in r["knock_ons"] if x["state"] == "open"]
+    reach = {c["id"]: [x["id"] for x in (c.get("data") or {}).get("_impact") or []] for c in cases}
+    news = {i for i, vs in values.items() if any(v["quality"] != "stale" for v in vs)}
+    silent = values.keys() - news
+
+    places = _Places(n, spaces)
+    about = [i for r in [*causes, *set_off] for i in r["entities"]] + [i for c in cases for i in c.get("entities") or []]
+    on_hold = [h["target"] for h in held or [] if h.get("target")]
+    await places.read([*about, *on_hold, *silent, *(i for ids in reach.values() for i in ids)])
+    if silent:  # a thing has gone quiet when everything in it has, and one silent gauge on it is less than that
+        await places.also(news)
+
+    state: dict[str, str] = {}
+    told = {
+        "alarm": places.at(i for r in [*causes, *cases] for i in (r.get("entities") or [])[:1]),
+        "set_off": places.at(i for r in set_off for i in r["entities"][:1]),
+        "reached": places.at(i for ids in reach.values() for i in ids),
+        "hold": places.at(on_hold),
+        "no_news": list(set(places.at(silent)) - set(places.at(news))),
+    }
+    for what in reversed(WORST):
+        state |= dict.fromkeys(told[what], what)
+    out = []
+    for i, c in enumerate(cases, 1):
+        at = places.at(c.get("entities") or [])
+        out.append({
+            "n": i, **{k: c.get(k) for k in SAID},
+            "aside": c.get("aside") is not None, "at": at, "next": _next(c),
+            "reaches": [x for x in places.at(reach[c["id"]]) if x not in at], "reached": len(reach[c["id"]]),
+        })  # fmt: skip
+    known = {f"{said_by(c)}/{a}" for c in cases for a in (c.get("data") or {}).get("_alerts") or {}}
+    loose = [{"id": r["id"], "title": r["summary"], "name": r["name"], "priority": r["priority"], "time": r["time"],
+              "reading": r["reading"], "at": places.at(r["entities"])}
+             for r in causes if r["id"] not in known]  # fmt: skip
+    for f in places.features:
+        f["properties"]["state"] = state.get(f["id"])
+    project = n.only.name if n.only else None
+    shown = {project} if project else set(spaces)
+    grounds = [b.model_dump(exclude={"projects"}) for b in n.cfg.map.backgrounds if shown and shown <= set(b.projects)]
+    return {
+        "type": "FeatureCollection", "project": project, "features": places.features, "links": places.links,
+        "cases": out, "alerts": loose,
+        "holds": [{"what": h["what"], "by": h.get("by"), "at": places.at([h.get("target")])} for h in held or []],
+        "quiet": [{"site": s, "since": at} for s, at in quiet.items()], "layers": layers, "backgrounds": grounds,
+        "problems": places.problems, "errors": errors,
+    }  # fmt: skip

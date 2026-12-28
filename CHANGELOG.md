@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A map of a site at `/map`, on a computer and a phone (#251, areed145/relay#531): things at their latitude and longitude, from Lattice, with
+  the open cases by number, what each reaches, who has it, and what is on hold or gone quiet. Map files that Dossier has read show as layers.
+  `M` opens a simpler one in the terminal console. `GET /api/map` and `GET /api/map/layers/{id}`. It needs a Lattice that has `GET /api/ns/<ns>/map`.
+  A background from an outside service, which sees the area looked at, shows only for the projects that `map.backgrounds` names, and none by default.
 - Before a step closes a case, Conn says which of its alarms are still on and that they open a case again if they last (#249,
   areed145/dispatch#153): on the phone, and in the terminal and web consoles. A person can shelve the alarm instead, or close the case for good with a reason.
   A closed case says what came of it. It needs a Dispatch that says so (`still_on` on the task).
