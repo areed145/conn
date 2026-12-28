@@ -437,7 +437,8 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
       const projectsFirst = () => null;
       const priority = () => "", steps = priority, stepForm = priority, retired = priority;
       const investigation = priority, impact = priority, decided = priority, decisionForm = priority, wireDecision = priority;
-      const learned = priority, lookBack = priority, wireLookBack = priority, optionsCard = priority, wireOptions = priority, wentBy = () => [], toLookBackOn = priority;
+      const learned = priority, lookBack = priority, wireLookBack = priority;
+      const optionsCard = priority, wireOptions = priority, wentBy = () => [], toLookBackOn = priority;
       const drafted = priority, wireDrafted = priority, toCheck = priority, knownOfCase = priority;
       var toAsk = priority, askedFor = priority;  // commands.js, when it is there, has its own
       const alerts = priority, values = priority, valuesNow = priority, timeline = priority, errors = priority;
@@ -538,7 +539,8 @@ def answering(steps: str) -> Any:
       const priority = none, impact = none, investigation = none, alerts = none, values = none, timeline = none;
       const errors = none, retired = none;
       const decided = none, decisionForm = none, wireDecision = none;
-      const learned = none, lookBack = none, wireLookBack = none, optionsCard = none, wireOptions = none, drafted = none, wireDrafted = none, knownOfCase = none;
+      const learned = none, lookBack = none, wireLookBack = none, optionsCard = none,
+        wireOptions = none, drafted = none, wireDrafted = none, knownOfCase = none;
       const steps = none, stepForm = none, scope = none, asksFor = () => false;
       const api = async (path, o) => {
         if (o && o.method) { sent.push(JSON.parse(o.body)); if (answer) throw answer; return {}; }

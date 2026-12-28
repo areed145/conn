@@ -32,7 +32,7 @@ function optionsCard(step, compared) {
   };
   const inputs = rows.filter(o => o.estimate).map(o => { const e = o.estimate, between = e.at_least || e.at_most ? ` (${esc(e.at_least || e.takes)} to ${esc(e.at_most || e.takes)})` : "";
     return `<li>${esc(o.name)}: ${esc(e.takes)}${between}, ${money(e.costs)}, ${oftenSays(e.works)}</li>`; }).join("");
-  const losing = c && c.losing ? `${esc(c.losing.value.toLocaleString("en-US"))} ${esc(c.losing.unit)} is being lost now.` : c ? "The case doesn't say what is being lost." : "";
+  const losing = c && c.losing ? `${esc(c.losing.value.toLocaleString("en-US"))} ${esc(c.losing.unit)} ${c.losing_said_by === "site" ? "is what the site expects to lose. The case says less so far." : "is being lost now."}` : c ? "The case doesn't say what is being lost." : "";
   return `<h2>What each would cost</h2><div class="card options">${c ? `<p>${esc(c.result.says)}</p>` : `<p class="err">Seer hasn't compared these, so there are no totals.</p>`}${rows.map(one).join("")}
     <details id="worked-out" ${unfolded.has("worked-out") ? "open" : ""}><summary>How this was worked out</summary>
       <p>${losing} One ${esc(worth.unit)} lost for ${esc(worth.every)} is worth ${money(worth.value)}.</p><ul class="facts">${inputs}</ul>
@@ -53,6 +53,6 @@ function wentBy(step, compared, decided) {
   const o = optionsOf(step, compared).find(x => x.name === decided), worth = ((step || {}).decision || {}).worth || {}, money = x => inMoney(x, worth.money);
   if (!compared || compared.task_id !== step.id || compared.result.refused) return [];
   const own = o && o.expected != null ? `${o.name} was expected to cost ${money(o.expected)}, from ${money(o.low)} to ${money(o.high)}. ` : "";
-  const lost = compared.losing ? `${compared.losing.value} ${compared.losing.unit} was being lost. ` : "";
+  const lost = compared.losing ? `${compared.losing.value} ${compared.losing.unit} was ${compared.losing_said_by === "site" ? "expected to be" : "being"} lost. ` : "";
   return [{kind: "comparison", source: "seer", text: `${own}${lost}${compared.result.says}`}];
 }

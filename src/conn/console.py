@@ -697,7 +697,8 @@ def went_by(step: Row, compared: Row | None, decided: str) -> list[Row]:
         low, high = in_money(own["low"], money), in_money(own["high"], money)
         said = f"{decided} was expected to cost {in_money(own['expected'], money)}, from {low} to {high}. "
     if lost := compared.get("losing"):
-        said += f"{lost['value']:g} {lost['unit']} was being lost. "
+        how = "expected to be" if compared.get("losing_said_by") == "site" else "being"
+        said += f"{lost['value']:g} {lost['unit']} was {how} lost. "
     return [{"kind": "comparison", "source": "seer", "text": said + compared["result"]["says"]}]
 
 

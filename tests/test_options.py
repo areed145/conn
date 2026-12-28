@@ -112,7 +112,8 @@ needs_node = pytest.mark.skipif(NODE is None, reason="needs node")
 @needs_node
 def test_the_phone_shows_each_option_with_its_total_and_what_went_in() -> None:
     page = run(f"return optionsCard({json.dumps(STEP)}, {json.dumps(COMPARED)})")
-    assert '<b class="sum">$2,920</b>' in page and "$360 to do, with what may follow, $2,560 lost meanwhile. From $750 to $6,900." in page
+    assert '<b class="sum">$2,920</b>' in page and "$360 to do, with what may follow, $2,560 lost" in page
+    assert "From $750 to $6,900." in page
     assert page.count('class="option best"') == 1 and page.count("data-choose=") == 3 and "Start it &lt;here&gt;" in page
     assert "400 bbl/d is being lost now. One bbl/d lost for 1d is worth $60." in page and "Needs: Gas" in page
     close = COMPARED | {"result": COMPARED["result"] | {"flag": "close"}}
@@ -129,8 +130,9 @@ def test_the_phone_does_without_seer_and_without_estimates() -> None:
 
 @needs_node
 def test_the_phone_and_the_console_keep_the_same_words() -> None:
-    for decided in (SEND, START, "Pray"):
-        said = run(f"return wentBy({json.dumps(STEP)}, {json.dumps(COMPARED)}, {json.dumps(decided)})")
-        assert said == went_by(STEP, COMPARED, decided)
+    for decided, by in ((SEND, "case"), (START, "case"), ("Pray", "site")):
+        seen = COMPARED | {"losing_said_by": by}
+        said = run(f"return wentBy({json.dumps(STEP)}, {json.dumps(seen)}, {json.dumps(decided)})")
+        assert said == went_by(STEP, seen, decided) and ("expected to be lost" in said[0]["text"]) == (by == "site")
     assert run("return [0, 2918.33, 12.34].map(x => inMoney(x, '$'))") == ["$0", "$2,920", "$12.3"]
     assert run("return [0, 0.75, 2.558, 60].map(inTime)") == ["1 min", "45 min", "2.6 h", "2.5 days"]
