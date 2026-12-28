@@ -5,7 +5,8 @@ Conn keeps no data, so it keeps no sessions either. The provider's signed ID tok
 the page's scripts can't read, Conn checks it against the provider's published keys on every request, and it lasts as
 long as the provider made it last. When it runs out, the page goes back through the provider, which usually needs no tap.
 
-Without ``sign_in`` in the config nothing here applies: the viewer is the configured one, or whoever a request names.
+Without ``sign_in`` in the config the viewer is the configured one, or whoever a request names. A caller in ``http.callers``
+is themself either way: their own token says who they are, as a sign-in does, and goes along to the owners that check it.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ SIGNED_OUT_S = 400 * 86400  # the longest a browser keeps a cookie
 @dataclass(frozen=True)
 class Viewer:
     """Who is looking. ``name`` is None when only the shared token (or nothing) vouches for the request, and ``token``
-    is a signed-in person's own, to pass on to an owner that checks it."""
+    is their own, from the provider or as one of ``http.callers``, to pass on to an owner that checks it."""
 
     name: str | None = None
     token: str | None = None
@@ -103,13 +104,20 @@ class Door:
 
     def __init__(self, cfg: Config, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.token = cfg.http.token
+        self.callers = cfg.http.callers
         self.cfg = cfg.sign_in
+        for c in self.callers:
+            if not c.token:
+                log.warning("%s has no token set, so nobody gets in as them", c.name)
         self.provider = SignIn(cfg.sign_in, transport) if cfg.sign_in else None
 
     async def who(self, request: Request) -> Viewer:
-        if not self.token and self.provider is None:
+        if not self.token and not self.callers and self.provider is None:
             return Viewer()
         got = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        for c in self.callers:
+            if got and c.token and same(got, c.token):
+                return Viewer(c.name, c.token)
         if got and self.token and same(got, self.token):
             return Viewer()
         if self.provider is None:

@@ -21,6 +21,25 @@ class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)  # a value in an error can be a secret
 
 
+class Caller(Model):
+    """A person who comes with a token of their own in place of a sign-in, such as one made up for an exercise."""
+
+    name: str = Field(examples=["nora"])
+    token: str | None = Field(None, description="Theirs alone, normally ${ENV_VAR}; a caller without one can't get in")
+
+    @field_validator("name")
+    @classmethod
+    def _person(cls, v: str) -> str:
+        if not v.strip() or ":" in v:
+            raise ValueError(f"{v!r} is no person's name, and an agent or a service asks each piece itself")
+        return v.strip()
+
+    @field_validator("token")
+    @classmethod
+    def _env(cls, v: str | None) -> str | None:
+        return env(v) or None
+
+
 class HttpConfig(Model):
     host: str = "0.0.0.0"
     port: int = 8090
@@ -29,6 +48,16 @@ class HttpConfig(Model):
     console_sign_in: bool = Field(True, description="A browser gives the token once to open the terminal console")
     console_act: bool = Field(False, description="Whether a console opened without a sign-in may change things")
     consoles: int = Field(8, ge=1, description="How many terminal consoles can be open at once, about 80 MB each")
+    callers: list[Caller] = Field(default_factory=list, description="People with a token of their own in place of a sign-in")
+
+    @model_validator(mode="after")
+    def _one_each(self) -> HttpConfig:
+        tokens = [c.token for c in self.callers if c.token] + ([self.token] if self.token and self.callers else [])
+        if len(names := [c.name for c in self.callers]) != len(set(names)):
+            raise ValueError("two callers have the same name")
+        if len(tokens) != len(set(tokens)):
+            raise ValueError("two callers have the same token, or one has http.token")
+        return self
 
     @field_validator("console_sign_in", mode="before")
     @classmethod

@@ -292,3 +292,56 @@ def test_an_alarm_is_saved_as_whoever_signed_in(c: TestClient, provider: Provide
     draft = {"role": "temperature", "summary": "Cold", "thing": {"entity": "lt-1"}, "severity": "major"}
     r = c.post("/api/alarms/save", json={"draft": draft, "step": "check", "stage": "draft"})
     assert (r.status_code, asked) == (200, ["bea"]), r.text
+
+
+@pytest.fixture
+def crew(c: TestClient) -> TestClient:
+    """A Conn that people sign in to, where nora comes with a token of her own."""
+    conn: Conn = c.app.state.conn  # type: ignore[attr-defined]
+    raw = conn.cfg.model_dump()
+    raw["http"]["callers"] = [{"name": "nora", "token": "nora-t"}, {"name": "omar", "token": "${NOT_SET}"}]
+    full = Config.model_validate(raw)
+    conn.cfg = conn.neighbors.cfg = full
+    return TestClient(create_app(full, conn))
+
+
+NORA = {"Authorization": "Bearer nora-t"}
+
+
+def test_a_caller_acts_with_a_token_of_their_own_and_as_nobody_else(crew: TestClient, fake: Fake) -> None:
+    """Somebody the provider doesn't know, such as one made up for an exercise (areed145/relay#492)."""
+    assert crew.post("/api/act", json=APPROVE, headers=NORA).status_code == 200
+    assert fake.calls[-1][3]["by"] == "nora" and fake.auth[-1] == "Bearer nora-t"
+    crew.post("/api/act", json={"action": "claim_task", "target": "tsk_1", "viewer": "nora"}, headers=NORA)
+    assert fake.calls[-1][3] == {"person": "nora"} and fake.auth[-1] == "Bearer conn-d"
+    before = len(fake.calls)
+    for who in ("bea", "omar"):
+        r = crew.post("/api/act", json=APPROVE | {"viewer": who}, headers=NORA)
+        assert r.status_code == 403 and "you are signed in as nora" in r.json()["detail"]
+    for bad in ("nora", "", "${NOT_SET}", "None"):
+        assert crew.post("/api/act", json=APPROVE, headers={"Authorization": f"Bearer {bad}"}).status_code == 401
+    assert len(fake.calls) == before
+
+
+def test_an_owner_that_does_not_have_the_caller_is_what_to_put_right(crew: TestClient, fake: Fake) -> None:
+    fake.answer = httpx.Response(401, json={"detail": "a valid bearer token is required"})
+    r = crew.post("/api/act", json=APPROVE, headers=NORA)
+    assert r.status_code == 502 and "nora has to be one of its http.callers too" in r.json()["detail"]
+
+
+def test_with_callers_alone_nobody_else_gets_in(cfg: Config, conn: Conn, fake: Fake) -> None:
+    full = Config.model_validate(cfg.model_dump() | {"http": {"callers": [{"name": "nora", "token": "nora-t"}]}})
+    c = TestClient(create_app(full, conn))
+    assert c.get("/api/overview").status_code == 401 and not fake.calls
+    assert c.get("/api/info", headers=NORA).json()["person"] == "nora"
+
+
+@pytest.mark.parametrize(("callers", "why"), [
+    ([{"name": "nora", "token": "a"}, {"name": "nora", "token": "b"}], "same name"),
+    ([{"name": "nora", "token": "a"}, {"name": "omar", "token": "a"}], "same token"),
+    ([{"name": "nora", "token": "shared"}], "has http.token"),
+    ([{"name": "agent:seer", "token": "a"}], "no person's name"),
+])  # fmt: skip
+def test_callers_that_could_be_taken_for_each_other_are_refused(callers: list[dict[str, str]], why: str) -> None:
+    with pytest.raises(ValueError, match=why):
+        Config.model_validate({"http": {"token": "shared", "callers": callers}})
