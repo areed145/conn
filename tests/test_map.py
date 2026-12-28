@@ -1,0 +1,264 @@
+"""The map (areed145/conn#251): what the pieces know, joined on Lattice's places, on the page and in the terminal."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from textual.widgets import DataTable, Static
+
+from conn.app import Conn, create_app
+from conn.console import Server
+from conn.map_draw import View, draw, flat
+from conn.map_screen import Drawn, MapScreen
+from conn.neighbors import Neighbors
+from conn.settings import Config
+from conn.tui import ConnConsole
+
+from .conftest import ALERT, FREEZER, Fake
+
+Row = dict[str, Any]
+TASK = {"id": "t1", "title": "Go and look", "state": "claimed", "assignee": "omar", "queue": "field", "due": None,
+        "escalated": True}
+CASES = [
+    FREEZER | {"id": "case_low", "title": "Tank is high", "priority": "low", "entities": ["tank"], "data": {}},
+    FREEZER | {"id": "case_top", "title": "Pump stopped", "priority": "urgent", "entities": ["pump"], "tasks": [TASK],
+               "data": {"_impact": [{"id": "w1"}, {"id": "w2"}, {"id": "gauge"}]}},
+]  # fmt: skip
+TILES = {"name": "Streets", "url": "https://tiles.example/{z}/{x}/{y}.png", "attribution": "Example"}
+
+LAYERS = {"items": [{"id": "l1", "name": "Roads", "source": "roads.zip", "features": 3, "bbox": None}], "total": 1}
+
+
+def thing(i: str, geometry: str, coordinates: Any, within: str | None = None) -> Row:
+    return {"type": "Feature", "id": i, "geometry": {"type": geometry, "coordinates": coordinates},
+            "properties": {"name": f"field/{i.upper()}", "kind": "well", "in": within}}  # fmt: skip
+
+
+def square(x: float, y: float, size: float) -> list[list[list[float]]]:
+    return [[[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]]]
+
+
+FEATURES = [
+    thing("station", "Polygon", square(-103.60, 31.80, 0.002)),
+    thing("pump", "Point", [-103.599, 31.801], "station"),
+    thing("tank", "Point", [-103.5985, 31.8015], "station"),
+    thing("pad", "Polygon", square(-103.55, 31.83, 0.002)),
+    thing("w1", "Point", [-103.549, 31.831], "pad"),
+    thing("w2", "Point", [-103.5495, 31.8315], "pad"),
+    thing("line", "LineString", [[-103.599, 31.801], [-103.57, 31.82], [-103.549, 31.831]]),
+]
+ON = {"gauge": "w1", "sensor": "tank"}  # things with no place of their own
+
+
+class Site(Fake):
+    """Neighbors of a site that has a map. A Lattice with no ``places`` is too old to say where things are."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cases, self.alerts = CASES, []
+        self.places = True
+        self.state: list[Row] = []
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        host, path = req.url.host, req.url.path
+        if host in self.down:
+            raise httpx.ConnectError("refused", request=req)
+        if (host, path) == ("lattice", "/api"):
+            return httpx.Response(200, json={"namespaces": [{"name": "field"}]})
+        if (host, path) == ("lattice", "/api/ns/field/map") and self.places:
+            asked = [i for i in req.url.params.get("of", "").split(",") if i]
+            own = {f["id"] for f in FEATURES}
+            return httpx.Response(200, json={
+                "type": "FeatureCollection", "features": FEATURES, "links": [["pump", "w1"]], "problems": [],
+                "of": {i: i if i in own else ON.get(i) for i in asked}})  # fmt: skip
+        if host == "dispatch" and (c := next((c for c in self.cases if path == f"/cases/{c['id']}"), None)):
+            return httpx.Response(200, json=c)
+        if (host, path) == ("relay", "/api/state"):
+            return httpx.Response(200, json=self.state)
+        if host == "dossier" and path == "/api/layers":
+            return httpx.Response(200, json=LAYERS)
+        if host == "dossier" and req.url.raw_path == b"/api/layers/roads%2F1":
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+        return super().__call__(req)
+
+
+@pytest.fixture
+def site() -> Site:
+    return Site()
+
+
+def of(site: Site, **more: Any) -> Conn:
+    names = ("lattice", "relay", "dispatch", "helm", "dossier")
+    cfg = Config.model_validate({"site": "field", "viewer": "omar", "live": {"enabled": False},
+                                 "neighbors": {n: {"url": f"http://{n}"} for n in names}} | more)  # fmt: skip
+    return Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(site)))
+
+
+def read(site: Site, **more: Any) -> Row:
+    conn = of(site, **more)
+    r = TestClient(create_app(conn.cfg, conn)).get("/api/map")
+    assert r.status_code == 200, r.text
+    got: Row = r.json()
+    return got
+
+
+def states(m: Row) -> dict[str, str]:
+    return {f["id"]: s for f in m["features"] if (s := f["properties"]["state"])}
+
+
+def test_the_most_urgent_case_is_the_first_with_who_has_it_and_what_it_reaches(site: Site) -> None:
+    m = read(site)
+    assert [(c["n"], c["id"], c["at"]) for c in m["cases"]] == [(1, "case_top", ["pump"]), (2, "case_low", ["tank"])]
+    top = m["cases"][0]
+    assert top["next"] == {"title": "Go and look", "who": "omar", "queue": "field", "due": None, "late": True}
+    assert (top["reaches"], top["reached"]) == (["w1", "w2"], 3), "the gauge is on w1, and counts among what it reaches"
+    assert states(m) == {"pump": "alarm", "tank": "alarm", "w1": "reached", "w2": "reached"}
+    assert m["links"] == [["pump", "w1"]] and m["errors"] == {}
+    assert [x["name"] for x in m["layers"]] == ["Roads"]
+
+
+def test_an_alert_that_is_on_no_case_is_on_the_map_too(site: Site) -> None:
+    site.cases = []
+    site.alerts = [ALERT | {"entities": ["sensor"]}]
+    m = read(site)
+    assert [a["at"] for a in m["alerts"]] == [["tank"]] and states(m) == {"tank": "alarm"}
+
+
+def test_a_thing_has_no_news_only_when_nothing_in_it_has(site: Site) -> None:
+    def value(entity: str, quality: str) -> Row:
+        return {"site": "field", "entity": entity, "refs": [], "stale": {},
+                "components": {"p": {"value": "1", "quality": quality, "age_s": 9, "time": "2026-12-20T08:00:00Z"}}}  # fmt: skip
+
+    site.cases, site.state = [], [value("gauge", "stale"), value("sensor", "stale"), value("tank", "good")]
+    assert states(read(site)) == {"w1": "no_news"}
+
+
+def test_a_piece_that_is_down_takes_only_its_part_of_the_map(site: Site) -> None:
+    site.down = {"dispatch", "dossier"}
+    m = read(site)
+    assert len(m["features"]) == len(FEATURES) and m["cases"] == m["layers"] == []
+    assert set(m["errors"]) == {"dispatch", "dossier"}
+
+
+def test_a_lattice_without_a_map_says_so(site: Site) -> None:
+    site.places = False
+    conn = of(site)
+    r = TestClient(create_app(conn.cfg, conn)).get("/api/map")
+    assert r.status_code == 502 and "too old to have a map" in r.json()["detail"]
+
+
+def test_a_layer_of_a_file_is_as_dossier_has_it(site: Site) -> None:
+    conn = of(site)
+    assert TestClient(create_app(conn.cfg, conn)).get("/api/map/layers/roads/1").json()["type"] == "FeatureCollection"
+
+
+def test_no_outside_service_is_asked_for_a_background_unless_the_project_is_named(site: Site) -> None:
+    assert read(site)["backgrounds"] == [], "none by default"
+    assert read(site, map={"backgrounds": [TILES | {"projects": ["airfield"]}]})["backgrounds"] == []
+    shown = read(site, map={"backgrounds": [TILES | {"projects": ["field"]}]})["backgrounds"]
+    assert [b["name"] for b in shown] == ["Streets"] and "projects" not in shown[0]
+    for bad in (TILES, TILES | {"projects": []}, TILES | {"projects": ["field"], "url": "https://tiles.example/map.png"}):
+        with pytest.raises(ValidationError):
+            Config.model_validate({"map": {"backgrounds": [bad]}})
+
+
+def test_the_page_and_what_it_needs_are_served_from_here(site: Site) -> None:
+    conn = of(site)
+    web = TestClient(create_app(conn.cfg, conn))
+    page = web.get("/map").text
+    for name in ("leaflet.js", "leaflet.css", "map.js", "map.css"):
+        assert f"/static/{name}" in page and web.get(f"/static/{name}").status_code == 200
+    assert "BSD 2-Clause" in web.get("/static/leaflet.LICENSE").text
+
+
+# -- in characters --
+def drawn(m: Row, width: int = 100, height: int = 30, **kw: Any) -> str:
+    return draw(m, flat(m["features"]), width, height, **kw).text.plain
+
+
+def test_a_small_screen_draws_a_place_with_a_mark_for_each_thing_in_it(site: Site) -> None:
+    text = drawn(read(site))
+    assert " 1 " in text and " 2 " in text and "STATION" in text and "omar" in text
+    assert "PAD △△" in text and "PUMP" not in text, "the station is too small here for what is in it"
+    assert all(len(line) <= 100 for line in text.splitlines()) and len(text.splitlines()) == 30
+
+
+def test_closer_shows_what_is_in_a_place(site: Site) -> None:
+    m = read(site)
+    a, b, c, d = flat(m["features"])["station"].box
+    text = drawn(m, view=View((a + c) / 2, (b + d) / 2, 16))
+    assert "PUMP" in text and "TANK" in text and "PAD" not in text
+
+
+def test_nothing_with_a_place_says_so() -> None:
+    assert "Nothing here has a place" in drawn({"features": [], "cases": [], "links": []})
+
+
+# -- the terminal console --
+async def ready(app: ConnConsole, p: Any, screen: bool = False) -> None:
+    for _ in range(200):
+        if app.info and len(app.query("TabPane")) == len(app.tabs) and (
+            not screen or (isinstance(app.screen, MapScreen) and app.screen.things)
+        ):
+            break
+        await p.pause(0.05)
+    await p.pause(0.2)
+
+
+def console(site: Site) -> ConnConsole:
+    conn = of(site, panels=["cases"])
+    return ConnConsole(Server("http://conn", transport=httpx.ASGITransport(app=create_app(conn.cfg, conn))), splash=False)
+
+
+async def test_m_opens_the_map_on_the_highlighted_case_and_enter_goes_back_to_one(site: Site) -> None:
+    app = console(site)
+    async with app.run_test(size=(120, 40)) as p:
+        await ready(app, p)
+        await p.press("2")
+        await ready(app, p)
+        app.screen.query_one("#cases-rows", DataTable).move_cursor(row=0)
+        await p.pause(0.2)
+        first = app._line()
+        assert first is not None
+        await p.press("M")
+        await ready(app, p, screen=True)
+        there = app.screen
+        assert isinstance(there, MapScreen) and there.picked == first.row["entities"][0]
+        assert "Pump stopped" in str(there.query_one("#map-cases Static", Static).content)
+        await p.press("2")
+        assert there.picked == "tank"
+        await p.press("enter")
+        await ready(app, p)
+        assert app.tab == "cases" and (line := app._line()) and line.row["id"] == "case_low"
+
+
+async def test_keys_and_a_tap_move_around_the_map(site: Site) -> None:
+    app = console(site)
+    async with app.run_test(size=(80, 40)) as p:
+        await ready(app, p)
+        await p.press("M")
+        await ready(app, p, screen=True)
+        there = app.screen
+        assert isinstance(there, MapScreen) and there.has_class("narrow")
+        await p.press("tab")
+        assert there.picked == "pump"
+        await p.press("tab")
+        assert there.picked == "tank"
+        await p.press("plus", "plus")
+        assert there.view and there.view.zoom == 4
+        await p.press("f")
+        await p.pause(0.1)
+        assert there.view is None
+        at = there.query_one(Drawn)
+        spot = next(s for s in at.drawing.spots if s.id == "pad")
+        await p.click(Drawn, offset=(spot.col + 1, spot.row))
+        assert there.picked == "pad"
+        await p.press("left")
+        assert there.picked != "pad"
+        await p.press("escape")
+        await p.pause(0.1)
+        assert not isinstance(app.screen, MapScreen)

@@ -1,0 +1,97 @@
+/* The map page: the same areed145 tokens as the web page and the phone's. The map fills the page and the panels lie over it. */
+:root {
+  --bg: #e9e6e1; --surface: #ffffff; --surface-2: #efede9; --fg: #1c1917; --muted: #6f6a65; --line: #d8d4ce; --shape: #8d8780;
+  --file-1: #0f766e; --file-2: #4263b8; --file-3: #7c5cc4; --file-4: #5b7a1f;
+  --accent: #0a63c8; --accent-soft: color-mix(in srgb, #0a63c8 12%, #ffffff);
+  --no: #c62828; --warn: #b45309; --on-no: #ffffff; --shadow: 0 2px 10px rgba(0,0,0,.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111217; --surface: #181b1f; --surface-2: #22252b; --fg: #f3f1ee; --muted: #9fa1ab; --line: #2c2f35; --shape: #8a8d98;
+  --file-1: #2dd4bf; --file-2: #7ea2f5; --file-3: #b79af0; --file-4: #a3c25a;
+    --accent: #2e96ff; --accent-soft: color-mix(in srgb, #2e96ff 16%, #181b1f);
+    --no: #f87171; --warn: #fbbf24; --on-no: #111217; --shadow: 0 2px 10px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111217; --surface: #181b1f; --surface-2: #22252b; --fg: #f3f1ee; --muted: #9fa1ab; --line: #2c2f35; --shape: #8a8d98;
+  --file-1: #2dd4bf; --file-2: #7ea2f5; --file-3: #b79af0; --file-4: #a3c25a;
+  --accent: #2e96ff; --accent-soft: color-mix(in srgb, #2e96ff 16%, #181b1f);
+  --no: #f87171; --warn: #fbbf24; --on-no: #111217; --shadow: 0 2px 10px rgba(0,0,0,.6);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 "DM Sans", system-ui, sans-serif; overflow: hidden; }
+#map { position: fixed; inset: 0; background: var(--bg); font: inherit; }
+.panel { position: fixed; z-index: 1000; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+#top { left: 12px; top: 12px; max-width: calc(100vw - 420px); padding: 10px 12px; }
+#top .line { display: flex; align-items: center; gap: 14px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; color: inherit; text-decoration: none; }
+.brand img { width: 26px; height: 26px; }
+#projects { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; } #projects[hidden] { display: none; }
+#projects label { color: var(--muted); }
+#projects select { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: 600 15px "DM Sans", sans-serif; }
+#projects button { border: 0; background: none; color: var(--fg); font: 14px "DM Sans", sans-serif; text-decoration: underline; cursor: pointer; padding: 4px 0; }
+#projects .no { color: var(--no); } #projects .late { color: var(--warn); }
+#says { margin: 6px 0 0; font-size: 14px; color: var(--muted); } #says:empty { display: none; } #says .no { color: var(--no); font-weight: 600; } #says .late { color: var(--warn); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 11px; border-radius: 999px; border: 1px solid transparent; background: var(--accent-soft); color: var(--fg);
+        font: 500 13px "DM Sans", sans-serif; cursor: pointer; }
+.chip[aria-pressed="false"] { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
+.chip .n { color: var(--muted); font-variant-numeric: tabular-nums; } .chip svg { flex: none; }
+#show-layers { display: none; margin-left: auto; }
+button:focus-visible, a:focus-visible, select:focus-visible, .leaflet-marker-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#side { right: 12px; top: 12px; width: 380px; max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain; }
+#side h2 { margin: 0; padding: 12px 14px 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+.item { display: grid; grid-template-columns: 30px 1fr; gap: 0 10px; width: 100%; padding: 10px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit;
+        font: inherit; text-align: left; cursor: pointer; }
+.item:hover, .item[aria-current="true"] { background: var(--accent-soft); }
+.item b { font-weight: 600; } .item .more { grid-column: 2; font-size: 13.5px; color: var(--muted); } .item .more > span + span::before { content: " · "; color: var(--muted); font-weight: 400; }
+.item .who { color: var(--accent); } .late { color: var(--warn); } .no { color: var(--no); }
+.badge { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; background: var(--no); color: var(--on-no); font: 700 13px "DM Sans", sans-serif; }
+.badge.quiet { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+.open { display: block; padding: 0 14px 12px 54px; font-size: 14px; } .open a, .pop a { color: var(--accent); font-weight: 600; margin-right: 14px; }
+.picked { background: var(--accent-soft); }
+.note { padding: 12px 14px; margin: 0; color: var(--muted); font-size: 14px; } .note.err { color: var(--warn); }
+#tools { position: fixed; z-index: 999; right: 404px; bottom: 24px; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 44px; }
+#tools button { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font: 600 14px "DM Sans", sans-serif;
+                box-shadow: var(--shadow); cursor: pointer; display: grid; place-items: center; padding: 0; }
+#tools .group { display: grid; } #tools .group button { font-size: 20px; } #tools .group button:first-child:not(:last-child) { border-radius: 10px 10px 0 0; border-bottom: 0; }
+#tools .group button:last-child:not(:first-child) { border-radius: 0 0 10px 10px; } #tools .group button:not(:first-child):not(:last-child) { border-radius: 0; border-bottom: 0; }
+#grounds { width: max-content; justify-self: end; align-self: end; } #grounds[hidden] { display: none !important; }
+#tools #grounds button { width: auto; height: 36px; padding: 0 12px; font-size: 13px; } #tools #grounds button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+/* What is on the map. A state has a mark of its own as well as a color. */
+.leaflet-container { font: inherit; } .leaflet-container a { color: var(--accent); }
+.dark-ground { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.85) saturate(.6); }
+/* Over a photo names are white on a dark edge in both themes, and the photo is a little darker, so that a mark stands out. */
+.photo-ground { filter: brightness(.72) saturate(.85); }
+.photo .leaflet-overlay-pane { filter: drop-shadow(0 0 1.5px rgba(0,0,0,.9)); }
+.photo .leaflet-marker-pane { --bg: #000000; --fg: #ffffff; --muted: #f1f1f1; --no: #ff8080; --warn: #ffc93c; --on-no: #111217; }
+.photo .name span, .photo .mark span { text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000; }
+.photo .leaflet-control-scale-line { color: #ffffff; border-color: #ffffff; text-shadow: 0 0 3px #000; }
+.mark, .square, .name { display: grid; place-items: center; background: none; border: 0; }
+.mark span { font: 700 15px/1 "JetBrains Mono", monospace; color: var(--muted); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
+.mark.alarm span, .mark.set_off span { color: var(--no); } .mark.reached span, .mark.hold span { color: var(--warn); }
+.square span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; background: var(--surface); border: 2px solid var(--shape); color: var(--muted); font: 700 11px/1 "JetBrains Mono", monospace; }
+.square.alarm span { border-color: var(--no); background: var(--no); color: var(--on-no); } .square.set_off span { border-color: var(--no); color: var(--no); }
+.square.reached span, .square.hold span { border-color: var(--warn); color: var(--warn); } .square.no_news span { border-style: dashed; }
+.name { pointer-events: none; } .name span { white-space: nowrap; font: 500 12px/1 "DM Sans", sans-serif; color: var(--muted); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 3px var(--bg); }
+.name.loud span { color: var(--fg); font-weight: 600; }
+.spot { background: none; border: 0; } .spot span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 999px; background: var(--no); color: var(--on-no); border: 2px solid var(--surface);
+        font: 700 14px "DM Sans", sans-serif; box-shadow: 0 0 0 4px color-mix(in srgb, var(--no) 30%, transparent); }
+.spot.picked { background: none; } .spot.picked span { box-shadow: 0 0 0 4px var(--accent); } .spot.calmer span { background: var(--warn); color: var(--bg); box-shadow: none; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface); color: var(--fg); box-shadow: var(--shadow); border-radius: 10px; }
+.leaflet-popup-content { margin: 12px 16px; font-size: 14px; line-height: 1.45; } .pop b { font-size: 15px; } .pop div { margin-top: 3px; }
+.leaflet-tooltip { background: var(--surface); color: var(--fg); border-color: var(--line); box-shadow: var(--shadow); font: 13px "DM Sans", sans-serif; }
+.leaflet-tooltip::before { display: none; }
+.leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--muted); }
+.leaflet-control-scale-line { background: none; border-color: var(--muted); color: var(--muted); text-shadow: none; }
+/* On a phone the list is a sheet at the bottom and the layers wait behind a button. */
+@media (max-width: 760px) {
+  #top { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); max-width: none; padding: 8px 10px; }
+  #top .line { gap: 10px; } .brand span, #projects label { display: none; } #projects select { font-size: 16px; min-height: 40px; }
+  #show-layers { display: inline-flex; min-height: 40px; } #layers:not(.on) { display: none; } .chip { min-height: 38px; }
+  #side { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 42vh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  #tools { right: 10px; bottom: calc(42vh + 32px); } #locate, #fit { min-height: 44px; }
+  .leaflet-bottom { bottom: 42vh; }
+}

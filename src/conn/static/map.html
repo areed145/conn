@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Map · Conn</title>
+<link rel="icon" href="/static/favicon.svg">
+<meta name="theme-color" content="#111217">
+<script>
+  (function () {
+    var t = localStorage.getItem("theme");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/leaflet.css">
+<link rel="stylesheet" href="/static/map.css">
+</head>
+<body>
+<div id="map" role="application" aria-label="The site's map"></div>
+<section id="top" class="panel" aria-label="What the map shows">
+  <div class="line">
+    <a class="brand" href="/" title="Conn"><img src="/static/logo.svg" alt=""><span>Map</span></a>
+    <div id="projects" hidden></div>
+    <button id="show-layers" class="chip" aria-expanded="false" aria-controls="layers">Layers</button>
+  </div>
+  <p id="says" role="status"></p>
+  <div id="layers" class="chips" role="group" aria-label="Show or hide what is on the map"></div>
+</section>
+<section id="side" class="panel" aria-label="What is wrong"><div id="list"><p class="note">Loading…</p></div></section>
+<div id="tools">
+  <div id="grounds" class="group" role="group" aria-label="Background" hidden></div>
+  <button id="fit" title="Show the whole site (f)">All</button>
+  <button id="locate" title="Where I am" aria-label="Where I am"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></button>
+  <div class="group"><button id="in" title="Zoom in (+)" aria-label="Zoom in">+</button><button id="out" title="Zoom out (−)" aria-label="Zoom out">−</button></div>
+</div>
+<script src="/static/projects.js"></script>
+<script src="/static/leaflet.js"></script>
+<script src="/static/map.js"></script>
+</body>
+</html>

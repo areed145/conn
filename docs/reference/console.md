@@ -42,6 +42,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `/`, `esc` | Show only rows with these words; clear that |
 | `N` | Another [project](#projects), or all of them, where the pieces work several |
 | `0` | Go to another piece |
+| `M` | [The map](#the-map), on the place of the highlighted row |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
 | `a`, `x`, `m` | On a case to triage: accept it, decline it as a false alarm, or merge it into another |
 | `o` | On an open case: hand off its step, whoever has it. To `queue:NAME` or `agent:NAME` it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person |
@@ -101,6 +102,35 @@ each thing and how long ago it came. It is here and on the phone, at `/m/#/place
 A closed place counts what is inside, so a room says that one of its sensors is bad before you open it. A filter looks only at what is open. A thing with two parents, such as
 a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened until you
 close the tab.
+
+## The map
+
+Where the trouble is, what it affects and who is on it, at `/map` on a computer and a phone. It is a real map: things have
+their latitude and longitude in Lattice, as a point, a line or an area, and you can drag it, zoom it and find yourself on it.
+
+![An oilfield's map with an open case](../assets/screens/web-map.png)
+
+- **The open cases** are listed beside it, or on a sheet at the bottom of a phone, the most urgent first. Each has its number on the
+  map, who has its next step and by when. Choose one to go there and see what it reaches.
+- **A thing's mark** is the worst that is so there. Places too small to show what is in them are one mark until you come closer.
+
+    | Mark | It means |
+    |---|---|
+    | `▲` red | In alarm |
+    | `△` red | An alarm that another set off |
+    | `△` amber | An open case reaches it |
+    | `‖` | On hold |
+    | `?` | Everything there has gone without news |
+
+- **Layers** are switched on and off at the top: what depends on what, and map files that Dossier has read, such as roads or leases.
+- **A background** of streets or photos is there only if [your config names one](configuration.md#map-backgrounds), because the service it
+  comes from sees which area you look at.
+- Keys: `1` to `9` a case, `f` all of it, `+` and `-` zoom, `esc` lets go.
+
+A thing with no place of its own, such as a gauge, counts where it is: on the nearest thing around it that has one.
+
+**In the terminal**, `M` opens a simpler map on the highlighted row's place. The arrows go to the next thing that way, `tab` to the next
+trouble, `1` to `9` to a case, `+` and `-` zoom, `f` shows all of it, `enter` opens the case and `o` opens the real map in a browser.
 
 ## Alarms
 

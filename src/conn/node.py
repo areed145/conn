@@ -21,6 +21,11 @@ _STATIC = {
     "reach.js": _JS,
     "places.js": _JS,
     "projects.js": _JS,
+    "map.js": _JS,
+    "map.css": "text/css",
+    "leaflet.js": _JS,
+    "leaflet.css": "text/css",
+    "leaflet.LICENSE": "text/plain",
     "measures.js": _JS,
     "push.js": _JS,
     "logo.svg": _SVG,
@@ -40,6 +45,10 @@ def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
     @app.get("/web", response_class=HTMLResponse, include_in_schema=False)
     async def web() -> str:
         return files("conn").joinpath("static/console.html").read_text()
+
+    @app.get("/map", response_class=HTMLResponse, include_in_schema=False)
+    async def the_map() -> str:
+        return files("conn").joinpath("static/map.html").read_text()
 
     @app.get("/m/", response_class=HTMLResponse, include_in_schema=False)
     async def phone() -> str:
@@ -61,5 +70,5 @@ def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
         if name not in _STATIC:
             raise HTTPException(404)
         # asked for again each time: the page and its scripts have to be from the same version, through a proxy too
-        fresh = {"Cache-Control": "no-cache"} if _STATIC[name] == _JS else None
+        fresh = {"Cache-Control": "no-cache"} if _STATIC[name] in (_JS, "text/css") else None
         return Response(files("conn").joinpath(f"static/{name}").read_bytes(), media_type=_STATIC[name], headers=fresh)
