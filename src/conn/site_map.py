@@ -89,7 +89,7 @@ async def _cases(n: Neighbors) -> list[Row]:
 
 async def _layers(n: Neighbors) -> list[Row]:
     got = await n.get("dossier", "/api/layers", project=n.only.name if n.only else None)
-    return [{k: x.get(k) for k in ("id", "name", "source", "features", "bbox")} for x in got["items"]]
+    return [{k: x.get(k) for k in ("id", "name", "source", "features", "bounds")} for x in got["items"]]
 
 
 async def layer(n: Neighbors, layer_id: str) -> Any:

@@ -30,7 +30,8 @@ CASES = [
 ]  # fmt: skip
 TILES = {"name": "Streets", "url": "https://tiles.example/{z}/{x}/{y}.png", "attribution": "Example"}
 
-LAYERS = {"items": [{"id": "l1", "name": "Roads", "source": "roads.zip", "features": 3, "bbox": None}], "total": 1}
+ROADS = {"id": "l1", "name": "Roads", "source": "roads.zip", "features": 3, "bounds": [-103.6, 31.8, -103.5, 31.9]}
+LAYERS = {"items": [ROADS], "total": 1}
 
 
 def thing(i: str, geometry: str, coordinates: Any, within: str | None = None) -> Row:
@@ -118,7 +119,7 @@ def test_the_most_urgent_case_is_the_first_with_who_has_it_and_what_it_reaches(s
     assert (top["reaches"], top["reached"]) == (["w1", "w2"], 3), "the gauge is on w1, and counts among what it reaches"
     assert states(m) == {"pump": "alarm", "tank": "alarm", "w1": "reached", "w2": "reached"}
     assert m["links"] == [["pump", "w1"]] and m["errors"] == {}
-    assert [x["name"] for x in m["layers"]] == ["Roads"]
+    assert m["layers"] == [ROADS]
 
 
 def test_an_alert_that_is_on_no_case_is_on_the_map_too(site: Site) -> None:
