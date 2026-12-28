@@ -488,6 +488,13 @@ An alarm made over Sigint's API that says more than the form can show, such as a
 but not changed here. It needs `lattice`, `sigint` and `dispatch` under `neighbors:`
 (see [An alarm has two owners](../explanation/actions.md#an-alarm-has-two-owners)).
 
+### Who is out, on the phone
+
+Where a site [keeps it](https://areed145.github.io/dispatch/explanation/visits/), **Who is out** (`/m/#/out`) lists who said that they are at a place, until when,
+and when they check in next. There you say that you are all right, that you are out of there, or that somebody else is going out, by name. Whoever hears from
+somebody else, such as on the radio, says so for them. A case says who said that they are where it is, and a step to find somebody has the same two buttons.
+Nobody is looked for: an empty list means that nobody said so, not that nobody is there.
+
 ### How cases are worked, on the phone
 
 `/m/#/measures`, **How alarms are handled** on the phone, shows [how the last day, week or month went](../explanation/measures.md).

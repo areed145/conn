@@ -16,6 +16,9 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `defer_case` | Dispatch `POST /cases/{id}/defer` | `{"by": viewer, "due": fields.due, "reason": fields.reason, "limits": fields.limits}`: [put its repair off](https://areed145.github.io/dispatch/explanation/shelving/#deferring-a-repair), or change that |
 | `resume_case` | Dispatch `POST /cases/{id}/resume` | `{"person": viewer}`: take a shelved or deferred case up again now |
 | `shelve_alarm` | Dispatch `POST /shelved` | `{"alarm": target, "by": viewer, "until": ..., "reason": ..., "entity": ..., "site": ..., "title": ...}`, from the same `fields`: shelve one alarm by its name |
+| `start_visit` | Dispatch `POST /visits` | `{"by": viewer, "place": target, "until": ..., "person": ..., "site": ..., "every": ..., "note": ...}`, from the same `fields`: somebody [is out at a place](https://areed145.github.io/dispatch/explanation/visits/), the viewer unless `person` says who |
+| `check_in` | Dispatch `POST /visits/{id}/check-in` | `{"by": viewer, "until": fields.until}`: they were heard from |
+| `end_visit` | Dispatch `POST /visits/{id}/end` | `{"by": viewer}`: they are out of there |
 | `return_alarm` | Dispatch `POST /shelved/{id}/return` | `{"person": viewer}`: return it to service now |
 | `decide_case` | Dispatch `POST /cases/{id}/decisions` | `{"by": viewer, "decided": ..., "why": ..., "options": ..., "evidence": ...}`, from the same `fields`: [what the viewer decided](https://areed145.github.io/dispatch/explanation/cases/#decisions), also on a case that has closed |
 | `write_retrospective` | Dispatch `POST /cases/{id}/retrospective` | `{"by": viewer, "lesson": ..., "why": ..., "follow_ups": [...]}`, from the same `fields`: [what the viewer learned](https://areed145.github.io/dispatch/explanation/cases/#retrospectives) from a case that is over |

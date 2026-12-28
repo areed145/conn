@@ -22,6 +22,9 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "resume_case": ("dispatch", "/cases/{id}/resume"),
     "shelve_alarm": ("dispatch", "/shelved"),
     "return_alarm": ("dispatch", "/shelved/{id}/return"),
+    "start_visit": ("dispatch", "/visits"),
+    "check_in": ("dispatch", "/visits/{id}/check-in"),
+    "end_visit": ("dispatch", "/visits/{id}/end"),
     "decide_case": ("dispatch", "/cases/{id}/decisions"),
     "write_retrospective": ("dispatch", "/cases/{id}/retrospective"),
     "skip_retrospective": ("dispatch", "/cases/{id}/retrospective/skip"),
@@ -94,6 +97,14 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"{action} needs fields.{' and fields.'.join(missing)}")
         more = {"defer_case": ("limits",), "shelve_alarm": ("entity", "site", "title")}.get(action, ())
         return {"by": viewer, end: fields[end], "reason": str(fields["reason"])} | {k: fields[k] for k in more if fields.get(k)}
+    if action == "start_visit":
+        if not fields.get("until"):
+            raise ValueError("start_visit needs fields.until: when they mean to be out")
+        return {"by": viewer} | {k: fields[k] for k in ("until", "person", "site", "every", "note") if fields.get(k)}
+    if action == "check_in":
+        return {"by": viewer} | ({"until": fields["until"]} if fields.get("until") else {})
+    if action == "end_visit":
+        return {"by": viewer}
     if action == "merge_case":
         if not fields.get("into"):
             raise ValueError("merge_case needs fields.into: the case this one is part of")
@@ -211,6 +222,10 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         if not target:
             raise ValueError("shelve_alarm needs a target: the alarm's name")
         return await n.post(neighbor, path, {"alarm": target} | body(action, viewer, fields))
+    if action == "start_visit":
+        if not target:
+            raise ValueError("start_visit needs a target: the place, by its id in Lattice")
+        return await n.post(neighbor, path, {"place": target} | body(action, viewer, fields))
     if action == "request_command":
         if not target or not fields.get("action"):
             raise ValueError("request_command needs a target, the Lattice id of a thing, and fields.action: what to do to it")

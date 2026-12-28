@@ -470,6 +470,18 @@ def says_measured(r: Row) -> str:
     return ", ".join([said, " ".join(past + since)] if past or since else [said])
 
 
+def _there(t: Row | None, state: str) -> list[Text]:
+    """Who said that they are where the case is. That nobody did doesn't say that nobody is."""
+    if not t or not (t.get("visits") or state == "open"):
+        return []
+    out = [Text("Nobody has said they are there", style=DIM)] if not t.get("visits") else []
+    for x in t.get("visits") or []:
+        heard = "not heard from since " if x.get("late") else "last heard "
+        said = f"{x['person']} said they are at {x['place_name']} until {clock(x['until'])}, {heard}{clock(x['heard'])}"
+        out.append(Text(said, style=BAD if x.get("late") else WARN))
+    return out + ([Text(f"There may be others: {t['unsure']}", style=BAD)] if t.get("unsure") else [])
+
+
 def case_view(v: Row) -> RenderableType:
     c = v["case"]
     d = c.get("data") or {}
@@ -483,6 +495,7 @@ def case_view(v: Row) -> RenderableType:
         else:
             says = f"No news from {quiet['site']}{since}, so this may have changed"
         out.append(Text(says, style=BAD))
+    out += _there(v.get("visits"), str(c.get("state")))
     for x in c.get("retired") or []:  # Lattice no longer has it: a person says what that means for the case
         by, why = f" by {x['by']}" if x.get("by") else "", f": {x['why']}" if x.get("why") else ""
         out.append(Text(f"{x.get('name') or x['id']} was retired in Lattice {clock(x.get('at'))}{by}{why}", style=WARN))

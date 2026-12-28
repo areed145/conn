@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Who is out at a place (areed145/relay#577), where a site keeps it. On the phone, **Who is out** (`#/out`) lists who said so and until when, and there
+  somebody says that they go out, are all right, or are out of there. A case says who said that they are there, on the phone and in the terminal, and that
+  there may be others when Dispatch can't be sure. The panel is `visits`, the actions `start_visit`, `check_in` and `end_visit`, and `GET /api/visits` and
+  `GET /api/visits/places` are new. `GET /api/case/{id}` has `visits`. It needs a Dispatch that keeps visits, and shows nothing without one.
 - One project for all of Conn (#265): what a person picks on the phone's page, the web page, the map or in the terminal console shows on all of
   them, and stays. It is in the new settings page (`/m/#/settings`), and the project's name at the top of every page is a shortcut to it.
   An exercise is marked there. Until a person picks one, Conn shows its own site's project, as before.
