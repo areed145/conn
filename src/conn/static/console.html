@@ -14,6 +14,7 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/projects.css">
 <style>
   /* The shared areed145 tokens (Coconut Barometer, Homelab), as in Relay's console. Accent: Conn's lamp. */
   :root {
@@ -90,29 +91,24 @@
            padding: 8px 14px; box-shadow: var(--shadow); font-size: 13px; }
   @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
   @media (max-width: 700px) { header { flex-wrap: wrap; padding: 12px; } main { padding: 12px; } .pill > span:not(#me-name) { display: none; } }
-  #projects { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 24px; border-bottom: 1px solid var(--line); font-size: 14px; }
-  #projects[hidden] { display: none; } #projects label { color: var(--muted); }
-  #projects select { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: 600 16px "DM Sans", sans-serif; }
-  #projects button { border: 0; background: none; color: var(--fg); font: 14px "DM Sans", sans-serif; text-decoration: underline; cursor: pointer; padding: 4px 0; }
-  #projects .no { color: var(--bad, #dc2626); } #projects .late { color: var(--warn); }
+  .intro a { color: var(--accent); }
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><img src="/static/logo.svg" alt="">Conn</div>
+  <div id="projects" hidden></div>
   <span class="spacer"></span>
   <span class="status" id="live-status" title="Polling every 30 seconds"><span class="dot" id="live-dot"></span><span id="live">every 30s</span></span>
   <span class="status"><span class="dot" id="dot"></span><span id="site">…</span></span>
   <form id="me" method="post" action="/logout" hidden><button class="pill" title="Sign out" style="font-family: inherit"><span id="me-name"></span> · sign out</button></form>
   <button class="pill" id="theme" title="Light or dark (t)">◐</button>
-  <a class="pill" href="https://areed145.github.io/" title="All of areed145's projects"><img src="https://areed145.github.io/assets/avatar.png" alt=""><span>All projects</span></a>
+  <a class="pill" href="https://areed145.github.io/" title="All of areed145's projects"><img src="https://areed145.github.io/assets/avatar.png" alt=""><span>areed145</span></a>
 </header>
-<div id="projects" hidden></div>
 <main>
   <p class="intro">One screen over all of it. Every row belongs to the piece that shows it; actions go to that piece, which decides.
     Keys: <kbd>1</kbd>–<kbd>9</kbd> focus a panel, <kbd>j</kbd>/<kbd>k</kbd> move, <kbd>r</kbd> refresh all, <kbd>N</kbd> pick a project, <kbd>t</kbd> theme.
-    <a href="/map">Map</a>
-    <a href="/m/#/measures">How alarms are handled</a></p>
+    <a href="/map">Map</a> · <a href="/m/#/measures">How alarms are handled</a> · <a href="/m/#/settings">Settings</a></p>
   <div class="grid" id="grid"></div>
   <pre id="detail" hidden></pre>
   <div id="toast" hidden></div>

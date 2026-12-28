@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- One project for all of Conn (#265): what a person picks on the phone's page, the web page, the map or in the terminal console shows on all of
+  them, and stays. It is in the new settings page (`/m/#/settings`), and the project's name at the top of every page is a shortcut to it.
+  An exercise is marked there. Until a person picks one, Conn shows its own site's project, as before.
 - A map background can be spread over several hosts (`hosts`), and when one doesn't load the map shows the next one in the list (#262).
 - What is known about a thing, from Seer, shows on the thing's page with what each statement rests on, and on its cases (areed145/relay#599). A change that Seer
   drafted can be accepted, reworded, accepted in part or declined there, and a statement in doubt can be said to hold. The panel `knowledge_drafts` lists what
