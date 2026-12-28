@@ -21,6 +21,8 @@ _STATIC = {
     "reach.js": _JS,
     "places.js": _JS,
     "projects.js": _JS,
+    "projects.css": "text/css",
+    "settings.js": _JS,
     "map.js": _JS,
     "map.css": "text/css",
     "leaflet.js": _JS,
