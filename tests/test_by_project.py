@@ -282,5 +282,5 @@ def test_every_script_a_page_loads_is_served(two: Conn) -> None:
     http = TestClient(create_app(two.cfg, two))
     for at in ("/web", "/m/", "/map"):
         scripts = re.findall(r'(?:<script src|stylesheet" href)="(/[^"]+)"', http.get(at).text)
-        assert {"/static/projects.js", "/static/projects.css"} <= {*scripts}
+        assert {"/static/projects.js", "/static/projects.css"} <= {s.partition("?")[0] for s in scripts}
         assert [s for s in scripts if http.get(s).status_code != 200] == []
