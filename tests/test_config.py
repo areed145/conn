@@ -55,6 +55,7 @@ def test_the_lake_gives_every_piece_its_token(monkeypatch: pytest.MonkeyPatch) -
         monkeypatch.setenv(name, "t")
     cfg = load_config(deploy / "conn.lake.yaml")
     assert [k for k, n in cfg.neighbors.items() if not n.token] == []
+    assert [(b.name, b.projects) for b in cfg.map.backgrounds] == [("Satellite", ["home"])]
 
 
 @pytest.mark.parametrize("section", [

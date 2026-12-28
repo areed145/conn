@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The lake's config shows the satellite photo under the homes (#259).
 - What moves shows on the map (#254): any sensor whose last value in Relay has a GeoJSON FeatureCollection, such as an ADS-B receiver or a radar, with an arrow,
   a name and a short trail for each. Two that see the same one make one mark. `GET /api/map/moving`.
 - A map of a site at `/map`, on a computer and a phone (#251, areed145/relay#531): things at their latitude and longitude, from Lattice, with
