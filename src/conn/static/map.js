@@ -247,7 +247,13 @@ function show(id) {
     (by.length ? `<div>Reached by case ${by.map(c => c.n).join(", ")}</div>` : "") + `<div><a href="/m/#/thing/${encodeURIComponent(id)}">What it says, and what to ask of it</a></div>`);
 }
 /* What a fit keeps clear of: the panels that lie over the map. */
-const room = more => ({paddingTopLeft: [phone.matches ? 64 : 40, clear() + 10], paddingBottomRight: phone.matches ? [60, innerHeight * .42 + 30] : [460, 40], maxZoom: 17, ...more});
+function room(more) {
+  const [left, right] = phone.matches ? [64, 60] : [40, 460], high = map.getSize().y;
+  let top = clear() + 10, bottom = phone.matches ? innerHeight * .42 + 30 : 40;
+  const over = Math.max(0, top + bottom + 160 - high), cut = Math.min(over, bottom - 20);  // a low screen with its layers open has no room left between them
+  bottom -= cut; top = Math.max(10, top - (over - cut));
+  return {paddingTopLeft: [left, top], paddingBottomRight: [right, bottom], maxZoom: 17, ...more};
+}
 function choose(id, move = true) {
   picked = picked === id && move ? null : id;
   history.replaceState(null, "", picked ? "#case=" + encodeURIComponent(picked) : location.pathname);
@@ -338,8 +344,27 @@ function says(text = "") {
   at("says").innerHTML = [...quiet, ...away, note && `<span class="late">${esc(note)}</span>`, data && !data.features.length ? "Nothing here has a place yet. Lattice keeps them." : ""].filter(Boolean).join(" ");
 }
 
-/* -- reading -- */
+/* -- reading: one at a time for a project, since a busy site asks for the next before a slow answer is here -- */
+let reading = null, once_more = false;
 async function read() {
+  if (reading) { once_more = true; return; }
+  const turn = reading = {};
+  try { await readIt(); } finally {
+    if (reading === turn) reading = null;
+    if (once_more && !reading) { once_more = false; setTimeout(read, 1000); }
+  }
+}
+/* Another project: nothing of the last one stays, not on the map either, whatever the answer is and however long it takes. */
+function another() {
+  looking++; reading = null; once_more = false;
+  data = picked = null; fitted = ""; things = new Map(); inside = new Map(); files = {}; sensors = [];
+  moving.clear(); tails.clear();
+  for (const layer of [under, shapes, marks, movers]) layer.clearLayers();
+  map.closePopup(); at("layers").innerHTML = ""; note = ""; says();
+  at("list").innerHTML = `<p class="note">Loading…</p>`;
+  read();
+}
+async function readIt() {
   const mine = ++looking;
   await projectsFirst();
   let got;
@@ -354,7 +379,8 @@ async function read() {
   if (picked && !data.cases.some(c => c.id === picked)) picked = null;
   says(); chips(); list(); grounds();
   const key = String(data.project);
-  if (fitted !== key && things.size) { fitted = key; files = {}; whole(); land(); }  // a person's own pan and zoom stay after that
+  if (!things.size) { if (fitted !== "none") { fitted = "none"; map.setView([0, 0], 2); } }
+  else if (fitted !== key) { fitted = key; files = {}; whole(); land(); }  // a person's own pan and zoom stay after that
   draw();
   sweep();
   for (const l of data.layers) if (!files[l.id]) api("/api/map/layers/" + encodeURIComponent(l.id)).then(f => { files[l.id] = f; draw(); }).catch(e => says(e.message));
@@ -392,7 +418,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && data && picked) choose(picked);
   if (/^[1-9]$/.test(e.key) && data && data.cases[e.key - 1]) choose(data.cases[e.key - 1].id);
 });
-pickProjects(() => { data = null; picked = null; sensors = []; moving.clear(); tails.clear(); movers.clearLayers(); map.closePopup(); at("list").innerHTML = `<p class="note">Loading…</p>`; read(); });
+pickProjects(another);
 read(); follow();
 setInterval(() => { if (!document.hidden) read(); }, 30000);
 setInterval(() => { if (!document.hidden && data && sensors.length) sweep(); }, 5000);
