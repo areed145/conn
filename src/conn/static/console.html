@@ -194,7 +194,7 @@ function field(col, r) {
 function draw() {
   const grid = document.getElementById("grid");
   grid.innerHTML = panels.map((p, i) => {
-    const any = (ROW_ACTIONS[p.name] || []).length, id = r => p.name === "alerts" || p.name === "lesson_drafts" ? r.case_id : p.name === "knowledge_drafts" ? r.entity : r.id;
+    const any = (ROW_ACTIONS[p.name] || []).length, id = r => p.name === "alerts" || p.name === "lesson_drafts" ? r.case_id || r.id : p.name === "knowledge_drafts" ? r.entity : r.id;
     const columns = p.columns.filter(c => c !== "loss" || p.rows.some(r => r.loss));  // most sites count no loss
     const head = "<tr>" + columns.map(c => `<th>${esc(c === "age_s" ? "age" : c === "loss" ? "losing" : c.replace(/_/g, " "))}</th>`).join("") + (any ? "<th></th>" : "") + "</tr>";
     const body = shown(p).map((r, n) => `<tr data-p="${i}" data-n="${n}">` + columns.map(c => `<td>${field(c, r)}</td>`).join("") +
@@ -220,6 +220,7 @@ async function act(action, target) {
   if (action === "open_places") { location.href = "/m/#/places"; return; }
   if (action === "open_aside") { location.href = "/m/#/aside"; return; }
   if (action === "open_thing") { location.href = "/m/#/thing/" + encodeURIComponent(target); return; }
+  if (action === "open_case" && target.startsWith("lsd_")) { location.href = "/m/#/lesson/" + encodeURIComponent(target); return; }  // an agent's, of no case
   if (action === "open_case") { location.href = "/m/#/case/" + encodeURIComponent(target); return; }
   if (action === "open_handover") { location.href = "/m/#/handover/" + encodeURIComponent(target); return; }
   const fields = {};
