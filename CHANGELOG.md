@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- People with a token of their own in place of a sign-in (areed145/relay#492): `http.callers`, each with a `name` and a `token`. Their
+  actions are theirs and nobody else's, and go to an owner that checks sign-ins with that token. So the made-up people of an exercise can
+  work in a Conn that asks real ones to sign in.
 - A case about a project that isn't real begins with "Exercise:" wherever Conn shows it, as its page does (#240, areed145/relay#455): the
   phone, the terminal and web consoles and the overview for agents, and so do its steps' case and its alerts. It needs a Dispatch that says so
   (`exercise` on the case).

@@ -55,8 +55,10 @@ def _refusal(name: str, r: httpx.Response) -> NeighborError:
     return NeighborError(message, r.status_code, detail)
 
 
-def _locked_out(name: str, n: Neighbor, person: bool) -> str:
+def _locked_out(name: str, n: Neighbor, person: bool, caller: str | None = None) -> str:
     """What to do about a piece that answers 401, for whoever set Conn up."""
+    if caller:
+        return f"{name} answered 401: {caller} has to be one of its http.callers too, with the token they have here"
     if person:
         return f"{name} answered 401: it didn't accept this sign-in"
     if n.token:
@@ -110,7 +112,8 @@ class Neighbors:
         except httpx.HTTPError as e:
             raise NeighborError(f"{name} did not answer: {type(e).__name__}") from e
         if r.status_code == 401:
-            raise NeighborError(_locked_out(name, self.cfg.neighbors[name], person))
+            caller = next((c.name for c in self.cfg.http.callers if person and c.token == self._person), None)
+            raise NeighborError(_locked_out(name, self.cfg.neighbors[name], person, caller))
         if r.status_code >= 400:
             raise _refusal(name, r)
         return r

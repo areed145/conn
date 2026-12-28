@@ -12,6 +12,8 @@ http:
   console_sign_in: true            # a browser gives the token once to open it; CONN_CONSOLE_SIGN_IN
   console_act: false               # whether a console opened without a sign-in or a token may change things, as viewer
   consoles: 8                      # how many can be open at once, about 80 MB each
+  callers:                         # people with a token of their own in place of a sign-in
+    - {name: nora, token: "${NORA_TOKEN}"}
 sign_in:                           # optional; see Sign people in
   issuer: https://id.example.net
   client_id: "..."
@@ -32,6 +34,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 |---|---|
 | `site` | The name shown in the header |
 | `viewer` | Whose work to show and who is asking when an action is sent. Without `sign_in`, one Conn serves one person; a request may name another with `viewer`. |
+| `http.callers` | People who come with a token of their own, such as the made-up ones of an exercise: `name` and `token`. Each is themself, as someone who signed in is: an action in anybody else's name is refused (`403`). An owner marked `sign_in: true` is asked with their token, so they have to be in its `http.callers` too, with the same one. No two share a token, and none has `http.token`. One whose variable isn't set can't get in. |
 | `sign_in` | The OpenID Connect provider people [sign in](../how-to/sign-in.md) with: `issuer`, `client_id`, `client_secret` (leave out for a public client) and `url`, where people open Conn. Also `scopes` (`[openid, profile, groups]`), `name_claim` (`preferred_username`) and `timeout` in seconds (5). |
 | `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment; if it is unset, the log says so at start, and the screen says which variable is missing when the piece asks for it. `timeout` is in seconds. `sign_in: true` marks an owner that checks sign-ins itself: what a signed-in person reads and does there goes with their own sign-in, not Conn's token. |
 | `panels` | Which panels show, in order. See [Panels](../explanation/panels.md). |

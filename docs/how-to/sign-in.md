@@ -35,6 +35,21 @@ It works with any OpenID Connect provider. The steps are for [Pocket ID](https:/
 
 Open a case link on the phone: it goes through Pocket ID and comes back to the case, with your name in the header.
 
+## People without a sign-in
+
+Somebody the provider doesn't know, such as a person [made up for an exercise](https://areed145.github.io/dispatch/how-to/set-up-a-site/#a-project-that-isnt-real),
+comes with a token of their own:
+
+```yaml
+http:
+  callers:
+    - {name: nora, token: "${NORA_TOKEN}"}
+```
+
+What they send with `Authorization: Bearer <token>` is theirs, and they can't act as anybody else. On each owner marked `sign_in: true`
+here, make them a caller too, with the same token: Conn passes it on, and the owner decides what they may do. Give a name that no real
+person signs in with.
+
 ## What to know
 
 - **Conn stores nothing.** The provider's signed token is kept in a cookie the page's scripts can't read. It lasts as long
