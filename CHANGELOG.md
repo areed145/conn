@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Before a step closes a case, Conn says which of its alarms are still on and that they open a case again if they last (#249,
+  areed145/dispatch#153): on the phone, and in the terminal and web consoles. A person can shelve the alarm instead, or close the case for good with a reason.
+  A closed case says what came of it. It needs a Dispatch that says so (`still_on` on the task).
 - One project at a time (areed145/relay#456). Where the pieces work several, `N` in the terminal console picks one, or all of them, from a line
   at the top of each tab, and the web page and the phone have the same line. Conn opens on the project of its own site, and says when another
   that is real has something open. `GET /api/projects` and the MCP tool `list_projects` list them, and the overview, each panel and the lists

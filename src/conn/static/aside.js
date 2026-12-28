@@ -37,6 +37,25 @@ function asideForms(c, away) {
       <p class="note">Its alarm is out of service until that day${was.due ? "" : ` at ${MORNING}`}. Then its steps are late, and say so.</p>
       <div class="actions"><button class="primary wide" id="send-deferring">Put it off</button></div></div>`;
 }
+const stillOnFor = s => { const [n, unit] = s >= 7200 || s === 3600 ? [+(s / 3600).toFixed(1), "hour"] : [Math.max(1, Math.round(s / 60)), "minute"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`; };
+/* What finishing this step leaves on, since that closes the case (areed145/dispatch#153): said first, with what else a person can do. An
+   older Dispatch says nothing of it. */
+function stillOnForm(left) {
+  if (!left) return "";
+  return `<div class="card" id="still-on"><p class="err">Still on: ${left.alarms.map(a => esc(a.title)).join(", ")}</p>
+    <p class="note">This closes the case. ${left.again_after_s ? `If it is still on ${stillOnFor(left.again_after_s)} from now, a new case opens and rings.` : "Nobody hears of it again."}</p>
+    <div class="actions"><button class="wide" id="shelve-instead">Shelve its alarm instead</button></div>
+    ${left.may_stay_closed && left.again_after_s ? `<label class="label" for="stays">Or close it for good: why does nobody need to hear of it?</label><textarea id="stays" data-typed="stays closed" rows="2" maxlength="500" placeholder="Leave empty to hear of it again"></textarea>` : ""}</div>`;
+}
+/* How a case hangs together with one that was closed while its alarm was still on. */
+function closedWithItOn(c) {
+  const link = (id, words) => `<a href="#/case/${encodeURIComponent(id)}">${words}</a>`, stays = c.stay_closed, says = [
+    c.again_of && `Its alarm was still on after ${link(c.again_of, "an earlier case")} was closed.`,
+    c.again_as ? `Its alarm was still on, so ${link(c.again_as, "a new case")} opened.` : c.opens_again && `Closed with its alarm on. If it still is, a case opens again ${when(c.opens_again)}.`,
+    stays && `${esc(stays.by)} closed it for good with its alarm on: ${esc(stays.reason)}`].filter(Boolean);
+  return says.length ? `<div class="card" id="closed-on">${says.map(x => `<p>${x}</p>`).join("")}</div>` : "";
+}
 /* A form's times and reason. ``go`` gets both, once a person gave both. */
 function wireShelve(key, go) {
   const box = document.getElementById(key), choices = box.querySelectorAll("[data-hours]"), why = document.getElementById("why-" + key);
@@ -56,6 +75,9 @@ function wireAside(c) {
   const a = c.aside;
   on("resume", () => a && a.kind === "shelved" && !a.case_id ? act("return_alarm", a.id) : act("resume_case", c.id));  // shelved on its own page
   on("shelve", open("shelving", "deferring")); on("defer", open("deferring", "shelving"));
+  const instead = document.getElementById("shelve-instead"), shelve = document.getElementById("shelve");
+  if (instead && !shelve) instead.parentElement.remove();  // its repair is put off already
+  on("shelve-instead", () => shelve.click());
   if (document.getElementById("shelving")) wireShelve("shelving", (until, reason) => act("shelve_case", c.id, {until, reason}));
   on("send-deferring", () => {
     const val = id => document.getElementById(id).value.trim(), had = Date.parse(document.getElementById("due").dataset.was);

@@ -948,3 +948,51 @@ async def test_a_reading_that_is_due_while_the_console_closes_does_nothing(conso
             closing.setattr(app, "_running", False)
             await app.query_one("#tabs").remove()
             await app.poll(now=True).wait()  # it raised NoMatches
+
+
+async def test_the_terminal_says_so_and_sends_the_reason(console: Any, fake: Fake) -> None:
+    from .test_still_on import LEFT
+
+    fake.task = conftest.TASK | {"still_on": LEFT, "form": None}
+    app = console(tab="work")
+    async with app.run_test(size=(120, 50)) as p:
+        await settle(app, p)
+        await p.press("d")
+        await settle(app, p)
+        assert isinstance(app.screen, Ask)
+        assert "Still on: Kitchen <cold>\nIf it still is 1 h from now, a new case opens and rings." in app.screen.about
+        app.screen.query("Input").last(Input).value = "Shut for the winter"
+        await p.press("enter")
+        await settle(app, p)
+    sent = [b for _, _, path, b in fake.calls if path == "/tasks/tsk_1/complete"]
+    assert [b["stay_closed"] for b in sent] == ["Shut for the winter"]
+
+
+async def test_what_is_typed_first_is_the_steps_own_answer(console: Any, fake: Fake) -> None:
+    """A note typed where the terminal starts must never close a case for good."""
+    from .test_still_on import LEFT
+
+    note = {"type": "object", "properties": {"note": {"type": "string"}}}
+    fake.task = conftest.TASK | {"still_on": LEFT, "form": note}
+    app = console(tab="work")
+    async with app.run_test(size=(120, 50)) as p:
+        await settle(app, p)
+        await p.press("d")
+        await settle(app, p)
+        await p.press(*"fine", "enter")
+        await settle(app, p)
+    sent = [b for _, _, path, b in fake.calls if path == "/tasks/tsk_1/complete"]
+    assert [(b["result"], b.get("stay_closed")) for b in sent] == [({"note": "fine"}, None)]
+
+
+async def test_the_terminal_asks_no_reason_when_nothing_opens_again(console: Any, fake: Fake) -> None:
+    from .test_still_on import LEFT
+
+    fake.task = conftest.TASK | {"still_on": LEFT | {"again_after_s": None}, "form": None}
+    app = console(tab="work")
+    async with app.run_test(size=(120, 50)) as p:
+        await settle(app, p)
+        await p.press("d")
+        await settle(app, p)
+        assert "Nobody hears of it again." in app.screen.about
+        assert not app.screen.query("Input")
