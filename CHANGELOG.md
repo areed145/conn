@@ -182,6 +182,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The map's project switch (#266). What the last project had goes off the map at once, a slow answer isn't thrown away because the next was asked for, a project with no places no longer
+  shows the last area, and a low screen with its layers open still shows the whole site.
 - A case and an alert say the site they are about (areed145/relay#453). One Sigint can watch several sites, and the airport's case said "lake",
   where Dispatch runs. The alerts panel's `site` is the one the alert names, and an alert's `id` still begins with whose Sigint raised it.
   That a site went quiet is still news from the Relay that noticed, so its case doesn't say "no news" of itself (#245).
