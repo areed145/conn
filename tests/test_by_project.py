@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -173,16 +174,19 @@ async def test_the_console_opens_on_the_nodes_own_and_n_picks_another(two: Conn,
 
 
 NODE = shutil.which("node")
-SCRIPT = (Path(package.__file__).parent / "static" / "projects.js").read_text()
+SCRIPT, SETTINGS = ((Path(package.__file__).parent / "static" / f"{x}.js").read_text() for x in ("projects", "settings"))
 
 
-def page(steps: str, hash_: str = "#/", rows: list[dict[str, Any]] | None = None) -> Any:
+def page(steps: str, hash_: str = "#/", rows: list[dict[str, Any]] | None = None, kept: str | None = None) -> Any:
     fakes = f"""
-      const spot = {{hidden: true, innerHTML: ""}}, document = {{getElementById: () => spot}};
-      const location = {{hash: {json.dumps(hash_)}}};
+      const heard = {{}}, addEventListener = (name, f) => heard[name] = f;
+      const spot = {{hidden: true, innerHTML: "", addEventListener}}, main = {{innerHTML: "", querySelectorAll: () => []}};
+      const document = {{getElementById: () => spot}}, location = {{hash: {json.dumps(hash_)}}};
+      const store = {{"conn-console-kept": {json.dumps(kept)}}};
+      const localStorage = {{getItem: k => store[k], setItem: (k, x) => {{ store[k] = x; }}}};
       const esc = String, api = async () => ({json.dumps([HOME, FIELD] if rows is None else rows)});
     """
-    script = f"{fakes}{SCRIPT}(async () => {{ {steps} }})().then(x => console.log(JSON.stringify(x)))"
+    script = f"{fakes}{SCRIPT}{SETTINGS}(async () => {{ {steps} }})().then(x => console.log(JSON.stringify(x)))"
     assert NODE
     return json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout)
 
@@ -208,9 +212,75 @@ def test_the_pages_say_what_is_open_in_another_real_project() -> None:
     assert page(line, rows=[HOME]) == [True, ""]
 
 
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_the_choice_is_one_for_every_page_and_is_kept() -> None:
+    layout = '{"span":"7D","panels":[["a","R\\u00f6om"]]}'
+    pick = 'pickProjects(() => {}); await projectsFirst(); changeProject("field"); return store["conn-console-kept"];'
+    text = page(pick, kept=layout)
+    assert json.loads(text) == {**json.loads(layout), "project": "field"} and text.isascii(), "the console's layout is there too"
+    ask = 'await projectsFirst(); return [projects.here, ofProject("/api/map"), spot.innerHTML];'
+    here, asks, line = page(ask, kept=text)
+    assert (here, asks) == ("field", "/api/map?project=field")
+    assert "<b>field</b><i>exercise</i>" in line and "home: 1 case or alert is open" in line
+    assert page(ask, kept=json.dumps({"project": "gone"}))[0] == "home", "it isn't there any more"
+    for wrong in ("", "7", "[]", "{", '{"project": 7}'):
+        assert page(ask, kept=wrong)[0] == "home", wrong
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_a_page_follows_another_tab_but_not_over_what_a_person_is_writing() -> None:
+    start = "let read = 0, busy = %s; pickProjects(() => read++, () => busy); await projectsFirst();"
+    told = """heard.storage({key: "conn-console-kept"});"""
+    other = f"""store["conn-console-kept"] = '{{"project":"field"}}'; {told} return [projects.here, read];"""
+    assert page(start % "false" + other) == ["field", 1]
+    assert page(start % "true" + other) == ["field", 0]
+    assert page(start % "false" + told + "heard.pageshow({persisted: true}); return read;") == 0
+    picked = start % "false" + 'changeProject("field"); return [location.hash, read];'
+    assert page(picked, "#/case/7") == ["#/", 0], "to the first page"
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_the_settings_say_which_projects_there_are() -> None:
+    html = page("await projectsFirst(); await settingsView(); return main.innerHTML;")
+    choices = re.findall(r'aria-checked="(\w+)" data-choose="([^"]+)"', html)
+    assert choices == [("true", "home"), ("false", "field"), ("false", "*")]
+    assert "exercise" in html and "#/reach" in html
+    assert "data-choose" not in page("await projectsFirst(); await settingsView(); return main.innerHTML;", rows=[HOME])
+
+
+async def test_the_console_opens_on_what_was_picked(two: Conn, monkeypatch: Any, tmp_path: Path) -> None:
+    monkeypatch.setattr(ConnConsole, "is_web", property(lambda app: app._driver is not None))  # known once it runs, as it is
+    monkeypatch.setenv("CONSOLE_KEPT", '{"span":"7D","panels":[],"project":"field"}')
+    said: list[str] = []
+    monkeypatch.setattr(ConnConsole, "open_url", lambda self, url, **more: said.append(url))
+    app_ = create_app(two.cfg, Conn(two.cfg, two.neighbors))
+
+    def console() -> ConnConsole:
+        return ConnConsole(Server("http://conn", None, None, httpx.ASGITransport(app=app_)), splash=False)
+
+    async def opened(app: ConnConsole, pilot: Any) -> str:
+        for _ in range(200):
+            await pilot.pause(0.02)
+            if app.info and app.projects:
+                break
+        return app.project
+
+    async with (app := console()).run_test(size=(120, 40)) as pilot:
+        assert await opened(app, pilot) == "field"
+        app.action_show_project("home")
+        [keep] = [x for x in said if x.startswith("#keep:")]
+        assert json.loads(unquote(keep[6:])) == {"span": "7D", "panels": [], "project": "home"}
+    monkeypatch.setattr(ConnConsole, "is_web", False)  # in a shell it is in a file
+    async with (app := console()).run_test(size=(120, 40)) as pilot:
+        assert await opened(app, pilot) == "home"
+        app.action_show_project("field")
+    async with (app := console()).run_test(size=(120, 40)) as pilot:
+        assert await opened(app, pilot) == "field"
+
+
 def test_every_script_a_page_loads_is_served(two: Conn) -> None:
     http = TestClient(create_app(two.cfg, two))
-    for at in ("/web", "/m/"):
-        scripts = re.findall(r'<script src="([^"]+)"', http.get(at).text)
-        assert "/static/projects.js" in [x.partition("?")[0] for x in scripts]
+    for at in ("/web", "/m/", "/map"):
+        scripts = re.findall(r'(?:<script src|stylesheet" href)="(/[^"]+)"', http.get(at).text)
+        assert {"/static/projects.js", "/static/projects.css"} <= {s.partition("?")[0] for s in scripts}
         assert [s for s in scripts if http.get(s).status_code != 200] == []

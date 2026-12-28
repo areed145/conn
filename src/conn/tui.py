@@ -423,6 +423,8 @@ class ConnConsole(Picking[None]):
         yield Footer(show_command_palette=False)
 
     def on_mount(self) -> None:
+        self.shelf = Shelf(self.server.url, self.is_web, lambda url: self.open_url(url, new_tab=False))
+        self.project = self.shelf.project()  # as it was left; the node's own when there is none, or it is gone
         self.say("connecting")
         self._focus()
         if self.splash:
@@ -544,8 +546,7 @@ class ConnConsole(Picking[None]):
 
     async def _add_trends(self, tabs: TabbedContent, info: Row, i: int) -> None:
         self.ids[TRENDS] = TRENDS
-        shelf = Shelf(self.server.url, self.is_web, lambda url: self.open_url(url, new_tab=False))
-        self.trends = TrendsPane(f"{i} Trends" if i < 10 else "Trends", self.server, shelf, info.get("trends") or [], TRENDS)
+        self.trends = TrendsPane(f"{i} Trends" if i < 10 else "Trends", self.server, self.shelf, info.get("trends") or [], TRENDS)
         if {"save_alarm", "save_recipient"} <= self.allowed:
             self.trends.start_alarm = lambda reading: self._make(None, reading)
         await tabs.add_pane(self.trends)
@@ -613,6 +614,8 @@ class ConnConsole(Picking[None]):
 
     def project_changed(self) -> None:
         """Nothing of the one before stays on the screen, and what was open in its places isn't there in this one."""
+        if why := self.shelf.save_project(self.project):
+            self.notify(why, severity="warning", markup=False)
         self.panels = {name: p | {"rows": [], "error": None} for name, p in self.panels.items()}
         self.on_call, self.opened = [], None
         self._sort()
