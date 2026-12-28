@@ -159,6 +159,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The roadmap page leaves what runs at the lake to Relay's roadmap, which keeps it for every piece (areed145/relay#653).
 - What checks a person's sign-in is now `id_token.py`, the same file in every piece, copied from Relay's developer kit (areed145/relay#416).
   Who gets in, and what they may do, is as before.
 - The steps for saving an alarm are in Conn once (#203). The phone had a copy of the terminal's in its own script, 130 lines that had to be
