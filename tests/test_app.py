@@ -522,6 +522,27 @@ def test_a_case_has_what_earlier_ones_taught(cfg: Config, conn: Conn, fake: Fake
     assert v["lessons"] == [] and v["errors"]["seer"]
 
 
+def test_a_person_says_whether_what_seer_drafted_is_a_lesson(cfg: Config, conn: Conn, fake: Fake) -> None:
+    cfg.panels = ["lesson_drafts"]
+    c = TestClient(create_app(cfg, Conn(cfg, conn.neighbors)))
+    fake.big = [{"id": "case_5", "state": "closed"}]
+    v = c.get("/api/case/case_5").json()
+    assert v["lesson_draft"] is None and "seer" not in v["errors"], "an older Seer drafts none"
+    fake.drafts = [{"id": "lsd_1", "case_id": "case_5", "title": "Breaker", "next_time": "Check it"}]
+    assert c.get("/api/case/case_5").json()["lesson_draft"] == fake.drafts[0]
+    assert c.get("/api/case/case_9").json()["lesson_draft"] is None, "a case that is open has none"
+    assert c.get("/api/panels/lesson_drafts").json()["rows"] == fake.drafts
+    act = {"action": "accept_lesson", "target": "lsd_1"}
+    assert c.post("/api/act", json=act | {"fields": {"by": "kate"}}).status_code == 200
+    assert fake.calls[-1] == ("seer", "POST", "/drafts/lessons/lsd_1/accept", {"by": "adam"})
+    assert c.post("/api/act", json=act | {"fields": {"title": "Breakers", "body": "Both", "tags": ["x"]}}).status_code == 200
+    assert fake.calls[-1][3] == {"by": "adam", "title": "Breakers", "body": "Both"}
+    assert c.post("/api/act", json={"action": "decline_lesson", "target": "lsd_1", "fields": {"why": "No"}}).status_code == 200
+    assert fake.calls[-1] == ("seer", "POST", "/drafts/lessons/lsd_1/decline", {"by": "adam", "why": "No"})
+    fake.down = {"seer"}
+    assert c.get("/api/case/case_5").json()["errors"]["seer"]
+
+
 def test_a_case_says_which_area_sent_it(cfg: Config, conn: Conn) -> None:
     v = TestClient(create_app(cfg, conn)).get("/api/case/case_9").json()
 

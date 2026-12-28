@@ -43,6 +43,8 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "ask": ("seer", "/ask"),
     "draft_alarm": ("seer", "/drafts/alarm"),
     "draft_process": ("seer", "/drafts/process"),
+    "accept_lesson": ("seer", "/drafts/lessons/{id}/accept"),
+    "decline_lesson": ("seer", "/drafts/lessons/{id}/decline"),
     "save_alarm": ("sigint", "/ops/alarms/{id}"),
     "remove_alarm": ("sigint", "/ops/alarms/{id}"),
     "save_recipient": ("dispatch", "/api/recipients/{id}"),
@@ -141,6 +143,10 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         if not str(fields.get("text") or "").strip():
             raise ValueError("draft_process needs fields.text: what should change")
         return {"text": str(fields["text"])}
+    if action == "accept_lesson":
+        return {"by": viewer} | {k: str(fields[k]) for k in ("title", "body") if str(fields.get(k) or "").strip()}
+    if action == "decline_lesson":
+        return {"by": viewer, "why": str(fields.get("why") or "")}
     if not fields.get("question"):
         raise ValueError("ask needs fields.question")
     return {

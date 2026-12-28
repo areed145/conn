@@ -22,6 +22,7 @@ the data, so every row is the owner's own.
 | `sources` | Relay `GET /api/sources` | Which sources are online, since when, and why one went offline |
 | `sites` | Relay `GET /api/sites` | Which sites the hub hears, since when, and when a quiet one was last heard |
 | `answers` | Seer `GET /answers` | Seer's latest answers and the lessons they cite |
+| `lesson_drafts` | Seer `GET /drafts/lessons` | [Lessons Seer drafted](https://areed145.github.io/seer/explanation/lessons/#drafted-from-a-closed-case) from cases that are over, for anyone to **Check** on the case's page. Not shown by default: add it under `panels` |
 
 Choose which show with `panels:` in the config. The web page shows them in that order. The
 [terminal console](../reference/console.md) joins them into tabs, so it asks for fewer places to look.

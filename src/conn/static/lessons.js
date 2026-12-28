@@ -37,6 +37,38 @@ function wireLookBack(c) {
   });
   on("no-lesson", () => act("skip_retrospective", c.id));
 }
+/* The lesson that Seer drafted from a case that is over, with what each part rests on. It counts for nothing before a person says so. */
+function drafted(d) {
+  if (!d) return "";
+  const facts = new Map((d.evidence || []).map(e => [e.key, e])), rests = d.rests_on || {};
+  const part = (name, says) => !d[name] ? "" : `<p>${says ? `<span class="label">${says}</span>` : ""}${name === "next_time" ? `<b>${esc(d[name])}</b>` : esc(d[name])}</p>
+    <ul class="facts">${(rests[name] || []).filter(k => facts.has(k)).map(k => `<li class="label">${esc(facts.get(k).text)}</li>`).join("")}</ul>`;
+  return `<h2>Is this a lesson?</h2><div class="card seer"><p class="label">Seer drafted it from this case. Nothing uses it until somebody accepts it.</p>
+    ${part("next_time", "")}${part("happened", "What happened")}${part("why", "Why it happened")}
+    <div class="actions"><button class="primary wide" id="accept-lesson">Accept</button><button class="wide" id="change-lesson">Change the words</button><button class="wide" id="decline-lesson">Decline</button></div>
+    <div id="lesson-words" hidden><div class="field"><label class="label" for="lesson-title">Title</label><input id="lesson-title" data-typed="lesson-title" value="${esc(d.title)}"></div>
+      <div class="field"><label class="label" for="lesson-body">What to do next time comes first</label><textarea id="lesson-body" data-typed="lesson-body" rows="6">${esc(d.body)}</textarea></div>
+      <div class="actions"><button class="primary wide" id="send-words">Accept it like this</button></div></div>
+    <div id="lesson-no" hidden><div class="field"><label class="label" for="lesson-why">What is wrong with it, if you like</label><textarea id="lesson-why" data-typed="lesson-why" rows="2"></textarea></div>
+      <div class="actions"><button class="primary wide" id="send-no">Decline it for good</button></div></div></div>`;
+}
+function wireDrafted(d) {
+  if (!d) return;
+  const el = id => document.getElementById(id), show = (id, other) => () => { el(id).hidden = !el(id).hidden; el(other).hidden = true; };
+  el("accept-lesson").onclick = () => act("accept_lesson", d.id);
+  el("change-lesson").onclick = show("lesson-words", "lesson-no");
+  el("decline-lesson").onclick = show("lesson-no", "lesson-words");
+  el("send-words").onclick = () => {
+    const title = el("lesson-title").value.trim(), body = el("lesson-body").value.trim();
+    if (!title || !body) return toast("A lesson needs a title and what to do");
+    act("accept_lesson", d.id, {title, body});
+  };
+  el("send-no").onclick = () => act("decline_lesson", d.id, {why: el("lesson-why").value.trim()});
+}
+/* The drafts that wait, on the first page. */
+const toCheck = rows => !rows.length ? "" : `<h1>Is this a lesson?</h1><p class="meta">Seer drafted ${rows.length === 1 ? "it from a case that is" : "them from cases that are"} over.</p>` + rows.slice(0, 5).map(d =>
+  `<a class="case card" href="#/case/${encodeURIComponent(d.case_id)}"><p><b>${esc(d.title)}</b></p><p class="meta"><span>${esc(d.next_time)}</span></p></a>`).join("") + (rows.length > 5 ? `<p class="meta">And ${rows.length - 5} more.</p>` : "");
+
 /* The big cases that are over and wait for this person, on the first page. */
 const toLookBackOn = rows => !rows.length ? "" : `<h1>What did you learn?</h1><p class="meta">These were big, and they are over.</p>` + rows.map(c =>
   `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta"><span>${esc(c.site)}</span><span>over ${when(c.closed)}</span></p></a>`).join("");
