@@ -153,3 +153,11 @@ def test_what_is_known_says_what_is_in_doubt_and_what_is_sent() -> None:
     assert "Known about Main &lt;valve&gt;" in case and 'href="#/thing/ent_VALVE"' in case
     assert case.count("look at this again") == 1
     assert run(f"return toKnow({json.dumps([CHANGE] * 6)})").count('href="#/thing/ent_VALVE"') == 5
+
+
+def test_a_lesson_of_an_agent_has_a_page_since_it_has_no_case() -> None:
+    own = DRAFT | {"case_id": None, "origin": "<x>", "happened": "", "rests_on": {}, "evidence": []}
+    assert 'href="#/lesson/lsd_1"' in run(f"return toCheck({json.dumps([own])})")
+    page = run(f"return drafted({json.dumps(own)})")
+    assert "An agent says that it learned this, from &lt;x&gt;." in page and "this case" not in page
+    assert "Seer drafted it from this case." in run(f"return drafted({json.dumps(DRAFT)})")

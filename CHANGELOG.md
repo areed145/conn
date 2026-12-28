@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A lesson that an agent left for a person to accept (areed145/seer#70) has a page of its own on the phone, `#/lesson/<id>`, since it has no case to be on.
 - A map background can be spread over several hosts (`hosts`), and when one doesn't load the map shows the next one in the list (#262).
 - What is known about a thing, from Seer, shows on the thing's page with what each statement rests on, and on its cases (areed145/relay#599). A change that Seer
   drafted can be accepted, reworded, accepted in part or declined there, and a statement in doubt can be said to hold. The panel `knowledge_drafts` lists what

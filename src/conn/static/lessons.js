@@ -43,7 +43,7 @@ function drafted(d) {
   const facts = new Map((d.evidence || []).map(e => [e.key, e])), rests = d.rests_on || {};
   const part = (name, says) => !d[name] ? "" : `<p>${says ? `<span class="label">${says}</span>` : ""}${name === "next_time" ? `<b>${esc(d[name])}</b>` : esc(d[name])}</p>
     <ul class="facts">${(rests[name] || []).filter(k => facts.has(k)).map(k => `<li class="label">${esc(facts.get(k).text)}</li>`).join("")}</ul>`;
-  return `<h2>Is this a lesson?</h2><div class="card seer"><p class="label">Seer drafted it from this case. Nothing uses it until somebody accepts it.</p>
+  return `<h2>Is this a lesson?</h2><div class="card seer"><p class="label">${d.case_id ? "Seer drafted it from this case." : `An agent says that it learned this${d.origin ? `, from ${esc(d.origin)}` : ""}.`} Nothing uses it until somebody accepts it.</p>
     ${part("next_time", "")}${part("happened", "What happened")}${part("why", "Why it happened")}
     <div class="actions"><button class="primary wide" id="accept-lesson">Accept</button><button class="wide" id="change-lesson">Change the words</button><button class="wide" id="decline-lesson">Decline</button></div>
     <div id="lesson-words" hidden><div class="field"><label class="label" for="lesson-title">Title</label><input id="lesson-title" data-typed="lesson-title" value="${esc(d.title)}"></div>
@@ -65,9 +65,17 @@ function wireDrafted(d) {
   };
   el("send-no").onclick = () => act("decline_lesson", d.id, {why: el("lesson-why").value.trim()});
 }
+/* One that an agent left has no case to be on, so it has a page. */
+async function lessonView(id) {
+  const here = turn, d = ((await api("/api/panels/lesson_drafts")).rows || []).find(x => x.id === id);
+  if (here !== turn) return;
+  main.innerHTML = d ? drafted(d) : `<p class="note">It isn't waiting any more: somebody accepted or declined it.</p><p><a href="#/">Back</a></p>`;
+  wireDrafted(d);
+  putTyped();
+}
 /* The drafts that wait, on the first page. */
-const toCheck = rows => !rows.length ? "" : `<h1>Is this a lesson?</h1><p class="meta">Seer drafted ${rows.length === 1 ? "it from a case that is" : "them from cases that are"} over.</p>` + rows.slice(0, 5).map(d =>
-  `<a class="case card" href="#/case/${encodeURIComponent(d.case_id)}"><p><b>${esc(d.title)}</b></p><p class="meta"><span>${esc(d.next_time)}</span></p></a>`).join("") + (rows.length > 5 ? `<p class="meta">And ${rows.length - 5} more.</p>` : "");
+const toCheck = rows => !rows.length ? "" : `<h1>Is this a lesson?</h1><p class="meta">Nothing uses ${rows.length === 1 ? "it" : "them"} until somebody accepts ${rows.length === 1 ? "it" : "them"}.</p>` + rows.slice(0, 5).map(d =>
+  `<a class="case card" href="#/${d.case_id ? `case/${encodeURIComponent(d.case_id)}` : `lesson/${encodeURIComponent(d.id)}`}"><p><b>${esc(d.title)}</b></p><p class="meta"><span>${esc(d.next_time)}</span></p></a>`).join("") + (rows.length > 5 ? `<p class="meta">And ${rows.length - 5} more.</p>` : "");
 
 /* What is known about a thing as it stands now (areed145/relay#599): statements a person accepted, each with what it rests on. One that
    rests on something that no longer holds says so, and a person can say that it holds all the same. Seer keeps them. */
