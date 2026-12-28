@@ -10,6 +10,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A lesson that Seer drafted from a case that is over shows on the case's page, each part with its evidence, to accept, reword or decline (areed145/relay#28).
   The panel `lesson_drafts` lists those that wait, also on the phone's first page. The actions are `accept_lesson` and `decline_lesson`, and
   `GET /api/case/{id}` has `lesson_draft`. It needs a Seer that drafts them (`draft_lessons`).
+- The lake's config shows the satellite photo under the homes (#259).
 - What moves shows on the map (#254): any sensor whose last value in Relay has a GeoJSON FeatureCollection, such as an ADS-B receiver or a radar, with an arrow,
   a name and a short trail for each. Two that see the same one make one mark. `GET /api/map/moving`.
 - A map of a site at `/map`, on a computer and a phone (#251, areed145/relay#531): things at their latitude and longitude, from Lattice, with
