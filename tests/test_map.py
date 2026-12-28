@@ -241,7 +241,8 @@ def test_another_project_leaves_nothing_of_the_last_one_and_a_slow_answer_still_
     page = (STATIC / "map.js").read_text()
     code = page[page.index("let reading = null") : page.index("async function readIt()")]
     script = """
-      let data = {}, picked = "c1", fitted = "home", things = new Map([["lake", {}]]), inside = new Map(), files = {}, sensors = [];
+      let data = {}, picked = "c1", fitted = "home",
+        things = new Map([["lake", {}]]), inside = new Map(), files = {}, sensors = [];
       let note = "", looking = 0, cleared = 0, asked = 0, most = 0, now = 0, drawn = null, last = "home";
       const moving = new Map(), tails = new Map(), layer = {clearLayers: () => cleared++};
       const under = layer, shapes = layer, marks = layer, movers = layer;
