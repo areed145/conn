@@ -304,8 +304,10 @@ at("show-layers").addEventListener("click", () => at("show-layers").setAttribute
 
 /* -- the background: only what the config allows for this project, and none until one is allowed -- */
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
+const failed = new Set();  // the backgrounds that gave no picture since the page opened
 function grounds() {
-  const some = data.backgrounds, wanted = localStorage.getItem("conn-map-ground"), name = wanted === "" ? "" : (some.find(g => g.name === wanted) || some[0] || {name: ""}).name;
+  const some = data.backgrounds, wanted = localStorage.getItem("conn-map-ground"), works = some.filter(g => !failed.has(g.name));
+  const name = wanted === "" ? "" : (works.find(g => g.name === wanted) || works[0] || some.find(g => g.name === wanted) || some[0] || {name: ""}).name;
   at("grounds").hidden = !some.length;
   at("grounds").innerHTML = some.length ? [...some.map(g => g.name), ""].map(x => `<button data-ground="${esc(x)}" aria-pressed="${x === name}">${esc(x || "Plain")}</button>`).join("") : "";
   const g = some.find(g => g.name === name), was = at("map").classList.contains("photo"), photo = !!(g && g.photo);
@@ -315,18 +317,25 @@ function grounds() {
   if (ground) ground.remove();
   ground = null;
   if (!g) return;
-  ground = L.tileLayer(g.url, {maxZoom: 22, maxNativeZoom: g.max_zoom, attribution: /^https?:/.test(g.link || "") ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.attribution)}</a>` : esc(g.attribution), className: g.photo ? "photo-ground" : isDark() ? "dark-ground" : ""});
-  ground.key = g.url;
-  let some_came = false;
-  ground.on("tileload", () => { some_came = true; says(); }).on("tileerror", () => { if (!some_came) says(`The background doesn't load, so the map is drawn without it.`); }).addTo(map);
+  ground = L.tileLayer(g.url, {subdomains: g.hosts || [], maxZoom: 22, maxNativeZoom: g.max_zoom, attribution: /^https?:/.test(g.link || "") ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.attribution)}</a>` : esc(g.attribution), className: g.photo ? "photo-ground" : isDark() ? "dark-ground" : ""});
+  ground.key = g.url; ground.called = g.name;
+  const mine = ground, instead = some.find(x => x !== g && !failed.has(x.name));
+  let came = false, missed = 0;
+  ground.on("tileload", () => { if (mine === ground) { came = true; missed = 0; } }).on("tileerror", () => {
+    if (mine !== ground || ++missed < (came ? 12 : 3)) return;  // in a row: one that is missing isn't a service that is away
+    failed.add(g.name);
+    if (instead) grounds();
+    says();
+  }).addTo(map);
 }
-at("grounds").addEventListener("click", e => { const b = e.target.closest("[data-ground]"); if (b) { localStorage.setItem("conn-map-ground", b.dataset.ground); grounds(); } });
+at("grounds").addEventListener("click", e => { const b = e.target.closest("[data-ground]"); if (b) { localStorage.setItem("conn-map-ground", b.dataset.ground); failed.clear(); says(); grounds(); } });
 
 let note = "";
 function says(text = "") {
   note = text;
   const quiet = data ? data.quiet.map(q => `<span class="no">No news from ${esc(q.site)}${q.since ? ` since ${esc(new Date(q.since).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}))}` : ""}, so this may have changed.</span>`) : [];
-  at("says").innerHTML = [...quiet, note && `<span class="late">${esc(note)}</span>`, data && !data.features.length ? "Nothing here has a place yet. Lattice keeps them." : ""].filter(Boolean).join(" ");
+  const away = data ? data.backgrounds.filter(g => failed.has(g.name)).map(g => `<span class="late">${esc(g.name)} doesn't load${ground && !failed.has(ground.called) ? `, so this is ${esc(ground.called)}` : ""}.</span>`) : [];
+  at("says").innerHTML = [...quiet, ...away, note && `<span class="late">${esc(note)}</span>`, data && !data.features.length ? "Nothing here has a place yet. Lattice keeps them." : ""].filter(Boolean).join(" ");
 }
 
 /* -- reading -- */

@@ -205,6 +205,7 @@ class Background(Model):
 
     name: str = Field(examples=["Streets"])
     url: str = Field(pattern=r"^https?://", examples=["https://tile.openstreetmap.org/{z}/{x}/{y}.png"])
+    hosts: list[str] = Field(default_factory=list, description="What {s} in the url stands for, for a service on several hosts")
     attribution: str = Field(description="What the service asks to be shown on the map")
     link: str | None = Field(None, pattern=r"^https?://", description="Where its attribution leads")
     max_zoom: int = Field(19, ge=1, le=24, description="The closest it has tiles for")
@@ -217,6 +218,12 @@ class Background(Model):
         if not all(x in v for x in ("{x}", "{y}", "{z}")):
             raise ValueError("a background's url needs {x}, {y} and {z}")
         return v
+
+    @model_validator(mode="after")
+    def _spread(self) -> Background:
+        if ("{s}" in self.url) != bool(self.hosts):
+            raise ValueError("a background with several hosts needs {s} in its url and the hosts beside it")
+        return self
 
 
 class MapConfig(Model):

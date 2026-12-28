@@ -78,12 +78,14 @@ map:
       projects: [field, airfield]
 ```
 
-The first one shows until a person picks another, or none. Their browser remembers it.
+The first one shows until a person picks another, or none. Their browser remembers it. When it doesn't load, the map shows the next one
+in the list and says so, so put one that you can count on last. Opening the page again, or picking one, tries it again.
 
 | Key | Default | What it is |
 |---|---|---|
 | `name` | required | What the map's switch calls it |
 | `url` | required | Where its tiles are, with `{x}`, `{y}` and `{z}` |
+| `hosts` | | What `{s}` in the `url` stands for, such as `[a, b, c]`, for a service that is spread over several hosts. The browser asks them in turn |
 | `attribution` | required | What the service asks to be shown. It is always on the map |
 | `link` | | Where that text leads, such as the service's page about its license |
 | `max_zoom` | `19` | The closest it has tiles for. Closer than that, the last ones are stretched |
