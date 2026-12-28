@@ -182,6 +182,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An update reaches every browser at once (#269): the pages' scripts and styles have an address that changes with what is in them, since a proxy such as Cloudflare can tell browsers to
+  keep a file for hours.
 - The map's project switch (#266). What the last project had goes off the map at once, a slow answer isn't thrown away because the next was asked for, a project with no places no longer
   shows the last area, and a low screen with its layers open still shows the whole site.
 - A case and an alert say the site they are about (areed145/relay#453). One Sigint can watch several sites, and the airport's case said "lake",
