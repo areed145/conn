@@ -366,6 +366,17 @@ class Retrospectives:
         return [marked(c) for c in rows if c.get("retrospective_owed_by") == viewer]  # an older Dispatch gives every case
 
 
+class LessonDrafts:
+    """What Seer drafted from cases that are over. Any person can say whether one is a lesson, on the case it is from."""
+
+    name, title, needs = "lesson_drafts", "Lessons to check", "seer"
+    columns = ["title", "next_time", "at"]
+    watches = ["agents.*.lesson.>"]
+
+    async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
+        return list(await n.get("seer", "/drafts/lessons", limit=100))
+
+
 class Triage:
     name, title, needs = "triage", "To triage", "dispatch"
     columns = ["title", "priority", "loss", "site", "opened", "due", "no_news_since"]
@@ -514,7 +525,7 @@ class Answers:
 
 BUILTIN: dict[str, type[Any]] = {
     p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
-                      SetAside, Commands, Holds, Answers, State,
+                      SetAside, Commands, Holds, Answers, LessonDrafts, State,
                         Hierarchy, Sources, Sites)}
 
 

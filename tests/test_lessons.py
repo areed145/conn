@@ -95,3 +95,26 @@ def test_which_cases_are_big_in_words_and_as_a_form() -> None:
       return [one, bigIn(el)];""")
     assert got[0] == {"priority": None, "lasted": None, "alerts": 4, "unconfirmed": False}, "how long is about a priority"
     assert got[1] == {"priority": "high", "lasted": "1h", "alerts": "x", "unconfirmed": True}
+
+
+DRAFT = {
+    "id": "lsd_1", "case_id": "case_5", "title": "The <breaker>", "next_time": "Check <it> first", "happened": "It tripped",
+    "why": "", "body": "Check <it> first\n\nWhat happened: It tripped",
+    "rests_on": {"next_time": ["e2", "e9"], "happened": ["e2"]},
+    "evidence": [{"key": "e2", "text": "jean reset <it>"}],
+}  # fmt: skip
+
+
+def test_a_draft_shows_what_it_rests_on_and_what_is_sent() -> None:
+    page = run(f"return drafted({json.dumps(DRAFT)})")
+    assert "<b>Check &lt;it&gt; first</b>" in page and page.count("jean reset &lt;it&gt;") == 2 and "Why it happened" not in page
+    assert run("return drafted(null) + toCheck([])") == ""
+    said, acts = run(f"""wireDrafted(null); wireDrafted({json.dumps(DRAFT)});
+      el("accept-lesson").onclick(); el("send-words").onclick();
+      el("lesson-title").value = "A "; el("lesson-body").value = "B"; el("send-words").onclick();
+      el("lesson-why").value = " No "; el("send-no").onclick(); return [said, acts];""")
+    assert said == ["A lesson needs a title and what to do"]
+    assert acts == [["accept_lesson", "lsd_1"], ["accept_lesson", "lsd_1", {"title": "A", "body": "B"}],
+                    ["decline_lesson", "lsd_1", {"why": "No"}]]  # fmt: skip
+    page = run(f"return toCheck({json.dumps([DRAFT] * 6)})")
+    assert page.count('href="#/case/case_5"') == 5 and "And 1 more" in page

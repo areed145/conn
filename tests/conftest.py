@@ -95,6 +95,7 @@ class Fake:
         self.big: list[dict[str, Any]] = []  # over, and somebody is asked to look back on them
         self.rule: dict[str, Any] | None = None  # which cases are big; None: this Dispatch is too old to say
         self.lessons: list[dict[str, Any]] | None = None  # what Seer says earlier cases taught
+        self.drafts: list[dict[str, Any]] | None = None  # the lessons Seer drafted; None: it is too old to draft any
         self.investigations: list[dict[str, Any]] | None = None  # Seer's; None: it is too old to have them
         self.waits: list[float] = []
         self.task: dict[str, Any] = TASK  # the viewer's
@@ -152,6 +153,9 @@ class Fake:
             ("dispatch", "PUT", "/api/retrospective-rule"): self.rule,
             ("dispatch", "DELETE", "/api/retrospective-rule"): self.rule,
             ("seer", "GET", "/cases/case_9/lessons"): self.lessons,
+            ("seer", "GET", "/drafts/lessons"): self.drafts,
+            ("seer", "POST", "/drafts/lessons/lsd_1/accept"): {"id": "lsn_1"},
+            ("seer", "POST", "/drafts/lessons/lsd_1/decline"): {"id": "lsd_1", "state": "declined"},
             ("dispatch", "GET", "/cases"): (self.owed if req.url.params.get("decision_owed_by") else
             self.big if req.url.params.get("retrospective_owed_by") else [
                 c for c in self.cases if req.url.params.get("triage") in (None, c.get("triage", "pending"))

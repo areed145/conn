@@ -506,7 +506,7 @@ def case_view(v: Row) -> RenderableType:
     if facts:
         out += [Text(""), grid(*facts)]
     before = _learned(v.get("lessons") or [])  # to act on while it is open; after that, what this one taught comes first
-    out += before if c.get("state") == "open" else [*_looked_back(c), *before]
+    out += before if c.get("state") == "open" else [*_looked_back(c), *_drafted(v.get("lesson_draft")), *before]
     out += _steps(c)
     about: list[tuple[str, RenderableType]] = [
         ("state", Text(str(v.get("says") or c.get("state")), style=WARN if c.get("triage") == "pending" else "")),
@@ -687,6 +687,15 @@ def _looked_back(c: Row) -> list[RenderableType]:
     if facts := c.get("facts"):
         out.append(Text(what_happened(facts), style=DIM))
     return out
+
+
+def _drafted(d: Row | None) -> list[RenderableType]:
+    """The lesson Seer drafted from a case, which waits for a person."""
+    if not d:
+        return []
+    out: list[RenderableType] = [Text(""), heading("Is this a lesson?"), Text(str(d.get("next_time")), style=f"bold {INK}")]
+    out += [Text(f"  {d[k]}") for k in ("happened", "why") if d.get(k)]
+    return [*out, Text("Seer drafted it. Accept or decline it on this case's page on the phone, or in Seer", style=WARN)]
 
 
 def took_effect(c: Row) -> Text | None:

@@ -40,6 +40,7 @@ TAKES = {
     ("helm", "/commands"),
     ("helm", "/holds"),
     ("seer", "/answers"),
+    ("seer", "/drafts/lessons"),
 }
 WAIT = 2.0  # seconds: a piece that hangs doesn't hold up the others' panels
 FRESH = 5.0  # seconds that an answer is used again: one look at the console reads many panels

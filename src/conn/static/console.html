@@ -126,6 +126,7 @@ const ROW_ACTIONS = {
   alerts: [["open_case", "Case"]],
   undecided: [["open_case", "Decide"]],
   retrospectives: [["open_case", "Look back"]],
+  lesson_drafts: [["open_case", "Check"]],
   work: [["claim_task", "Claim"], ["complete_task", "Done"]],
   handovers: [["open_handover", "Open"]],
   hierarchy: [["open_places", "Open"]],
@@ -192,7 +193,7 @@ function field(col, r) {
 function draw() {
   const grid = document.getElementById("grid");
   grid.innerHTML = panels.map((p, i) => {
-    const any = (ROW_ACTIONS[p.name] || []).length, id = r => p.name === "alerts" ? r.case_id : r.id;
+    const any = (ROW_ACTIONS[p.name] || []).length, id = r => p.name === "alerts" || p.name === "lesson_drafts" ? r.case_id : r.id;
     const columns = p.columns.filter(c => c !== "loss" || p.rows.some(r => r.loss));  // most sites count no loss
     const head = "<tr>" + columns.map(c => `<th>${esc(c === "age_s" ? "age" : c === "loss" ? "losing" : c.replace(/_/g, " "))}</th>`).join("") + (any ? "<th></th>" : "") + "</tr>";
     const body = shown(p).map((r, n) => `<tr data-p="${i}" data-n="${n}">` + columns.map(c => `<td>${field(c, r)}</td>`).join("") +
