@@ -30,7 +30,10 @@ def test_the_phone_says_what_is_still_on_and_what_comes_of_it() -> None:
     assert "Still on: Kitchen &lt;cold>" in form and "still on 1 hour from now, a new case opens and rings" in form
     assert 'id="stays"' in form and 'id="shelve-instead"' in form
     assert 'id="stays"' not in js(f"stillOnForm({json.dumps(LEFT | {'may_stay_closed': False})})")
-    assert "Nobody hears of it again" in js(f"stillOnForm({json.dumps(LEFT | {'again_after_s': None})})")
+    never = js(f"stillOnForm({json.dumps(LEFT | {'again_after_s': None})})")
+    assert "Nobody hears of it again" in never and 'id="stays"' not in never  # there is nothing to call off
+    waits = [js(f"stillOnFor({s})") for s in (60, 2700, 3600, 4500, 7200, 9000)]
+    assert waits == ["1 minute", "45 minutes", "1 hour", "75 minutes", "2 hours", "2.5 hours"]
     assert js("[stillOnForm(null), stillOnForm(undefined), closedWithItOn({})]") == ["", "", ""]
 
 

@@ -37,7 +37,8 @@ function asideForms(c, away) {
       <p class="note">Its alarm is out of service until that day${was.due ? "" : ` at ${MORNING}`}. Then its steps are late, and say so.</p>
       <div class="actions"><button class="primary wide" id="send-deferring">Put it off</button></div></div>`;
 }
-const stillOnFor = s => s >= 5400 ? `${Math.round(s / 3600)} hours` : s >= 3600 ? "1 hour" : `${Math.max(1, Math.round(s / 60))} minutes`;
+const stillOnFor = s => { const [n, unit] = s >= 7200 || s === 3600 ? [+(s / 3600).toFixed(1), "hour"] : [Math.max(1, Math.round(s / 60)), "minute"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`; };
 /* What finishing this step leaves on, since that closes the case (areed145/dispatch#153): said first, with what else a person can do. An
    older Dispatch says nothing of it. */
 function stillOnForm(left) {
@@ -45,7 +46,7 @@ function stillOnForm(left) {
   return `<div class="card" id="still-on"><p class="err">Still on: ${left.alarms.map(a => esc(a.title)).join(", ")}</p>
     <p class="note">This closes the case. ${left.again_after_s ? `If it is still on ${stillOnFor(left.again_after_s)} from now, a new case opens and rings.` : "Nobody hears of it again."}</p>
     <div class="actions"><button class="wide" id="shelve-instead">Shelve its alarm instead</button></div>
-    ${left.may_stay_closed ? `<label class="label" for="stays">Or close it for good: why does nobody need to hear of it?</label><textarea id="stays" data-typed="stays closed" rows="2" maxlength="500" placeholder="Leave empty to hear of it again"></textarea>` : ""}</div>`;
+    ${left.may_stay_closed && left.again_after_s ? `<label class="label" for="stays">Or close it for good: why does nobody need to hear of it?</label><textarea id="stays" data-typed="stays closed" rows="2" maxlength="500" placeholder="Leave empty to hear of it again"></textarea>` : ""}</div>`;
 }
 /* How a case hangs together with one that was closed while its alarm was still on. */
 function closedWithItOn(c) {

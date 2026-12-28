@@ -860,8 +860,8 @@ class ConnConsole(Picking[None]):
         if asked is not None:
             fields = _decision_fields(asked)
         left = row.get("still_on") if name == "complete_task" else None  # finishing it closes the case, with an alarm on
-        if left and left.get("may_stay_closed"):
-            fields = [*fields, (STAYS, "only if nobody is to hear of it again", False)]
+        if left and left.get("may_stay_closed") and left.get("again_after_s"):  # last: the first field is the step's own
+            form = [*form, (STAYS, "only if nobody is to hear of it again", False)]
         target = None if name == "ask" else str(row["id"])
 
         def answered(got: dict[str, str] | None) -> None:
@@ -872,7 +872,7 @@ class ConnConsole(Picking[None]):
             if name != "complete_task":
                 self._send(action, target, made or dict(got))
             else:
-                result = {"result": _typed(row, got)} if form else {}
+                result = {"result": _typed(row, got)} if _form(row) else {}
                 self._send(action, target, result | ({"decision": made} if made else {}) | stays)
 
         if name == "lift_hold":
