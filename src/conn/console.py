@@ -474,7 +474,9 @@ def _there(t: Row | None, state: str) -> list[Text]:
     """Who said that they are where the case is. That nobody did doesn't say that nobody is."""
     if not t or not (t.get("visits") or state == "open"):
         return []
-    out = [Text("Nobody has said they are there", style=DIM)] if not t.get("visits") else []
+    if t.get("visits") is None:
+        return [Text(f"It isn't known who is there: {t.get('unsure')}", style=BAD)]
+    out = [Text("Nobody has said they are there", style=DIM)] if not t["visits"] else []
     for x in t.get("visits") or []:
         heard = "not heard from since " if x.get("late") else "last heard "
         said = f"{x['person']} said they are at {x['place_name']} until {clock(x['until'])}, {heard}{clock(x['heard'])}"

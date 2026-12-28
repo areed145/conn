@@ -164,7 +164,7 @@
 <script src="/static/visits.js"></script>
 <script src="/static/measures.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/out (visits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/out and #/out/new (visits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -227,7 +227,7 @@ function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.t
 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
-  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", resume_case: "It's back", return_alarm: "It's back", start_visit: "Kept", check_in: "Kept", end_visit: "Kept",
+  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", resume_case: "It's back", return_alarm: "It's back", start_visit: "They are on the list", check_in: "Heard from", end_visit: "Off the list: out of there",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back",
   write_retrospective: "Kept", accept_lesson: "It's a lesson now", accept_knowledge: "It's known now", decline_knowledge: "Declined", confirm_statement: "It holds, on your word", decline_lesson: "Declined", skip_retrospective: "Nothing to learn, then", change_retrospective_rule: "Saved", restore_retrospective_rule: "As the site has it again"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
@@ -268,13 +268,14 @@ async function act(action, target, fields = {}) {
   try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
   catch (e) {
     toast(e.message);
-    if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "handoff_task" || fields.result || fields.decision || fields.decided || fields.rule) {
+    if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "start_visit" || action === "handoff_task" || fields.result || fields.decision || fields.decided || fields.rule) {
       buttons.forEach(b => b.disabled = false);  // keep what was typed
       return;
     }
   } finally { acting = false; }
   if (got) keepTyped(at, {});
   if (got && action === "offer_handover") location.hash = "#/handover/" + encodeURIComponent(got.id);  // draws it
+  else if (got && action === "start_visit") location.hash = "#/out";
   else route();
 }
 
@@ -646,7 +647,7 @@ async function route() {
     else if (kind === "cases") await casesView();
     else if (kind === "commands") await commandsView();
     else if (kind === "aside") await asideView();
-    else if (kind === "out") await outView();
+    else if (kind === "out") await (id === "new" ? goingView() : outView());
     else if (kind === "places") await placesView();
     else if (kind === "measures") await measuresView(id);
     else if (kind === "alarms") await alarmList();
@@ -669,7 +670,7 @@ pickProjects(() => { openPlaces = null; main.innerHTML = `<p class="note">Loadin
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #deferring:not([hidden]), #going-out:not([hidden])") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #deferring:not([hidden]), #going-out") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures")) route(); }, 30000);
 </script>
 </body>
 </html>

@@ -107,14 +107,16 @@ def test_the_list_and_the_panel_have_the_real_ones_first(web: TestClient, dispat
     assert [(r["person"], r["check_in"]) for r in panel["rows"]] == [("sol", None), ("Exercise: nia", "missed")]
     dispatch.old = True
     assert web.get("/api/visits").json() == {"viewer": "adam", "visits": None, "sites": None}
-    assert web.get("/api/panels/visits").json()["rows"] == [] and web.get("/api/panels/visits").json()["error"] is None
+    old = web.get("/api/panels/visits").json()  # an empty list would read as if nobody were out
+    assert old["rows"] == [] and "too old" in old["error"]
     dispatch.down = {"dispatch"}
     assert web.get("/api/visits").status_code == 502
 
 
 def test_the_places_to_pick_are_those_of_the_sites_project(web: TestClient) -> None:
     got = web.get("/api/visits/places", params={"q": "station", "site": "north"}).json()
-    assert [(r["id"], r["name"]) for r in got] == [("field_2", "Station"), ("field_1", "Pump station shed")]
+    assert not got["more"] and [r["in"] for r in got["places"]] == ["", ""]  # Lattice didn't say
+    assert [(r["id"], r["name"]) for r in got["places"]] == [("field_2", "Station"), ("field_1", "Pump station shed")]
 
 
 def test_a_case_says_who_is_there(web: TestClient, dispatch: Dispatch) -> None:
@@ -125,7 +127,7 @@ def test_a_case_says_who_is_there(web: TestClient, dispatch: Dispatch) -> None:
     dispatch.there = {"kept": False, "visits": [], "unsure": "hewie's own Dispatch works this case"}
     assert there() is None  # a home keeps none, so nothing is said of it
     dispatch.fails = True  # not knowing is never taken for nobody
-    assert there()["visits"] == [] and "busy" in there()["unsure"]
+    assert there()["visits"] is None and "busy" in there()["unsure"]
     dispatch.fails, dispatch.old = False, True
     assert there() is None
 
@@ -139,6 +141,7 @@ def test_the_terminal_says_it_too() -> None:
     assert "sol said they are at Station <1> until" in drawn(THERE)
     none = {"kept": True, "visits": [], "unsure": "Lattice can't be reached"}
     assert "Nobody has said they are there" in drawn(none) and "There may be others: Lattice can't be reached" in drawn(none)
+    assert "It isn't known who is there" in drawn({"kept": True, "visits": None, "unsure": "busy"})
     assert "there" not in drawn(None) and "there" not in drawn(none, "closed")
 
 
@@ -165,6 +168,13 @@ def test_the_phone_never_says_that_nobody_is_there() -> None:
                f"thereLine({json.dumps(THERE)}), thereLine(null), thereLine({json.dumps(empty)})]")  # fmt: skip
     assert "Nobody has said they are there" in drawn[0] and "There can be others" in drawn[0]
     assert "There may be others: Lattice is away" in drawn[1] and drawn[2] == ""
+    away = {"kept": True, "visits": None, "unsure": "Dispatch can't say"}
+    late = THERE | {"visits": [NIA | {"because": "affected"}], "unsure": "Lattice is away"}
+    card, line, far = js(f"[whoIsThere({json.dumps(away)}, {json.dumps(case)}, 'adam'), thereLine({json.dumps(late)}), "
+                         f"whoIsThere({json.dumps(late)}, {json.dumps(case)}, 'adam')]")  # fmt: skip
+    assert "It isn't known who is there" in card and "Nobody" not in card
+    assert "nia at Station &lt;1>, not heard from" in line and "There may be others: Lattice is away" in line
+    assert "Somebody is at what this affects" in far and "said they are there" not in far
     assert "Lattice is away" in drawn[3] and "sol" in drawn[4] and drawn[5:] == ["", ""]
 
 

@@ -14,6 +14,8 @@ from .by_project import Projects
 from .neighbors import NeighborError, Neighbors
 
 FOUND = 12  # places a search gives
+PATIENCE = 5.0  # seconds: longer than Dispatch waits for Lattice, so that what it knows without it still shows
+OLD = "This Dispatch is too old to keep who is out. Update it first"
 
 
 async def _ask(n: Neighbors, path: str) -> Any:
@@ -38,17 +40,21 @@ async def listing(n: Neighbors) -> dict[str, Any]:
 
 
 async def at_case(n: Neighbors, case_id: str, errors: dict[str, str]) -> dict[str, Any] | None:
-    """Who said that they are where a case is, and why there may be more. None where no site keeps it."""
+    """Who said that they are where a case is, and why there may be more. None where no site keeps it.
+    ``visits`` is null when Dispatch couldn't say."""
     try:
-        got = await _ask(n, f"/cases/{quote(case_id, safe='')}/visits")
-    except NeighborError as e:  # somebody may be in there: not knowing is said, and never taken for nobody
-        errors["dispatch"] = str(e)
-        return {"kept": True, "visits": [], "unsure": f"Dispatch can't say: {e}"}
+        got = await n.call("dispatch", "GET", f"/cases/{quote(case_id, safe='')}/visits", timeout=PATIENCE)
+    except NeighborError as e:
+        if e.status == 404:
+            return None
+        errors["dispatch"] = str(e)  # somebody may be in there: not knowing is said, and never taken for nobody
+        return {"kept": True, "visits": None, "unsure": f"Dispatch can't say: {e}"}
     return dict(got) if got and (got.get("kept") or got.get("visits")) else None
 
 
-async def places(n: Neighbors, known: Projects, q: str, site: str) -> list[dict[str, Any]]:
-    """The things in Lattice that fit ``q``, in the project of ``site``, those with it in their name first."""
+async def places(n: Neighbors, known: Projects, q: str, site: str) -> dict[str, Any]:
+    """The things in Lattice that fit ``q``, in the project of ``site``, those with it in their name first: ``places``,
+    each with what it is ``in``, and whether there are ``more``."""
     of = next((p["name"] for p in await known.listed(n) if site in p["sites"]), None)
     n = await known.only(n, of)
     spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
@@ -57,25 +63,42 @@ async def places(n: Neighbors, known: Projects, q: str, site: str) -> list[dict[
     pages = await asyncio.gather(
         *(n.get("lattice", f"/api/ns/{quote(s, safe='')}/entities", q=q, limit=FOUND * 5) for s in spaces)
     )
-    rows = [{"id": e["id"], "name": str(e.get("name") or e["id"]), "kind": e.get("kind")}
-            for page in pages for e in page.get("entities") or []]  # fmt: skip
+    rows = [{"id": e["id"], "name": str(e.get("name") or e["id"]), "kind": e.get("kind"), "space": s}
+            for s, page in zip(spaces, pages, strict=True) for e in page.get("entities") or []]  # fmt: skip
     words = q.lower().split()
     rows.sort(key=lambda r: (not all(w in r["name"].lower() for w in words), len(r["name"]), r["name"]))
-    return rows[:FOUND]
+
+    async def within(r: dict[str, Any]) -> str:
+        at = f"/api/ns/{quote(r['space'], safe='')}/entities/{quote(r['id'], safe='')}/neighbors"
+        try:
+            got = await n.get("lattice", at, type="part_of")
+        except NeighborError:
+            return ""  # it is still listed, as it was found
+        known = {e["id"]: str(e.get("name") or e["id"]) for e in got.get("entities") or []}
+        ups = [x["to_entity"] for x in got.get("relations") or [] if x["from_entity"] == r["id"]]
+        return ", ".join(known[i] for i in ups if i in known)
+
+    shown = rows[:FOUND]
+    around = await asyncio.gather(*(within(r) for r in shown))
+    return {"places": [{k: r[k] for k in ("id", "name", "kind")} | {"in": up} for r, up in zip(shown, around, strict=True)],
+            "more": len(rows) > FOUND}  # fmt: skip
 
 
 class Out:
     """Who said that they are out at a place, whose check-in is due first before the others."""
 
-    name, title, needs = "visits", "Who is out", "dispatch"
+    name, title, needs = "visits", "Who said they are out", "dispatch"
     columns = ["person", "place_name", "due", "check_in", "until", "site"]
     watches = ["work.*.visit.>", "work.*.case.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         from .panels import EXERCISE
 
+        found = (await listing(n))["visits"]
+        if found is None:  # an empty list would read as if nobody were
+            raise NeighborError(OLD, 404)
         return [
             v | {"person": f"{EXERCISE if v.get('exercise') else ''}{v['person']}",
                  "check_in": "missed" if v.get("missed") else "late" if v.get("late") else None}
-            for v in (await listing(n))["visits"] or []
+            for v in found
         ]  # fmt: skip
