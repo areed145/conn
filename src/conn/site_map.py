@@ -179,3 +179,32 @@ async def site_map(n: Neighbors) -> Row:
         "quiet": [{"site": s, "since": at} for s, at in quiet.items()], "layers": layers, "backgrounds": grounds,
         "problems": places.problems, "errors": errors,
     }  # fmt: skip
+
+
+def _point(f: Any) -> bool:
+    """Whether it is a feature with a place a map can draw."""
+    at = ((f.get("geometry") or {}) if isinstance(f, dict) else {}).get("coordinates")
+    return (
+        isinstance(at, list) and f["geometry"].get("type") == "Point" and len(at) >= 2
+        and all(isinstance(x, int | float) and not isinstance(x, bool) for x in at[:2]) and abs(at[0]) <= 180 and abs(at[1]) <= 90
+    )  # fmt: skip
+
+
+async def moving(n: Neighbors) -> Row:
+    """What each sensor sees now that lives for minutes, such as aircraft, and so isn't a thing in Lattice (areed145/conn#254).
+
+    A sensor is a thing whose last value in Relay has a GeoJSON FeatureCollection of points as its attributes. ``quality`` is
+    Relay's, and one that has expired isn't here."""
+    out = []
+    for e in await n.get("relay", "/api/state") if n.has("relay") else []:
+        if n.only and not n.only.has(e):
+            continue
+        for component, v in (e.get("components") or {}).items():
+            seen = v.get("attributes") or {}
+            if seen.get("type") == "FeatureCollection" and isinstance(seen.get("features"), list):
+                out.append({
+                    "id": e["entity"], "name": (e.get("refs") or [e["entity"]])[0].removesuffix(f".{component}"),
+                    "component": component, "quality": v.get("quality"), "why": v.get("why"), "time": v.get("time"),
+                    "age_s": v.get("age_s"), "features": [f for f in seen["features"] if _point(f)],
+                })  # fmt: skip
+    return {"sensors": out}

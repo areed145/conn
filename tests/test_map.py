@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import re
+import subprocess
 from typing import Any
 
 import httpx
@@ -19,6 +22,7 @@ from conn.settings import Config
 from conn.tui import ConnConsole
 
 from .conftest import ALERT, FREEZER, Fake
+from .test_web import NODE, STATIC
 
 Row = dict[str, Any]
 TASK = {"id": "t1", "title": "Go and look", "state": "claimed", "assignee": "omar", "queue": "field", "due": None,
@@ -174,6 +178,57 @@ def test_the_page_and_what_it_needs_are_served_from_here(site: Site) -> None:
     for name in ("leaflet.js", "leaflet.css", "map.js", "map.css"):
         assert f"/static/{name}" in page and web.get(f"/static/{name}").status_code == 200
     assert "BSD 2-Clause" in web.get("/static/leaflet.LICENSE").text
+
+
+# -- what moves --
+def plane(track: str, seen: float = 0.0, **more: Any) -> Row:
+    return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-96.03, 28.6]},
+            "properties": {"track": track, "seen_s": seen} | more}  # fmt: skip
+
+
+def sees(sensor: str, *features: Row, site: str = "field", quality: str = "good") -> Row:
+    return {"site": site, "entity": sensor, "refs": [f"{sensor.upper()}.traffic"], "stale": {}, "components": {
+        "up": {"value": True, "quality": "good", "attributes": {"unit": "x"}},
+        "traffic": {"value": len(features), "quality": quality, "time": "2026-12-20T08:00:00Z", "age_s": 2.0,
+                    "attributes": {"type": "FeatureCollection", "features": list(features)}}}}  # fmt: skip
+
+
+def test_what_a_sensor_sees_is_what_its_last_value_has_as_geojson(site: Site) -> None:
+    no_place = [{"type": "Feature", "geometry": None, "properties": {}}, plane("far") | {"geometry": {
+        "type": "Point", "coordinates": [400, 2]}}]  # fmt: skip
+    site.state = [sees("radar", plane("7"), *no_place), sees("adsb")]
+    site.state.append(site.state[0] | {"entity": "gone", "components": {}, "stale": site.state[0]["components"]})
+    conn = of(site)
+    got = TestClient(create_app(conn.cfg, conn)).get("/api/map/moving").json()["sensors"]
+    assert [(s["id"], s["name"], s["quality"], [f["properties"]["track"] for f in s["features"]]) for s in got] == [
+        ("radar", "RADAR", "good", ["7"]), ("adsb", "ADSB", "good", [])]  # fmt: skip
+
+
+def joined(sensors: list[Row], had: str = "") -> dict[str, Row]:
+    """What the page draws, by key. ``had`` is the sensor that drew ``address:f1`` last."""
+    code = re.search(r"^function joined\(.*?^}$", (STATIC / "map.js").read_text(), re.M | re.S)
+    assert code and NODE
+    script = f"""{code.group()}
+      const had = new Map({json.dumps([["address:f1", {"id": had}]] if had else [])});
+      console.log(JSON.stringify([...joined({json.dumps(sensors)}, had, 5)]));"""
+    return dict(json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout))
+
+
+def seen_by(i: str, *features: Row, quality: str = "good") -> Row:
+    return {"id": i, "name": i, "quality": quality, "features": list(features)}
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_two_sensors_that_see_the_same_one_make_one_mark() -> None:
+    both = [seen_by("adsb", plane("f1", 1, address="f1")), seen_by("radar", plane("115", 0.5, address="f1"), plane("7"))]
+    marks = joined(both)
+    assert marks.keys() == {"address:f1", "radar/7"} and marks["address:f1"]["by"] == ["adsb", "radar"]
+    assert marks["address:f1"]["id"] == "radar", "the freshest"
+    assert joined(both, "adsb")["address:f1"]["id"] == "adsb", "it doesn't hop for half a second"
+    old = [seen_by("adsb", plane("f1", 9, address="f1")), both[1]]
+    assert joined(old, "adsb")["address:f1"]["id"] == "radar"
+    late = [seen_by("adsb", plane("f1", 0, address="f1"), quality="uncertain"), both[1]]
+    assert joined(late, "adsb")["address:f1"]["id"] == "radar"
 
 
 # -- in characters --

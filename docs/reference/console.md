@@ -123,14 +123,34 @@ their latitude and longitude in Lattice, as a point, a line or an area, and you 
     | `?` | Everything there has gone without news |
 
 - **Layers** are switched on and off at the top: what depends on what, and map files that Dossier has read, such as roads or leases.
+- **What moves**, such as aircraft, shows as an arrow with its name and where it has just been, for each sensor that sees some. Tap one for its
+  height, speed and the rest. Two sensors that see the same one make one mark. It fades when its sensor is late, and goes when the sensor is
+  silent. The [properties](#what-a-sensor-sends) are the sensor's own.
 - **A background** of streets or photos is there only if [your config names one](configuration.md#map-backgrounds), because the service it
   comes from sees which area you look at.
 - Keys: `1` to `9` a case, `f` all of it, `+` and `-` zoom, `esc` lets go.
 
 A thing with no place of its own, such as a gauge, counts where it is: on the nearest thing around it that has one.
 
-**In the terminal**, `M` opens a simpler map on the highlighted row's place. The arrows go to the next thing that way, `tab` to the next
-trouble, `1` to `9` to a case, `+` and `-` zoom, `f` shows all of it, `enter` opens the case and `o` opens the real map in a browser.
+### What a sensor sends
+
+Any thing in Lattice can be a sensor: Conn draws the points in its last value in Relay, when that value's `attributes` are a GeoJSON
+FeatureCollection. These properties have a meaning on the map, and the others are listed as they are:
+
+| Property | What the map does with it |
+|---|---|
+| `track` | The sensor's own name for it, which tells it from the others |
+| `label` | The name beside the mark |
+| `address` | What two sensors that see the same one both know it by, so that it is drawn once |
+| `heading_deg` | Which way the arrow points, 0 being north. Without it the mark is a dot |
+| `seen_s` | How old its place is. Of two sensors the fresher one is drawn |
+
+A name that ends in a unit is shown with it: `altitude_ft`, `speed_kt`, `climb_fpm`.
+
+### The map in the terminal
+
+`M` opens a simpler map on the highlighted row's place. The arrows go to the next thing that way, `tab` to the next
+trouble, `1` to `9` to a case, `+` and `-` zoom, `f` shows all of it, `enter` opens the case and `o` opens the real map in a browser. What moves and map files are only on the real one.
 
 ## Alarms
 

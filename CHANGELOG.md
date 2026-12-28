@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- What moves shows on the map (#254): any sensor whose last value in Relay has a GeoJSON FeatureCollection, such as an ADS-B receiver or a radar, with an arrow,
+  a name and a short trail for each. Two that see the same one make one mark. `GET /api/map/moving`.
 - A map of a site at `/map`, on a computer and a phone (#251, areed145/relay#531): things at their latitude and longitude, from Lattice, with
   the open cases by number, what each reaches, who has it, and what is on hold or gone quiet. Map files that Dossier has read show as layers.
   `M` opens a simpler one in the terminal console. `GET /api/map` and `GET /api/map/layers/{id}`. It needs a Lattice that has `GET /api/ns/<ns>/map`.
