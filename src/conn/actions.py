@@ -97,6 +97,7 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {"person": viewer}
     if action == "complete_task":
         made = {"decision": fields["decision"]} if fields.get("decision") else {}
+        made |= {"stay_closed": str(fields["stay_closed"])} if fields.get("stay_closed") else {}
         return {"by": viewer, "result": fields.get("result", {})} | made
     if action == "decide_case":
         if not str(fields.get("decided") or "").strip():

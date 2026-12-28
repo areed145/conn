@@ -109,6 +109,7 @@ TRIAGE = (
            "What was it? Sigint learns from this"),
     Action("m", "merge_case", "part of another", "Which case is this one part of?"),
 )
+STAYS = "or_stays_closed_because"  # names no step's form has
 DECIDED, WHY = "what_was_decided", "why_it_was_decided"  # names no step's form has
 ACTIONS: dict[str, tuple[Action, ...]] = {
     "triage": TRIAGE,
@@ -858,16 +859,21 @@ class ConnConsole(Picking[None]):
         asked = row.get("decision") if name == "complete_task" else {} if name == "decide_case" else None
         if asked is not None:
             fields = _decision_fields(asked)
+        left = row.get("still_on") if name == "complete_task" else None  # finishing it closes the case, with an alarm on
+        if left and left.get("may_stay_closed"):
+            fields = [*fields, (STAYS, "only if nobody is to hear of it again", False)]
         target = None if name == "ask" else str(row["id"])
 
         def answered(got: dict[str, str] | None) -> None:
             if got is None:
                 return
+            stays = {"stay_closed": why} if (why := got.pop(STAYS, "")) else {}
             made = _decision(asked, got) if asked is not None else {}  # leaves what the form asked for in got
             if name != "complete_task":
                 self._send(action, target, made or dict(got))
             else:
-                self._send(action, target, ({"result": _typed(row, got)} if form else {}) | ({"decision": made} if made else {}))
+                result = {"result": _typed(row, got)} if form else {}
+                self._send(action, target, result | ({"decision": made} if made else {}) | stays)
 
         if name == "lift_hold":
             who = str(self.info.get("person") or self.server.viewer or self.info.get("viewer") or "")
@@ -879,7 +885,8 @@ class ConnConsole(Picking[None]):
             self.push_screen(holding.lift(row, who, str(row.get("what") or "")), lifts)
             return
         options = [f"{i} {o}" for i, o in enumerate((asked or {}).get("options") or [], 1)]  # a line each: a phone is narrow
-        self.push_screen(Ask(action.question, "\n".join([title_of(row), *options]), action.says, fields + form), answered)
+        about = "\n".join([title_of(row), *C.leaves_on(left), *options])
+        self.push_screen(Ask(action.question, about, action.says, fields + form), answered)
 
     async def _open_steps(self, case_id: str) -> tuple[list[Row], list[str]]:
         """A case's open steps, and who could take one: whoever is on call or next, and the queues somebody holds. A step that

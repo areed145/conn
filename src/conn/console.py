@@ -486,6 +486,7 @@ def case_view(v: Row) -> RenderableType:
     for x in c.get("retired") or []:  # Lattice no longer has it: a person says what that means for the case
         by, why = f" by {x['by']}" if x.get("by") else "", f": {x['why']}" if x.get("why") else ""
         out.append(Text(f"{x.get('name') or x['id']} was retired in Lattice {clock(x.get('at'))}{by}{why}", style=WARN))
+    out += [Text(x, style=WARN) for x in _closed_with_it_on(c)]
     if now and now.get("mark"):
         out.append(Text(str(now["mark"]), style=WARN))
     if v.get("asked"):
@@ -555,6 +556,30 @@ def says_asked(a: Row) -> str:
     if a.get("state") == "triage":
         return f"Accepting this case asks Helm for {what}."
     return f"This step asked Helm for {what}. {HELM_HAS_IT.get(str(a.get('state')), '')}".rstrip()
+
+
+def leaves_on(left: Row | None) -> list[str]:
+    """What finishing a step leaves on, when that closes its case, and what comes of it."""
+    if not left:
+        return []
+    after = left.get("again_after_s")
+    then = f"If it still is {_minutes(after)} from now, a new case opens and rings." if after else "Nobody hears of it again."
+    names = [str(a.get("title") or a.get("id")) for a in left.get("alarms") or []]
+    more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+    on = ", ".join(names[:3]) + more
+    return [f"This closes the case. Still on: {on}", then, "To shelve it instead, open the case on the phone page."]
+
+
+def _closed_with_it_on(c: Row) -> list[str]:
+    """How a case hangs together with one that was closed while its alarm was still on."""
+    out = [f"Its alarm was still on after {c['again_of']} was closed"] if c.get("again_of") else []
+    if c.get("again_as"):
+        out.append(f"Its alarm was still on, so {c['again_as']} opened")
+    elif c.get("opens_again"):
+        out.append(f"Closed with its alarm on. If it still is, a case opens again {clock(c['opens_again'])}")
+    if stays := c.get("stay_closed"):
+        out.append(f"{stays['by']} closed it for good with its alarm on: {stays['reason']}")
+    return out
 
 
 def says_area(area: Row) -> str:

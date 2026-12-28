@@ -506,6 +506,7 @@ async function caseView(id) {
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
     ${asideCard(c, away)}
+    ${closedWithItOn(c)}
     ${retired(c.retired)}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
     ${v.reading ? `<div class="card"><p id="reading">${measured(v.reading)}</p></div>` : ""}
@@ -528,7 +529,7 @@ async function caseView(id) {
         ${step.offer || (v.viewer && step.assignee && step.assignee !== v.viewer) ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button>
         ${step.decision ? "" : `<button class="wide" id="say">Say what you decided</button>`}</div>
-      <div id="fill" hidden>${step.decision ? decisionForm(step.decision, "step") : ""}${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
+      <div id="fill" hidden>${stillOnForm(step.still_on)}${step.decision ? decisionForm(step.decision, "step") : ""}${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
       <div id="whom" hidden><input id="person" data-typed="person ${now}" list="people" autocapitalize="off" autocomplete="off" placeholder="Who takes it?">
         ${v.people ? takers(v.people) : ""}
         <textarea id="brief" data-typed="brief ${now}" rows="2" placeholder="What should they know?"></textarea>
@@ -569,13 +570,13 @@ async function caseView(id) {
     toast("Say which case first");
   });
   on("done", () => {
-    if (!step.decision && !asksFor(step.form)) return act("complete_task", step.id);
+    if (!step.decision && !step.still_on && !asksFor(step.form)) return act("complete_task", step.id);
     turn++;  // a redraw still on its way must not wipe the form
     document.getElementById("done").disabled = true;
     document.getElementById("fill").hidden = false;
     const fill = document.getElementById("fill");
     fill.scrollIntoView({block: "nearest"});
-    if (!step.decision || !step.decision.options.length) fill.querySelector("input, textarea, select").focus();  // the options are to tap
+    if (!step.still_on && (!step.decision || !step.decision.options.length)) fill.querySelector("input, textarea, select").focus();  // the options are to tap
   });
   wireDecision(document.getElementById("fill") || main, "step");
   on("say", () => {
@@ -594,7 +595,8 @@ async function caseView(id) {
     if (said.missing) return toast(`Say ${said.missing}`);
     const got = filledIn(step.form, fill);
     if (got.missing) return toast(`Fill in: ${got.missing}`);
-    act("complete_task", step.id, {result: got.result, ...(said.made ? {decision: said.made} : {})});
+    const stays = document.getElementById("stays"), why = stays ? stays.value.trim() : "";
+    act("complete_task", step.id, {result: got.result, ...(said.made ? {decision: said.made} : {}), ...(why ? {stay_closed: why} : {})});
   });
   on("give", () => { document.getElementById("whom").hidden = false; document.getElementById("where").hidden = true; });
   on("free", () => { document.getElementById("where").hidden = false; document.getElementById("whom").hidden = true; });

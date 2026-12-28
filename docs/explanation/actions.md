@@ -22,7 +22,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `skip_retrospective` | Dispatch `POST /cases/{id}/retrospective/skip` | `{"by": viewer, "reason": fields.reason}`: there is nothing to learn from it |
 | `change_retrospective_rule`, `restore_retrospective_rule` | Dispatch `PUT`, `DELETE /api/retrospective-rule` | `fields.rule`, which cases are big, with `fields.version` as the query |
 | `claim_task` | Dispatch `POST /tasks/{id}/claim` | `{"person": viewer}` |
-| `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result, "decision": fields.decision}`. `decision` is `{"decided", "why"}`, for a step that asks for one |
+| `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result, "decision": fields.decision, "stay_closed": fields.stay_closed}`. `decision` is `{"decided", "why"}`, for a step that asks for one. `stay_closed` is why the case this ends is to stay closed though its alarm is still on |
 | `handoff_task` | Dispatch `POST /tasks/{id}/handoff` | `{"by": viewer, "person" \| "queue" \| "agent": ..., "note": fields.note}`: a queue or an agent has it at once, whoever had it; a person has to accept it |
 | `offer_handover` | Dispatch `POST /handovers` | `{"by": viewer, "person" \| "role": ..., "note": fields.note, "scope": fields.scope}`: the viewer's open work, to the next person |
 | `accept_handover` | Dispatch `POST /handovers/{id}/accept` | `{"person": viewer}` |
