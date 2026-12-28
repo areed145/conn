@@ -191,6 +191,7 @@ async function thingView(id, forCase = "") {  // one thing: its last value, what
     ${v.holds.length || !v.actions.length ? "" : `<div class="actions"><button id="pause">Pause it</button></div>${whyBox("pause", "Why? You can leave this empty", "Let nothing switch it")}`}
     ${works ? `<div class="actions"><button id="work">I'm working on it</button></div>${whyBox("work", "What are you doing? You can leave this empty", "Hold it and its parts")}
       <p class="note">Nothing in Ops OS switches it or its parts until you say you're done, or someone lifts it for you. It is not a lock: a switch on the wall still works, so isolate it first.</p>` : ""}
+    ${knownHere(v.known, v.knowledge_draft)}
     ${v.commands.length ? `<h2>Before</h2>${v.commands.map(c => commandRow(c, verbOf(c.action))).join("")}` : ""}
     ${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
   v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
@@ -209,7 +210,7 @@ async function thingView(id, forCase = "") {  // one thing: its last value, what
       ask(v.id, a, document.getElementById("for").value.trim(), params, forCase);
     };
   });
-  askLift(v.holds, v.viewer);
+  askLift(v.holds, v.viewer); wireKnown(v.known, v.knowledge_draft);
   if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", v.id, {on: "thing", reason}));
   if (works) askWhy("work", "", false, reason => act("hold", v.id, {on: "thing", for_work: true, reason}));
   putTyped();

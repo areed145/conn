@@ -148,6 +148,34 @@ async def lesson_draft(n: Neighbors, c: dict[str, Any], errors: dict[str, str]) 
     return dict(got[0]) if got else None
 
 
+async def known(n: Neighbors, entities: list[str], errors: dict[str, str]) -> list[dict[str, Any]]:
+    """What is known about each thing, from Seer: the pages that have something on them. None from a Seer too old to keep any."""
+
+    async def page(entity: str) -> dict[str, Any] | None:
+        try:
+            return dict(await n.get("seer", f"/knowledge/{quote(entity, safe='')}"))
+        except NeighborError as e:
+            if e.status != 404:
+                errors["seer"] = str(e)
+            return None
+
+    pages = await asyncio.gather(*(page(e) for e in entities)) if n.has("seer") else []
+    return [p for p in pages if p and p["statements"]]
+
+
+async def knowledge_draft(n: Neighbors, entity: str, errors: dict[str, str]) -> dict[str, Any] | None:
+    """How Seer would change what is known about a thing, while that waits for a person."""
+    if not n.has("seer"):
+        return None
+    try:
+        got = await n.get("seer", "/drafts/knowledge", entity=entity, limit=1)
+    except NeighborError as e:
+        if e.status != 404:
+            errors["seer"] = str(e)
+        return None
+    return dict(got[0]) if got else None
+
+
 async def chain(
     n: Neighbors, correlation: str | None, errors: dict[str, str], said: dict[str, str] | None = None,
     steps: dict[str, str] | None = None,
@@ -220,7 +248,8 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     """A case from Dispatch (with the alerts it holds and what it affects), where it stands in words
     (``says``), its chain, what Seer said about it, the ``reading``
     it opened on, the live values of what it is about, what Seer found when it looked
-    into it (``investigation``), what earlier cases taught (``lessons``), the ``queues`` somebody holds and the ``people``
+    into it (``investigation``), what is ``known`` about
+    the first things it is about, what earlier cases taught (``lessons``), the ``queues`` somebody holds and the ``people``
     besides ``viewer`` who are on call or next, for handing a step on,
     where there is a Helm the ``things`` it is about, by name, to ask for a command on, the command its step ``asked`` Helm for
     while nobody knows what comes of it, the lesson that Seer drafted from it once it is over and that nobody has accepted or
@@ -250,10 +279,11 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
 
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
     asked = _asked(c)
-    timeline, state, quiet, ((roles, people), could), (looked, drafted), (learned, called) = await asyncio.gather(
+    timeline, state, quiet, ((roles, people), could), (looked, drafted, pages), (learned, called) = await asyncio.gather(
         told(), live(n, c.get("entities") or [], errors), quiet_sites(n),
         asyncio.gather(held(), rest()),
-        asyncio.gather(investigation(n, case_id, errors), lesson_draft(n, c, errors)),
+        asyncio.gather(investigation(n, case_id, errors), lesson_draft(n, c, errors),
+                       known(n, (c.get("entities") or [])[:3], errors)),  # a flood has dozens
         asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])])),
     )
     site = news_from(c)
@@ -263,7 +293,7 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     elif site in quiet and c.get("state") == "open":
         no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "says": standing(c), "reading": measured(c), "timeline": timeline, "state": state,
-            "no_news": no_news, "investigation": looked, "lessons": learned, "lesson_draft": drafted,
+            "no_news": no_news, "investigation": looked, "known": pages, "lessons": learned, "lesson_draft": drafted,
             "queues": roles, "people": people, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
             "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
 
@@ -324,8 +354,8 @@ async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
 
 
 async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
-    """One thing: its name, its live values, what a person can ask of it now as Helm answers that, what holds it, and its
-    latest commands."""
+    """One thing: its name, its live values, what a person can ask of it now as Helm answers that, what holds it, its latest
+    commands, what is ``known`` about it, and how Seer would change that (``knowledge_draft``)."""
     errors: dict[str, str] = {}
 
     async def helm(path: str, **query: Any) -> list[dict[str, Any]]:
@@ -336,9 +366,10 @@ async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
                 errors["helm"] = str(e)
             return []
 
-    called, state, actions, last, held = await asyncio.gather(
+    called, state, actions, last, held, (pages, change) = await asyncio.gather(
         names(n, [target]), live(n, [target], errors), helm("/actions", target=target, **({"by": viewer} if viewer else {})),
-        helm("/commands", target=target, limit=5), helm("/holds")
+        helm("/commands", target=target, limit=5), helm("/holds"),
+        asyncio.gather(known(n, [target], errors), knowledge_draft(n, target, errors)),
     )  # fmt: skip
     if work := [h["target"] for h in held if h.get("for_work")]:  # it can be on something this is part of: say what in words
         words = {i: name for i, name in (called | await names(n, work)).items() if name}
@@ -350,6 +381,7 @@ async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
 
         actions = [a | {"reasons": [said(r) for r in a.get("reasons") or []]} for a in actions]
     return {"id": target, "name": called.get(target), "state": state, "actions": actions, "commands": last,
+            "known": pages[0] if pages else None, "knowledge_draft": change,
             "holds": [h | {"name": called.get(target)} for h in held if h.get("target") == target], "errors": errors}
 
 

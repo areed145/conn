@@ -118,3 +118,38 @@ def test_a_draft_shows_what_it_rests_on_and_what_is_sent() -> None:
                     ["decline_lesson", "lsd_1", {"why": "No"}]]  # fmt: skip
     page = run(f"return toCheck({json.dumps([DRAFT] * 6)})")
     assert page.count('href="#/case/case_5"') == 5 and "And 1 more" in page
+
+
+PAGE: dict[str, Any] = {
+    "entity": "ent_VALVE", "name": "Main <valve>", "by": "adam", "updated": "2026-12-20T08:00:00Z", "version": 1, "statements": [
+        {"id": "stm_1", "text": "It <sticks>", "evidence": [{"key": "1", "text": "Seen <once>"}],
+         "doubts": {"1": "it was <removed>"}},
+        {"id": "stm_2", "text": "It is loud", "evidence": [{"key": "1", "text": "jean said"}], "doubts": {}}],
+}  # fmt: skip
+CHANGE = {
+    "id": "knd_1", "entity": "ent_VALVE", "name": "Main <valve>", "change": "Oil <it>",
+    "evidence": [{"key": "e1", "text": "Manual <4>"}],
+    "changes": [{"key": "c1", "do": "add", "text": "Oil <it>", "was": "", "evidence": ["e1", "e7"], "why": "<so>"},
+                {"key": "c2", "do": "remove", "text": "", "was": "It <sticks>", "evidence": [], "why": ""}],
+}  # fmt: skip
+
+
+def test_what_is_known_says_what_is_in_doubt_and_what_is_sent() -> None:
+    page = run(f"return knownHere({json.dumps(PAGE)}, {json.dumps(CHANGE)})")
+    assert "It &lt;sticks&gt;" in page and "it was &lt;removed&gt;" in page and "&lt;so&gt;" in page
+    assert "Manual &lt;4&gt;" in page
+    assert 'id="holds-0"' in page and 'id="holds-1"' not in page and "Take out: It &lt;sticks&gt;</textarea>" in page
+    assert not any(x in page for x in ("<sticks>", "<it>", "<so>", "<4>"))
+    assert run("return knownHere(null, null) + knownOfCase([]) + knownOfCase(undefined) + toKnow([])") == ""
+    said, acts = run(f"""wireKnown(null, null); wireKnown({json.dumps(PAGE)}, {json.dumps(CHANGE)});
+      el("holds-0").onclick(); el("accept-known").onclick(); el("send-known").onclick();
+      el("words-c1").value = "Oil it "; el("send-known").onclick();
+      el("known-why").value = " No "; el("send-unknown").onclick(); return [said, acts];""")
+    assert said == ["Nothing is left of it: decline it instead"]
+    assert acts == [["confirm_statement", "ent_VALVE", {"statement": "stm_1"}], ["accept_knowledge", "knd_1"],
+                    ["accept_knowledge", "knd_1", {"words": {"c1": "Oil it"}, "without": ["c2"]}],
+                    ["decline_knowledge", "knd_1", {"why": "No"}]]  # fmt: skip
+    case = run(f"return knownOfCase([{json.dumps(PAGE)}])")
+    assert "Known about Main &lt;valve&gt;" in case and 'href="#/thing/ent_VALVE"' in case
+    assert case.count("look at this again") == 1
+    assert run(f"return toKnow({json.dumps([CHANGE] * 6)})").count('href="#/thing/ent_VALVE"') == 5

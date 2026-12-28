@@ -45,6 +45,9 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "draft_process": ("seer", "/drafts/process"),
     "accept_lesson": ("seer", "/drafts/lessons/{id}/accept"),
     "decline_lesson": ("seer", "/drafts/lessons/{id}/decline"),
+    "accept_knowledge": ("seer", "/drafts/knowledge/{id}/accept"),
+    "decline_knowledge": ("seer", "/drafts/knowledge/{id}/decline"),
+    "confirm_statement": ("seer", "/knowledge/{id}/statements/{statement}/confirm"),
     "save_alarm": ("sigint", "/ops/alarms/{id}"),
     "remove_alarm": ("sigint", "/ops/alarms/{id}"),
     "save_recipient": ("dispatch", "/api/recipients/{id}"),
@@ -145,7 +148,11 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {"text": str(fields["text"])}
     if action == "accept_lesson":
         return {"by": viewer} | {k: str(fields[k]) for k in ("title", "body") if str(fields.get(k) or "").strip()}
-    if action == "decline_lesson":
+    if action == "accept_knowledge":
+        return {"by": viewer} | {k: fields[k] for k in ("words", "without") if fields.get(k)}
+    if action == "confirm_statement":
+        return {"by": viewer}
+    if action in ("decline_lesson", "decline_knowledge"):
         return {"by": viewer, "why": str(fields.get("why") or "")}
     if not fields.get("question"):
         raise ValueError("ask needs fields.question")
@@ -181,7 +188,9 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
     if "{id}" in path:
         if not target:
             raise ValueError(f"{action} needs a target id")
-        path = path.format(id=quote(target, safe=""))
+        if action == "confirm_statement" and not fields.get("statement"):
+            raise ValueError("confirm_statement needs fields.statement: the id of the one that still holds")
+        path = path.format(id=quote(target, safe=""), statement=quote(str(fields.get("statement") or ""), safe=""))
     if action in METHODS:
         query = {k: fields[k] for k in ("version", "dry_run", "draft") if fields.get(k) is not None}
         query["by"] = viewer

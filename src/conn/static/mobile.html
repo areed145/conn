@@ -226,7 +226,7 @@ const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Me
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
   shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", resume_case: "It's back", return_alarm: "It's back",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back",
-  write_retrospective: "Kept", accept_lesson: "It's a lesson now", decline_lesson: "Declined", skip_retrospective: "Nothing to learn, then", change_retrospective_rule: "Saved", restore_retrospective_rule: "As the site has it again"};
+  write_retrospective: "Kept", accept_lesson: "It's a lesson now", accept_knowledge: "It's known now", decline_knowledge: "Declined", confirm_statement: "It holds, on your word", decline_lesson: "Declined", skip_retrospective: "Nothing to learn, then", change_retrospective_rule: "Saved", restore_retrospective_rule: "As the site has it again"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
    page. A field says in data-typed what it is for, so a note about one step never turns up under the next. */
 const TYPED = "typed ";
@@ -470,14 +470,15 @@ async function casesView() {
 }
 
 async function home() {
-  const here = turn, [p, {viewer, offers: moving}, owed, big, work, open, about, drafts] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").catch(() => ({viewer: "", offers: []})),
+  const here = turn, [p, {viewer, offers: moving}, owed, big, work, open, about, drafts, changes] = await Promise.all([api("/api/panels/triage"), api("/api/handovers").catch(() => ({viewer: "", offers: []})),
     api("/api/panels/undecided").then(u => u.rows).catch(() => []), api("/api/panels/retrospectives").then(u => u.rows).catch(() => []),
     api("/api/panels/work").catch(e => ({rows: [], error: e.message})), api("/api/panels/cases").then(u => u.rows).catch(() => []), api("/api/info").catch(() => ({})),
-    api("/api/panels/lesson_drafts").then(u => u.rows || []).catch(() => [])]);  // a Conn without that panel has none
+    api("/api/panels/lesson_drafts").then(u => u.rows || []).catch(() => []),  // a Conn without that panel has none
+    api("/api/panels/knowledge_drafts").then(u => u.rows || []).catch(() => [])]);
   if (here !== turn) return;  // a case may have been opened from the list that was here
   const rows = p.rows || [], waiting = moving.filter(h => h.by !== viewer);
   main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + (owed.length ? `<h1>What did you decide?</h1><p class="meta">These closed by themselves before you said.</p>` + owed.map(c =>
-    `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta"><span>${esc(c.site)}</span><span>closed ${when(c.closed)}</span></p></a>`).join("") : "") + toLookBackOn(big.filter(c => !owed.some(o => o.id === c.id))) + toCheck(drafts) + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
+    `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta"><span>${esc(c.site)}</span><span>closed ${when(c.closed)}</span></p></a>`).join("") : "") + toLookBackOn(big.filter(c => !owed.some(o => o.id === c.id))) + toCheck(drafts) + toKnow(changes) + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
@@ -545,7 +546,7 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
   if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");

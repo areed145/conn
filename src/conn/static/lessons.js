@@ -69,6 +69,58 @@ function wireDrafted(d) {
 const toCheck = rows => !rows.length ? "" : `<h1>Is this a lesson?</h1><p class="meta">Seer drafted ${rows.length === 1 ? "it from a case that is" : "them from cases that are"} over.</p>` + rows.slice(0, 5).map(d =>
   `<a class="case card" href="#/case/${encodeURIComponent(d.case_id)}"><p><b>${esc(d.title)}</b></p><p class="meta"><span>${esc(d.next_time)}</span></p></a>`).join("") + (rows.length > 5 ? `<p class="meta">And ${rows.length - 5} more.</p>` : "");
 
+/* What is known about a thing as it stands now (areed145/relay#599): statements a person accepted, each with what it rests on. One that
+   rests on something that no longer holds says so, and a person can say that it holds all the same. Seer keeps them. */
+const restsOn = (rows, doubts = {}) => `<ul class="facts">${rows.map(e => `<li class="label">${esc(e.text)}${doubts[e.key] ? ` <span class="err">${esc(doubts[e.key])}</span>` : ""}</li>`).join("")}</ul>`;
+const inDoubt = s => Object.keys(s.doubts || {}).length > 0;
+function knownHere(page, draft) {
+  const says = !page ? "" : `<h2>What is known</h2><div class="card seer">${page.statements.map((s, i) => `<p>${esc(s.text)}</p>${inDoubt(s)
+    ? `<p class="err">Look at this again: it rests on something that no longer holds.</p>${restsOn(s.evidence, s.doubts)}<div class="actions"><button class="wide" id="holds-${i}">It still holds</button></div>`
+    : `<details id="known-${i}" ${unfolded.has(`known-${i}`) ? "open" : ""}><summary>What it rests on</summary>${restsOn(s.evidence)}</details>`}`).join("")}
+    <p class="label">${esc(page.by)}, ${when(page.updated)}</p></div>`;
+  return says + (draft ? changeKnown(draft) : "");
+}
+const DOES = {add: "New", change: "Changed", remove: "To take out"};
+function changeKnown(d) {
+  const lines = new Map(d.evidence.map(e => [e.key, e]));
+  return `<h2>Is this right?</h2><div class="card seer"><p class="label">Seer drafted it. Nothing uses it until somebody accepts it.</p>
+    ${d.changes.map(c => `<p><span class="label">${DOES[c.do]}</span>${c.do === "remove" ? esc(c.was) : `<b>${esc(c.text)}</b>`}</p>${c.do === "change" ? `<p class="label">Now it says: ${esc(c.was)}</p>` : ""}
+      ${c.why ? `<p class="label">${esc(c.why)}</p>` : ""}${restsOn(c.evidence.filter(k => lines.has(k)).map(k => lines.get(k)))}`).join("")}
+    <div class="actions"><button class="primary wide" id="accept-known">Accept</button><button class="wide" id="change-known">Change it first</button><button class="wide" id="decline-known">Decline</button></div>
+    <div id="known-words" hidden><p class="label">Change the words, or empty a box to leave that one out.</p>${d.changes.map(c => `<div class="field"><label class="label" for="words-${c.key}">${DOES[c.do]}</label>
+      <textarea id="words-${c.key}" data-typed="words-${c.key}" rows="3">${esc(c.text || `Take out: ${c.was}`)}</textarea></div>`).join("")}
+      <div class="actions"><button class="primary wide" id="send-known">Accept it like this</button></div></div>
+    <div id="known-no" hidden><div class="field"><label class="label" for="known-why">What is wrong with it, if you like</label><textarea id="known-why" data-typed="known-why" rows="2"></textarea></div>
+      <div class="actions"><button class="primary wide" id="send-unknown">Decline it</button></div></div></div>`;
+}
+function wireKnown(page, d) {
+  const el = id => document.getElementById(id), show = (id, other) => () => { el(id).hidden = !el(id).hidden; el(other).hidden = true; };
+  (page ? page.statements : []).forEach((s, i) => {
+    if (inDoubt(s)) el(`holds-${i}`).onclick = () => act("confirm_statement", page.entity, {statement: s.id});
+    else el(`known-${i}`).ontoggle = e => e.target.open ? unfolded.add(`known-${i}`) : unfolded.delete(`known-${i}`);
+  });
+  if (!d) return;
+  el("accept-known").onclick = () => act("accept_knowledge", d.id);
+  el("change-known").onclick = show("known-words", "known-no");
+  el("decline-known").onclick = show("known-no", "known-words");
+  el("send-known").onclick = () => {
+    const words = {}, without = [];
+    for (const c of d.changes) {
+      const said = el(`words-${c.key}`).value.trim();
+      if (!said) without.push(c.key); else if (c.do !== "remove" && said !== c.text) words[c.key] = said;
+    }
+    if (without.length === d.changes.length) return toast("Nothing is left of it: decline it instead");
+    act("accept_knowledge", d.id, {words, without});
+  };
+  el("send-unknown").onclick = () => act("decline_knowledge", d.id, {why: el("known-why").value.trim()});
+}
+/* The same on a case, to read: the thing's own page has the rest. */
+const knownOfCase = pages => (pages || []).map(p => `<h2>Known about ${esc(p.name)}</h2><div class="card seer"><ul class="facts">${p.statements.map(s =>
+  `<li>${esc(s.text)}${inDoubt(s) ? ` <span class="err">Somebody should look at this again.</span>` : ""}</li>`).join("")}</ul><p><a href="#/thing/${encodeURIComponent(p.entity)}">What it rests on</a></p></div>`).join("");
+/* The drafts that wait, on the first page. */
+const toKnow = rows => !rows.length ? "" : `<h1>Is this right?</h1><p class="meta">What Seer would write down about ${rows.length === 1 ? "a thing" : "some things"}.</p>` + rows.slice(0, 5).map(d =>
+  `<a class="case card" href="#/thing/${encodeURIComponent(d.entity)}"><p><b>${esc(d.name)}</b></p><p class="meta"><span>${esc(d.change)}</span></p></a>`).join("") + (rows.length > 5 ? `<p class="meta">And ${rows.length - 5} more.</p>` : "");
+
 /* The big cases that are over and wait for this person, on the first page. */
 const toLookBackOn = rows => !rows.length ? "" : `<h1>What did you learn?</h1><p class="meta">These were big, and they are over.</p>` + rows.map(c =>
   `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta"><span>${esc(c.site)}</span><span>over ${when(c.closed)}</span></p></a>`).join("");
