@@ -398,6 +398,9 @@ A big case that is over is listed there too. Its page shows what happened, and a
 do. Any other case that has ended has **Write down what you learned**. The next case like it has the lesson at the top, under **Learned
 before**. Which cases are big is under **How cases are worked**, and you can change it there.
 
+A lesson that an agent says it learned waits for a person too. It is listed on the first page once the panel `lesson_drafts` is on, and opens on a page of
+its own.
+
 The page of a thing has [what is known about it](https://areed145.github.io/seer/explanation/knowledge/) and what each statement rests on. A change that Seer
 drafted is there to accept, reword or decline, and is listed above the triage queue once the panel `knowledge_drafts` is on.
 

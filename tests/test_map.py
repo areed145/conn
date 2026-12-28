@@ -234,6 +234,36 @@ def test_two_sensors_that_see_the_same_one_make_one_mark() -> None:
     assert joined(late, "adsb")["address:f1"]["id"] == "radar"
 
 
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_another_project_leaves_nothing_of_the_last_one_and_a_slow_answer_still_comes() -> None:
+    """A busy site asks for the map again every second. Each time that threw away the answer on its way, so with a slow Lattice
+    the things of the last project stayed (#266)."""
+    page = (STATIC / "map.js").read_text()
+    code = page[page.index("let reading = null") : page.index("async function readIt()")]
+    script = """
+      let data = {}, picked = "c1", fitted = "home",
+        things = new Map([["lake", {}]]), inside = new Map(), files = {}, sensors = [];
+      let note = "", looking = 0, cleared = 0, asked = 0, most = 0, now = 0, drawn = null, last = "home";
+      const moving = new Map(), tails = new Map(), layer = {clearLayers: () => cleared++};
+      const under = layer, shapes = layer, marks = layer, movers = layer;
+      const map = {closePopup() {}}, at = () => ({}), says = () => {};
+      async function readIt() {
+        const mine = ++looking, of = last; asked++; most = Math.max(most, ++now);
+        await new Promise(r => setTimeout(r, 120)); now--;
+        if (mine === looking) drawn = of;
+      }
+    """ + code + """
+      (async () => {
+        await read(); last = "field"; read(); another();
+        const left = [data, things.size, cleared];
+        const busy = setInterval(read, 20);
+        await new Promise(r => setTimeout(r, 200)); clearInterval(busy);
+        console.log(JSON.stringify({left, drawn, most}));
+      })();"""
+    said = subprocess.run([str(NODE), "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
+    assert json.loads(said) == {"left": [None, 0, 4], "drawn": "field", "most": 2}, "one read at a time, and the one left behind"
+
+
 # -- in characters --
 def drawn(m: Row, width: int = 100, height: int = 30, **kw: Any) -> str:
     return draw(m, flat(m["features"]), width, height, **kw).text.plain

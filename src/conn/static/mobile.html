@@ -640,6 +640,7 @@ async function route() {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
     else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && decodeURIComponent(part));
+    else if (kind === "lesson" && id) await lessonView(decodeURIComponent(id));
     else if (kind === "cases") await casesView();
     else if (kind === "commands") await commandsView();
     else if (kind === "aside") await asideView();
