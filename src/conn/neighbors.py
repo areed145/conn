@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 
+from .by_project import TAKES, Only
 from .settings import Config, Neighbor
 
 log = logging.getLogger("conn.neighbors")
@@ -72,6 +73,7 @@ class Neighbors:
     def __init__(self, cfg: Config, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.cfg = cfg
         self._person: str | None = None
+        self.only: Only | None = None  # the project they are asked about; None: every one
         for name, n in cfg.neighbors.items():
             if n.unset:
                 log.warning("%s is not set, so Conn asks %s without a token", n.unset, name)
@@ -94,6 +96,12 @@ class Neighbors:
         mine = copy.copy(self)
         mine._person = token
         return mine
+
+    def about(self, only: Only) -> Neighbors:
+        """The same neighbors, asked about one project: the lists that take it are of that one."""
+        theirs = copy.copy(self)
+        theirs.only = only
+        return theirs
 
     def has(self, name: str) -> bool:
         return name in self._clients
@@ -142,6 +150,8 @@ class Neighbors:
         return said
 
     async def get(self, name: str, path: str, **params: Any) -> Any:
+        if self.only and (name, path) in TAKES:
+            params = {"project": self.only.name} | params
         return await self.call(name, "GET", path, params={k: v for k, v in params.items() if v is not None})
 
     async def post(self, name: str, path: str, body: dict[str, Any]) -> Any:

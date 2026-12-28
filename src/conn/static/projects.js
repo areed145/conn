@@ -1,0 +1,47 @@
+/* One project at a time (areed145/relay#456), on the phone and the web page: which there are, as GET /api/projects says, a line that
+   picks one, and what is open in another one that is real. A page opens on this node's own, and the choice isn't kept: a person who comes
+   back sees home. With one project there is no line. The page has api() and esc(). */
+const EVERY = "*";
+const projects = {rows: [], here: ""};
+/* The lists that are of one project. A page about one thing, where a link lands, reads them whole: it can be of any. */
+const LISTS = /^\/api\/(overview|panels\/[^/?]+|commands|aside|on-call|hierarchy|alarms|site-alarms|processes|handovers)(\?|$)/;
+const ONE_THING = /^#\/(case|command|thing|alarm|site-alarm|rule|piece|process|handover|make)\/./;
+function ofProject(path) {
+  if (projects.rows.length < 2 || !projects.here || projects.here === EVERY || !LISTS.test(path) || ONE_THING.test(location.hash)) return path;
+  return path + (path.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(projects.here);
+}
+/* Those that have something open while another is shown. An exercise isn't one: nothing there is real. */
+const openElsewhere = () => projects.here === EVERY ? [] : projects.rows.filter(p => p.name !== projects.here && p.open && !p.exercise);
+function projectLine() {
+  if (projects.rows.length < 2) return "";
+  const says = p => [p.name, p.exercise ? "exercise" : "", p.open ? `${p.open} open` : ""].filter(Boolean).join(" · ");
+  const option = (name, text) => `<option value="${esc(name)}"${name === projects.here ? " selected" : ""}>${esc(text)}</option>`;
+  return `<label for="project">Project</label><select id="project">${projects.rows.map(p => option(p.name, says(p))).join("")}${option(EVERY, "all")}</select>` +
+    openElsewhere().map(p => `<button data-project="${esc(p.name)}"><span class="${p.urgent ? "no" : "late"}">●</span> ${esc(p.name)}: ${p.open} ${p.open === 1 ? "case or alert is" : "cases or alerts are"} open</button>`).join("");
+}
+/* Read them again. When Conn can't say, those there were stay. */
+async function readProjects() {
+  const rows = await api("/api/projects").catch(() => []);
+  if (rows.length) projects.rows = rows;
+  if (rows.length && projects.here !== EVERY && !rows.some(p => p.name === projects.here)) projects.here = (rows.find(p => p.own) || rows[0]).name;
+  drawProjects();
+}
+/* Before a page is drawn. What the first list waits for, to be of one project already; what a link opened never does. */
+let projectsAsked = false;
+function projectsFirst() {
+  const asked = readProjects(), wait = !projectsAsked && !ONE_THING.test(location.hash);
+  projectsAsked = true;
+  return wait ? asked : null;
+}
+let drawnProjects = "";
+function drawProjects() {
+  const at = document.getElementById("projects"), line = projectLine();
+  if (line === drawnProjects) return;  // a list that is open stays open
+  drawnProjects = line; at.innerHTML = line; at.hidden = !line;
+}
+/* `again` reads the page's lists again, once another is picked. */
+function pickProjects(again) {
+  const at = document.getElementById("projects"), pick = name => { projects.here = name; drawProjects(); again(); };
+  at.addEventListener("change", e => pick(e.target.value));
+  at.addEventListener("click", e => { const b = e.target.closest("[data-project]"); if (b) pick(b.dataset.project); });
+}

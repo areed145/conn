@@ -29,6 +29,8 @@ class Panel(Protocol):
     # Optional: Relay subject patterns whose messages change this panel's rows. A panel without it is redrawn on the
     # console's timer only.
     # watches: list[str]
+    # Optional: True for one whose rows are the same whichever project is shown (conn.by_project).
+    # every_project: bool
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]: ...
 
@@ -39,6 +41,7 @@ class Health:
 
     name, title, needs = "health", "Pieces", None
     columns = ["piece", "ok", "site", "detail"]
+    every_project = True  # one set of pieces works all of them
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         at = links()
@@ -542,4 +545,6 @@ async def render(panel: Panel, n: Neighbors, viewer: str) -> dict[str, Any]:
         out["rows"], out["error"] = e.rows, str(e)
     except NeighborError as e:
         out["error"] = str(e)
+    if n.only and not getattr(panel, "every_project", False):
+        out["rows"] = n.only.of(out["rows"])
     return out

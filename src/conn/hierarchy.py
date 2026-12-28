@@ -137,6 +137,8 @@ async def rows(n: Neighbors, opened: set[str] | None = None) -> list[Row]:
     """The tops of every hierarchy Conn may read, and what is under each thing in ``opened`` (default: the tops). Without
     Relay the things still show, in a :class:`Partly` that says why they have no values."""
     spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
+    if n.only:
+        spaces = [s for s in spaces if n.only.has_space(s)]
     missing: NeighborError | None = None
 
     async def last() -> dict[str, list[Row]] | None:

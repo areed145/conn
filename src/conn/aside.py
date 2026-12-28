@@ -23,6 +23,11 @@ async def listing(n: Neighbors) -> dict[str, Any]:
             raise
 
     shelved, deferrals = await asyncio.gather(ask("/shelved"), ask("/deferrals"))
+    if n.only and deferrals:  # one is in its case's project
+        here = {c["id"] for c in await n.get("dispatch", "/cases", state="open", limit=1000)}
+        deferrals = [d for d in deferrals if d.get("case_id") in here]
+    if n.only and shelved:
+        shelved = n.only.of(shelved)
     return {"shelved": shelved, "deferrals": deferrals}
 
 

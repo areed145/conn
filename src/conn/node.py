@@ -20,6 +20,7 @@ _STATIC = {
     "processes.js": _JS,
     "reach.js": _JS,
     "places.js": _JS,
+    "projects.js": _JS,
     "measures.js": _JS,
     "push.js": _JS,
     "logo.svg": _SVG,

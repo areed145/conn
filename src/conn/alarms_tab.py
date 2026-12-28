@@ -57,10 +57,13 @@ MAKES = ("0min", "5min", "10min", "15min", "30min", "1h", "2h", "4h", "6h", "8h"
 WAITS = (30, 60, 120, 300, 600, 900, 1800, 3600)
 
 
-async def read(server: Server) -> Row:
+async def read(server: Server, of_project: dict[str, str]) -> Row:
     """The list as a panel, with what the owners gave (``whole``) for the detail."""
     made, came, processes, now = await asyncio.gather(
-        server.get("/api/alarms"), server.get("/api/site-alarms"), _processes(server), _going_off(server)
+        server.get("/api/alarms", **of_project),
+        server.get("/api/site-alarms", **of_project),
+        _processes(server),
+        _going_off(server),
     )
     errors = made["errors"] | came["errors"]
     v = {**came, **made, "errors": errors, "processes": processes, "told": "dispatch" not in made["errors"],

@@ -40,6 +40,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `1` to `9`, `[` `]` | A tab; the one before, the one after |
 | `↑` `↓`, `tab` | Move; to the detail, to scroll it, and back |
 | `/`, `esc` | Show only rows with these words; clear that |
+| `N` | Another [project](#projects), or all of them, where the pieces work several |
 | `0` | Go to another piece |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
 | `a`, `x`, `m` | On a case to triage: accept it, decline it as a false alarm, or merge it into another |
@@ -68,6 +69,21 @@ Each action asks before it is sent. The owner's refusal is shown in its own word
 answer in time is not taken for one that refused.
 
 The console redraws a panel when Relay says it changed ([Live updates](../explanation/live.md)), and every 15 seconds.
+
+## Projects
+
+Where the pieces work several [projects](https://areed145.github.io/relay/ops-os/projects/), such as a home and an exercise about an
+oilfield, every tab shows one of them, and the line at its top says which. `N`, or a tap on that line, lists them all with how many
+cases are open in each. Conn always opens on the project its own site is in, and doesn't keep the choice. While you look at
+another, the line says so when one that is real has something open; an exercise doesn't call, but its count is in the list. With one
+project there is no line and no key.
+
+- **System** lists the pieces whichever project you look at, because one set of them works all.
+- A row that says no site, and that its owner can't place, is in all of them. Nothing is ever in none.
+- A case or a command that a link opens shows whatever project it is of. So do **Trends** and the search for a thing.
+- The web page has the same line, and so does the phone's page on each of its lists.
+
+Conn asks each piece which projects it has (`GET /api/projects`, Sigint's `GET /ops/projects`) and keeps no list of its own.
 
 ## Where things are
 
