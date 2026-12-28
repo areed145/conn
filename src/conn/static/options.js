@@ -26,7 +26,7 @@ function optionsCard(step, compared) {
     return `<button type="button" class="option${best ? " best" : ""}" data-choose="${i}">
       <span class="top"><b>${esc(o.name)}</b>${total ? `<b class="sum">${money(o.expected)}</b>` : ""}</span>
       ${total ? `<span class="bar" aria-hidden="true"><i class="spent" style="width:${wide(o.spent)}%"></i><i class="lost" style="width:${wide(o.lost)}%"></i></span>
-        <span class="label">${best ? "Costs least. " : ""}${money(o.spent)} to do, ${money(o.lost)} lost meanwhile. From ${money(o.low)} to ${money(o.high)}.</span>` : `<span class="label">${money(e.costs)} to do.</span>`}
+        <span class="label">${best ? "Costs least. " : ""}${money(o.spent)} to do${e.otherwise ? ", with what may follow" : ""}, ${money(o.lost)} lost meanwhile. From ${money(o.low)} to ${money(o.high)}.</span>` : `<span class="label">${money(e.costs)} to do.</span>`}
       <span class="label">${o.hours != null ? `Over in about ${inTime(o.hours)}` : `Takes ${esc(e.takes)}`}, ${oftenSays(e.works)}${e.otherwise ? `, or else: ${esc(e.otherwise)}` : ""}.</span>
       ${(e.needs || []).length ? `<span class="label">Needs: ${e.needs.map(esc).join(", ")}</span>` : ""}${e.risk ? `<span class="risk">${esc(e.risk)}</span>` : ""}</button>`;
   };

@@ -112,7 +112,7 @@ needs_node = pytest.mark.skipif(NODE is None, reason="needs node")
 @needs_node
 def test_the_phone_shows_each_option_with_its_total_and_what_went_in() -> None:
     page = run(f"return optionsCard({json.dumps(STEP)}, {json.dumps(COMPARED)})")
-    assert '<b class="sum">$2,920</b>' in page and "$360 to do, $2,560 lost meanwhile. From $750 to $6,900." in page
+    assert '<b class="sum">$2,920</b>' in page and "$360 to do, with what may follow, $2,560 lost meanwhile. From $750 to $6,900." in page
     assert page.count('class="option best"') == 1 and page.count("data-choose=") == 3 and "Start it &lt;here&gt;" in page
     assert "400 bbl/d is being lost now. One bbl/d lost for 1d is worth $60." in page and "Needs: Gas" in page
     close = COMPARED | {"result": COMPARED["result"] | {"flag": "close"}}
