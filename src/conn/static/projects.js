@@ -15,8 +15,8 @@ function keepProject(name) {  // in plain letters: the console's start takes no 
 }
 const projects = {rows: [], here: keptProject()};
 /* The lists that are of one project. A page about one thing, where a link lands, reads them whole: it can be of any. */
-const LISTS = /^\/api\/(overview|panels\/[^/?]+|commands|aside|on-call|hierarchy|map|map\/moving|alarms|site-alarms|processes|handovers)(\?|$)/;
-const ONE_THING = /^#\/(case|command|thing|alarm|site-alarm|rule|piece|process|handover|make|lesson)\/./;
+const LISTS = /^\/api\/(overview|panels\/[^/?]+|commands|aside|on-call|hierarchy|map|map\/moving|alarms|site-alarms|document-limits|processes|handovers)(\?|$)/;
+const ONE_THING = /^#\/(case|command|thing|alarm|site-alarm|rule|piece|process|handover|make|lesson|document-limits)\/./;
 function ofProject(path) {
   if (projects.rows.length < 2 || !projects.here || projects.here === EVERY || !LISTS.test(path) || ONE_THING.test(location.hash)) return path;
   return path + (path.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(projects.here);

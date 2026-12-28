@@ -224,7 +224,7 @@ async function alarmList() {
   const were = opened(), asks = v.site.length || v.alarms.length;
   main.innerHTML = `<h1>Alarms</h1><p class="meta">Everything that can page you or open a case. Tap one to change it.</p>
     <div class="actions"><button class="primary wide" id="new">New alarm</button></div>${errors(v.errors)}
-    <input type="search" id="find" placeholder="Find an alarm" aria-label="Find an alarm" autocomplete="off"><p class="note" id="unknown">${asks && !lastGoing() ? "Asking what is going off now…" : ""}</p><div id="list"></div>`;
+    <input type="search" id="find" placeholder="Find an alarm" aria-label="Find an alarm" autocomplete="off"><p class="note" id="unknown">${asks && !lastGoing() ? "Asking what is going off now…" : ""}</p><p class="note" id="papers" hidden></p><div id="list"></div>`;
   document.getElementById("new").onclick = () => { draft = {kind: null, severity: "major", summary: "", consequence: "", response: "", within: "2h", quiet: false}; keep(); location.hash = "#/make/thing"; };
   let rows = [];
   const find = document.getElementById("find"), unknown = document.getElementById("unknown");
@@ -236,6 +236,7 @@ async function alarmList() {
   };
   draw(were);
   if (again) scrollTo(0, at);
+  sayLimits();
   if (!asks) return;
   const why = await askGoing();
   if (!find.isConnected) return;
