@@ -130,6 +130,7 @@ class Fake:
             ("relay", "GET", "/api/sites"): self.sites,
             ("relay", "GET", "/api/reach"): self.reach,
             ("dispatch", "GET", "/cases/case_9"): next((c for c in self.cases if c["id"] == "case_9"), FREEZER),
+            ("dispatch", "PATCH", "/cases/case_9"): FREEZER | {"state": "closed"},
             ("dispatch", "POST", "/cases/case_9/accept"): FREEZER | {"triage": "accepted"},
             ("dispatch", "POST", "/cases/case_9/decline"): FREEZER | {"triage": "declined", "state": "closed"},
             ("dispatch", "POST", "/cases/case_9/merge"): FREEZER | {"triage": "merged", "state": "closed"},

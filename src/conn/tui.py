@@ -110,7 +110,7 @@ TRIAGE = (
            "What was it? Sigint learns from this"),
     Action("m", "merge_case", "part of another", "Which case is this one part of?"),
 )
-STAYS = "or_stays_closed_because"  # names no step's form has
+STAYS, ANYWAY = "or_stays_closed_because", "close_anyway_because"  # names no step's form has
 DECIDED, WHY = "what_was_decided", "why_it_was_decided"  # names no step's form has
 ACTIONS: dict[str, tuple[Action, ...]] = {
     "triage": TRIAGE,
@@ -123,6 +123,7 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
     "cases": (
         Action("o", "handoff_task", "hand off", "Hand this case's step to whom?", "to",
                "a person, queue:NAME or agent:NAME", True, step=True),
+        Action("e", "close_anyway", "close", "Close this case before everything is back?", "reason", "why it closes now", True),
     ),
     "work": (
         Action("c", "claim_task", "claim", "Claim this task?"),
@@ -856,6 +857,9 @@ class ConnConsole(Picking[None]):
         if action.step:
             self._ask_step(action, panel, str(row["id"]), str(row.get("title") or ""))
             return
+        if name == "close_anyway":
+            self._ask_anyway(action, panel, row)
+            return
         if name == "merge_case":
             self._ask_into(action, panel, row)
             return
@@ -870,12 +874,16 @@ class ConnConsole(Picking[None]):
         left = row.get("still_on") if name == "complete_task" else None  # finishing it closes the case, with an alarm on
         if left and left.get("may_stay_closed") and left.get("again_after_s"):  # last: the first field is the step's own
             form = [*form, (STAYS, "only if nobody is to hear of it again", False)]
+        missing = row.get("not_back") if name == "complete_task" else None  # finishing it leaves the case open for these
+        if missing:
+            form = [*form, (ANYWAY, "leave empty to keep it open until they are back", False)]
         target = None if name == "ask" else str(row["id"])
 
         def answered(got: dict[str, str] | None) -> None:
             if got is None:
                 return
             stays = {"stay_closed": why} if (why := got.pop(STAYS, "")) else {}
+            stays |= {"close_anyway": why} if (why := got.pop(ANYWAY, "")) else {}
             made = _decision(asked, got) if asked is not None else {}  # leaves what the form asked for in got
             if name != "complete_task":
                 self._send(action, target, made or dict(got))
@@ -893,7 +901,7 @@ class ConnConsole(Picking[None]):
             self.push_screen(holding.lift(row, who, str(row.get("what") or "")), lifts)
             return
         options = [f"{i} {o}" for i, o in enumerate((asked or {}).get("options") or [], 1)]  # a line each: a phone is narrow
-        about = "\n".join([title_of(row), *C.leaves_on(left), *options])
+        about = "\n".join([title_of(row), *C.leaves_on(left), *C.not_back(missing), *options])
         self.push_screen(Ask(action.question, about, action.says, fields + form), answered)
 
     async def _open_steps(self, case_id: str) -> tuple[list[Row], list[str]]:
@@ -933,6 +941,25 @@ class ConnConsole(Picking[None]):
                 self.notify(f"there is no such step: say 1 to {len(steps)}", severity="warning")
 
         self.push_screen(Ask(action.question, about, action.says, fields), answered)
+
+    @work(group="act")
+    async def _ask_anyway(self, action: Action, panel: str, row: Row) -> None:
+        """Ask why a case closes though something isn't back. Any other case closes with its last step."""
+        try:
+            back = (await self.server.get(f"/api/case/{row['id']}"))["case"].get("recovery") or {}
+        except Unreachable as e:
+            return self.notify(str(e), severity="warning", markup=False)
+        if len(self.screen_stack) > 1 or self.tab != panel:  # they went on to something else meanwhile
+            return
+        if not back.get("missing"):
+            return self.notify("it waits for nothing to be back: it closes with its last step, or by itself")
+
+        def answered(got: dict[str, str] | None) -> None:
+            if got is not None:
+                self._send(action, str(row["id"]), dict(got))
+
+        about = "\n".join([title_of(row), *C.how_far_back(back)])
+        self.push_screen(Ask(action.question, about, action.says, [("reason", action.hint, True)]), answered)
 
     @work(group="act")
     async def _ask_into(self, action: Action, panel: str, row: Row) -> None:

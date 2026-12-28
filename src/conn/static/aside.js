@@ -48,12 +48,33 @@ function stillOnForm(left) {
     <div class="actions"><button class="wide" id="shelve-instead">Shelve its alarm instead</button></div>
     ${left.may_stay_closed && left.again_after_s ? `<label class="label" for="stays">Or close it for good: why does nobody need to hear of it?</label><textarea id="stays" data-typed="stays closed" rows="2" maxlength="500" placeholder="Leave empty to hear of it again"></textarea>` : ""}</div>`;
 }
+/* A case isn't over until what it took down is back (areed145/relay#578). An older Dispatch says nothing of it. */
+const someOf = (names, shown = 3) => names.slice(0, shown).map(esc).join(", ") + (names.length > shown ? ` and ${names.length - shown} more` : "");
+const BACK_SHOWN = 6;
+function backCard(c, away) {
+  const r = c.state === "open" && c.recovery;
+  if (!r || !(r.of || r.waiting || r.trouble)) return "";
+  const missing = r.missing || [], one = m => `<li>${esc(m.name || m.id)}<span class="label">${m.state === "silent" ? "silent" : "down"} since ${when(m.since)}</span></li>`;
+  const list = rows => `<ul class="facts">${rows.map(one).join("")}</ul>`, more = missing.slice(BACK_SHOWN);
+  const then = r.trouble ? `Can't tell now what is back: ${esc(r.trouble)}` : r.closes ? `It closes by itself ${when(r.closes)}, if everything stays back.`
+    : missing.length && r.waiting ? "It stays open until they are back." : "";
+  return `<div class="card" id="back">${r.of ? `<p><b>${r.back} of ${r.of} back</b></p>` : ""}${missing.length ? `<p class="label">Not yet</p>${list(missing.slice(0, BACK_SHOWN))}` : ""}
+    ${more.length ? `<details><summary>${more.length} more</summary>${list(more)}</details>` : ""}${then ? `<p class="note">${then}</p>` : ""}
+    ${missing.length && !away ? `<div class="actions"><button class="wide" id="anyway">Close it without them</button></div><div id="closing" hidden>
+      <textarea id="why-anyway" data-typed="why closed anyway" rows="2" maxlength="500" aria-label="Why it closes now" placeholder="Why doesn't it need to wait for them?"></textarea>
+      <div class="actions"><button class="primary wide" id="send-anyway">Close the case</button></div></div>` : ""}</div>`;
+}
+/* On the last step: its end leaves the case open for these, unless a person says why not. */
+const notBackForm = names => !(names || []).length ? "" : `<div class="card" id="not-back"><p class="err">Not back yet: ${someOf(names)}</p>
+    <p class="note">The case stays open until they are, and then closes by itself.</p>
+    <label class="label" for="anyway-done">Or close it now: why doesn't it need to wait?</label><textarea id="anyway-done" data-typed="closes anyway" rows="2" maxlength="500" placeholder="Leave empty to wait for them"></textarea></div>`;
 /* How a case hangs together with one that was closed while its alarm was still on. */
 function closedWithItOn(c) {
   const link = (id, words) => `<a href="#/case/${encodeURIComponent(id)}">${words}</a>`, stays = c.stay_closed, says = [
     c.again_of && `Its alarm was still on after ${link(c.again_of, "an earlier case")} was closed.`,
     c.again_as ? `Its alarm was still on, so ${link(c.again_as, "a new case")} opened.` : c.opens_again && `Closed with its alarm on. If it still is, a case opens again ${when(c.opens_again)}.`,
-    stays && `${esc(stays.by)} closed it for good with its alarm on: ${esc(stays.reason)}`].filter(Boolean);
+    stays && `${esc(stays.by)} closed it for good with its alarm on: ${esc(stays.reason)}`,
+    c.close_anyway && `${esc(c.close_anyway.by)} closed it before ${someOf(c.close_anyway.missing.map(m => m.name || m.id))} ${c.close_anyway.missing.length === 1 ? "was" : "were"} back: ${esc(c.close_anyway.reason)}`].filter(Boolean);
   return says.length ? `<div class="card" id="closed-on">${says.map(x => `<p>${x}</p>`).join("")}</div>` : "";
 }
 /* A form's times and reason. ``go`` gets both, once a person gave both. */
@@ -75,6 +96,8 @@ function wireAside(c) {
   const a = c.aside;
   on("resume", () => a && a.kind === "shelved" && !a.case_id ? act("return_alarm", a.id) : act("resume_case", c.id));  // shelved on its own page
   on("shelve", open("shelving", "deferring")); on("defer", open("deferring", "shelving"));
+  on("anyway", open("closing"));
+  on("send-anyway", () => { const why = document.getElementById("why-anyway").value.trim(); return why ? act("close_anyway", c.id, {reason: why}) : toast("Say why"); });
   const instead = document.getElementById("shelve-instead"), shelve = document.getElementById("shelve");
   if (instead && !shelve) instead.parentElement.remove();  // its repair is put off already
   on("shelve-instead", () => shelve.click());

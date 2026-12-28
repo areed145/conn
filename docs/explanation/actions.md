@@ -12,6 +12,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `accept_case` | Dispatch `POST /cases/{id}/accept` | `{"person": viewer}`: triage says it is real, and the viewer takes it |
 | `decline_case` | Dispatch `POST /cases/{id}/decline` | `{"by": viewer, "reason": fields.reason}`: a false alarm, which Dispatch tells Sigint |
 | `merge_case` | Dispatch `POST /cases/{id}/merge` | `{"by": viewer, "into": fields.into}`: part of another case |
+| `close_anyway` | Dispatch `PATCH /cases/{id}` | `{"actor": viewer, "close": "closed", "close_anyway": fields.reason}`: close a case [before everything it took down is back](https://areed145.github.io/dispatch/explanation/cases/#until-everything-is-back) |
 | `shelve_case` | Dispatch `POST /cases/{id}/shelve` | `{"by": viewer, "until": fields.until, "reason": fields.reason}`: [shelve](https://areed145.github.io/dispatch/explanation/shelving/) the case's alarms for a while |
 | `defer_case` | Dispatch `POST /cases/{id}/defer` | `{"by": viewer, "due": fields.due, "reason": fields.reason, "limits": fields.limits}`: [put its repair off](https://areed145.github.io/dispatch/explanation/shelving/#deferring-a-repair), or change that |
 | `resume_case` | Dispatch `POST /cases/{id}/resume` | `{"person": viewer}`: take a shelved or deferred case up again now |
@@ -27,7 +28,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `confirm_statement` | Seer `POST /knowledge/{id}/statements/{statement}/confirm` | `{"by": viewer}`: the statement `fields.statement` about the thing `target` still holds, on the viewer's word |
 | `change_retrospective_rule`, `restore_retrospective_rule` | Dispatch `PUT`, `DELETE /api/retrospective-rule` | `fields.rule`, which cases are big, with `fields.version` as the query |
 | `claim_task` | Dispatch `POST /tasks/{id}/claim` | `{"person": viewer}` |
-| `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result, "decision": fields.decision, "stay_closed": fields.stay_closed}`. `decision` is `{"decided", "why"}`, for a step that asks for one. `stay_closed` is why the case this ends is to stay closed though its alarm is still on |
+| `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result, "decision": fields.decision, "stay_closed": fields.stay_closed, "close_anyway": fields.close_anyway}`. `decision` is `{"decided", "why"}`, for a step that asks for one. `stay_closed` is why the case this ends is to stay closed though its alarm is still on, and `close_anyway` why it closes though something isn't back: without it such a case stays open until that is |
 | `handoff_task` | Dispatch `POST /tasks/{id}/handoff` | `{"by": viewer, "person" \| "queue" \| "agent": ..., "note": fields.note}`: a queue or an agent has it at once, whoever had it; a person has to accept it |
 | `offer_handover` | Dispatch `POST /handovers` | `{"by": viewer, "person" \| "role": ..., "note": fields.note, "scope": fields.scope}`: the viewer's open work, to the next person |
 | `accept_handover` | Dispatch `POST /handovers/{id}/accept` | `{"person": viewer}` |

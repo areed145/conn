@@ -17,6 +17,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "accept_case": ("dispatch", "/cases/{id}/accept"),
     "decline_case": ("dispatch", "/cases/{id}/decline"),
     "merge_case": ("dispatch", "/cases/{id}/merge"),
+    "close_anyway": ("dispatch", "/cases/{id}"),
     "shelve_case": ("dispatch", "/cases/{id}/shelve"),
     "defer_case": ("dispatch", "/cases/{id}/defer"),
     "resume_case": ("dispatch", "/cases/{id}/resume"),
@@ -94,6 +95,10 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"{action} needs fields.{' and fields.'.join(missing)}")
         more = {"defer_case": ("limits",), "shelve_alarm": ("entity", "site", "title")}.get(action, ())
         return {"by": viewer, end: fields[end], "reason": str(fields["reason"])} | {k: fields[k] for k in more if fields.get(k)}
+    if action == "close_anyway":
+        if not str(fields.get("reason") or "").strip():
+            raise ValueError("close_anyway needs fields.reason: why the case closes before everything is back")
+        return {"actor": viewer, "close": "closed", "close_anyway": str(fields["reason"])}
     if action == "merge_case":
         if not fields.get("into"):
             raise ValueError("merge_case needs fields.into: the case this one is part of")
@@ -103,6 +108,7 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     if action == "complete_task":
         made = {"decision": fields["decision"]} if fields.get("decision") else {}
         made |= {"stay_closed": str(fields["stay_closed"])} if fields.get("stay_closed") else {}
+        made |= {"close_anyway": str(fields["close_anyway"])} if fields.get("close_anyway") else {}
         return {"by": viewer, "result": fields.get("result", {})} | made
     if action == "decide_case":
         if not str(fields.get("decided") or "").strip():
@@ -238,6 +244,8 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
             raise ValueError("draft_process needs a target: the process's name")
         sent = {"process": target} | body(action, viewer, fields)
         return await n.call(neighbor, "POST", path, json=sent, timeout=DRAFTING)
+    if action == "close_anyway":  # a change to the case, so not a POST; it names no version
+        return await n.call(neighbor, "PATCH", path, json=body(action, viewer, fields), timeout=PASSED_ON)
     if neighbor == "dispatch" and path.startswith(("/cases/", "/tasks/", "/shelved/")):
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=PASSED_ON)
     return await n.post(neighbor, path, body(action, viewer, fields))
