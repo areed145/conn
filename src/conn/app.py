@@ -349,6 +349,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         which pieces couldn't add their part."""
         return await one(site_map.site_map(await c.asking(who.token, project)))
 
+    @app.get("/api/map/moving")
+    async def what_moves(who: Looking, project: Project = None) -> dict[str, Any]:
+        """What each sensor sees now, such as aircraft, for the map: small enough to ask for every few seconds."""
+        return await one(site_map.moving(await c.asking(who.token, project)))
+
     @app.get("/api/map/layers/{layer_id:path}")
     async def map_layer(who: Looking, layer_id: str) -> dict[str, Any]:
         """What a map file holds that isn't a thing, such as roads, as GeoJSON from Dossier."""

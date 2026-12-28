@@ -168,8 +168,75 @@ function drawFile(file, color) {
     })}).addTo(under);
 }
 
+/* -- what moves: what a sensor sees now, such as aircraft (areed145/conn#254). None of it is a thing in Lattice, and Conn knows no kind
+   of it: the mark points where heading_deg says, and a tap shows the rest as the sensor sent it. -- */
+const nameOf = s => things.has(s.id) ? things.get(s.id).properties.name : s.name;
+let sensors = [], moving = new Map(), shownOne = null;
+const tails = new Map(), movers = L.layerGroup().addTo(map), STAY = 5;  // seconds that another sensor must be better by
+/* One entry for each thing that is seen. Sensors that give the same address see the same one, and the freshest is drawn; the one that was
+   drawn last stays unless another is clearly fresher, so that a mark doesn't hop between two sensors that differ a little. */
+function joined(sensors, had, stay) {
+  const found = new Map();
+  for (const s of sensors) for (const f of s.features) {
+    const p = f.properties || {}, key = p.address ? "address:" + p.address : `${s.id}/${p.track}`, seen = Number(p.seen_s) || 0;
+    if (!found.has(key)) found.set(key, []);
+    found.get(key).push({key, id: s.id, sensor: s.called || s.name, old: s.quality !== "good", seen, p, at: f.geometry.coordinates});
+  }
+  const out = new Map();
+  for (const [key, all] of found) {
+    const rank = x => (x.old ? 1e6 : 0) + x.seen, best = all.reduce((a, b) => rank(b) < rank(a) ? b : a), last = all.find(x => had.get(key) && x.id === had.get(key).id);
+    out.set(key, {...(last && rank(last) <= rank(best) + stay ? last : best), by: all.map(x => x.sensor)});
+  }
+  return out;
+}
+const UNITS = {ft: "ft", kt: "kt", fpm: "ft/min", deg: "°", s: "s", m: "m", mps: "m/s", kmh: "km/h", mph: "mph"};
+function said(k, v) {  // altitude_ft: 1200 is Altitude: 1,200 ft
+  const at = k.lastIndexOf("_"), unit = at > 0 && UNITS[k.slice(at + 1)], n = typeof v === "number" ? v.toLocaleString() : v === true ? "yes" : v === false ? "no" : v;
+  return `${esc(words(unit ? k.slice(0, at) : k))}: ${esc(n)}${unit ? (unit === "°" ? "" : " ") + unit : ""}`;
+}
+const about = m => `<b>${esc(m.p.label || m.p.track)}</b>` + Object.entries(m.p).filter(([k, v]) => v !== null && typeof v !== "object" && !["label", "track", "seen_s"].includes(k)).map(([k, v]) => `<div>${said(k, v)}</div>`).join("") +
+  `<div class="${m.old ? "late" : ""}">Seen by ${esc(m.by.map(short).join(" and "))}${m.old ? ", which is late" : ""}</div>`;
+function drawMoving() {
+  movers.clearLayers();
+  const line = css("--move"), named = [];
+  for (const m of moving.values()) {
+    const where = L.latLng(m.at[1], m.at[0]), tail = tails.get(m.key) || [], turn = Number(m.p.heading_deg), name = m.p.label || "";
+    const p = map.latLngToContainerPoint(where), room = !named.some(q => Math.abs(q.y - p.y) < 13 && Math.abs(q.x - p.x) < 80);  // else its name is on its mark
+    if (name && room) named.push(p);
+    if (tail.length > 1) L.polyline(tail, {color: line, weight: 1.5, opacity: m.old ? .2 : .5, interactive: false}).addTo(movers);
+    const shape = Number.isFinite(turn) && m.p.heading_deg != null ? `<svg viewBox="-10 -10 20 20" style="transform: rotate(${turn}deg)"><path d="M0-8 6 7 0 4-6 7Z"/></svg>` : `<svg viewBox="-10 -10 20 20"><circle r="4.5"/></svg>`;
+    const title = name || String(m.p.track), open = e => { L.DomEvent.stop(e); pop(where, about(m)); shownOne = m.key; };
+    L.marker(where, {icon: L.divIcon({className: "mover" + (m.old ? " old" : ""), html: shape + (name && room ? `<span>${esc(name)}</span>` : ""), iconSize: [24, 24], iconAnchor: [12, 12]}), title, alt: title, zIndexOffset: 1500})
+      .on("click", open).on("keypress", e => { if (e.originalEvent.key === "Enter") open(e); }).addTo(movers);
+  }
+}
+function putMoving() {
+  moving = joined(sensors.filter(s => !hidden.has("sensor:" + s.id)), moving, STAY);
+  for (const [key, m] of moving) {
+    const tail = tails.get(key) || [], last = tail.at(-1), here = L.latLng(m.at[1], m.at[0]);
+    if (!last || !last.equals(here)) tails.set(key, [...tail, here].slice(-15));
+  }
+  for (const key of tails.keys()) if (!moving.has(key)) tails.delete(key);
+  if (shownOne && !moving.has(shownOne)) map.closePopup();
+  else if (shownOne && onePop) onePop.setLatLng(tails.get(shownOne).at(-1)).setContent(`<div class="pop">${about(moving.get(shownOne))}</div>`);  // it goes along
+  drawMoving();
+}
+async function sweep() {
+  const mine = looking;
+  let got;
+  try { got = (await api("/api/map/moving")).sensors; } catch { got = sensors.map(s => ({...s, quality: "uncertain"})); }  // what there was, as late
+  if (mine !== looking || !data) return;
+  const change = got.map(s => s.id + s.features.length).join() !== sensors.map(s => s.id + s.features.length).join();
+  sensors = got.map(s => ({...s, called: nameOf(s)}));
+  if (change) chips();
+  putMoving();
+}
+
 /* -- one thing or one case -- */
-function pop(where, html) { L.popup({maxWidth: 300, autoPanPaddingTopLeft: [20, 110], autoPanPaddingBottomRight: phone.matches ? [20, innerHeight * .44] : [450, 20]}).setLatLng(where).setContent(`<div class="pop">${html}</div>`).openOn(map); }
+let onePop = null;
+map.on("popupclose", () => { shownOne = onePop = null; });
+const clear = () => at("top").getBoundingClientRect().bottom + 16;  // how far down the panel at the top reaches
+function pop(where, html) { onePop = L.popup({maxWidth: 300, autoPanPaddingTopLeft: [20, clear()], autoPanPaddingBottomRight: phone.matches ? [20, innerHeight * .44] : [450, 20]}).setLatLng(where).setContent(`<div class="pop">${html}</div>`); onePop.openOn(map); }
 function show(id) {
   const t = things.get(id), p = t.properties, on = data.cases.filter(c => c.at.includes(id)), by = data.cases.filter(c => c.reaches.includes(id));
   const kids = descendants(id), sick = kids.filter(k => things.get(k).properties.state);
@@ -180,7 +247,7 @@ function show(id) {
     (by.length ? `<div>Reached by case ${by.map(c => c.n).join(", ")}</div>` : "") + `<div><a href="/m/#/thing/${encodeURIComponent(id)}">What it says, and what to ask of it</a></div>`);
 }
 /* What a fit keeps clear of: the panels that lie over the map. */
-const room = more => ({paddingTopLeft: phone.matches ? [64, 90] : [40, 130], paddingBottomRight: phone.matches ? [60, innerHeight * .42 + 30] : [460, 40], maxZoom: 17, ...more});
+const room = more => ({paddingTopLeft: [phone.matches ? 64 : 40, clear() + 10], paddingBottomRight: phone.matches ? [60, innerHeight * .42 + 30] : [460, 40], maxZoom: 17, ...more});
 function choose(id, move = true) {
   picked = picked === id && move ? null : id;
   history.replaceState(null, "", picked ? "#case=" + encodeURIComponent(picked) : location.pathname);
@@ -223,7 +290,7 @@ function chips() {
   const kinds = new Map();
   for (const t of things.values()) { const k = kinds.get(t.properties.kind) || {n: 0, as: isArea(t) ? "area" : isLine(t) ? "line" : "point"}; k.n++; kinds.set(t.properties.kind, k); }
   const all = [["cases", "Open cases", data.cases.filter(c => c.at.length).length, "spot"], ["links", "What depends on what", null, "dash"],
-    ...[...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, v]) => ["kind:" + k, words(k), v.n, v.as]), ...data.layers.map((l, i) => ["file:" + l.id, l.name, l.features, tint(i)])];
+    ...[...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, v]) => ["kind:" + k, words(k), v.n, v.as]), ...sensors.map(s => ["sensor:" + s.id, "Seen by " + short(nameOf(s)), s.features.length, "--move"]), ...data.layers.map((l, i) => ["file:" + l.id, l.name, l.features, tint(i)])];
   at("layers").innerHTML = all.map(([key, name, n, as]) => `<button class="chip" data-layer="${esc(key)}" aria-pressed="${!hidden.has(key)}">${sample[as] || stroke(as)}${esc(name)}${n === null ? "" : ` <span class="n">${n}</span>`}</button>`).join("");
 }
 at("layers").addEventListener("click", e => {
@@ -231,6 +298,7 @@ at("layers").addEventListener("click", e => {
   hidden.has(b.dataset.layer) ? hidden.delete(b.dataset.layer) : hidden.add(b.dataset.layer);
   localStorage.setItem("conn-map-hidden", JSON.stringify([...hidden]));
   b.setAttribute("aria-pressed", !hidden.has(b.dataset.layer)); draw();
+  if (b.dataset.layer.startsWith("sensor:")) putMoving();
 });
 at("show-layers").addEventListener("click", () => at("show-layers").setAttribute("aria-expanded", at("layers").classList.toggle("on")));
 
@@ -279,6 +347,7 @@ async function read() {
   const key = String(data.project);
   if (fitted !== key && things.size) { fitted = key; files = {}; whole(); land(); }  // a person's own pan and zoom stay after that
   draw();
+  sweep();
   for (const l of data.layers) if (!files[l.id]) api("/api/map/layers/" + encodeURIComponent(l.id)).then(f => { files[l.id] = f; draw(); }).catch(e => says(e.message));
 }
 function land() {  // where a link lands
@@ -293,7 +362,7 @@ async function follow() {  // Conn says when something changed; without that, th
   new EventSource("/api/live").onmessage = e => { const m = JSON.parse(e.data); if (m.type === "refresh" && !document.hidden) { clearTimeout(soon); soon = setTimeout(read, 800); } };
 }
 
-map.on("zoomend resize", draw); map.on("moveend", () => { if (data) draw(); });
+map.on("zoomend resize", () => { draw(); drawMoving(); }); map.on("moveend", () => { if (data) draw(); });
 phone.addEventListener("change", draw);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (ground) { ground.remove(); ground = null; } if (data) grounds(); draw(); });
 at("in").onclick = () => map.zoomIn(1); at("out").onclick = () => map.zoomOut(1);
@@ -314,6 +383,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && data && picked) choose(picked);
   if (/^[1-9]$/.test(e.key) && data && data.cases[e.key - 1]) choose(data.cases[e.key - 1].id);
 });
-pickProjects(() => { data = null; picked = null; at("list").innerHTML = `<p class="note">Loading…</p>`; read(); });
+pickProjects(() => { data = null; picked = null; sensors = []; moving.clear(); tails.clear(); movers.clearLayers(); map.closePopup(); at("list").innerHTML = `<p class="note">Loading…</p>`; read(); });
 read(); follow();
 setInterval(() => { if (!document.hidden) read(); }, 30000);
+setInterval(() => { if (!document.hidden && data && sensors.length) sweep(); }, 5000);

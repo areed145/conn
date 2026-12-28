@@ -1,21 +1,21 @@
 /* The map page: the same areed145 tokens as the web page and the phone's. The map fills the page and the panels lie over it. */
 :root {
   --bg: #e9e6e1; --surface: #ffffff; --surface-2: #efede9; --fg: #1c1917; --muted: #6f6a65; --line: #d8d4ce; --shape: #8d8780;
-  --file-1: #0f766e; --file-2: #4263b8; --file-3: #7c5cc4; --file-4: #5b7a1f;
+  --file-1: #0f766e; --file-2: #4263b8; --file-3: #7c5cc4; --file-4: #5b7a1f; --move: #0e7490;
   --accent: #0a63c8; --accent-soft: color-mix(in srgb, #0a63c8 12%, #ffffff);
   --no: #c62828; --warn: #b45309; --on-no: #ffffff; --shadow: 0 2px 10px rgba(0,0,0,.18);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #111217; --surface: #181b1f; --surface-2: #22252b; --fg: #f3f1ee; --muted: #9fa1ab; --line: #2c2f35; --shape: #8a8d98;
-  --file-1: #2dd4bf; --file-2: #7ea2f5; --file-3: #b79af0; --file-4: #a3c25a;
+  --file-1: #2dd4bf; --file-2: #7ea2f5; --file-3: #b79af0; --file-4: #a3c25a; --move: #67e8f9;
     --accent: #2e96ff; --accent-soft: color-mix(in srgb, #2e96ff 16%, #181b1f);
     --no: #f87171; --warn: #fbbf24; --on-no: #111217; --shadow: 0 2px 10px rgba(0,0,0,.6);
   }
 }
 :root[data-theme="dark"] {
   --bg: #111217; --surface: #181b1f; --surface-2: #22252b; --fg: #f3f1ee; --muted: #9fa1ab; --line: #2c2f35; --shape: #8a8d98;
-  --file-1: #2dd4bf; --file-2: #7ea2f5; --file-3: #b79af0; --file-4: #a3c25a;
+  --file-1: #2dd4bf; --file-2: #7ea2f5; --file-3: #b79af0; --file-4: #a3c25a; --move: #67e8f9;
   --accent: #2e96ff; --accent-soft: color-mix(in srgb, #2e96ff 16%, #181b1f);
   --no: #f87171; --warn: #fbbf24; --on-no: #111217; --shadow: 0 2px 10px rgba(0,0,0,.6);
 }
@@ -86,6 +86,10 @@ button:focus-visible, a:focus-visible, select:focus-visible, .leaflet-marker-ico
 .leaflet-tooltip::before { display: none; }
 .leaflet-container .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--muted); }
 .leaflet-control-scale-line { background: none; border-color: var(--muted); color: var(--muted); text-shadow: none; }
+/* What moves. A sensor that is late has its marks faded. */
+.mover { background: none; border: 0; } .mover svg { display: block; width: 24px; height: 24px; } .mover path, .mover circle { fill: var(--move); stroke: var(--bg); stroke-width: 1.5; }
+.mover span { position: absolute; left: 24px; top: 6px; white-space: nowrap; font: 600 11px/1 "JetBrains Mono", monospace; color: var(--fg); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 3px var(--bg); }
+.mover.old { opacity: .4; } .photo .leaflet-marker-pane { --move: #67e8f9; }
 /* On a phone the list is a sheet at the bottom and the layers wait behind a button. */
 @media (max-width: 760px) {
   #top { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); max-width: none; padding: 8px 10px; }
