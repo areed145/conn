@@ -245,6 +245,7 @@ class Config(Model):
     watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
     map: MapConfig = Field(default_factory=MapConfig)
+    menu: str | None = Field(None, description="A script with a menu of the deployment's sites, for the pages' headers")
     measures: MeasuresConfig = Field(default_factory=MeasuresConfig, description="The targets beside how alarms are handled")
 
     @field_validator("site")
@@ -256,7 +257,7 @@ class Config(Model):
 
 
 ENV = {"CONN_SITE": ("site",), "CONN_TOKEN": ("http", "token"), "CONN_PORT": ("http", "port"), "CONN_VIEWER": ("viewer",),
-       "CONN_CONSOLE_SIGN_IN": ("http", "console_sign_in")}
+       "CONN_MENU": ("menu",), "CONN_CONSOLE_SIGN_IN": ("http", "console_sign_in")}
 
 
 def load_config(path: str | Path | None = None, **overrides: Any) -> Config:

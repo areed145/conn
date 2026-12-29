@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A menu of the deployment's own sites at the left of the header of the web page, the map and the phone page (#290). `menu` in the config, or
+  `CONN_MENU`, names the script that has it, and `GET /api/menu` gives it only to someone who is let in. Without it nothing changes.
 - Several teams on one case (areed145/relay#579). A case page lists each team's open step, with who has it and until when, and its buttons are for the viewer's own.
   On the phone a tap on another step moves the buttons there, and **I'm on it** takes one that nobody has. A case's steps, and how a kind of case is worked, show
   what happens at the same time. `GET /api/case/{id}` has `yours`, and `asked` is the command of whichever open step waits for one. It needs a Dispatch whose steps

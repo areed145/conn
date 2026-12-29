@@ -114,6 +114,8 @@
   <div id="toast" hidden></div>
 </main>
 <script src="/static/projects.js"></script>
+<script src="/static/menu.js"></script>
+<script>siteMenu(document.querySelector("header"));</script>
 <script>
 /* The overview: one card per panel, each a table from one neighbor. Buttons call POST /api/act, which forwards to the owner. */
 const ROW_ACTIONS = {

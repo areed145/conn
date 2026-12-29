@@ -15,12 +15,13 @@ import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import __version__, ahead, alarm_saving, alarms, aside, document_limits, methods, processes, reach, site_map, views, visits
@@ -221,6 +222,17 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
 
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/api/menu", response_class=Response)
+    async def menu(who: Looking) -> Response:
+        """The deployment's own menu of sites, a script for the pages' headers (``menu`` in the config). It can hold private
+        addresses, so only someone who is let in gets it, and nothing on the way keeps it. ``204`` without one."""
+        try:
+            script = Path(cfg.menu).read_bytes() if cfg.menu else b""
+        except OSError as e:
+            log.warning("the menu of sites can't be read: %s", e)
+            script = b""
+        return Response(script or None, 200 if script else 204, {"Cache-Control": "private, no-store"}, "text/javascript")
 
     @app.get("/api/projects")
     async def projects(who: Looking) -> list[dict[str, Any]]:
