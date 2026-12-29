@@ -17,7 +17,7 @@ neighbors:
   dispatch: {url: "http://host.docker.internal:8100", token: "${DISPATCH_TOKEN}"}
   # Seer joins in a later release; until then its panel says it isn't configured.
   # Helm joins with sign_in: true, so an approval carries the person's own sign-in. Its token alone only reads.
-panels: [triage, on_call, health, sites, sources, hierarchy, state, work, undecided, retrospectives, cases, alerts]
+panels: [triage, on_call, health, sites, sources, hierarchy, state, work, notes, undecided, retrospectives, cases, alerts]
 # trends: [{tag: ..., name: ...}]   # what the console's Trends starts with; without it each person adds their own with a
 watch: [device, entity]    # what an alarm can be about: an entity shows as the device it is part of, and a room not at all
 hierarchies: [location]    # where things are; Lattice also has the network, which isn't a place
