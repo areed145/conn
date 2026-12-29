@@ -615,6 +615,7 @@ async function caseView(id) {
   on("send-done", () => {
     const fill = document.getElementById("fill"), said = step.decision ? decidedIn(step.decision, fill, "step") : {};
     if (said.missing) return toast(`Say ${said.missing}`);
+    if (said.made && (step.unsafe || {})[said.made.decided] && !said.made.why) return toast("Say why, as it isn't safe now");
     const got = filledIn(step.form, fill);
     if (got.missing) return toast(`Fill in: ${got.missing}`);
     const stays = document.getElementById("stays"), why = stays ? stays.value.trim() : "", now = document.getElementById("anyway-done"), anyway = now ? now.value.trim() : "";

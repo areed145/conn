@@ -723,18 +723,36 @@ def in_time(hours: float) -> str:
 
 
 def options_of(step: Row | None, compared: Row | None) -> list[Row]:
-    """The options of a step, as Seer compared them, or as Dispatch has them. None when no option has an estimate."""
+    """The options of a step, as Seer compared them, or as Dispatch has them. Without estimates,
+    only those that aren't safe now."""
     d = (step or {}).get("decision") or {}
     if not step or not d.get("estimates"):
-        return []
+        return [{"name": o, "unsafe": why} for o, why in ((step or {}).get("unsafe") or {}).items()]
     if compared and compared.get("task_id") == step.get("id"):
         return list(compared["options"])
-    return [{"name": o, "estimate": d["estimates"].get(o)} for o in d.get("options") or []]
+    unsafe = step.get("unsafe") or {}
+    out = [{"name": o, "estimate": d["estimates"].get(o), "unsafe": unsafe.get(o) or []} for o in d.get("options") or []]
+    return [o | {"falls_back_on": falls_back_on(o["name"], d, unsafe)} for o in out]
+
+
+def falls_back_on(name: str, decision: Row, unsafe: Row) -> str | None:
+    """The unsafe option that a safe one can end in, when what follows it fails: it has no price without Seer either."""
+    if name in unsafe:
+        return None
+    while then := (decision["estimates"].get(name) or {}).get("otherwise"):
+        if then in unsafe:
+            return str(then)
+        name = then
+    return None
 
 
 def says_option(o: Row, money: str) -> str:
     """What one option would cost, in a line."""
     e = o.get("estimate")
+    if why := " ".join(f"{x['title']}. {x['why']}." for x in o.get("unsafe") or []):
+        return f"not safe now: {why} Whoever does it all the same says why"
+    if then := o.get("falls_back_on"):
+        return f"no price now: when it fails, what follows isn't safe: {then}"
     if not e:
         return "no estimate"
     works = "always works" if e["works"] == 1 else f"works {e['works']:.0%} of the time, or else: {e['otherwise']}"
@@ -746,6 +764,8 @@ def says_option(o: Row, money: str) -> str:
 
 def went_by(step: Row, compared: Row | None, decided: str) -> list[Row]:
     """What a decision went by, to be kept with it: the loss and Seer's numbers change later."""
+    if decided in (step.get("unsafe") or {}):  # Dispatch keeps itself what made it unsafe, and no price goes with that
+        return []
     if not compared or compared.get("task_id") != step.get("id") or compared["result"].get("refused"):
         return []
     money = str((compared.get("worth") or {}).get("money") or "")
@@ -767,11 +787,15 @@ def _options(step: Row | None, compared: Row | None) -> list[RenderableType]:
     money = str((((step or {}).get("decision") or {}).get("worth") or {}).get("money") or "")
     said = compared["result"]["says"] if compared else "Seer hasn't compared these, so there are no totals."
     out: list[RenderableType] = [Text(""), heading("What each would cost"), Text(said)]
+    if not ((step or {}).get("decision") or {}).get("estimates"):
+        out = [Text(""), heading("Not safe now")]
     for o in rows:  # its name on a line of its own: a phone is narrow
-        e = o.get("estimate") or {}
-        out += [Text(str(o["name"]), style=f"bold {INK}"), Text(f"  {says_option(o, money)}")]
-        out += [Text(f"  needs {', '.join(e['needs'])}", style=DIM)] if e.get("needs") else []
+        held = bool(o.get("unsafe") or o.get("falls_back_on"))
+        e = {} if held else o.get("estimate") or {}
+        out += [Text(str(o["name"]), style=f"bold {INK}")]
         out += [Text(f"  {e['risk']}", style=WARN)] if e.get("risk") else []
+        out += [Text(f"  {says_option(o, money)}", style=WARN if held else "")]
+        out += [Text(f"  needs {', '.join(e['needs'])}", style=DIM)] if e.get("needs") else []
     return out
 
 

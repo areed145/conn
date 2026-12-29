@@ -144,8 +144,11 @@ async def options(n: Neighbors, c: dict[str, Any], errors: dict[str, str]) -> di
     asks = any((t.get("decision") or {}).get("estimates") for t in c.get("tasks") or [])
     if not asks or not n.has("seer"):
         return None
+    unsafe = {o for t in c.get("tasks") or [] for o in t.get("unsafe") or {}}
     try:
-        return dict(await n.get("seer", f"/cases/{c['id']}/options"))
+        got = dict(await n.get("seer", f"/cases/{c['id']}/options"))
+        priced = {o["name"] for o in got["options"] if not o.get("unsafe")}
+        return None if unsafe & priced else got  # a Seer too old to know that, or an alarm that came between the two reads
     except NeighborError as e:
         if e.status != 404:
             errors["seer"] = str(e)
