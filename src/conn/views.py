@@ -239,12 +239,32 @@ async def live(n: Neighbors, entities: list[str], errors: dict[str, str]) -> lis
 ON_ITS_WAY = {"new", "pending", "running", "confirming"}
 
 
+def open_steps(c: dict[str, Any]) -> list[dict[str, Any]]:
+    """The steps a case is at now: several while teams work it side by side (areed145/relay#579)."""
+    return [t for t in c.get("tasks") or [] if t.get("state") in ("ready", "claimed")]
+
+
+async def yours(n: Neighbors, c: dict[str, Any], viewer: str) -> list[str]:
+    """Which of several open steps are ``viewer``'s: those they have, then those for a role of theirs. Dispatch says which.
+    With one step there is nothing to choose."""
+    now_open = open_steps(c)
+    if len(now_open) < 2 or not viewer:
+        return []
+    try:
+        work = {t["id"]: t for t in await n.get("dispatch", "/work", **{"for": viewer})}
+    except NeighborError:  # they can still pick one
+        return []
+    return sorted((t["id"] for t in now_open if t["id"] in work), key=lambda i: work[i].get("assignee") != viewer)
+
+
 def _asked(c: dict[str, Any]) -> dict[str, Any] | None:
     """The command that the open step of a case asked Helm for, while nobody knows yet what comes of it. While the case is in
     triage it is the one that accepting asks for, and its state is ``triage``: that step's own, or the next one's."""
-    task = next((t for t in c.get("tasks") or [] if t.get("state") in ("ready", "claimed")), None)
-    if task is None:
+    now_open = open_steps(c)
+    if not now_open:
         return None
+    waits = (t for t in now_open if (t.get("command") or {}).get("state") in ON_ITS_WAY)  # one of several teams' can be the one
+    task = next(waits, now_open[0])
     k, state = task.get("command") or {}, None
     if c.get("triage") == "pending":
         steps = c.get("steps") or []
@@ -272,6 +292,7 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     the first things it is about, what earlier cases taught (``lessons``), what each option would cost where a person decides
     (``options``), the ``queues`` somebody holds and the ``people``
     besides ``viewer`` who are on call or next, for handing a step on,
+    which of several open steps are ``yours``,
     where there is a Helm the ``things`` it is about, by name, to ask for a command on, the command its step ``asked`` Helm for
     while nobody knows what comes of it, who said that they are there (``visits``), the lesson that Seer
     drafted from it once it is over and that nobody has accepted or
@@ -301,8 +322,8 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
 
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
     asked = _asked(c)
-    timeline, state, quiet, (on, could, there), (looked, drafted, pages), (learned, called, costs) = await asyncio.gather(
-        told(), live(n, c.get("entities") or [], errors), quiet_sites(n),
+    timeline, state, (quiet, own), (on, could, there), (looked, drafted, pages), (learned, called, costs) = await asyncio.gather(
+        told(), live(n, c.get("entities") or [], errors), asyncio.gather(quiet_sites(n), yours(n, c, viewer)),
         asyncio.gather(held(), rest(), at_case(n, case_id, errors)),
         asyncio.gather(investigation(n, case_id, errors), lesson_draft(n, c, errors),
                        known(n, (c.get("entities") or [])[:3], errors)),  # a flood has dozens
@@ -317,7 +338,7 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
         no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "says": standing(c), "reading": measured(c), "timeline": timeline, "state": state,
             "visits": there, "no_news": no_news, "investigation": looked, "known": pages, "lessons": learned,
-            "lesson_draft": drafted, "options": costs,
+            "lesson_draft": drafted, "options": costs, "yours": own,
             "queues": roles, "people": people, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
             "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
 

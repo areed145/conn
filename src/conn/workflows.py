@@ -121,13 +121,22 @@ def gone(p: Row) -> list[str]:
     return [title_of(s) for s in p["steps"] if s["name"] not in now]
 
 
-def filled(p: Row, was: Row | None, title: str, who: str, sla: str, late: str) -> Row:
+def branch_at(steps: list[Row], at: int) -> str:
+    """The branch of a new step at a place: that of the step before it, when it stands among teams that work side by side. Without
+    one it would part them."""
+    inside = 0 < at < len(steps) and steps[at].get("branch")
+    return str(steps[at - 1].get("branch") or "") if inside else ""
+
+
+def filled(p: Row, was: Row | None, title: str, who: str, sla: str, late: str, at: int = 0) -> Row:
     """The step as the form has it. What the form doesn't show stays, such as the step's own form. ``who`` is ``role:ops``."""
     out = {k: v for k, v in (was or {}).items() if k not in (*WHO, "sla", "escalate_to")}
     if was is None or title != title_of(was):
         out["title"] = title
     kind, _, name = who.partition(":")
     out |= {k: v for k, v in ((kind, name), ("sla", sla), ("escalate_to", late)) if k and v}
+    if was is None and (branch := branch_at(steps_of(p), at)):
+        out["branch"] = branch
     if was is None:  # a name of its own, which no step here has had
         rows = [*p["steps"], *steps_of(p), *((p.get("changed") or {}).get("site_steps") or [])]
         taken, n = {s["name"] for s in rows}, 1
@@ -149,6 +158,7 @@ def step_says(p: Row, i: int, mark: str = "") -> Text:
     s = steps_of(p)[i]
     out = Text.assemble((f"{i + 1} · {title_of(s)}", f"bold {INK}"), (f"  {mark}", WARN) if mark else "")
     facts = [who_says(p, s, i), time_says(p, s)]
+    facts += [f"at the same time as others, in “{spoken(s['branch'])}”"] if s.get("branch") else []
     facts += ["fills in a form"] if s.get("form") else []
     facts += ["says what they decided"] if s.get("decision") else []
     facts += [f"asks Helm for {k.get('action')}"] if (k := s.get("command")) else []
@@ -513,7 +523,7 @@ class StepForm(Paper["tuple[str, str] | None"]):
         if self.lost or not title:
             return self.why(self.lost or "What is to be done?")
         self.hold("saving")
-        self._save(filled(self.p, self.was, title, who, sla, late))
+        self._save(filled(self.p, self.was, title, who, sla, late, self.i))
 
     @work(group="save")
     async def _save(self, step: Row) -> None:

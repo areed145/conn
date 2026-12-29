@@ -449,9 +449,10 @@ def _errors(errors: dict[str, str]) -> list[RenderableType]:
     return [Text(""), *(Text(f"{k}: {v}", style=BAD) for k, v in errors.items())] if errors else []
 
 
-def step(c: Row) -> Row | None:
-    """The step a case is on."""
-    return next((t for t in c.get("tasks") or [] if t.get("state") not in ("done", "cancelled")), None)
+def steps_now(c: Row, yours: list[str] | None = None) -> list[Row]:
+    """The steps a case is on, the viewer's first: several while teams work it side by side."""
+    now, mine = [t for t in c.get("tasks") or [] if t.get("state") not in ("done", "cancelled")], yours or []
+    return sorted(now, key=lambda t: mine.index(t["id"]) if t.get("id") in mine else len(mine))
 
 
 VERDICTS = {"validated": ("supported", GOOD), "invalidated": ("ruled out", DIM), "inconclusive": ("possible", WARN)}
@@ -502,7 +503,7 @@ def _there(t: Row | None, state: str) -> list[Text]:
 def case_view(v: Row) -> RenderableType:
     c = v["case"]
     d = c.get("data") or {}
-    now = step(c)
+    now = steps_now(c, v.get("yours"))
     out: list[RenderableType] = [Text(str(c.get("title")), style=f"bold {INK}")]
     if v.get("no_news"):
         quiet = v["no_news"]
@@ -517,8 +518,7 @@ def case_view(v: Row) -> RenderableType:
         by, why = f" by {x['by']}" if x.get("by") else "", f": {x['why']}" if x.get("why") else ""
         out.append(Text(f"{x.get('name') or x['id']} was retired in Lattice {clock(x.get('at'))}{by}{why}", style=WARN))
     out += [Text(x, style=WARN) for x in [*how_far_back(c.get("recovery")), *_closed_with_it_on(c)]]
-    if now and now.get("mark"):
-        out.append(Text(str(now["mark"]), style=WARN))
+    out += [Text(str(t["mark"]), style=WARN) for t in now if t.get("mark")]
     if v.get("asked"):
         out.append(Text(says_asked(v["asked"]), style=WARN))
     if v.get("reading"):
@@ -537,7 +537,7 @@ def case_view(v: Row) -> RenderableType:
         out += [Text(""), grid(*facts)]
     before = _learned(v.get("lessons") or [])  # to act on while it is open; after that, what this one taught comes first
     out += before if c.get("state") == "open" else [*_looked_back(c), *_drafted(v.get("lesson_draft")), *before]
-    out += _options(now, v.get("options"))
+    out += _options(next((t for t in now if options_of(t, v.get("options"))), None), v.get("options"))
     out += _steps(c)
     about: list[tuple[str, RenderableType]] = [
         ("state", Text(str(v.get("says") or c.get("state")), style=WARN if c.get("triage") == "pending" else "")),
@@ -548,8 +548,9 @@ def case_view(v: Row) -> RenderableType:
     ]
     if c.get("outcome"):
         about.insert(1, ("outcome", str(c["outcome"])))
-    if now:
-        about.insert(1, ("step", Text.assemble((str(now.get("title")), INK), (f"  {holder(now)}  ", DIM), due(now.get("due")))))
+    for i, t in enumerate(now):
+        whose = Text.assemble((str(t.get("title")), INK), (f"  {holder(t)}  ", DIM), due(t.get("due")))
+        about.insert(1 + i, ("step" if not i else "and", whose))
     if c.get("area"):
         about.append(("area", says_area(c["area"])))
     if c.get("loss"):
@@ -664,7 +665,9 @@ def _steps(c: Row) -> list[RenderableType]:
     rows = Table.grid(padding=(0, 1))
     rows.add_column(no_wrap=True)
     rows.add_column(overflow="fold")
-    for s in steps:
+    for i, s in enumerate(steps):
+        if s.get("branch") and (not i or not steps[i - 1].get("branch")):
+            rows.add_row("", dim("At the same time:"))
         t = latest.get(s.get("name")) or {}
         title = str(s.get("title") or str(s.get("name")).replace("_", " ").replace("-", " ").capitalize())
         when = clock(t.get("updated"))
@@ -684,7 +687,8 @@ def _steps(c: Row) -> list[RenderableType]:
             mark, says, style = Text("›", style=f"bold {ACCENT}"), f"now, {holder(t)}", f"bold {INK}"
         else:
             mark, says, style = Text("·", style=DIM), "", INK if c.get("state") == "open" else DIM
-        rows.add_row(mark, Text.assemble((title, style), (f"  {says}" if says else "", DIM)))
+        inside = "  " if s.get("branch") else ""
+        rows.add_row(mark, Text.assemble(inside, (title, style), (f"  {says}" if says else "", DIM)))
     return [*out, rows]
 
 

@@ -134,7 +134,7 @@
   .cause { padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; } .cause.out { color: var(--muted); }
   .many summary { padding: 0; } .many summary b { color: var(--fg); } .many summary .meta { margin-top: 6px; } .many a.case { background: none; border: 0; box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; margin: 0; padding: 10px 0; }
   .many[open] summary { margin-bottom: 10px; } .seer summary { cursor: pointer; padding: 10px 0; color: var(--muted); }
-  ol.steps li.now { font-weight: 600; }
+  .steps li.now { font-weight: 600; } ul.steps { margin: 4px 0 0; padding-left: 18px; list-style: disc; } ul.steps li { padding: 3px 0; } .steps li.done, .steps li.sent, .steps li.not-done { color: var(--muted); }
   .over { position: fixed; inset: 0; z-index: 2; display: grid; align-items: end; background: rgba(0,0,0,.45); }
   .sheet { background: var(--bg); border-radius: 18px 18px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); width: 100%; max-width: 640px;
            margin: 0 auto; max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; } .sheet textarea, .sheet input { font-size: 16px; } .sheet h2 { font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--fg); margin: 0 0 4px; }
@@ -347,8 +347,26 @@ function steps(c) {
   // What Helm did can clear the alarm, which closes the case before Dispatch heard that it worked.
   const cameOf = t => ({confirmed: "done", succeeded: "done", running: "sent", confirming: "sent"})[(t.command || {}).state] || "not done";
   const says = s => { const t = latest.get(s.name); return !t ? "" : t.state === "done" ? "done" : t.state === "cancelled" ? cameOf(t) : "now"; };
-  return `<h2>Steps</h2><div class="card">${c.about ? `<p><span class="label">Aim</span>${esc(c.about)}</p>` : ""}<ol class="steps">${c.steps.map(s =>
-    `<li class="${says(s).replace(" ", "-")}">${esc(titleOf(s))}${says(s) ? ` <span class="chip ${says(s) === "now" ? "normal" : ""}">${says(s)}</span>` : ""}</li>`).join("")}</ol></div>`;
+  const line = s => `<li class="${says(s).replace(" ", "-")}">${esc(titleOf(s))}${says(s) ? ` <span class="chip ${says(s) === "now" ? "normal" : ""}">${says(s)}</span>` : ""}</li>`;
+  const parts = c.steps.reduce((out, s) => { const last = out[out.length - 1]; if (s.branch && last && last[0].branch) last.push(s); else out.push([s]); return out; }, []);
+  return `<h2>Steps</h2><div class="card">${c.about ? `<p><span class="label">Aim</span>${esc(c.about)}</p>` : ""}<ol class="steps">${parts.map(some =>
+    some[0].branch ? `<li>At the same time<ul class="steps">${some.map(line).join("")}</ul></li>` : line(some[0])).join("")}</ol></div>`;
+}
+/* Several teams at work on the case at once: each one's step, to tap for its buttons. */
+const picked = {};  // the step somebody chose on a case, while this page is open
+function openSteps(c) { return (c.tasks || []).filter(t => !["done", "cancelled"].includes(t.state)); }
+function stepOf(c, yours) {
+  const all = openSteps(c), by = id => all.find(t => t.id === id);
+  return by(picked[c.id]) || by((yours || [])[0]) || all[0];
+}
+function teams(c, step, yours, viewer) {
+  const all = openSteps(c);
+  if (all.length < 2) return "";
+  const who = t => t.assignee ? (t.assignee === viewer ? "You have it" : `${t.assignee} has it`) : `${(yours || []).includes(t.id) ? "For your role" : "Waits for"}: ${t.queue}`;
+  return `<h2>${all.length} teams at work</h2><div class="card teams" role="group" aria-label="Whose step the buttons are for">${all.map(t =>
+    `<button type="button" class="option${t.id === step.id ? " best" : ""}" data-step="${esc(t.id)}" aria-pressed="${t.id === step.id}"><span class="top"><b>${esc(t.title)}</b></span>
+      <span class="label">${esc(who(t))}${t.due ? `, <span${new Date(t.due) < new Date() ? ` class="overdue"` : ""}>due ${when(t.due)}</span>` : ""}</span></button>`).join("")}
+    <p class="label">The case goes on when all of them are done.</p></div>`;
 }
 /* What was decided on the case, by whom and why, with what it rests on. */
 function decided(c) {
@@ -522,7 +540,8 @@ async function caseView(id) {
                  ["Respond within", mins(d.respond_within_s)], ["Area", c.area && saysArea(c.area)]].filter(([, x]) => x);
   const away = !!c.copied && c.copied.reachable === false;  // Dispatch takes no answer to it until its site can be reached
   const up = open && pending && !away && !!tapped && tapped.hash === location.hash;  // come from its notification: the answers over the case
-  const step = (c.tasks || []).find(t => !["done", "cancelled"].includes(t.state));
+  const step = stepOf(c, v.yours), several = openSteps(c).length > 1;
+  const asked = v.asked && step && v.asked.task_id === step.id ? v.asked : null;  // another team's step can be the one that asked
   // Who has the step now: a note to hand it on is for this moment, and isn't put back once it changed hands.
   const now = step ? esc([step.id, step.state, step.assignee, step.queue, step.offer && step.offer.handover_id].map(x => x || "-").join(" ")) : "";
   main.innerHTML = `<h1>${esc(c.title)}</h1>
@@ -535,7 +554,7 @@ async function caseView(id) {
     ${backCard(c, away)}
     ${closedWithItOn(c)}
     ${retired(c.retired)}
-    ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
+    ${open ? openSteps(c).filter(t => t.mark).map(t => `<div class="card"><p class="err">${several ? `${esc(t.title)}: ` : ""}${esc(t.mark)}</p></div>`).join("") : ""}
     ${v.reading ? `<div class="card"><p id="reading">${measured(v.reading)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
     ${open ? (up ? "" : askedFor(v.asked)) + learned(v.lessons) : ""}
@@ -550,10 +569,11 @@ async function caseView(id) {
           ${v.others.map(x => `<option value="${esc(x.id)}">${esc(x.title)}, ${when(x.opened)}</option>`).join("")}</select>
         <div class="actions"><button class="primary wide" id="send-merge">Merge</button></div>` : `<p class="meta">${v.others ? "No other case is open." : "The other cases couldn't be read. Try again in a moment."}</p>`}</div>
         ${up ? `<div class="actions"><button class="wide" id="see">See the case first</button></div>` : ""}</div></div>` : ""}
+    ${open && !pending && !away ? teams(c, step, v.yours, v.viewer) : ""}
     ${open && !pending && step && step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
     ${open && !pending && !away ? optionsCard(step, v.options) : ""}
-    ${open && !pending && !away && step ? `<div class="actions"><button class="${v.asked ? "" : "primary "}wide" id="done">${v.asked ? "I did it by hand" : `Done: ${esc(step.title)}`}</button>
+    ${open && !pending && !away && step ? `<div class="actions">${several && v.viewer && !step.assignee ? `<button class="wide" id="take">I'm on it: ${esc(step.title)}</button>` : ""}<button class="${asked ? "" : "primary "}wide" id="done">${asked ? "I did it by hand" : `Done: ${esc(step.title)}`}</button>
         ${step.offer || (v.viewer && step.assignee && step.assignee !== v.viewer) ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button>
         ${step.decision ? "" : `<button class="wide" id="say">Say what you decided</button>`}</div>
@@ -582,6 +602,8 @@ async function caseView(id) {
     ["class", "role", "aria-modal", "aria-label"].forEach(a => answer.firstElementChild.removeAttribute(a));
     document.getElementById("gist").remove(); document.getElementById("see").parentElement.remove();
   };
+  document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { picked[c.id] = b.dataset.step; route(); });
+  on("take", () => act("claim_task", step.id));
   wireLookBack(c); wireDrafted(v.lesson_draft); wireAside(c); wireNoteForm(c.id); if (v.visits) wireOut();
   if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
   on("accept", () => act("accept_case", c.id));

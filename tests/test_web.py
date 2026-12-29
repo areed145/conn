@@ -222,6 +222,13 @@ def test_a_case_shows_every_step_and_which_one_it_is_at() -> None:
     script += "...['confirmed', 'confirming', 'rejected', null].map(gone)]))"
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30)
     shown, older, *gone = json.loads(out.stdout)
+    two = [{"name": "look", "title": "LOOK"}, {"name": "a", "title": "A", "branch": "x"},
+           {"name": "b", "title": "B", "branch": "y"}, {"name": "c", "title": "C"}]  # fmt: skip
+    script = f"const esc = String, titleOf = s => s.title;\n{found.group()}\n"
+    script += f"console.log(steps({{steps: {json.dumps(two)}, tasks: []}}))"
+    together = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
+    inside = '<li>At the same time<ul class="steps"><li class="">A</li><li class="">B</li></ul></li>'  # areed145/relay#579
+    assert f'<li class="">LOOK</li>{inside}<li class="">C</li>' in together
     # the case closed on the step: because what it asked Helm for worked, or before anything came of it
     assert [re.search("HEAT <[^>]*>([^<]*)", x)[1] for x in gone] == ["done", "sent", "not done", "not done"]  # type: ignore[index]
     assert [re.sub("<[^>]*>", "", x) for x in re.findall("<li.*?</li>", shown)] == ["TRIAGE done", "HEAT now", "CONSTRUCTOR"]

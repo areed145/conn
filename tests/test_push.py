@@ -18,6 +18,7 @@ from conn.settings import Config
 NODE = shutil.which("node")
 STATIC = Path(conn.__file__).parent / "static"
 PHONE = (STATIC / "mobile.html").read_text()
+TEAMS = PHONE[PHONE.index("const picked = ") : PHONE.index("/* What was decided on the case")]  # whose step the buttons are for
 needs_node = pytest.mark.skipif(NODE is None, reason="needs node")
 
 # as much of a browser as the two scripts use
@@ -421,7 +422,8 @@ def test_a_way_from_before_addresses_were_noted_is_known_and_the_current_ones_se
 
 def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = "") -> Any:
     """The case page at #/case/7, as far as its HTML and the answers over it go."""
-    script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
+    script = TEAMS
+    script += PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
     script += "".join((STATIC / name).read_text() for name in ("aside.js", "visits.js", "notes.js"))
     route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
     fakes = f"""
@@ -432,7 +434,7 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
         parentElement: {{remove() {{}}}}, remove() {{ removed.push(id); }},
         removeAttribute() {{ this.className = ""; }}, click() {{ this.onclick(); }}}};
       const document = {{getElementById: id => main.innerHTML.includes(`id="${{id}}"`) ? el(id) : null,
-        querySelector: () => over}};
+        querySelector: () => over, querySelectorAll: () => []}};
       const esc = x => String(x ?? ""), when = esc, mins = esc, toast = () => {{}}, act = (...a) => acts.push(a);
       const projectsFirst = () => null;
       const priority = () => "", steps = priority, stepForm = priority, retired = priority;
@@ -449,6 +451,35 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
 
 
 HERE = '{hash: "#/case/7", how: "open"}'
+
+
+@needs_node
+def test_each_of_several_teams_finds_its_own_step_on_the_case() -> None:
+    """areed145/relay#579: the buttons are for the viewer's step, and a tap on another one moves them there."""
+    tow = {"id": "t1", "title": "Count the vehicles", "queue": "tow", "state": "ready", "mark": "Nobody came"}
+    power = {"id": "t2", "title": "Try the standby", "queue": "techops", "state": "ready"}
+    then = f"""
+      const seen = html => [html.match(/aria-pressed="true"[^]*?<b>(.*?)</)?.[1],
+        html.includes('id="take"'), html.includes("teams at work")];
+      const tasks = {json.dumps([tow, power])}, got = [], tap = {{dataset: {{step: "t1"}}}};
+      document.querySelectorAll = q => q === "[data-step]" ? [tap] : [];
+      const show = async (yours, viewer, some = tasks) => {{
+        api = async () => ({{viewer, yours, case: {{id: "7", title: "Storm", state: "open", triage: "accepted", tasks: some}}}});
+        await caseView("7"); got.push(seen(main.innerHTML)); }};
+      await show([], "pat"); await show(["t2"], "ray"); await show(["t2"], null);
+      await show(["t2"], "ray", [tasks[0], {{...tasks[1], assignee: "ray"}}]);
+      const all = main.innerHTML; globalThis.asksFor = () => false;
+      await show(["t2"], "ray", [tasks[1]]);
+      await show(["t2"], "ray"); els.take.click(); els.done.onclick();
+      tap.onclick(); await 0; await caseView("7"); got.push(seen(main.innerHTML)); els.take.click();
+      return [got, all.includes("You have it"), all.includes("Count the vehicles: Nobody came"), acts.map(a => a.slice(0, 2))];
+    """
+    got, have, mark, acts = case_page("null", "accepted", then)
+    count, standby = "Count the vehicles", "Try the standby"
+    assert got == [[count, True, True], [standby, True, True], [standby, False, True], [standby, False, True],
+                   [None, False, False], [standby, True, True], [count, True, True]]  # fmt: skip
+    assert have and mark
+    assert acts == [["claim_task", "t2"], ["complete_task", "t2"], ["claim_task", "t1"]]
 
 
 @needs_node
@@ -510,7 +541,7 @@ def test_a_page_that_loads_late_isnt_drawn_over_the_case_opened_since(left: str)
 
 def answering(steps: str) -> Any:
     """The page's own case, command and handover pages, with act() and what it keeps, as far as boxes to type in go."""
-    script = PHONE[PHONE.index("const TYPED") : PHONE.index("function values(")]
+    script = TEAMS + PHONE[PHONE.index("const TYPED") : PHONE.index("function values(")]
     script += PHONE[PHONE.index("async function handoverView(") : PHONE.index("/* The way to the other pieces")]
     script += PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
     script += PHONE[PHONE.index("const typing =") : PHONE.index("setInterval(")]

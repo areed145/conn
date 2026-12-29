@@ -80,6 +80,23 @@ def test_a_step_keeps_what_the_form_does_not_show() -> None:
     assert F.filled(HOUSE, None, "Tell", "person:sam", "", "") == {"title": "Tell", "person": "sam", "name": "tell-2"}
 
 
+@needs_node
+def test_a_new_step_among_teams_side_by_side_joins_the_one_before_it() -> None:
+    """areed145/relay#579: without a branch it would part them, and Dispatch would wait for one team before it asks the other."""
+    steps = [LOOK, FIX | {"branch": "heat"}, TELL | {"branch": "owner"}, {"name": "close"}]
+    p = HOUSE | {"steps": steps}
+    want = ["", "", "heat", "", ""]  # after the last of them, a step waits for all
+    assert [F.branch_at(steps, i) for i in range(5)] == want
+    assert js(f"[0, 1, 2, 3, 4].map(i => branchAt({json.dumps(steps)}, i))") == want
+    assert F.filled(p, None, "Tell", "", "", "", 2)["branch"] == "heat"
+    assert "branch" not in F.filled(p, None, "Tell", "", "", "", 3)
+    assert F.filled(p, steps[1], "Fix it", "role:ops", "", "", 1)["branch"] == "heat"
+    assert "at the same time as others, in “Heat”" in F.step_says(p, 1).plain
+    assert "at the same time" not in F.step_says(p, 3).plain
+    assert "at the same time as others, in “Heat”" in js(
+        f"(processLink => stepCard({json.dumps(p)}, {json.dumps(steps[1])}, 1, ''))(() => '')")
+
+
 # -- on the screen --
 class Dispatch:
     """A Dispatch that keeps one workflow's draft as the real one does."""

@@ -77,10 +77,13 @@ function notDone(p, k) {
   const to = draftSteps(p).find(s => s.name === k.otherwise);
   return `Refused, or not seen to work: ${k.otherwise ? `goes to ${to ? titleOf(to) : k.otherwise}` : "a person does it by hand"}`;
 }
+/* The branch of a new step at a place: that of the step before it, when it stands among teams that work side by side. Without one it
+   would part them. */
+const branchAt = (steps, at) => at > 0 && at < steps.length && steps[at].branch ? steps[at - 1].branch || "" : "";
 function stepCard(p, s, i, fresh) {
   const late = lateSays(p, s), m = seerOf(p.name, s), marks = Object.keys(ASKED).filter(k => stepMark(m, k));
   return `<a class="case card step" href="${processLink(p.name, "/" + i)}"><p class="top"><b>${i + 1} · ${esc(titleOf(s))}</b>${fresh ? `<span class="chip normal">${fresh}</span>` : ""}</p>
-    <p class="meta"><span>${esc(whoSays(p, s, i))}</span><span>${esc(timeSays(p, s))}</span>${s.form ? "<span>fills in a form</span>" : ""}${s.decision ? "<span>says what they decided</span>" : ""}${s.command ? `<span>asks Helm for ${esc(s.command.action)}</span>` : ""}</p>
+    <p class="meta"><span>${esc(whoSays(p, s, i))}</span><span>${esc(timeSays(p, s))}</span>${s.branch ? `<span>at the same time as others, in “${esc(spoken(s.branch))}”</span>` : ""}${s.form ? "<span>fills in a form</span>" : ""}${s.decision ? "<span>says what they decided</span>" : ""}${s.command ? `<span>asks Helm for ${esc(s.command.action)}</span>` : ""}</p>
     ${late ? `<p class="late">${esc(late)}</p>` : ""}${s.command ? `<p class="late">${esc(notDone(p, s.command))}</p>` : ""}${marks.map(k => `<p class="meta"><span>${ASKED[k]}</span>${stepMark(m, k)}</p>`).join("")}</a>`;
 }
 
@@ -208,6 +211,7 @@ async function stepView(name, at, place) {
     if (kind) out[kind] = rest.join(":");
     if (el("sla").value) out.sla = el("sla").value;
     if (el("late").value) out.escalate_to = el("late").value;
+    if (making && branchAt(steps, i)) out.branch = branchAt(steps, i);
     if (making) {  // a name of its own, which no step here has had
       const taken = [...p.steps, ...steps, ...((p.changed || {}).site_steps || [])].map(x => x.name);
       let n = 1; while (taken.includes(idOf(title, n))) n++;
