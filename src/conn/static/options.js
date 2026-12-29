@@ -2,9 +2,11 @@
    whose esc and unfolded it uses. The site wrote the estimates on the step in Dispatch, and Seer worked out the comparison: nothing is
    worked out here. Without Seer the estimates still show, with no totals. */
 
-const inMoney = (x, unit) => { const n = Number(Number(x).toPrecision(3)), says = Math.abs(n) >= 100 || Number.isInteger(n) ? Math.round(n).toLocaleString("en-US") : String(n);
+/* As the console and Seer round, a half to the even digit, so one card never has two numbers for one sum. */
+const digits = (x, n) => Number(new Intl.NumberFormat("en-US", {maximumSignificantDigits: n, roundingMode: "halfEven", useGrouping: false}).format(x));
+const inMoney = (x, unit) => { const n = digits(Number(x), 3), says = Math.abs(n) >= 100 || Number.isInteger(n) ? Math.round(n).toLocaleString("en-US") : String(n);
   return [...(unit || "")].length === 1 ? `${unit}${says}` : `${says} ${unit || ""}`.trim(); };
-const inTime = h => h < 1.5 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Number(h.toPrecision(2))} h` : `${Number((h / 24).toPrecision(2))} days`;
+const inTime = h => h < 1.5 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${digits(h, 2)} h` : `${digits(h / 24, 2)} days`;
 const oftenSays = p => p === 1 ? "always works" : `works ${Math.round(p * 100)}% of the time`;
 
 /* The options of a step, as Seer compared them, or as Dispatch has them. None when no option has an estimate. */
@@ -12,7 +14,7 @@ function optionsOf(step, compared) {
   const d = (step || {}).decision || {};
   if (!d.estimates) return [];
   if (compared && compared.task_id === step.id) return compared.options;
-  return (d.options || []).map(name => ({name, estimate: d.estimates[name] || null, opens: (d.opens || {})[name] || null}));
+  return (d.options || []).map(name => ({name, estimate: d.estimates[name] || null, opens: (d.opens || {})[name] || (d.opens || {})["*"] || null}));
 }
 function optionsCard(step, compared) {
   const rows = optionsOf(step, compared);
@@ -32,7 +34,7 @@ function optionsCard(step, compared) {
   };
   const inputs = rows.filter(o => o.estimate).map(o => { const e = o.estimate, between = e.at_least || e.at_most ? ` (${esc(e.at_least || e.takes)} to ${esc(e.at_most || e.takes)})` : "";
     return `<li>${esc(o.name)}: ${esc(e.takes)}${between}, ${money(e.costs)}, ${oftenSays(e.works)}</li>`; }).join("");
-  const losing = c && c.losing ? `${esc(c.losing.value.toLocaleString("en-US"))} ${esc(c.losing.unit)} ${c.losing_said_by === "site" ? "is what the site expects to lose. The case says less so far." : "is being lost now."}` : c ? "The case doesn't say what is being lost." : "";
+  const losing = c && c.losing ? `${esc(c.losing.value.toLocaleString("en-US"))} ${esc(c.losing.unit)} ${c.losing_said_by === "site" ? "is what the site expects a case like this to lose. Its own alarms don't say as much yet." : "is being lost now."}` : c ? "The case doesn't say what is being lost." : "";
   return `<h2>What each would cost</h2><div class="card options">${c ? `<p>${esc(c.result.says)}</p>` : `<p class="err">Seer hasn't compared these, so there are no totals.</p>`}${rows.map(one).join("")}
     <details id="worked-out" ${unfolded.has("worked-out") ? "open" : ""}><summary>How this was worked out</summary>
       <p>${losing} One ${esc(worth.unit)} lost for ${esc(worth.every)} is worth ${money(worth.value)}.</p><ul class="facts">${inputs}</ul>

@@ -872,8 +872,9 @@ class ConnConsole(Picking[None]):
         """Ask what was decided with what each option would cost in view, and keep that with the decision. Without an answer the
         site's own estimates stand alone: nobody waits for Seer to decide."""
         compared = None
-        with contextlib.suppress(Unreachable):
-            compared = (await self.server.get(f"/api/case/{row['case_id']}")).get("options")
+        with contextlib.suppress(Unreachable, TimeoutError):
+            async with asyncio.timeout(2):
+                compared = (await self.server.get(f"/api/case/{row['case_id']}")).get("options")
         if len(self.screen_stack) > 1 or self.tab != panel:  # they went on to something else meanwhile
             return
         self._ask_about(action, row, compared)

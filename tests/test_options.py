@@ -129,6 +129,13 @@ def test_the_phone_does_without_seer_and_without_estimates() -> None:
 
 
 @needs_node
+def test_the_phone_and_the_console_round_the_same_way() -> None:
+    money, hours = [0, 12.34, 1125, 1135, 2918.33, 180_000.4], [0.75, 2.558, 4.25, 60, 100]
+    got = run(f"return [{money}.map(x => inMoney(x, '$')), {hours}.map(inTime)]")
+    assert got == [[C.in_money(x, "$") for x in money], [C.in_time(h) for h in hours]]
+
+
+@needs_node
 def test_the_phone_and_the_console_keep_the_same_words() -> None:
     for decided, by in ((SEND, "case"), (START, "case"), ("Pray", "site")):
         seen = COMPARED | {"losing_said_by": by}
