@@ -345,6 +345,11 @@ def test_an_owner_always_hears_who_is_made_up(practice: TestClient, fake: Fake) 
     assert set(fake.auth) == {"Bearer nora-t"}
 
 
+def test_what_somebody_made_up_asks_leaves_the_projects_of_others_alone(practice: TestClient, fake: Fake) -> None:
+    practice.get("/api/visits?project=home", headers=NORA)
+    assert not [path for _, _, path, _ in fake.calls if path == "/api/projects"]
+
+
 def test_somebody_made_up_reaches_no_owner_that_cant_tell(practice: TestClient, fake: Fake) -> None:
     fields = {"question": "why", "text": "x", "version": 1, "alarm": {}, "change": {}, "reach": {}, "take": True, "value": 1,
               "channel": "a", "address": "b", "test": "t", "statement": "s"}
