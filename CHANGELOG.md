@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - What each way to respond would cost, side by side, where a person decides (areed145/relay#635): the total, what it is made of, the range, how long until it is over,
   how often it works, what it needs, and how all that was worked out. A tap on one picks it, and the numbers are kept with the decision. On the phone's case page and
   in the terminal console. `GET /api/case/{id}` has `options`. It needs a Dispatch whose steps have `estimates`, and a Seer that compares them for the totals.
+- The limits that drawings and other documents give show on the phone beside Sigint's own (#272), linked from the Alarms page. A person takes one or turns it
+  down there. `GET /api/document-limits` and the action `answer_limit`. It needs a Sigint that has `GET /ops/document-limits`.
 - One project for all of Conn (#265): what a person picks on the phone's page, the web page, the map or in the terminal console shows on all of
   them, and stays. It is in the new settings page (`/m/#/settings`), and the project's name at the top of every page is a shortcut to it.
   An exercise is marked there. Until a person picks one, Conn shows its own site's project, as before.

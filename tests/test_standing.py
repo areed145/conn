@@ -234,7 +234,8 @@ def test_a_group_says_only_what_is_true_of_all() -> None:
     assert tanks(*((f"T-{i}", 100, f"Tank {i} is full") for i in range(1, 5))) == ["Tank is full"]
 
 
-PAGE = """
+PAGE = """const sayLimits = () => {};
+
 const at = {}, shown = [], esc = x => String(x ?? ""), errors = () => "";
 let scrollY = 0, answer;
 const scrollTo = (x, y) => { scrollY = y; };

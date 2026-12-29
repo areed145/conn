@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import __version__, alarm_saving, alarms, aside, processes, reach, site_map, views
+from . import __version__, alarm_saving, alarms, aside, document_limits, processes, reach, site_map, views
 from .actions import ACTIONS, act
 from .by_project import Projects
 from .live import Live
@@ -310,6 +310,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One handover from Dispatch, with who is looking at it."""
         h = await one(c.neighbors.as_person(who.token).get("dispatch", f"/handovers/{handover_id}"))
         return {"viewer": who.name or cfg.viewer, "handover": h}
+
+    @app.get("/api/document-limits")
+    async def in_documents(who: Looking, project: Project = None) -> dict[str, Any]:
+        """The limits that documents give, each beside Sigint's own, from Sigint. ``items`` is null when that has none to show."""
+        return await one(document_limits.listing(await c.asking(who.token, project)))
 
     @app.get("/api/aside")
     async def set_aside(who: Looking, project: Project = None) -> dict[str, Any]:
