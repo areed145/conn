@@ -14,6 +14,7 @@ labeled `conn`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | Actions on commands: ask for one, approve, reject, withdraw, pause | Built; used at the lake with real lights at both houses |
 | Questions to Seer, its drafts and what it found on a case | Built; without a model, Seer only lists lessons |
 | The phone's page, with alarms, processes, places and notifications | Built |
+| Who is out at a place, and who is where a case is | Built; off where a site keeps no visits |
 | Terminal console, in a shell and in the browser, and the web page | Built |
 | HTTP API, MCP server (`overview`, `panel`), CLI (`serve`, `mcp`, `overview`, `check`) | Built |
 | Live updates: Relay's tail redraws only the panels a message touches | Built |

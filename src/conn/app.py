@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import __version__, alarm_saving, alarms, aside, document_limits, processes, reach, site_map, views
+from . import __version__, alarm_saving, alarms, aside, document_limits, processes, reach, site_map, views, visits
 from .actions import ACTIONS, act
 from .by_project import Projects
 from .live import Live
@@ -320,6 +320,17 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def set_aside(who: Looking, project: Project = None) -> dict[str, Any]:
         """The shelved alarms and the repairs put off, from Dispatch. Each is null when that is too old to say."""
         return {"site": cfg.site} | await one(aside.listing(await c.asking(who.token, project)))
+
+    @app.get("/api/visits")
+    async def out(who: Looking, project: Project = None) -> dict[str, Any]:
+        """Who said that they are out at a place, and the sites that keep that, from Dispatch. Each is null when that is too old
+        to say."""
+        return {"viewer": who.name or cfg.viewer} | await one(visits.listing(await c.asking(who.token, project)))
+
+    @app.get("/api/visits/places")
+    async def visit_places(who: Looking, q: str, site: str) -> Any:
+        """The things in Lattice that fit ``q`` in the project of ``site``, to pick where somebody is going."""
+        return await asked(visits.places(c.neighbors.as_person(who.token), c.projects, q, site))
 
     @app.get("/api/reach")
     async def ways(who: Looking, viewer: str | None = None) -> Any:
