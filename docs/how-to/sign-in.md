@@ -43,8 +43,12 @@ comes with a token of their own:
 ```yaml
 http:
   callers:
-    - {name: nora, token: "${NORA_TOKEN}"}
+    - {name: nora, token: "${NORA_TOKEN}", exercises: [northfield]}
 ```
+
+`exercises` has the sites of the exercises they are made up for. Give it to everybody who isn't real: Conn then takes what they do to Dispatch and
+Helm only, always with their own token, and shows them nothing but who is out. Dispatch and Helm need the same entry, with the same `exercises`, and
+refuse them everything at any other site.
 
 What they send with `Authorization: Bearer <token>` is theirs, and they can't act as anybody else. On each owner marked `sign_in: true`
 here, make them a caller too, with the same token: Conn passes it on, and the owner decides what they may do. Give a name that no real
