@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An option that isn't safe now shows why in place of its price (areed145/relay#671), and is never marked as the one that costs least. The risk of any other option
+  comes before its costs. It needs a Dispatch whose tasks have `unsafe`; with a Seer that doesn't know that, nothing has a total while an option is unsafe.
 - What each way to respond would cost, side by side, where a person decides (areed145/relay#635): the total, what it is made of, the range, how long until it is over,
   how often it works, what it needs, and how all that was worked out. A tap on one picks it, and the numbers are kept with the decision. On the phone's case page and
   in the terminal console. `GET /api/case/{id}` has `options`. It needs a Dispatch whose steps have `estimates`, and a Seer that compares them for the totals.

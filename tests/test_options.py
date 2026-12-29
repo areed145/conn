@@ -75,7 +75,7 @@ def test_the_console_shows_them_side_by_side() -> None:
     says = shown(v)
     assert "What each would cost" in says and "costs least: about $2,920" in says
     assert f"about $2,920 ($750 to $6,900), over in about 2.6 h, works 60% of the time, or else: {SEND}" in says
-    assert "needs Gas It trips" in says and "Something else no estimate" in says
+    assert "It trips about $2,920" in says and "needs Gas" in says and "Something else no estimate" in says
     says = shown(v | {"options": None})
     assert "no totals" in says and "$900 to do, takes 4h, always works" in says
     assert "What each would cost" not in shown(v | {"case": conftest.FREEZER})
@@ -143,3 +143,71 @@ def test_the_phone_and_the_console_keep_the_same_words() -> None:
         assert said == went_by(STEP, seen, decided) and ("expected to be lost" in said[0]["text"]) == (by == "site")
     assert run("return [0, 2918.33, 12.34].map(x => inMoney(x, '$'))") == ["$0", "$2,920", "$12.3"]
     assert run("return [0, 0.75, 2.558, 60].map(inTime)") == ["1 min", "45 min", "2.6 h", "2.5 days"]
+
+
+# -- what isn't safe now (areed145/relay#671)
+GAS = {"alarm": "gas", "title": "SCS-GD: <gas>", "why": "A start can set it off", "case_id": "case_2"}
+UNSAFE = STEP | {"unsafe": {START: [GAS]}}
+UNPRICED: dict[str, Any] = COMPARED | {
+    "options": [COMPARED["options"][0] | NONE | {"cheapest": False, "unsafe": [GAS]}, COMPARED["options"][1] | {"cheapest": True},
+                COMPARED["options"][2]],
+    "result": COMPARED["result"] | {"says": f"Not {START} now: SCS-GD: <gas>. A start can set it off. {SEND} costs least."},
+}  # fmt: skip
+
+
+def test_a_seer_that_prices_what_isnt_safe_isnt_shown(cfg: Config, conn: Conn, fake: Fake) -> None:
+    c = TestClient(create_app(cfg, conn))
+    fake.cases, fake.options = [conftest.FREEZER | {"tasks": [UNSAFE]}], COMPARED
+    v = c.get("/api/case/case_9").json()
+    assert v["options"] is None and not v["errors"]
+    fake.options = UNPRICED
+    assert c.get("/api/case/case_9").json()["options"] == UNPRICED
+
+
+@pytest.mark.parametrize("compared", [None, UNPRICED])
+def test_the_console_says_why_in_place_of_a_price(compared: dict[str, Any] | None) -> None:
+    says = shown({"case": conftest.FREEZER | {"tasks": [UNSAFE]}, "options": compared})
+    own = says[says.rindex(START) : says.rindex(SEND)] if compared is None else says[says.index("cost") :]
+    assert "not safe now: SCS-GD: <gas>. A start can set it off." in own
+    assert "$0" not in says and "It trips" not in says
+
+
+def test_a_decision_against_it_keeps_what_was_not_safe() -> None:
+    for compared in (None, UNPRICED):
+        [kept] = went_by(UNSAFE, compared, START)
+        assert kept["kind"] == "safety" and kept["text"] == f"{START} was not safe then. SCS-GD: <gas>. A start can set it off."
+    assert went_by(UNSAFE, UNPRICED, SEND)[0]["kind"] == "comparison"
+
+
+@needs_node
+@pytest.mark.parametrize("compared", [None, UNPRICED])
+def test_the_phone_says_why_in_place_of_a_price(compared: dict[str, Any] | None) -> None:
+    html = run(f"return optionsCard({json.dumps(UNSAFE)}, {json.dumps(compared)})")
+    [first, second, _] = html.split('<button type="button" class="option')[1:]
+    assert "Not safe now" in first and "SCS-GD: &lt;gas&gt;. A start can set it off." in first and "<gas>" not in html
+    assert "$" not in first and "Costs least" not in first and "bar" not in first and "$0" not in html
+    assert ("Costs least" in second) == (compared is not None)
+    [kept] = run(f"return wentBy({json.dumps(UNSAFE)}, {json.dumps(compared)}, {json.dumps(START)})")
+    assert [kept] == went_by(UNSAFE, compared, START)
+
+
+@needs_node
+def test_a_risk_comes_before_the_price_is_explained() -> None:
+    html = run(f"return optionsCard({json.dumps(STEP)}, {json.dumps(COMPARED)})")
+    assert html.index("It trips") < html.index("Costs least")
+
+
+@needs_node
+def test_what_isnt_safe_shows_without_any_estimate() -> None:
+    step = UNSAFE | {"decision": {"options": [SEND, START]}}
+    html = run(f"return optionsCard({json.dumps(step)}, null)")
+    assert "Not safe now" in html and 'data-choose="1"' in html and "cost" not in html and SEND not in html
+    assert "not safe now" in shown({"case": conftest.FREEZER | {"tasks": [step]}, "options": None})
+
+
+@needs_node
+def test_what_falls_back_on_something_unsafe_shows_no_price() -> None:
+    options = [COMPARED["options"][0] | NONE | {"cheapest": False, "falls_back_on": SEND}, *COMPARED["options"][1:]]
+    html = run(f"return optionsCard({json.dumps(STEP)}, {json.dumps(COMPARED | {'options': options})})")
+    first = html.split('<button type="button" class="option')[1]
+    assert "no price now" in first and "$" not in first and f"safe now: {SEND}" in first

@@ -862,7 +862,7 @@ class ConnConsole(Picking[None]):
         if name == "write_retrospective":
             self._ask_back(action, panel, row)
             return
-        if name == "complete_task" and (row.get("decision") or {}).get("estimates"):
+        if name == "complete_task" and {"estimates", "unsafe_while"} & set(row.get("decision") or {}):
             self._ask_options(action, panel, row)
             return
         self._ask_about(action, row)
@@ -874,7 +874,10 @@ class ConnConsole(Picking[None]):
         compared = None
         with contextlib.suppress(Unreachable, TimeoutError):
             async with asyncio.timeout(2):
-                compared = (await self.server.get(f"/api/case/{row['case_id']}")).get("options")
+                seen = await self.server.get(f"/api/case/{row['case_id']}")
+                compared = seen.get("options")
+                now: Row = next((t for t in (seen.get("case") or {}).get("tasks") or [] if t["id"] == row["id"]), {})
+                row = row | {"unsafe": now.get("unsafe")}  # an alarm since the row was drawn
         if len(self.screen_stack) > 1 or self.tab != panel:  # they went on to something else meanwhile
             return
         self._ask_about(action, row, compared)
@@ -917,7 +920,9 @@ class ConnConsole(Picking[None]):
         options = [f"{i} {o}" for i, o in enumerate((asked or {}).get("options") or [], 1)]  # a line each: a phone is narrow
         if costs := C.options_of(row, compared) if asked else []:
             money = str((row["decision"].get("worth") or {}).get("money") or "")
-            options = [f"{line}\n   {C.says_option(o, money)}" for line, o in zip(options, costs, strict=True)]
+            says = {o["name"]: C.says_option(o, money) for o in costs}
+            options = [f"{line}\n   {says[o]}" if o in says else line
+                       for line, o in zip(options, row["decision"]["options"], strict=True)]  # fmt: skip
             options += [compared["result"]["says"]] if compared else []
         about = "\n".join([title_of(row), *C.leaves_on(left), *options])
         self.push_screen(Ask(action.question, about, action.says, fields + form), answered)
@@ -1566,7 +1571,7 @@ def _decision_fields(decision: Row) -> list[tuple[str, str, bool]]:
     options = decision.get("options") or []
     if not options:
         return [(DECIDED, "what you chose to do, or that nothing was needed", True), (WHY, "what made you choose that", True)]
-    return [(DECIDED, f"1 to {len(options)}, or your own words", True), (WHY, "why it isn't one of those, if it isn't", False)]
+    return [(DECIDED, f"1 to {len(options)}, or your own words", True), (WHY, "why, for own words or what isn't safe", False)]
 
 
 def _decision(decision: Row, got: dict[str, str]) -> Row:
