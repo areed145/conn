@@ -195,3 +195,15 @@ def test_its_names_are_its_own() -> None:
     ours = set(re.findall(names, (STATIC / "visits.js").read_text(), re.M))
     others = [page, *((STATIC / f).read_text() for f in re.findall(r'src="/static/(\w+\.js)"', page) if f != "visits.js")]
     assert not ours & {x for text in others for x in re.findall(names, text, re.M)}
+
+
+@needs_node
+def test_the_list_is_never_of_one_project_alone() -> None:
+    """A reminder to check in lands there, whichever project somebody last looked at."""
+    code = (STATIC / "projects.js").read_text()
+    rule = re.search(r"const ONE_THING = .*", code)
+    assert NODE and rule
+    pages = ["#/out", "#/out/new", "#/case/1", "#/", "#/outer", "#/case"]
+    said = f"{rule[0]} console.log(JSON.stringify({pages}.map(x => ONE_THING.test(x))))"
+    out = subprocess.run([NODE, "-e", said], capture_output=True, text=True, timeout=30)
+    assert json.loads(out.stdout) == [True, True, True, False, False, False]

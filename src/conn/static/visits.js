@@ -7,18 +7,18 @@ const SAME_PERSON = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 function outActions(v, viewer) {
   const mine = SAME_PERSON(v.person, viewer);
   return `<div class="actions"><button class="primary${mine ? " wide" : ""}" data-heard="${esc(v.id)}">${mine ? "I'm all right" : "I heard from them"}</button>
-    <button${mine ? ` class="wide"` : ""} data-out="${esc(v.id)}"${mine ? "" : ` data-name="${esc(v.person)}"`}>${mine ? "I'm out of there" : "They are out"}</button></div>`;
+    <button${mine ? ` class="wide"` : ""} data-out="${esc(v.id)}"${mine ? "" : ` data-name="${esc(v.person)}"`}>${mine ? "I have left" : "They have left"}</button></div>`;
 }
 function dueSays(v) {
   if (v.missed) return `<p class="err">Was to check in ${when(v.missed)}, and nobody has heard from them since ${when(v.heard)}.</p>`;
   if (v.late) return `<p class="err">Check-in was due ${when(v.due)}. Last heard ${when(v.heard)}.</p>`;
-  return `<p class="note">Checks in by ${when(v.due)}. Last heard ${when(v.heard)}${SAME_PERSON(v.heard_by, v.person) ? "" : `, by ${esc(v.heard_by)}`}.</p>`;
+  return `<p class="meta">Checks in by ${when(v.due)}. Last heard ${when(v.heard)}${SAME_PERSON(v.heard_by, v.person) ? "" : `, by ${esc(v.heard_by)}`}.</p>`;
 }
 function outCard(v, viewer) {
   return `<div class="card"><p><b>${v.exercise ? "Exercise: " : ""}${esc(v.person)}</b> at ${esc(v.place_name)}</p>
     <p class="meta"><span>until ${when(v.until)}</span><span>${esc(v.site)}</span>${v.case_id ? `<a href="#/case/${encodeURIComponent(v.case_id)}">The case about it</a>` : ""}</p>
     ${v.note ? `<p class="said">${esc(v.note)}</p>` : ""}${dueSays(v)}
-    ${v.can_be_reminded === false && !v.missed ? `<p class="note">Nobody can remind them: nothing here says how to reach them.</p>` : ""}${outActions(v, viewer)}</div>`;
+    ${v.can_be_reminded === false && !v.missed ? `<p class="meta">Nobody can remind them: nothing here says how to reach them.</p>` : ""}${outActions(v, viewer)}</div>`;
 }
 /* On a case: who said that they are there. An empty list never reads as if nobody is. */
 function whoIsThere(t, c, viewer) {
@@ -30,8 +30,8 @@ function whoIsThere(t, c, viewer) {
   const where = v => v.because === "affected" ? `at ${esc(v.place_name)}, which this affects` : `at ${esc(v.place_name)}`;
   return `<div class="card" id="there"><p><b>${head}</b></p>
     ${rows.map(v => `<p>${esc(v.person)}<span class="label">${where(v)}, until ${when(v.until)}</span></p>${dueSays(v)}${ask && v.case_id === c.id ? outActions(v, viewer) : ""}`).join("")}
-    ${t.unsure ? `<p class="err">${t.visits ? "There may be others: " : ""}${esc(t.unsure)}.</p>` : `<p class="note">There can be others who didn't say so.</p>`}
-    <p class="note"><a href="#/out">Everybody who is out</a></p></div>`;
+    ${t.unsure ? `<p class="err">${t.visits ? "There may be others: " : ""}${esc(t.unsure)}.</p>` : `<p class="meta">There can be others who didn't say so.</p>`}
+    <p class="meta"><a href="#/out">Everybody who is out</a></p></div>`;
 }
 /* The same in a line, over the case while it is answered. */
 function thereLine(t) {
@@ -42,12 +42,12 @@ function thereLine(t) {
 }
 function wireOut(box = main) {
   box.querySelectorAll("[data-heard]").forEach(b => b.onclick = () => act("check_in", b.dataset.heard));
-  box.querySelectorAll("[data-out]").forEach(b => b.onclick = () => (!b.dataset.name || confirm(`Is ${b.dataset.name} out of there? Nobody is asked about them any more.`)) && act("end_visit", b.dataset.out));
+  box.querySelectorAll("[data-out]").forEach(b => b.onclick = () => (!b.dataset.name || confirm(`Has ${b.dataset.name} left? Nobody is asked about them any more.`)) && act("end_visit", b.dataset.out));
 }
 const siteSays = s => s.site + (s.exercise ? ", an exercise" : "");
 function goingForm(sites) {
   return `<div id="going-out"><label class="label" for="who-goes">Who</label><input id="who-goes" data-typed="who goes" autocapitalize="off" autocomplete="off" placeholder="You, unless you name somebody else">
-      ${sites.length > 1 ? `<label class="label" for="at-site">Site</label><select id="at-site"><option value="">Which site?</option>${sites.map(s => `<option value="${esc(s.site)}">${esc(siteSays(s))}</option>`).join("")}</select>` : `<p class="note">At ${esc(siteSays(sites[0]))}.</p>`}
+      ${sites.length > 1 ? `<label class="label" for="at-site">Site</label><select id="at-site"><option value="">Which site?</option>${sites.map(s => `<option value="${esc(s.site)}">${esc(siteSays(s))}</option>`).join("")}</select>` : `<p class="meta">At ${esc(siteSays(sites[0]))}.</p>`}
       <label class="label" for="to-place">Where</label><input id="to-place" type="search" autocomplete="off" placeholder="Such as a building, a room or a pad"><div id="found-places"></div>
       <p class="label">For how long</p><div class="picks" id="out-for">${Object.entries(OUT_FOR).map(([h, x]) => `<button type="button" data-hours="${h}" aria-pressed="false">${x}</button>`).join("")}</div>
       <label class="label" for="out-note">What for, if you like</label><input id="out-note" data-typed="out for" maxlength="500" autocomplete="off">

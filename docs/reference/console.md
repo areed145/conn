@@ -491,9 +491,11 @@ but not changed here. It needs `lattice`, `sigint` and `dispatch` under `neighbo
 ### Who is out, on the phone
 
 Where a site [keeps it](https://areed145.github.io/dispatch/explanation/visits/), **Who is out** (`/m/#/out`) lists who said that they are at a place, until when,
-and when they check in next. There you say that you are all right, that you are out of there, or that somebody else is going out, by name. Whoever hears from
+and when they check in next. There you say that you are all right, that you have left, or that somebody else is going out, by name. Whoever hears from
 somebody else, such as on the radio, says so for them. A case says who said that they are where it is, and a step to find somebody has the same two buttons.
-Nobody is looked for: an empty list means that nobody said so, not that nobody is there.
+The list has every project's, whichever you look at, with the real ones first. Nobody is looked for: an empty list means that nobody said so, not that nobody is there.
+
+![Who is out, on the phone](../assets/screens/phone-who-is-out.png){ width="320" }
 
 ### How cases are worked, on the phone
 
