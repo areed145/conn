@@ -688,7 +688,19 @@ def options_of(step: Row | None, compared: Row | None) -> list[Row]:
     if compared and compared.get("task_id") == step.get("id"):
         return list(compared["options"])
     unsafe = step.get("unsafe") or {}
-    return [{"name": o, "estimate": d["estimates"].get(o), "unsafe": unsafe.get(o) or []} for o in d.get("options") or []]
+    held = {"unsafe": lambda o: unsafe.get(o) or [], "falls_back_on": lambda o: falls_back_on(o, d, unsafe)}
+    return [{"name": o, "estimate": d["estimates"].get(o)} | {k: f(o) for k, f in held.items()} for o in d.get("options") or []]
+
+
+def falls_back_on(name: str, decision: Row, unsafe: Row) -> str | None:
+    """The unsafe option that a safe one can end in, when what follows it fails: it has no price without Seer either."""
+    if name in unsafe:
+        return None
+    while then := (decision["estimates"].get(name) or {}).get("otherwise"):
+        if then in unsafe:
+            return str(then)
+        name = then
+    return None
 
 
 def says_option(o: Row, money: str) -> str:
@@ -709,9 +721,8 @@ def says_option(o: Row, money: str) -> str:
 
 def went_by(step: Row, compared: Row | None, decided: str) -> list[Row]:
     """What a decision went by, to be kept with it: the loss and Seer's numbers change later."""
-    if against := (step.get("unsafe") or {}).get(decided):
-        why = " ".join(f"{x['title']}. {x['why']}." for x in against)
-        return [{"kind": "safety", "source": "dispatch", "text": f"{decided} was not safe then. {why}"}]
+    if decided in (step.get("unsafe") or {}):  # Dispatch keeps itself what made it unsafe, and no price goes with that
+        return []
     if not compared or compared.get("task_id") != step.get("id") or compared["result"].get("refused"):
         return []
     money = str((compared.get("worth") or {}).get("money") or "")

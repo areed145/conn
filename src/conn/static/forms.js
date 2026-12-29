@@ -37,7 +37,7 @@ function decisionForm(decision, id) {
   const options = (decision || {}).options || [];
   return `<div class="field"><span class="label">What did you decide?</span>${options.map((o, i) => `<button type="button" class="pick" aria-pressed="false" data-option="${i}">${esc(o)}</button>`).join("")}
     <textarea id="${id}-decided" rows="1" aria-label="What did you decide?" placeholder="${options.length ? "Something else" : "What to do, or nothing"}"></textarea></div>
-    <div class="field"><label class="label" for="${id}-because">Why?${options.length ? " (needed for something else)" : ""}</label><textarea id="${id}-because" rows="2"></textarea></div>`;
+    <div class="field"><label class="label" for="${id}-because">Why?${options.length ? " (needed for something else, or what isn't safe now)" : ""}</label><textarea id="${id}-because" rows="2"></textarea></div>`;
 }
 /* An option and words of one's own put each other away: what is sent is what shows. */
 function wireDecision(el, id) {

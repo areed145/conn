@@ -15,7 +15,14 @@ function optionsOf(step, compared) {
   const d = (step || {}).decision || {};
   if (!d.estimates) return Object.entries((step || {}).unsafe || {}).map(([name, unsafe]) => ({name, unsafe}));  // no costs, and still not safe
   if (compared && compared.task_id === step.id) return compared.options;
-  return (d.options || []).map(name => ({name, estimate: d.estimates[name] || null, opens: (d.opens || {})[name] || (d.opens || {})["*"] || null, unsafe: (step.unsafe || {})[name] || []}));
+  const unsafe = step.unsafe || {};
+  return (d.options || []).map(name => ({name, estimate: d.estimates[name] || null, opens: (d.opens || {})[name] || (d.opens || {})["*"] || null,
+    unsafe: unsafe[name] || [], falls_back_on: unsafe[name] ? null : fallsBackOn(name, d.estimates, unsafe)}));
+}
+/* The unsafe option that a safe one can end in, when what follows it fails: it has no price without Seer either. */
+function fallsBackOn(name, estimates, unsafe) {
+  for (let then = (estimates[name] || {}).otherwise; then; then = (estimates[then] || {}).otherwise) if (unsafe[then]) return then;
+  return null;
 }
 function optionsCard(step, compared) {
   const rows = optionsOf(step, compared);
@@ -37,7 +44,7 @@ function optionsCard(step, compared) {
       <span class="label">${o.hours != null ? `Over in about ${inTime(o.hours)}` : `Takes ${esc(e.takes)}`}, ${oftenSays(e.works)}${e.otherwise ? `, or else: ${esc(e.otherwise)}` : ""}.</span>
       ${(e.needs || []).length ? `<span class="label">Needs: ${e.needs.map(esc).join(", ")}</span>` : ""}</button>`;
   };
-  const inputs = rows.filter(o => o.estimate && !(o.unsafe || []).length).map(o => { const e = o.estimate, between = e.at_least || e.at_most ? ` (${esc(e.at_least || e.takes)} to ${esc(e.at_most || e.takes)})` : "";
+  const inputs = rows.filter(o => o.estimate && !(o.unsafe || []).length && !o.falls_back_on).map(o => { const e = o.estimate, between = e.at_least || e.at_most ? ` (${esc(e.at_least || e.takes)} to ${esc(e.at_most || e.takes)})` : "";
     return `<li>${esc(o.name)}: ${esc(e.takes)}${between}, ${money(e.costs)}, ${oftenSays(e.works)}</li>`; }).join("");
   const losing = c && c.losing ? `${esc(c.losing.value.toLocaleString("en-US"))} ${esc(c.losing.unit)} ${c.losing_said_by === "site" ? "is what the site expects a case like this to lose. Its own alarms don't say as much yet." : "is being lost now."}` : c ? "The case doesn't say what is being lost." : "";
   if (!step.decision.estimates) return `<h2>Not safe now</h2><div class="card options">${rows.map(o => one(o, step.decision.options.indexOf(o.name))).join("")}</div>`;
@@ -60,7 +67,7 @@ function wireOptions(open) {
 function wentBy(step, compared, decided) {
   const o = optionsOf(step, compared).find(x => x.name === decided), worth = ((step || {}).decision || {}).worth || {}, money = x => inMoney(x, worth.money);
   const against = ((step || {}).unsafe || {})[decided] || (o && o.unsafe) || [];
-  if (against.length) return [{kind: "safety", source: "dispatch", text: `${decided} was not safe then. ${against.map(x => `${x.title}. ${x.why}.`).join(" ")}`}];
+  if (against.length) return [];  // Dispatch keeps itself what made it unsafe, and no price goes with that
   if (!compared || compared.task_id !== step.id || compared.result.refused) return [];
   const own = o && o.expected != null ? `${o.name} was expected to cost ${money(o.expected)}, from ${money(o.low)} to ${money(o.high)}. ` : "";
   const lost = compared.losing ? `${compared.losing.value} ${compared.losing.unit} was ${compared.losing_said_by === "site" ? "expected to be" : "being"} lost. ` : "";

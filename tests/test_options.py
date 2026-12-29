@@ -172,10 +172,9 @@ def test_the_console_says_why_in_place_of_a_price(compared: dict[str, Any] | Non
     assert "$0" not in says and "It trips" not in says
 
 
-def test_a_decision_against_it_keeps_what_was_not_safe() -> None:
+def test_no_price_goes_with_a_decision_against_it() -> None:
     for compared in (None, UNPRICED):
-        [kept] = went_by(UNSAFE, compared, START)
-        assert kept["kind"] == "safety" and kept["text"] == f"{START} was not safe then. SCS-GD: <gas>. A start can set it off."
+        assert went_by(UNSAFE, compared, START) == [], "Dispatch keeps itself what made it unsafe"
     assert went_by(UNSAFE, UNPRICED, SEND)[0]["kind"] == "comparison"
 
 
@@ -187,8 +186,7 @@ def test_the_phone_says_why_in_place_of_a_price(compared: dict[str, Any] | None)
     assert "Not safe now" in first and "SCS-GD: &lt;gas&gt;. A start can set it off." in first and "<gas>" not in html
     assert "$" not in first and "Costs least" not in first and "bar" not in first and "$0" not in html
     assert ("Costs least" in second) == (compared is not None)
-    [kept] = run(f"return wentBy({json.dumps(UNSAFE)}, {json.dumps(compared)}, {json.dumps(START)})")
-    assert [kept] == went_by(UNSAFE, compared, START)
+    assert run(f"return wentBy({json.dumps(UNSAFE)}, {json.dumps(compared)}, {json.dumps(START)})") == []
 
 
 @needs_node
@@ -211,3 +209,12 @@ def test_what_falls_back_on_something_unsafe_shows_no_price() -> None:
     html = run(f"return optionsCard({json.dumps(STEP)}, {json.dumps(COMPARED | {'options': options})})")
     first = html.split('<button type="button" class="option')[1]
     assert "no price now" in first and "$" not in first and f"safe now: {SEND}" in first
+    assert "4,900" in html and f"<li>{START.split()[0]}" not in html, "nor does the list under it"
+
+
+@needs_node
+def test_what_falls_back_on_something_unsafe_shows_no_price_without_seer_either() -> None:
+    step = STEP | {"unsafe": {SEND: [GAS]}}
+    assert "$" not in run(f"return optionsCard({json.dumps(step)}, null)").split("How this was")[0]
+    says = shown({"case": conftest.FREEZER | {"tasks": [step]}, "options": None})
+    assert "no price now: when it fails" in says and "to do, takes" not in says
