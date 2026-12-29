@@ -862,6 +862,26 @@ class ConnConsole(Picking[None]):
         if name == "write_retrospective":
             self._ask_back(action, panel, row)
             return
+        if name == "complete_task" and (row.get("decision") or {}).get("estimates"):
+            self._ask_options(action, panel, row)
+            return
+        self._ask_about(action, row)
+
+    @work(group="act")
+    async def _ask_options(self, action: Action, panel: str, row: Row) -> None:
+        """Ask what was decided with what each option would cost in view, and keep that with the decision. Without an answer the
+        site's own estimates stand alone: nobody waits for Seer to decide."""
+        compared = None
+        with contextlib.suppress(Unreachable, TimeoutError):
+            async with asyncio.timeout(2):
+                compared = (await self.server.get(f"/api/case/{row['case_id']}")).get("options")
+        if len(self.screen_stack) > 1 or self.tab != panel:  # they went on to something else meanwhile
+            return
+        self._ask_about(action, row, compared)
+
+    def _ask_about(self, action: Action, row: Row, compared: Row | None = None) -> None:
+        """Ask what the owner of a row needs to know, then send it."""
+        name = action.name
         fields = [(action.ask, action.hint, action.needed)] if action.ask else []
         form = _form(row) if name == "complete_task" else []
         asked = row.get("decision") if name == "complete_task" else {} if name == "decide_case" else None
@@ -877,6 +897,8 @@ class ConnConsole(Picking[None]):
                 return
             stays = {"stay_closed": why} if (why := got.pop(STAYS, "")) else {}
             made = _decision(asked, got) if asked is not None else {}  # leaves what the form asked for in got
+            if made and (by := C.went_by(row, compared, str(made["decided"]))):
+                made["evidence"] = by
             if name != "complete_task":
                 self._send(action, target, made or dict(got))
             else:
@@ -893,6 +915,10 @@ class ConnConsole(Picking[None]):
             self.push_screen(holding.lift(row, who, str(row.get("what") or "")), lifts)
             return
         options = [f"{i} {o}" for i, o in enumerate((asked or {}).get("options") or [], 1)]  # a line each: a phone is narrow
+        if costs := C.options_of(row, compared) if asked else []:
+            money = str((row["decision"].get("worth") or {}).get("money") or "")
+            options = [f"{line}\n   {C.says_option(o, money)}" for line, o in zip(options, costs, strict=True)]
+            options += [compared["result"]["says"]] if compared else []
         about = "\n".join([title_of(row), *C.leaves_on(left), *options])
         self.push_screen(Ask(action.question, about, action.says, fields + form), answered)
 

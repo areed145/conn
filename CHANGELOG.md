@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- What each way to respond would cost, side by side, where a person decides (areed145/relay#635): the total, what it is made of, the range, how long until it is over,
+  how often it works, what it needs, and how all that was worked out. A tap on one picks it, and the numbers are kept with the decision. On the phone's case page and
+  in the terminal console. `GET /api/case/{id}` has `options`. It needs a Dispatch whose steps have `estimates`, and a Seer that compares them for the totals.
 - Run one of Seer's methods from the phone (areed145/seer#78), such as whether the deicing fluid lasts: **Run a method** (`#/methods`) lists those that the
   project is offered. A person picks the readings and from when, and reads the answer with its range and what it assumes. Conn reads the readings with the
   person's own access and hands them to Seer, so Seer needs no Sigint token for it. No model is asked and nothing is kept. `GET /api/methods`,
