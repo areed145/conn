@@ -16,6 +16,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 | `GET /login?next=` | Sign in with the provider and come back to `next`, a path on this Conn (default `/web`). `404` without `sign_in` |
 | `POST /logout` | Forget the sign-in in this browser. Until someone signs in here again, `GET /login` shows a **Sign in** link in place of going to the provider, and the link asks the provider to see who it is (`prompt=login`) |
 | `GET /api/info` | Version, site, viewer, the `person` who signed in (null when nobody did), neighbors, panels, actions, the `trends` the config starts people with, and whether live updates are on |
+| `GET /api/menu` | The script with the deployment's own [menu of sites](configuration.md), for the pages' headers; `204` without one |
 | `GET /api/projects` | The [projects](console.md#projects) that the pieces work, this node's own first: `{name, sites, exercise, own, open, urgent}`. `name` is the namespace in Lattice, and `open` counts the cases open there, from Dispatch, or Sigint's alerts when there is none. Empty when no piece here can say |
 | `GET /api/overview?viewer=&project=` | Every panel: `[{name, title, columns, rows, error}]` |
 | `GET /api/panels/{name}?viewer=&project=` | One panel; `404` if it isn't configured. A `health` row's `url` is as `OPS_OS_LINKS` has it: `:8096` is that port on the host you reached Conn at |

@@ -42,6 +42,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `map.backgrounds` | Pictures under the [map](console.md#the-map), such as streets or photos from above, from an outside service. None by default. See [Map backgrounds](#map-backgrounds). |
 | `trends` | What the console's [Trends](console.md#trends) starts with, for whoever has arranged nothing there: `[{entity: ha_area=lake/garage, name: Garage}, {tag: lake/sensor.outdoor_temperature, name: Outdoor}]`, 24 at most. `entity` is a Lattice reference or id, for a panel about that thing (`namespace` when it isn't the one Sigint reads). `tag` is for one reading, as Sigint has it, which `GET /api/readings` says, and `unit` is only for one that Sigint has none for. |
 | `watch` | The Lattice kinds an alarm can be about, such as `[device, entity]`. One that is part of another of these kinds shows as that one, so each thing is listed once with what it has, and other kinds (a room) are left out. Left out, a search lists everything Lattice finds. |
+| `menu` | A file with a menu of your own sites, whose button Conn puts at the left of the header of its web page, map and phone page. It is a script that sets `window.KKSwitcher` to an object with `mount(header, here)`, and Conn calls that with `here` as `conn`. It runs in the pages, so name only a file you trust. Only someone who is let in gets it, and it is read again for each page. None by default |
 | `measures` | The targets that [how alarms are handled](../explanation/measures.md#targets) is held against |
 | `live` | `enabled` (default on when `relay` is a neighbor), `watch` to replace a panel's subject patterns, `retry` in seconds. See [Live updates](../explanation/live.md). |
 
@@ -51,6 +52,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `CONN_SITE`, `CONN_PORT`, `CONN_VIEWER` | `site`, `http.port`, `viewer` |
 | `CONN_TOKEN` | `http.token`, the bearer token for Conn's own API |
 | `OPS_OS_LINKS` | Where a person opens each piece's console: `conn=:8110,relay=:8096,helm=https://helm.example.net`. A bare port is on the host the browser already has open, so give addresses in full when Conn is also [opened from outside](../how-to/outside.md). This is apart from `neighbors`, which is where Conn itself reads them. [Every piece takes the same value](https://areed145.github.io/relay/reference/console/#going-to-another-piece) |
+| `CONN_MENU` | `menu` |
 | `CONN_CONSOLE_SIGN_IN` | `http.console_sign_in`: `false` lets anyone who can reach Conn open the [console](console.md#in-the-browser) |
 | `CONN_URL` | The Conn that `conn` with no command opens |
 
