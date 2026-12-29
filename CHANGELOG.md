@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- What is coming in the next 12 hours (areed145/relay#581), on the phone (`#/ahead`) as a strip and a list: a weather warning, the next change of shift, a shelved
+  alarm that comes back, a repair that is due, check-ins and your own reminders. `GET /api/ahead` is new, and so is the panel `ahead`, which isn't shown by default.
+  A forecast needs a Relay with a source for one; without it the page says that none comes in.
 - An option that isn't safe now shows why in place of its price (areed145/relay#671), and is never marked as the one that costs least. The risk of any other option
   comes before its costs. It needs a Dispatch whose tasks have `unsafe`; with a Seer that doesn't know that, nothing has a total while an option is unsafe.
 - A caller can be for exercises only (#282): `exercises: [site, ...]` on an entry of `http.callers`. Conn takes what they do to Dispatch and Helm with

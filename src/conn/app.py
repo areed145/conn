@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import __version__, alarm_saving, alarms, aside, document_limits, methods, processes, reach, site_map, views, visits
+from . import __version__, ahead, alarm_saving, alarms, aside, document_limits, methods, processes, reach, site_map, views, visits
 from .actions import ACTIONS, act
 from .by_project import Projects
 from .live import Live
@@ -332,6 +332,19 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def set_aside(who: Looking, project: Project = None) -> dict[str, Any]:
         """The shelved alarms and the repairs put off, from Dispatch. Each is null when that is too old to say."""
         return {"site": cfg.site} | await one(aside.listing(await c.asking(who.token, project)))
+
+    @app.get("/api/ahead")
+    async def coming(
+        who: Looking,
+        viewer: str | None = None,
+        project: Project = None,
+        hours: int = Query(ahead.HOURS, ge=1, le=ahead.MOST_HOURS),
+    ) -> dict[str, Any]:
+        """What is coming in the next ``hours``, what is on already first: what a source outside such as a weather office expects,
+        from Relay, and from Dispatch the next change of shift, what stops being shelved, the repairs due, the check-ins and the
+        viewer's reminders. ``errors`` says which of these couldn't be read."""
+        name = viewer or who.name or cfg.viewer
+        return {"viewer": name} | await ahead.listing(await c.asking(who.token, project), name, hours)
 
     @app.get("/api/visits")
     async def out(who: Looking, project: Project = None) -> dict[str, Any]:
