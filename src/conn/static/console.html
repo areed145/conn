@@ -130,6 +130,7 @@ const ROW_ACTIONS = {
   commands: [["approve_command", "Approve"], ["reject_command", "Reject"], ["cancel_command", "Withdraw"], ["hold", "Pause"]],
   holds: [["lift_hold", "Lift"]],
   aside: [["open_aside", "Open"]],
+  visits: [["open_out", "Open"]],
 };
 let panels = [], focus = 0, sel = -1;
 let live = false, watched = new Set(), tick = 0, flushing = null;
@@ -215,6 +216,7 @@ function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.t
 async function act(action, target) {
   if (action === "open_places") { location.href = "/m/#/places"; return; }
   if (action === "open_aside") { location.href = "/m/#/aside"; return; }
+  if (action === "open_out") { location.href = "/m/#/out"; return; }
   if (action === "open_thing") { location.href = "/m/#/thing/" + encodeURIComponent(target); return; }
   if (action === "open_case" && target.startsWith("lsd_")) { location.href = "/m/#/lesson/" + encodeURIComponent(target); return; }  // an agent's, of no case
   if (action === "open_case") { location.href = "/m/#/case/" + encodeURIComponent(target); return; }
