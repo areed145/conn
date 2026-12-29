@@ -28,7 +28,10 @@ function wireNoteForm(caseId, thing = {}) {
     form.hidden = false; document.getElementById("to-note").hidden = true; text.focus(); };
   document.getElementById("keep-note").onclick = () => {
     if (!text.value.trim()) return toast("Write something first");
-    if (location.hash.endsWith("/note")) history.replaceState(null, "", location.hash.slice(0, -5));  // so that it is closed again
+    if (location.hash.endsWith("/note")) {  // so that it is closed again, and what was typed is still there if it is refused
+      const was = location.hash, page = was.slice(0, -5), typed = typedAt(was);
+      keepTyped(was, {}); keepTyped(page, typed); history.replaceState(null, "", page);
+    }
     act("write_note", caseId, {text: text.value.trim(), remind: when(), ...thing});
   };
 }

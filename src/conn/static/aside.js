@@ -170,7 +170,7 @@ async function drawShelf(x) {
       const day = document.getElementById("off-until").value, reason = document.getElementById("why-off").value.trim();
       if (!day) return toast("Say until which day");
       if (!reason) return toast("Say why it can wait");
-      act("shelve_alarm", x.alarm, {until: new Date(day + "T" + MORNING).toISOString(), reason, title: x.title, ...only, entity: x.about, ...(x.thing ? {entity_name: x.thing} : {})});
+      act("shelve_alarm", x.alarm, {until: new Date(day + "T" + MORNING).toISOString(), reason, title: x.title, ...only, entity: x.about, put_off: true, ...(x.thing ? {entity_name: x.thing} : {})});
     };
   }
   putTyped();
