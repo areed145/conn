@@ -11,6 +11,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   somebody says that they go out, are all right, or are out of there. A case says who said that they are there, on the phone and in the terminal, and that
   there may be others when Dispatch can't be sure. The panel is `visits`, the actions `start_visit`, `check_in` and `end_visit`, and `GET /api/visits` and
   `GET /api/visits/places` are new. `GET /api/case/{id}` has `visits`. It needs a Dispatch that keeps visits, and shows nothing without one.
+- The limits that drawings and other documents give show on the phone beside Sigint's own (#272), linked from the Alarms page. A person takes one or turns it
+  down there. `GET /api/document-limits` and the action `answer_limit`. It needs a Sigint that has `GET /ops/document-limits`.
 - One project for all of Conn (#265): what a person picks on the phone's page, the web page, the map or in the terminal console shows on all of
   them, and stays. It is in the new settings page (`/m/#/settings`), and the project's name at the top of every page is a shortcut to it.
   An exercise is marked there. Until a person picks one, Conn shows its own site's project, as before.
