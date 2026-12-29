@@ -197,7 +197,7 @@ async function siteAlarmView(id) {
       ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
     ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) + stepsFor(g, v, processes) : ""}<div id="shelf"></div><div id="notes-of"></div>${butRelay(v.errors)}${fields.join("")}${buttons(g, true)}`;
   sayGoing(g.asset, g.monitor);
-  if (g.on && g.record) drawShelf({alarm: g.record, title: siteTitle(g), site: g.site, about: g.entity, shared: true});  // one without a record has no name to shelve it by
+  if (g.on && g.record) drawShelf({alarm: g.record, title: siteTitle(g), site: g.site, about: g.entity, thing: bare(g.name), shared: true});  // one without a record has no name to shelve it by
   if (g.entity) drawNotes(g.entity, bare(g.name));
   wire("alarm", g, () => {
     const now = {};

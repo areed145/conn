@@ -101,7 +101,7 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         end = "due" if action == "defer_case" else "until"
         if missing := [x for x in (end, "reason") if not str(fields.get(x) or "").strip()]:
             raise ValueError(f"{action} needs fields.{' and fields.'.join(missing)}")
-        more = {"defer_case": ("limits",), "shelve_alarm": ("entity", "site", "title")}.get(action, ())
+        more = {"defer_case": ("limits",), "shelve_alarm": ("entity", "site", "title", "entity_name")}.get(action, ())
         return {"by": viewer, end: fields[end], "reason": str(fields["reason"])} | {k: fields[k] for k in more if fields.get(k)}
     if action == "close_anyway":
         if not str(fields.get("reason") or "").strip():

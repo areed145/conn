@@ -294,7 +294,7 @@ async function alarmView(id) {
     } catch (err) { toast(err.message); }
     if (location.hash === "#/alarm/" + encodeURIComponent(id)) route();
   };
-  if (!unfinished && !trial) drawShelf({alarm: id, title: titled(g), site: g.site, about: a.conditions ? null : a.entity});
+  if (!unfinished && !trial) drawShelf({alarm: id, title: titled(g), site: g.site, about: a.conditions ? null : a.entity, thing: bare(g.name)});
   if (a.entity && !unfinished) drawNotes(a.entity, bare(g.name));  // about the thing, so its case has them too
   const {stage, trial_until, ...asOn} = a;
   on("live", decide(asOn, "It's on"));

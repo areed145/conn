@@ -3,7 +3,7 @@
 const REMIND_IN = {"20m": "20 min", "1h": "1 hour", tomorrow: "Tomorrow"};  // that is at nine
 const remindPicks = key => `<div class="picks" id="in-${key}">${Object.entries(REMIND_IN).map(([v, x]) => `<button type="button" data-in="${v}" aria-pressed="false">${x}</button>`).join("")}</div>
   <label class="label" for="at-${key}">Or at</label><input type="datetime-local" id="at-${key}">`;
-const noteForm = (about, open) => `<div class="actions"${open ? " hidden" : ""}><button class="wide" id="write-note">Write a note</button></div>
+const noteForm = (about, open) => `<div id="to-note"${open ? " hidden" : ""}><div class="actions"><button class="wide" id="write-note">Write a note</button></div></div>
   <div id="noting"${open ? "" : " hidden"}><textarea id="note-text" data-typed="note" rows="3" maxlength="1000" aria-label="A note ${esc(about)}" placeholder="What did you notice?"></textarea>
     <p class="label">Remind me, if I want, in</p>${remindPicks("note")}
     <div class="actions"><button class="primary wide" id="keep-note">Keep it</button></div></div>`;
@@ -25,14 +25,15 @@ function wireNoteForm(caseId, thing = {}) {
   if (!form) return;
   const when = wirePicks("note"), text = document.getElementById("note-text");
   write.onclick = () => { turn++;  // a redraw still on its way must not close it
-    form.hidden = false; write.parentElement.hidden = true; text.focus(); };
+    form.hidden = false; document.getElementById("to-note").hidden = true; text.focus(); };
   document.getElementById("keep-note").onclick = () => {
     if (!text.value.trim()) return toast("Write something first");
+    if (location.hash.endsWith("/note")) history.replaceState(null, "", location.hash.slice(0, -5));  // so that it is closed again
     act("write_note", caseId, {text: text.value.trim(), remind: when(), ...thing});
   };
 }
 const reminds = (n, whose) => n.done ? `done ${when(n.done)}` : n.remind && !n.reminded ? `reminds ${whose && n.holder ? esc(n.holder) + " " : ""}${when(n.remind)}` : n.reminded ? `reminded ${when(n.reminded)}` : "";
-const noteLine = n => `<div><span${n.done ? ` class="label"` : ""}>${esc(n.text)}<span class="label">${[esc(n.by), when(n.at), reminds(n, true), esc(n.case_title || n.entity_name)].filter(Boolean).join(" · ")}</span></span></div>`;
+const noteLine = n => `<div><span${n.done ? ` class="label"` : ""}>${esc(n.text)}<span class="label">${[esc(n.by), when(n.at), reminds(n, true), esc(n.case_title || n.entity_name || n.entity)].filter(Boolean).join(" · ")}</span></span></div>`;
 /* What people noted on a case. An older Dispatch says nothing of it, and nobody can write one there. */
 function caseNotes(c, away) {
   if (!c.notes) return "";
@@ -58,7 +59,7 @@ async function drawNotes(entity, name, open = false) {
   if (v.error) return void (spot.innerHTML = open ? `<p class="err">Can't get the notes: ${esc(v.error)}</p>` : "");
   if (!v.notes) return;
   spot.innerHTML = `<h2>Notes</h2>${v.notes.map(noteCard).join("")}${noteForm("on " + (name || "it"), open)}<p class="note">A note holds nothing and silences nothing. It reminds you if you say when.</p>`;
-  wireNoteForm(null, {entity, entity_name: name || entity});
+  wireNoteForm(null, {entity, ...(name ? {entity_name: name} : {})});
   wireNotes(spot, v.notes);
   putTyped();
   if (open) document.getElementById("note-text").scrollIntoView({block: "center"});
