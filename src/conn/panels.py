@@ -12,6 +12,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from .ahead import Ahead
 from .aside import SetAside
 from .links import links
 from .names import names
@@ -539,7 +540,7 @@ class Answers:
 
 BUILTIN: dict[str, type[Any]] = {
     p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
-                      SetAside, Out, Noted, Commands, Holds, Answers, LessonDrafts, KnowledgeDrafts, State,
+                      SetAside, Ahead, Out, Noted, Commands, Holds, Answers, LessonDrafts, KnowledgeDrafts, State,
                         Hierarchy, Sources, Sites)}
 
 

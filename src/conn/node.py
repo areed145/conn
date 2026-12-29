@@ -17,6 +17,7 @@ _STATIC = {
     "aside.js": _JS,
     "notes.js": _JS,
     "visits.js": _JS,
+    "ahead.js": _JS,
     "standing.js": _JS,
     "forms.js": _JS,
     "lessons.js": _JS,
