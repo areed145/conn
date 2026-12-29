@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Run one of Seer's methods from the phone (areed145/seer#78), such as whether the deicing fluid lasts: **Run a method** (`#/methods`) lists those that the
+  project is offered. A person picks the readings and from when, and reads the answer with its range and what it assumes. Conn reads the readings with the
+  person's own access and hands them to Seer, so Seer needs no Sigint token for it. No model is asked and nothing is kept. `GET /api/methods`,
+  `GET /api/methods/{name}` and `POST /api/methods/{name}` are new.
 - Who is out at a place (areed145/relay#577), where a site keeps it. On the phone, **Who is out** (`#/out`) lists who said so and until when, and there
   somebody says that they go out, are all right, or are out of there. A case says who said that they are there, on the phone and in the terminal, and that
   there may be others when Dispatch can't be sure. The panel is `visits`, the actions `start_visit`, `check_in` and `end_visit`, and `GET /api/visits` and

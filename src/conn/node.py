@@ -33,6 +33,7 @@ _STATIC = {
     "leaflet.css": "text/css",
     "leaflet.LICENSE": "text/plain",
     "measures.js": _JS,
+    "methods.js": _JS,
     "push.js": _JS,
     "logo.svg": _SVG,
     "favicon.svg": _SVG,
