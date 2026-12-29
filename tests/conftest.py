@@ -91,10 +91,12 @@ class Fake:
         self.reach: list[dict[str, Any]] = []
         self.alerts: list[dict[str, Any]] = [ALERT]
         self.cases: list[dict[str, Any]] = [CASE]
+        self.notes: list[dict[str, Any]] | None = []
         self.owed: list[dict[str, Any]] = []  # closed before somebody said what they decided
         self.big: list[dict[str, Any]] = []  # over, and somebody is asked to look back on them
         self.rule: dict[str, Any] | None = None  # which cases are big; None: this Dispatch is too old to say
         self.lessons: list[dict[str, Any]] | None = None  # what Seer says earlier cases taught
+        self.options: dict[str, Any] | None = None  # what Seer makes of a step's options; None: it is too old to compare any
         self.drafts: list[dict[str, Any]] | None = None  # the lessons Seer drafted; None: it is too old to draft any
         self.known: dict[str, Any] = {}  # Seer's pages by the thing they are about
         self.changes: list[dict[str, Any]] | None = None  # what Seer would change on them; None: it is too old
@@ -130,11 +132,18 @@ class Fake:
             ("relay", "GET", "/api/sites"): self.sites,
             ("relay", "GET", "/api/reach"): self.reach,
             ("dispatch", "GET", "/cases/case_9"): next((c for c in self.cases if c["id"] == "case_9"), FREEZER),
+            ("dispatch", "PATCH", "/cases/case_9"): FREEZER | {"state": "closed"},
             ("dispatch", "POST", "/cases/case_9/accept"): FREEZER | {"triage": "accepted"},
             ("dispatch", "POST", "/cases/case_9/decline"): FREEZER | {"triage": "declined", "state": "closed"},
             ("dispatch", "POST", "/cases/case_9/merge"): FREEZER | {"triage": "merged", "state": "closed"},
             ("helm", "GET", "/commands/cmd_1"): COMMAND | {"state": "pending", "correlation": "m_open"},
             ("dispatch", "GET", "/work"): [self.task],
+            ("dispatch", "GET", "/notes"): self.notes and [
+                x for x in self.notes if req.url.params.get("entity") in (None, x.get("entity"))],
+            ("dispatch", "POST", "/notes"): body | {"id": "note_9"},
+            ("dispatch", "POST", "/cases/case_9/notes"): body | {"id": "note_9"},
+            ("dispatch", "POST", "/notes/note_1/remind"): body | {"id": "note_1"},
+            ("dispatch", "POST", "/notes/note_1/done"): {"id": "note_1", "done_by": body.get("person")},
             ("dispatch", "GET", "/handovers"): [HANDOVER],
             ("dispatch", "GET", "/handovers/draft"): {"by": req.url.params.get("for"), "tasks": [TASK], "next": ["kate"]},
             ("dispatch", "GET", "/handovers/handover_1"): HANDOVER,
@@ -155,6 +164,7 @@ class Fake:
             ("dispatch", "PUT", "/api/retrospective-rule"): self.rule,
             ("dispatch", "DELETE", "/api/retrospective-rule"): self.rule,
             ("seer", "GET", "/cases/case_9/lessons"): self.lessons,
+            ("seer", "GET", "/cases/case_9/options"): self.options,
             ("seer", "GET", "/drafts/lessons"): self.drafts,
             ("seer", "GET", "/drafts/knowledge"): self.changes and [
                 d for d in self.changes if req.url.params.get("entity") in (None, d["entity"])],

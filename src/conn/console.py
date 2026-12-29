@@ -419,6 +419,21 @@ def _now(state: list[Row]) -> list[RenderableType]:
     return [Text(""), heading("Now"), grid(*rows)]
 
 
+def _noted(notes: list[Row] | None) -> list[RenderableType]:
+    """What people wrote down on a case, by whom and when, and when somebody is reminded of it."""
+    if not notes:
+        return []
+    out: list[RenderableType] = [Text(""), heading("Notes")]
+    for n in notes:
+        said = f"  {n['by']}, {clock(n['at'])}"
+        if n.get("done"):
+            said += f", done {clock(n['done'])}"
+        elif n.get("remind") and not n.get("reminded"):
+            said += f", reminds {n['holder']} {clock(n['remind'])}"
+        out.append(Text.assemble((str(n["text"]), DIM if n.get("done") else INK), (said, DIM)))
+    return out
+
+
 def _happened(timeline: list[Row]) -> list[RenderableType]:
     if not timeline:
         return []
@@ -501,7 +516,7 @@ def case_view(v: Row) -> RenderableType:
     for x in c.get("retired") or []:  # Lattice no longer has it: a person says what that means for the case
         by, why = f" by {x['by']}" if x.get("by") else "", f": {x['why']}" if x.get("why") else ""
         out.append(Text(f"{x.get('name') or x['id']} was retired in Lattice {clock(x.get('at'))}{by}{why}", style=WARN))
-    out += [Text(x, style=WARN) for x in _closed_with_it_on(c)]
+    out += [Text(x, style=WARN) for x in [*how_far_back(c.get("recovery")), *_closed_with_it_on(c)]]
     if now and now.get("mark"):
         out.append(Text(str(now["mark"]), style=WARN))
     if v.get("asked"):
@@ -522,6 +537,7 @@ def case_view(v: Row) -> RenderableType:
         out += [Text(""), grid(*facts)]
     before = _learned(v.get("lessons") or [])  # to act on while it is open; after that, what this one taught comes first
     out += before if c.get("state") == "open" else [*_looked_back(c), *_drafted(v.get("lesson_draft")), *before]
+    out += _options(now, v.get("options"))
     out += _steps(c)
     about: list[tuple[str, RenderableType]] = [
         ("state", Text(str(v.get("says") or c.get("state")), style=WARN if c.get("triage") == "pending" else "")),
@@ -542,7 +558,7 @@ def case_view(v: Row) -> RenderableType:
         names = [str(x.get("name") or x.get("id")) for x in c["impact"]]
         cut = c.get("impact_truncated")  # Lattice stopped counting, so there are more than it lists
         about.append(("affects", (f"{len(names)} or more, such as " if cut else "") + ", ".join(names[:5] if cut else names)))
-    out += [Text(""), grid(*about), *_decided(c), *_looked_into(v.get("investigation"))]
+    out += [Text(""), grid(*about), *_noted(c.get("notes")), *_decided(c), *_looked_into(v.get("investigation"))]
     joined = [a for a in c.get("alerts") or [] if a.get("joined") != "opened"]
     again = [a for a in joined if a.get("joined") == "same"]  # an alarm that is here already, raised by another system too
     for says, some in (("Set off with it", [a for a in joined if a not in again]), ("Seen a second way", again)):
@@ -585,6 +601,30 @@ def leaves_on(left: Row | None) -> list[str]:
     return [f"This closes the case. Still on: {on}", then, "To shelve it instead, open the case on the phone page."]
 
 
+def _some(names: list[str], shown: int = 3) -> str:
+    return ", ".join(names[:shown]) + (f" and {len(names) - shown} more" if len(names) > shown else "")
+
+
+def not_back(missing: list[str] | None) -> list[str]:
+    """What finishing the last step of a case leaves down, and what comes of it."""
+    return [f"Not back yet: {_some(missing)}", "The case stays open until they are, unless you say why not."] if missing else []
+
+
+def how_far_back(r: Row | None) -> list[str]:
+    """How much of what a case took down is back, what isn't, and what becomes of the case."""
+    if not r or not (r.get("of") or r.get("waiting") or r.get("trouble")):
+        return []
+    names = [str(m.get("name") or m["id"]) + (" (silent)" if m.get("state") == "silent" else "") for m in r.get("missing") or []]
+    out = [f"{r['back']} of {r['of']} back" + (f". Not yet: {_some(names, 8)}" if names else "")] if r.get("of") else []
+    if r.get("trouble"):
+        out.append(f"Can't tell now what is back: {r['trouble']}")
+    elif r.get("closes"):
+        out.append(f"It closes by itself {clock(r['closes'])}, if everything stays back")
+    elif r.get("waiting") and names:
+        out.append("It stays open until they are back")
+    return out
+
+
 def _closed_with_it_on(c: Row) -> list[str]:
     """How a case hangs together with one that was closed while its alarm was still on."""
     out = [f"Its alarm was still on after {c['again_of']} was closed"] if c.get("again_of") else []
@@ -594,6 +634,10 @@ def _closed_with_it_on(c: Row) -> list[str]:
         out.append(f"Closed with its alarm on. If it still is, a case opens again {clock(c['opens_again'])}")
     if stays := c.get("stay_closed"):
         out.append(f"{stays['by']} closed it for good with its alarm on: {stays['reason']}")
+    if anyway := c.get("close_anyway"):
+        names = [str(m.get("name") or m["id"]) for m in anyway["missing"]]
+        were = "was" if len(names) == 1 else "were"
+        out.append(f"{anyway['by']} closed it before {_some(names)} {were} back: {anyway['reason']}")
     return out
 
 
@@ -663,6 +707,71 @@ def _decided(c: Row) -> list[RenderableType]:
             out.append(grid(*facts))
     if owed:
         out.append(Text(f"It closed before {owed} said what they decided", style=WARN))
+    return out
+
+
+def in_money(x: float, unit: str) -> str:
+    x = float(f"{x:.3g}")
+    says = f"{x:,.0f}" if abs(x) >= 100 or x == int(x) else f"{x:g}"
+    return f"{unit}{says}" if len(unit) == 1 else f"{says} {unit}".strip()
+
+
+def in_time(hours: float) -> str:
+    if hours < 1.5:
+        return f"{max(1, round(hours * 60))} min"
+    return f"{hours:.2g} h" if hours < 48 else f"{hours / 24:.2g} days"
+
+
+def options_of(step: Row | None, compared: Row | None) -> list[Row]:
+    """The options of a step, as Seer compared them, or as Dispatch has them. None when no option has an estimate."""
+    d = (step or {}).get("decision") or {}
+    if not step or not d.get("estimates"):
+        return []
+    if compared and compared.get("task_id") == step.get("id"):
+        return list(compared["options"])
+    return [{"name": o, "estimate": d["estimates"].get(o)} for o in d.get("options") or []]
+
+
+def says_option(o: Row, money: str) -> str:
+    """What one option would cost, in a line."""
+    e = o.get("estimate")
+    if not e:
+        return "no estimate"
+    works = "always works" if e["works"] == 1 else f"works {e['works']:.0%} of the time, or else: {e['otherwise']}"
+    if o.get("expected") is None:
+        return f"{in_money(e['costs'], money)} to do, takes {e['takes']}, {works}"
+    low, high = in_money(o["low"], money), in_money(o["high"], money)
+    return f"about {in_money(o['expected'], money)} ({low} to {high}), over in about {in_time(o['hours'])}, {works}"
+
+
+def went_by(step: Row, compared: Row | None, decided: str) -> list[Row]:
+    """What a decision went by, to be kept with it: the loss and Seer's numbers change later."""
+    if not compared or compared.get("task_id") != step.get("id") or compared["result"].get("refused"):
+        return []
+    money = str((compared.get("worth") or {}).get("money") or "")
+    own = next((o for o in compared["options"] if o["name"] == decided and o.get("expected") is not None), None)
+    said = ""
+    if own:
+        low, high = in_money(own["low"], money), in_money(own["high"], money)
+        said = f"{decided} was expected to cost {in_money(own['expected'], money)}, from {low} to {high}. "
+    if lost := compared.get("losing"):
+        how = "expected to be" if compared.get("losing_said_by") == "site" else "being"
+        said += f"{lost['value']:g} {lost['unit']} was {how} lost. "
+    return [{"kind": "comparison", "source": "seer", "text": said + compared["result"]["says"]}]
+
+
+def _options(step: Row | None, compared: Row | None) -> list[RenderableType]:
+    """What each way to respond would cost, side by side, while a person has to choose."""
+    if not (rows := options_of(step, compared)):
+        return []
+    money = str((((step or {}).get("decision") or {}).get("worth") or {}).get("money") or "")
+    said = compared["result"]["says"] if compared else "Seer hasn't compared these, so there are no totals."
+    out: list[RenderableType] = [Text(""), heading("What each would cost"), Text(said)]
+    for o in rows:  # its name on a line of its own: a phone is narrow
+        e = o.get("estimate") or {}
+        out += [Text(str(o["name"]), style=f"bold {INK}"), Text(f"  {says_option(o, money)}")]
+        out += [Text(f"  needs {', '.join(e['needs'])}", style=DIM)] if e.get("needs") else []
+        out += [Text(f"  {e['risk']}", style=WARN)] if e.get("risk") else []
     return out
 
 

@@ -17,11 +17,15 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "accept_case": ("dispatch", "/cases/{id}/accept"),
     "decline_case": ("dispatch", "/cases/{id}/decline"),
     "merge_case": ("dispatch", "/cases/{id}/merge"),
+    "close_anyway": ("dispatch", "/cases/{id}"),
     "shelve_case": ("dispatch", "/cases/{id}/shelve"),
     "defer_case": ("dispatch", "/cases/{id}/defer"),
     "resume_case": ("dispatch", "/cases/{id}/resume"),
     "shelve_alarm": ("dispatch", "/shelved"),
     "return_alarm": ("dispatch", "/shelved/{id}/return"),
+    "write_note": ("dispatch", "/notes"),  # on the shift or a thing, or with a target on that case
+    "remind_note": ("dispatch", "/notes/{id}/remind"),
+    "finish_note": ("dispatch", "/notes/{id}/done"),
     "start_visit": ("dispatch", "/visits"),
     "check_in": ("dispatch", "/visits/{id}/check-in"),
     "end_visit": ("dispatch", "/visits/{id}/end"),
@@ -88,7 +92,8 @@ KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "proces
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
-    if action in ("accept_case", "accept_handover", "withdraw_handover", "resume_case", "return_alarm"):
+    if action in ("accept_case", "accept_handover", "withdraw_handover", "resume_case", "return_alarm",
+                  "finish_note"):
         return {"person": viewer}
     if action in ("decline_case", "decline_handover", "skip_retrospective"):
         return {"by": viewer, "reason": str(fields.get("reason", ""))}
@@ -96,8 +101,19 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         end = "due" if action == "defer_case" else "until"
         if missing := [x for x in (end, "reason") if not str(fields.get(x) or "").strip()]:
             raise ValueError(f"{action} needs fields.{' and fields.'.join(missing)}")
-        more = {"defer_case": ("limits",), "shelve_alarm": ("entity", "site", "title")}.get(action, ())
+        more = {"defer_case": ("limits",), "shelve_alarm": ("entity", "site", "title", "entity_name", "put_off")}.get(action, ())
         return {"by": viewer, end: fields[end], "reason": str(fields["reason"])} | {k: fields[k] for k in more if fields.get(k)}
+    if action == "close_anyway":
+        if not str(fields.get("reason") or "").strip():
+            raise ValueError("close_anyway needs fields.reason: why the case closes before everything is back")
+        return {"actor": viewer, "close": "closed", "close_anyway": str(fields["reason"])}
+    if action == "write_note":
+        if not str(fields.get("text") or "").strip():
+            raise ValueError("write_note needs fields.text: what the viewer noticed")
+        about = {k: fields[k] for k in ("entity", "entity_name") if fields.get(k)}  # a thing that has no case
+        return {"by": viewer, "text": str(fields["text"]), "remind": fields.get("remind") or None} | about
+    if action == "remind_note":
+        return {"by": viewer, "remind": fields.get("remind") or None}
     if action == "start_visit":
         if not fields.get("until"):
             raise ValueError("start_visit needs fields.until: when they mean to be out")
@@ -115,6 +131,7 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     if action == "complete_task":
         made = {"decision": fields["decision"]} if fields.get("decision") else {}
         made |= {"stay_closed": str(fields["stay_closed"])} if fields.get("stay_closed") else {}
+        made |= {"close_anyway": str(fields["close_anyway"])} if fields.get("close_anyway") else {}
         return {"by": viewer, "result": fields.get("result", {})} | made
     if action == "decide_case":
         if not str(fields.get("decided") or "").strip():
@@ -261,6 +278,10 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
             raise ValueError("draft_process needs a target: the process's name")
         sent = {"process": target} | body(action, viewer, fields)
         return await n.call(neighbor, "POST", path, json=sent, timeout=DRAFTING)
-    if neighbor == "dispatch" and path.startswith(("/cases/", "/tasks/", "/shelved/")):
+    if action == "write_note" and target:
+        path = f"/cases/{quote(target, safe='')}/notes"
+    if action == "close_anyway":  # a change to the case, so not a POST; it names no version
+        return await n.call(neighbor, "PATCH", path, json=body(action, viewer, fields), timeout=PASSED_ON)
+    if neighbor == "dispatch" and path.startswith(("/cases/", "/tasks/", "/shelved/", "/notes/")):
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=PASSED_ON)
     return await n.post(neighbor, path, body(action, viewer, fields))

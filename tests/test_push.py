@@ -422,7 +422,7 @@ def test_a_way_from_before_addresses_were_noted_is_known_and_the_current_ones_se
 def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = "") -> Any:
     """The case page at #/case/7, as far as its HTML and the answers over it go."""
     script = PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
-    script += "".join((STATIC / name).read_text() for name in ("aside.js", "visits.js"))
+    script += "".join((STATIC / name).read_text() for name in ("aside.js", "visits.js", "notes.js"))
     route = PHONE[PHONE.index("async function route(") : PHONE.index('window.addEventListener("hashchange"')]
     fakes = f"""
       const acts = [], removed = [], putTyped = () => {{}}, els = {{}}, main = {{innerHTML: ""}}, location = {{hash: "#/case/7"}};
@@ -437,7 +437,8 @@ def case_page(tapped: str, triage: str = "pending", then: str = "", more: str = 
       const projectsFirst = () => null;
       const priority = () => "", steps = priority, stepForm = priority, retired = priority;
       const investigation = priority, impact = priority, decided = priority, decisionForm = priority, wireDecision = priority;
-      const learned = priority, lookBack = priority, wireLookBack = priority, toLookBackOn = priority;
+      const learned = priority, lookBack = priority, wireLookBack = priority;
+      const optionsCard = priority, wireOptions = priority, wentBy = () => [], toLookBackOn = priority;
       const drafted = priority, wireDrafted = priority, toCheck = priority, knownOfCase = priority;
       var toAsk = priority, askedFor = priority;  // commands.js, when it is there, has its own
       const alerts = priority, values = priority, valuesNow = priority, timeline = priority, errors = priority;
@@ -513,7 +514,7 @@ def answering(steps: str) -> Any:
     script += PHONE[PHONE.index("async function handoverView(") : PHONE.index("/* The way to the other pieces")]
     script += PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
     script += PHONE[PHONE.index("const typing =") : PHONE.index("setInterval(")]
-    script += "".join((STATIC / name).read_text() for name in ("commands.js", "aside.js", "visits.js"))
+    script += "".join((STATIC / name).read_text() for name in ("commands.js", "aside.js", "visits.js", "notes.js"))
     fakes = """
       const store = {}, said = [], sent = [], location = {hash: "#/case/7"}, DONE = {}, says = {};
       const does = {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; }};
@@ -538,7 +539,8 @@ def answering(steps: str) -> Any:
       const priority = none, impact = none, investigation = none, alerts = none, values = none, timeline = none;
       const errors = none, retired = none;
       const decided = none, decisionForm = none, wireDecision = none;
-      const learned = none, lookBack = none, wireLookBack = none, drafted = none, wireDrafted = none, knownOfCase = none;
+      const learned = none, lookBack = none, wireLookBack = none, optionsCard = none,
+        wireOptions = none, drafted = none, wireDrafted = none, knownOfCase = none;
       const steps = none, stepForm = none, scope = none, asksFor = () => false;
       const api = async (path, o) => {
         if (o && o.method) { sent.push(JSON.parse(o.body)); if (answer) throw answer; return {}; }

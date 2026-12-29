@@ -44,7 +44,7 @@ def first(holds: list[Row], viewer: str) -> Row | None:
 def work(name: str, inside: int | None = None) -> Ask:
     about = (f"This is for when your hands are on it. {stops(name, inside)} you say you're done, or someone lifts it for you. "
              f"{GOES_ON}\n"
-             f"It is not for remembering something, such as a part to order.\n{SAFE}")
+             f"It is not for remembering something, such as a part to order: write a note for that (.).\n{SAFE}")
     does = "Hold it and its parts" if inside is None else "Hold it"
     does += f" and the {inside} thing{'s' * (inside != 1)} in it" if inside else ""
     return Ask("Are you working on it?", about, does, [("reason", "what you are doing, if you like", False)])

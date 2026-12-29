@@ -46,6 +46,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `r`, `?`, `q` | Refresh, show the keys, quit |
 | `a`, `x`, `m` | On a case to triage: accept it, decline it as a false alarm, or merge it into another |
 | `o` | On an open case: hand off its step, whoever has it. To `queue:NAME` or `agent:NAME` it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person |
+| `e` | On a case that waits [until everything is back](https://areed145.github.io/dispatch/explanation/cases/#until-everything-is-back): close it now, and say why |
 | `c`, `d` | On a step of yours: claim it, or complete it with what its form asks for. A step that asks what you decided lists its options: type one's number, or your own words and why |
 | `v` | On a case after triage, or one that closed before you said: say [what you decided](https://areed145.github.io/dispatch/explanation/cases/#decisions) and why. The case then shows it, with what it rests on and whether it followed the playbook |
 | `b`, `n` | On a big case that is over: [look back on it](https://areed145.github.io/dispatch/explanation/cases/#retrospectives), or say that there is nothing to learn. It shows what happened, and asks for the lesson, why, and what is left to do, with `;` between two |
@@ -504,6 +505,19 @@ somebody else, such as on the radio, says so for them. A case says who said that
 The list has every project's, whichever you look at, with the real ones first. Nobody is looked for: an empty list means that nobody said so, not that nobody is there.
 
 ![Who is out, on the phone](../assets/screens/phone-who-is-out.png){ width="320" }
+
+### Run a method, on the phone
+
+With Seer among the pieces, **Run a method** (`/m/#/methods`) lists the
+[calculations](https://areed145.github.io/seer/explanation/methods/) that the chosen project is offered, such as whether the deicing
+fluid lasts. Pick one, find each reading by the name of its thing, and say from when to read it. The page shows from when to when
+there are readings, and the last one, before you run anything. What you leave empty under **More you can say** is Seer's own default.
+
+The answer is a sentence, then its range, how it was worked out and what that assumes, and the readings it used. When there is too
+little to go on, it says what is missing instead. No model is asked, and nothing is changed or kept: the form stays in this browser
+tab only. Conn reads the readings with your own access, so nobody gets an answer from readings they may not see.
+
+![A method's answer, on the phone](../assets/screens/phone-method.png){ width="320" }
 
 ### How cases are worked, on the phone
 

@@ -48,12 +48,33 @@ function stillOnForm(left) {
     <div class="actions"><button class="wide" id="shelve-instead">Shelve its alarm instead</button></div>
     ${left.may_stay_closed && left.again_after_s ? `<label class="label" for="stays">Or close it for good: why does nobody need to hear of it?</label><textarea id="stays" data-typed="stays closed" rows="2" maxlength="500" placeholder="Leave empty to hear of it again"></textarea>` : ""}</div>`;
 }
+/* A case isn't over until what it took down is back (areed145/relay#578). An older Dispatch says nothing of it. */
+const someOf = (names, shown = 3) => names.slice(0, shown).map(esc).join(", ") + (names.length > shown ? ` and ${names.length - shown} more` : "");
+const BACK_SHOWN = 6;
+function backCard(c, away) {
+  const r = c.state === "open" && c.recovery;
+  if (!r || !(r.of || r.waiting || r.trouble)) return "";
+  const missing = r.missing || [], one = m => `<li>${esc(m.name || m.id)}<span class="label">${m.state === "silent" ? "silent" : "down"} since ${when(m.since)}</span></li>`;
+  const list = rows => `<ul class="facts">${rows.map(one).join("")}</ul>`, more = missing.slice(BACK_SHOWN);
+  const then = r.trouble ? `Can't tell now what is back: ${esc(r.trouble)}` : r.closes ? `It closes by itself ${when(r.closes)}, if everything stays back.`
+    : missing.length && r.waiting ? "It stays open until they are back." : "";
+  return `<div class="card" id="back">${r.of ? `<p><b>${r.back} of ${r.of} back</b></p>` : ""}${missing.length ? `<p class="label">Not yet</p>${list(missing.slice(0, BACK_SHOWN))}` : ""}
+    ${more.length ? `<details><summary>${more.length} more</summary>${list(more)}</details>` : ""}${then ? `<p class="note">${then}</p>` : ""}
+    ${missing.length && !away ? `<div class="actions"><button class="wide" id="anyway">Close it without them</button></div><div id="closing" hidden>
+      <textarea id="why-anyway" data-typed="why closed anyway" rows="2" maxlength="500" aria-label="Why it closes now" placeholder="Why doesn't it need to wait for them?"></textarea>
+      <div class="actions"><button class="primary wide" id="send-anyway">Close the case</button></div></div>` : ""}</div>`;
+}
+/* On the last step: its end leaves the case open for these, unless a person says why not. */
+const notBackForm = names => !(names || []).length ? "" : `<div class="card" id="not-back"><p class="err">Not back yet: ${someOf(names)}</p>
+    <p class="note">The case stays open until they are, and then closes by itself.</p>
+    <label class="label" for="anyway-done">Or close it now: why doesn't it need to wait?</label><textarea id="anyway-done" data-typed="closes anyway" rows="2" maxlength="500" placeholder="Leave empty to wait for them"></textarea></div>`;
 /* How a case hangs together with one that was closed while its alarm was still on. */
 function closedWithItOn(c) {
   const link = (id, words) => `<a href="#/case/${encodeURIComponent(id)}">${words}</a>`, stays = c.stay_closed, says = [
     c.again_of && `Its alarm was still on after ${link(c.again_of, "an earlier case")} was closed.`,
     c.again_as ? `Its alarm was still on, so ${link(c.again_as, "a new case")} opened.` : c.opens_again && `Closed with its alarm on. If it still is, a case opens again ${when(c.opens_again)}.`,
-    stays && `${esc(stays.by)} closed it for good with its alarm on: ${esc(stays.reason)}`].filter(Boolean);
+    stays && `${esc(stays.by)} closed it for good with its alarm on: ${esc(stays.reason)}`,
+    c.close_anyway && `${esc(c.close_anyway.by)} closed it before ${someOf(c.close_anyway.missing.map(m => m.name || m.id))} ${c.close_anyway.missing.length === 1 ? "was" : "were"} back: ${esc(c.close_anyway.reason)}`].filter(Boolean);
   return says.length ? `<div class="card" id="closed-on">${says.map(x => `<p>${x}</p>`).join("")}</div>` : "";
 }
 /* A form's times and reason. ``go`` gets both, once a person gave both. */
@@ -75,6 +96,8 @@ function wireAside(c) {
   const a = c.aside;
   on("resume", () => a && a.kind === "shelved" && !a.case_id ? act("return_alarm", a.id) : act("resume_case", c.id));  // shelved on its own page
   on("shelve", open("shelving", "deferring")); on("defer", open("deferring", "shelving"));
+  on("anyway", open("closing"));
+  on("send-anyway", () => { const why = document.getElementById("why-anyway").value.trim(); return why ? act("close_anyway", c.id, {reason: why}) : toast("Say why"); });
   const instead = document.getElementById("shelve-instead"), shelve = document.getElementById("shelve");
   if (instead && !shelve) instead.parentElement.remove();  // its repair is put off already
   on("shelve-instead", () => shelve.click());
@@ -114,10 +137,15 @@ async function asideView() {
 }
 
 /* On an alarm's own page: shelve it, or see that it is and return it. ``x`` has the name Dispatch knows it by (``alarm``), the site its thing is
-   at, its ``title``, and the thing it watches when that is one (``about``). It is drawn after the page, which doesn't wait for Dispatch. */
+   at, its ``title``, and the thing it watches when that is one (``about``), and whether the name is that of the same alarm on other things too (``shared``). It is drawn after the page, which doesn't wait for Dispatch. */
 const covers = (s, x) => s.alarm === x.alarm && (s.entity == null || !x.about || s.entity === x.about);
 /* What is shelved for one thing or at another site only, on an alarm that may be about more. ``home`` is Conn's own site. */
 const partOnly = (s, x, home) => s.entity != null && s.entity !== x.about || s.site != null && s.site !== home;
+/* "Batteries are ordered, tell me on Friday", of an alarm that has no case. */
+const putOffForm = () => `<div id="putting-off" hidden><label class="label" for="off-until">Until</label><input type="date" id="off-until" data-typed="put off until" min="${localDay(Date.now() + 24 * HOUR_MS)}">
+  <textarea id="why-off" data-typed="why put off" rows="2" maxlength="500" aria-label="Why it can wait" placeholder="Why can it wait? Such as: batteries are ordered"></textarea>
+  <p class="note">Nobody hears of this alarm until ${MORNING} that day. Then you are reminded. It stops nothing else.</p>
+  <div class="actions"><button class="primary wide" id="send-off">Put it off</button></div></div>`;
 async function drawShelf(x) {
   const here = turn, spot = document.getElementById("shelf"), v = await api("/api/aside").catch(e => ({error: e.message}));
   if (here !== turn || !spot || !spot.isConnected) return;  // moved on
@@ -129,10 +157,21 @@ async function drawShelf(x) {
   spot.innerHTML = now.map(s => `<div class="card"><p><b>${s.deferral_id ? "Out of service" : "Shelved"} until ${when(s.until)}${s.site ? " at " + esc(s.site) : ""}${part(s) ? ", for one of its cases only" : ""}</b></p>
       <p class="said">${esc(s.reason)}<span class="label">${esc(s.by)} · ${when(s.at)}</span></p><p class="note">${wentOff(s)}.${s.case_id ? ` It is about ${toCase(s.case_id, "this case")}.` : ""}${part(s) ? " It still rings for anything else." : ""}</p>
       ${s.deferral_id ? "" : `<div class="actions"><button class="wide" data-return="${mine.indexOf(s)}">Return it to service now</button></div>`}</div>`).join("") +
-    (whole ? "" : far ? `<p class="note">To shelve it, open one of its cases: it is about ${esc(x.site)}.</p>` : `<div class="actions"><button class="wide" id="shelve">Shelve it for a while</button></div>${shelveForm("shelving", "why shelved")}`);
+    (whole ? "" : far ? `<p class="note">To shelve it, open one of its cases: it is about ${esc(x.site)}.</p>` : `<div class="actions"><button class="${x.about ? "" : "wide"}" id="shelve">Shelve it for a while</button>${x.about ? `<button id="put-off">Put it off until a day</button>` : ""}</div>${shelveForm("shelving", "why shelved")}${x.about ? putOffForm() : ""}`);
   spot.querySelectorAll("[data-return]").forEach(b => b.onclick = () => act("return_alarm", mine[+b.dataset.return].id));
   if (whole || far) return;
-  document.getElementById("shelve").onclick = () => { turn++; document.getElementById("shelving").hidden = false; };
-  wireShelve("shelving", (until, reason) => act("shelve_alarm", x.alarm, {until, reason, title: x.title}));
+  const open = (one, other) => () => { turn++; document.getElementById(one).hidden = false; const o = document.getElementById(other); if (o) o.hidden = true; };
+  const only = x.shared ? {entity: x.about, ...(x.site ? {site: x.site} : {})} : {};
+  document.getElementById("shelve").onclick = open("shelving", "putting-off");
+  wireShelve("shelving", (until, reason) => act("shelve_alarm", x.alarm, {until, reason, title: x.title, ...only}));
+  if (x.about) {
+    document.getElementById("put-off").onclick = open("putting-off", "shelving");
+    document.getElementById("send-off").onclick = () => {
+      const day = document.getElementById("off-until").value, reason = document.getElementById("why-off").value.trim();
+      if (!day) return toast("Say until which day");
+      if (!reason) return toast("Say why it can wait");
+      act("shelve_alarm", x.alarm, {until: new Date(day + "T" + MORNING).toISOString(), reason, title: x.title, ...only, entity: x.about, put_off: true, ...(x.thing ? {entity_name: x.thing} : {})});
+    };
+  }
   putTyped();
 }

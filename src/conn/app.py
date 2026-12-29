@@ -23,13 +23,14 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import __version__, alarm_saving, alarms, aside, document_limits, processes, reach, site_map, views, visits
+from . import __version__, alarm_saving, alarms, aside, document_limits, methods, processes, reach, site_map, views, visits
 from .actions import ACTIONS, act
 from .by_project import Projects
 from .live import Live
 from .measures import MOST_DAYS, measures
 from .neighbors import NeighborError, Neighbors
 from .node import mount_basics
+from .notes import listing as note_listing
 from .panels import Hierarchy, Panel, build_panels, render
 from .settings import Config
 from .signin import Door, Looking, Viewer, mount_sign_in
@@ -38,6 +39,10 @@ log = logging.getLogger("conn")
 
 
 Project = Annotated[str | None, Query(min_length=1, description="Only of this project, as GET /api/projects names it")]
+
+
+class MethodIn(BaseModel):
+    inputs: dict[str, Any] = Field(description="As the method's own inputs say, in GET /api/methods/{name}")
 
 
 class ActIn(BaseModel):
@@ -305,6 +310,13 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """The open handovers to or from the viewer, from Dispatch."""
         return await one(views.offers(await c.asking(who.token, project), viewer or who.name or cfg.viewer))
 
+    @app.get("/api/notes")
+    async def notes(who: Looking, viewer: str | None = None, entity: str | None = None) -> dict[str, Any]:
+        """The viewer's notes that aren't done, or everyone's about the thing ``entity``, with when each reminds, from Dispatch.
+        ``notes`` is null when that is too old to keep any."""
+        name = viewer or who.name or cfg.viewer
+        return {"viewer": name, "notes": await one(note_listing(c.neighbors.as_person(who.token), name, entity))}
+
     @app.get("/api/handover/{handover_id}")
     async def handover(who: Looking, handover_id: str) -> dict[str, Any]:
         """One handover from Dispatch, with who is looking at it."""
@@ -385,6 +397,22 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def readings(who: Looking, entity: str, namespace: str | None = None) -> Any:
         """What Sigint can watch about a thing: each reading, its unit and what it is now."""
         return await asked(alarms.readings(c.neighbors.as_person(who.token), entity, namespace))
+
+    @app.get("/api/methods")
+    async def calculations(who: Looking, project: Project = None) -> Any:
+        """The methods that Seer can run, or those that a project is offered."""
+        return await asked(methods.listing(await c.asking(who.token, project)))
+
+    @app.get("/api/methods/{name}")
+    async def calculation(who: Looking, name: str) -> Any:
+        """One of Seer's methods: the practice it follows, when it holds, its inputs as a JSON Schema, and an example."""
+        return await asked(methods.one(c.neighbors.as_person(who.token), name))
+
+    @app.post("/api/methods/{name}")
+    async def calculate(who: Looking, name: str, body: MethodIn, project: Project = None) -> Any:
+        """Run one of Seer's methods. Each reading that ``inputs`` names as ``{"tag", "since"}`` is read from Sigint as whoever
+        asks, and handed to Seer. Nothing is kept or changed, and no model is asked."""
+        return await asked(methods.run(await c.asking(who.token, project), name, body.inputs))
 
     @app.get("/api/trends")
     async def past(who: Looking, tag: list[str] = Query(), since: str = "1D") -> Any:  # noqa: B008

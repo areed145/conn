@@ -10,6 +10,21 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A caller can be for exercises only (#282): `exercises: [site, ...]` on an entry of `http.callers`. Conn takes what they do to Dispatch and Helm with
   their own token, whether or not those are marked `sign_in: true`, and nothing to any other piece. They read only who is out (`GET /api/visits`).
   Add them to `http.callers` of Dispatch and Helm first.
+- "I know, later" from wherever a person sees a problem (areed145/relay#580). **Write a note** is on a case, on a thing's page, on an alarm's page and, for the
+  shift, under **Notes and reminders** (`#/notes`), each with a reminder if you like: in 20 minutes, tomorrow, or on any day. In the terminal it is one key, `.`, on
+  the highlighted case or alarm, or on the shift. An alarm's page also has **Put it off until a day**, for one that has no case, and the alarms a site came
+  with can be shelved from their page too. The panel is `notes`, the actions `write_note`, `remind_note` and `finish_note`, and `GET /api/notes` is new. It
+  needs a Dispatch that keeps notes.
+- A case says how much of what it took down is back, and names the rest (areed145/relay#578): "18 of 23 back", on the phone and in the terminal console. A step
+  whose end would close it says so first. A person can close it without waiting, and says why (`close_anyway`, `e` in the terminal). It needs a Dispatch
+  that asks Sigint (`back_for`).
+- What each way to respond would cost, side by side, where a person decides (areed145/relay#635): the total, what it is made of, the range, how long until it is over,
+  how often it works, what it needs, and how all that was worked out. A tap on one picks it, and the numbers are kept with the decision. On the phone's case page and
+  in the terminal console. `GET /api/case/{id}` has `options`. It needs a Dispatch whose steps have `estimates`, and a Seer that compares them for the totals.
+- Run one of Seer's methods from the phone (areed145/seer#78), such as whether the deicing fluid lasts: **Run a method** (`#/methods`) lists those that the
+  project is offered. A person picks the readings and from when, and reads the answer with its range and what it assumes. Conn reads the readings with the
+  person's own access and hands them to Seer, so Seer needs no Sigint token for it. No model is asked and nothing is kept. `GET /api/methods`,
+  `GET /api/methods/{name}` and `POST /api/methods/{name}` are new.
 - Who is out at a place (areed145/relay#577), where a site keeps it. On the phone, **Who is out** (`#/out`) lists who said so and until when, and there
   somebody says that they go out, are all right, or are out of there. A case says who said that they are there, on the phone and in the terminal, and that
   there may be others when Dispatch can't be sure. The panel is `visits`, the actions `start_visit`, `check_in` and `end_visit`, and `GET /api/visits` and
