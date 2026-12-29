@@ -140,6 +140,12 @@
            margin: 0 auto; max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; } .sheet textarea, .sheet input { font-size: 16px; } .sheet h2 { font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--fg); margin: 0 0 4px; }
   .sheet .actions { margin: 12px 0 0; }
   body:has(.over) #toast { bottom: auto; top: calc(16px + env(safe-area-inset-top)); }
+  .strip svg { display: block; width: 100%; height: auto; } .strip text { fill: var(--muted); font: 11px "DM Sans", sans-serif; }
+  .strip .axis { stroke: var(--line); } .k-outlook { fill: var(--warn); } .k-outlook.bad { fill: var(--no); } .k-shift { fill: var(--muted); }
+  .k-shelved, .k-repair { fill: var(--accent); } .k-visit { fill: var(--ok); } .k-note { fill: var(--fg); }
+  .coming { display: grid; grid-template-columns: 74px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+  main a.coming { color: inherit; } .coming:first-child { border-top: 0; } .coming svg { width: 9px; height: 9px; margin-right: 6px; } .go a[href="#/ahead"] .label { text-align: right; } .coming time { font-family: "JetBrains Mono", monospace; font-size: 15px; }
+  .coming .what { overflow-wrap: anywhere; }
   .note { color: var(--muted); padding: 16px 0; }
   .err { color: var(--warn); font-size: 14px; }
   #toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
@@ -170,11 +176,12 @@
 <script src="/static/places.js"></script>
 <script src="/static/aside.js"></script>
 <script src="/static/visits.js"></script>
+<script src="/static/ahead.js"></script>
 <script src="/static/notes.js"></script>
 <script src="/static/measures.js"></script>
 <script src="/static/methods.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/out and #/out/new (visits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/methods and #/method/<name> (run one of Seer's methods, methods.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), #/notes (your notes and reminders, notes.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/out and #/out/new (visits.js), #/ahead (the next 12 hours, ahead.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/methods and #/method/<name> (run one of Seer's methods, methods.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), #/notes (your notes and reminders, notes.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -499,8 +506,8 @@ async function home() {
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + yourWork(work.rows || [], [...open, ...rows], viewer || about.viewer || "") + (work.error && work.error !== p.error ? `<p class="err">Your work can't be shown: ${esc(work.error)}</p>` : "") +
-    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["notes", "Notes and reminders"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ...((about.neighbors || []).includes("seer") ? [["methods", "Run a method"]] : []), ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
-  onCallWarning(viewer || about.viewer || ""); commandsLink(); outLink();
+    `<nav class="card pieces go">${[["ahead", "The next 12 hours"], ["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["notes", "Notes and reminders"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ...((about.neighbors || []).includes("seer") ? [["methods", "Run a method"]] : []), ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
+  onCallWarning(viewer || about.viewer || ""); commandsLink(); outLink(); aheadLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
     .catch(() => {});  // a Conn without that panel has no list
@@ -664,6 +671,7 @@ async function route() {
     else if (kind === "commands") await commandsView();
     else if (kind === "aside") await asideView();
     else if (kind === "out") await (id === "new" ? goingView() : outView());
+    else if (kind === "ahead") await aheadView();
     else if (kind === "places") await placesView();
     else if (kind === "measures") await measuresView(id);
     else if (kind === "methods") await methodsView();

@@ -506,6 +506,18 @@ The list has every project's, whichever you look at, with the real ones first. N
 
 ![Who is out, on the phone](../assets/screens/phone-who-is-out.png){ width="320" }
 
+### The next 12 hours, on the phone
+
+**The next 12 hours** (`/m/#/ahead`) puts what is coming on one strip and in one list: a weather warning, the next change of shift, a shelved alarm that comes back, a
+repair that is due, who checks in and until when they are out, and your own reminders. What is on already comes first. Each row opens where you can do something about
+it, such as the case. The first page has the most pressing of them beside the way there: a missed check-in, then a severe warning.
+
+Conn only puts them in order. A forecast is there when Relay [takes one in](https://areed145.github.io/relay/explanation/bridges/#weather-warnings), and Dispatch
+knows the rest. The page says when no forecast comes in, when the last one may be out of date, and what couldn't be read, so an empty list isn't
+taken for a quiet night.
+
+![The next 12 hours, on the phone](../assets/screens/phone-next-12-hours.png){ width="320" }
+
 ### Run a method, on the phone
 
 With Seer among the pieces, **Run a method** (`/m/#/methods`) lists the
