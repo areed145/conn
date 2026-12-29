@@ -40,6 +40,7 @@ def _line(m: dict[str, Any], steps: dict[str, str] | None = None) -> dict[str, A
     src = m.get("source") or {}
     what = (
         data.get("mark")
+        or (data.get("text") if str(m.get("kind")).startswith("work.note.") else None)
         or data.get("decided")
         or data.get("lesson")
         or data.get("summary")

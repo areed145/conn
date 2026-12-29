@@ -91,6 +91,7 @@ class Fake:
         self.reach: list[dict[str, Any]] = []
         self.alerts: list[dict[str, Any]] = [ALERT]
         self.cases: list[dict[str, Any]] = [CASE]
+        self.notes: list[dict[str, Any]] | None = []
         self.owed: list[dict[str, Any]] = []  # closed before somebody said what they decided
         self.big: list[dict[str, Any]] = []  # over, and somebody is asked to look back on them
         self.rule: dict[str, Any] | None = None  # which cases are big; None: this Dispatch is too old to say
@@ -136,6 +137,11 @@ class Fake:
             ("dispatch", "POST", "/cases/case_9/merge"): FREEZER | {"triage": "merged", "state": "closed"},
             ("helm", "GET", "/commands/cmd_1"): COMMAND | {"state": "pending", "correlation": "m_open"},
             ("dispatch", "GET", "/work"): [self.task],
+            ("dispatch", "GET", "/notes"): self.notes,
+            ("dispatch", "POST", "/notes"): body | {"id": "note_9"},
+            ("dispatch", "POST", "/cases/case_9/notes"): body | {"id": "note_9"},
+            ("dispatch", "POST", "/notes/note_1/remind"): body | {"id": "note_1"},
+            ("dispatch", "POST", "/notes/note_1/done"): {"id": "note_1", "done_by": body.get("person")},
             ("dispatch", "GET", "/handovers"): [HANDOVER],
             ("dispatch", "GET", "/handovers/draft"): {"by": req.url.params.get("for"), "tasks": [TASK], "next": ["kate"]},
             ("dispatch", "GET", "/handovers/handover_1"): HANDOVER,

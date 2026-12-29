@@ -178,7 +178,7 @@ function toAsk(things, caseId) {
     `<p><a href="#/thing/${encodeURIComponent(t.id)}/${encodeURIComponent(caseId)}">${esc(t.name || t.id)}</a></p>`).join("")}</div>`;
 }
 
-async function thingView(id, forCase = "") {  // one thing: its last value, what can be asked of it, and what was
+async function thingView(id, forCase = "", noting = false) {  // one thing: its last value, what can be asked of it, and what was
   const here = turn, v = await api("/api/thing/" + encodeURIComponent(id));
   const works = await helmHere() && !v.errors.helm && !v.holds.some(h => h.for_work && h.by === v.viewer);
   if (here !== turn) return;
@@ -191,7 +191,7 @@ async function thingView(id, forCase = "") {  // one thing: its last value, what
     ${v.holds.length || !v.actions.length ? "" : `<div class="actions"><button id="pause">Pause it</button></div>${whyBox("pause", "Why? You can leave this empty", "Let nothing switch it")}`}
     ${works ? `<div class="actions"><button id="work">I'm working on it</button></div>${whyBox("work", "What are you doing? You can leave this empty", "Hold it and its parts")}
       <p class="note">Nothing in Ops OS switches it or its parts until you say you're done, or someone lifts it for you. It is not a lock: a switch on the wall still works, so isolate it first.</p>` : ""}
-    ${knownHere(v.known, v.knowledge_draft)}
+    <div id="notes-of"></div>${knownHere(v.known, v.knowledge_draft)}
     ${v.commands.length ? `<h2>Before</h2>${v.commands.map(c => commandRow(c, verbOf(c.action))).join("")}` : ""}
     ${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
   v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
@@ -214,6 +214,7 @@ async function thingView(id, forCase = "") {  // one thing: its last value, what
   if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", v.id, {on: "thing", reason}));
   if (works) askWhy("work", "", false, reason => act("hold", v.id, {on: "thing", for_work: true, reason}));
   putTyped();
+  drawNotes(v.id, v.name, noting);
 }
 // Asked for, and approved too where your own yes is enough: only if the page said so before the tap, and Helm still says it. Then its
 // page, with the proof.

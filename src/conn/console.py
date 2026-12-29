@@ -419,6 +419,21 @@ def _now(state: list[Row]) -> list[RenderableType]:
     return [Text(""), heading("Now"), grid(*rows)]
 
 
+def _noted(notes: list[Row] | None) -> list[RenderableType]:
+    """What people wrote down on a case, by whom and when, and when somebody is reminded of it."""
+    if not notes:
+        return []
+    out: list[RenderableType] = [Text(""), heading("Notes")]
+    for n in notes:
+        said = f"  {n['by']}, {clock(n['at'])}"
+        if n.get("done"):
+            said += f", done {clock(n['done'])}"
+        elif n.get("remind") and not n.get("reminded"):
+            said += f", reminds {n['holder']} {clock(n['remind'])}"
+        out.append(Text.assemble((str(n["text"]), DIM if n.get("done") else INK), (said, DIM)))
+    return out
+
+
 def _happened(timeline: list[Row]) -> list[RenderableType]:
     if not timeline:
         return []
@@ -527,7 +542,7 @@ def case_view(v: Row) -> RenderableType:
         names = [str(x.get("name") or x.get("id")) for x in c["impact"]]
         cut = c.get("impact_truncated")  # Lattice stopped counting, so there are more than it lists
         about.append(("affects", (f"{len(names)} or more, such as " if cut else "") + ", ".join(names[:5] if cut else names)))
-    out += [Text(""), grid(*about), *_decided(c), *_looked_into(v.get("investigation"))]
+    out += [Text(""), grid(*about), *_noted(c.get("notes")), *_decided(c), *_looked_into(v.get("investigation"))]
     joined = [a for a in c.get("alerts") or [] if a.get("joined") != "opened"]
     again = [a for a in joined if a.get("joined") == "same"]  # an alarm that is here already, raised by another system too
     for says, some in (("Set off with it", [a for a in joined if a not in again]), ("Seen a second way", again)):
