@@ -137,7 +137,8 @@ class Fake:
             ("dispatch", "POST", "/cases/case_9/merge"): FREEZER | {"triage": "merged", "state": "closed"},
             ("helm", "GET", "/commands/cmd_1"): COMMAND | {"state": "pending", "correlation": "m_open"},
             ("dispatch", "GET", "/work"): [self.task],
-            ("dispatch", "GET", "/notes"): self.notes,
+            ("dispatch", "GET", "/notes"): self.notes and [
+                x for x in self.notes if req.url.params.get("entity") in (None, x.get("entity"))],
             ("dispatch", "POST", "/notes"): body | {"id": "note_9"},
             ("dispatch", "POST", "/cases/case_9/notes"): body | {"id": "note_9"},
             ("dispatch", "POST", "/notes/note_1/remind"): body | {"id": "note_1"},

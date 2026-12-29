@@ -7,9 +7,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- "I know, later" from wherever a person sees a problem (areed145/relay#580). **Write a note** is on a case, on a thing's page, on an alarm's page and, for the
+  shift, under **Notes and reminders** (`#/notes`), each with a reminder if you like: in 20 minutes, tomorrow, or on any day. In the terminal it is one key, `.`, on
+  the highlighted case or alarm, or on the shift. An alarm's page also has **Put it off until a day**, for one that has no case, and the alarms a site came
+  with can be shelved from their page too. The panel is `notes`, the actions `write_note`, `remind_note` and `finish_note`, and `GET /api/notes` is new. It
+  needs a Dispatch that keeps notes.
 - A case says how much of what it took down is back, and names the rest (areed145/relay#578): "18 of 23 back", on the phone and in the terminal console. A step
   whose end would close it says so first. A person can close it without waiting, and says why (`close_anyway`, `e` in the terminal). It needs a Dispatch
   that asks Sigint (`back_for`).
+- Who is out at a place (areed145/relay#577), where a site keeps it. On the phone, **Who is out** (`#/out`) lists who said so and until when, and there
+  somebody says that they go out, are all right, or are out of there. A case says who said that they are there, on the phone and in the terminal, and that
+  there may be others when Dispatch can't be sure. The panel is `visits`, the actions `start_visit`, `check_in` and `end_visit`, and `GET /api/visits` and
+  `GET /api/visits/places` are new. `GET /api/case/{id}` has `visits`. It needs a Dispatch that keeps visits, and shows nothing without one.
 - The limits that drawings and other documents give show on the phone beside Sigint's own (#272), linked from the Alarms page. A person takes one or turns it
   down there. `GET /api/document-limits` and the action `answer_limit`. It needs a Sigint that has `GET /ops/document-limits`.
 - One project for all of Conn (#265): what a person picks on the phone's page, the web page, the map or in the terminal console shows on all of

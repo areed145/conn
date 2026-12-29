@@ -195,8 +195,10 @@ async function siteAlarmView(id) {
     ${g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}${g.pending ? `<div class="card"><p>The change counts from Sigint's next look.</p></div>` : ""}
     ${saidCard([["Goes off when", saysSite(g)], ["The original", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
       ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
-    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) + stepsFor(g, v, processes) : ""}${butRelay(v.errors)}${fields.join("")}${buttons(g, true)}`;
+    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) + stepsFor(g, v, processes) : ""}<div id="shelf"></div><div id="notes-of"></div>${butRelay(v.errors)}${fields.join("")}${buttons(g, true)}`;
   sayGoing(g.asset, g.monitor);
+  if (g.on && g.record) drawShelf({alarm: g.record, title: siteTitle(g), site: g.site, about: g.entity, shared: true});  // one without a record has no name to shelve it by
+  if (g.entity) drawNotes(g.entity, bare(g.name));
   wire("alarm", g, () => {
     const now = {};
     for (const k of shown) {

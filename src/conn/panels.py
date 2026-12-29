@@ -20,6 +20,7 @@ from .notes import Notes
 from .plugins import available
 from .reach import on_call
 from .readings import measured
+from .visits import Out
 
 
 class Panel(Protocol):
@@ -538,7 +539,7 @@ class Answers:
 
 BUILTIN: dict[str, type[Any]] = {
     p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
-                      SetAside, Notes, Commands, Holds, Answers, LessonDrafts, KnowledgeDrafts, State,
+                      SetAside, Out, Notes, Commands, Holds, Answers, LessonDrafts, KnowledgeDrafts, State,
                         Hierarchy, Sources, Sites)}
 
 

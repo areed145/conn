@@ -35,6 +35,8 @@ TAKES = {
     ("dispatch", "/work"),
     ("dispatch", "/queues"),
     ("dispatch", "/handovers"),
+    ("dispatch", "/visits"),
+    ("dispatch", "/visits/sites"),
     ("dispatch", "/api/on-call"),
     ("dispatch", "/api/processes"),
     ("helm", "/commands"),

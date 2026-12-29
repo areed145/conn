@@ -11,7 +11,8 @@ from .neighbors import NeighborError, Neighbors
 
 
 async def listing(n: Neighbors, viewer: str, entity: str | None = None) -> list[dict[str, Any]] | None:
-    """The viewer's notes that aren't done, newest first, or everyone's about the thing ``entity``. None from a Dispatch that is too old to keep any."""
+    """The viewer's notes that aren't done, newest first, or everyone's about the thing ``entity``. None
+    from a Dispatch that is too old to keep any."""
     try:
         return list(await n.get("dispatch", "/notes", **({"entity": entity} if entity else {"for": viewer})))
     except NeighborError as e:

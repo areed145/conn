@@ -171,7 +171,8 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
         "triage": ("Cases", "a case to triage"), "cases": ("Cases", "any case"),
         "undecided": ("Cases", "a case after triage, or that closed before you decided"), "work": ("Cases", "a step of yours"),
         "retrospectives": ("Cases", "a big case that is over"),
-        "handovers": ("Cases", "a handover"), "notes": ("Cases", "a note"), "commands": ("Approvals", "a command"), "holds": ("Approvals", "something on hold"),
+        "handovers": ("Cases", "a handover"), "notes": ("Cases", "a note"),
+        "commands": ("Approvals", "a command"), "holds": ("Approvals", "something on hold"),
         "answers": ("Seer's answers", "ask, any time"),
     }  # fmt: skip
     out: list[str] = []

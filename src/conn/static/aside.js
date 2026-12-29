@@ -137,10 +137,15 @@ async function asideView() {
 }
 
 /* On an alarm's own page: shelve it, or see that it is and return it. ``x`` has the name Dispatch knows it by (``alarm``), the site its thing is
-   at, its ``title``, and the thing it watches when that is one (``about``). It is drawn after the page, which doesn't wait for Dispatch. */
+   at, its ``title``, and the thing it watches when that is one (``about``), and whether the name is that of the same alarm on other things too (``shared``). It is drawn after the page, which doesn't wait for Dispatch. */
 const covers = (s, x) => s.alarm === x.alarm && (s.entity == null || !x.about || s.entity === x.about);
 /* What is shelved for one thing or at another site only, on an alarm that may be about more. ``home`` is Conn's own site. */
 const partOnly = (s, x, home) => s.entity != null && s.entity !== x.about || s.site != null && s.site !== home;
+/* "Batteries are ordered, tell me on Friday", of an alarm that has no case. */
+const putOffForm = () => `<div id="putting-off" hidden><label class="label" for="off-until">Until</label><input type="date" id="off-until" data-typed="put off until" min="${localDay(Date.now() + 24 * HOUR_MS)}">
+  <textarea id="why-off" data-typed="why put off" rows="2" maxlength="500" aria-label="Why it can wait" placeholder="Why can it wait? Such as: batteries are ordered"></textarea>
+  <p class="note">Nobody hears of this alarm until ${MORNING} that day. Then you are reminded. It stops nothing else.</p>
+  <div class="actions"><button class="primary wide" id="send-off">Put it off</button></div></div>`;
 async function drawShelf(x) {
   const here = turn, spot = document.getElementById("shelf"), v = await api("/api/aside").catch(e => ({error: e.message}));
   if (here !== turn || !spot || !spot.isConnected) return;  // moved on
@@ -152,10 +157,21 @@ async function drawShelf(x) {
   spot.innerHTML = now.map(s => `<div class="card"><p><b>${s.deferral_id ? "Out of service" : "Shelved"} until ${when(s.until)}${s.site ? " at " + esc(s.site) : ""}${part(s) ? ", for one of its cases only" : ""}</b></p>
       <p class="said">${esc(s.reason)}<span class="label">${esc(s.by)} · ${when(s.at)}</span></p><p class="note">${wentOff(s)}.${s.case_id ? ` It is about ${toCase(s.case_id, "this case")}.` : ""}${part(s) ? " It still rings for anything else." : ""}</p>
       ${s.deferral_id ? "" : `<div class="actions"><button class="wide" data-return="${mine.indexOf(s)}">Return it to service now</button></div>`}</div>`).join("") +
-    (whole ? "" : far ? `<p class="note">To shelve it, open one of its cases: it is about ${esc(x.site)}.</p>` : `<div class="actions"><button class="wide" id="shelve">Shelve it for a while</button></div>${shelveForm("shelving", "why shelved")}`);
+    (whole ? "" : far ? `<p class="note">To shelve it, open one of its cases: it is about ${esc(x.site)}.</p>` : `<div class="actions"><button class="${x.about ? "" : "wide"}" id="shelve">Shelve it for a while</button>${x.about ? `<button id="put-off">Put it off until a day</button>` : ""}</div>${shelveForm("shelving", "why shelved")}${x.about ? putOffForm() : ""}`);
   spot.querySelectorAll("[data-return]").forEach(b => b.onclick = () => act("return_alarm", mine[+b.dataset.return].id));
   if (whole || far) return;
-  document.getElementById("shelve").onclick = () => { turn++; document.getElementById("shelving").hidden = false; };
-  wireShelve("shelving", (until, reason) => act("shelve_alarm", x.alarm, {until, reason, title: x.title}));
+  const open = (one, other) => () => { turn++; document.getElementById(one).hidden = false; const o = document.getElementById(other); if (o) o.hidden = true; };
+  const only = x.shared ? {entity: x.about, ...(x.site ? {site: x.site} : {})} : {};
+  document.getElementById("shelve").onclick = open("shelving", "putting-off");
+  wireShelve("shelving", (until, reason) => act("shelve_alarm", x.alarm, {until, reason, title: x.title, ...only}));
+  if (x.about) {
+    document.getElementById("put-off").onclick = open("putting-off", "shelving");
+    document.getElementById("send-off").onclick = () => {
+      const day = document.getElementById("off-until").value, reason = document.getElementById("why-off").value.trim();
+      if (!day) return toast("Say until which day");
+      if (!reason) return toast("Say why it can wait");
+      act("shelve_alarm", x.alarm, {until: new Date(day + "T" + MORNING).toISOString(), reason, title: x.title, ...only, entity: x.about});
+    };
+  }
   putTyped();
 }

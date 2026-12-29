@@ -162,10 +162,11 @@
 <script src="/static/settings.js"></script>
 <script src="/static/places.js"></script>
 <script src="/static/aside.js"></script>
+<script src="/static/visits.js"></script>
 <script src="/static/notes.js"></script>
 <script src="/static/measures.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), #/notes (your notes and reminders, notes.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/out and #/out/new (visits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), #/notes (your notes and reminders, notes.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -228,7 +229,7 @@ function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.t
 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", close_anyway: "Closed", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
-  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", answer_limit: "Kept", resume_case: "It's back", write_note: "Kept", remind_note: "It will", finish_note: "Done", return_alarm: "It's back",
+  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", answer_limit: "Kept", resume_case: "It's back", write_note: "Kept", remind_note: "It will", finish_note: "Done", return_alarm: "It's back", start_visit: "They are on the list", check_in: "Heard from", end_visit: "They have left, so off the list",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back",
   write_retrospective: "Kept", accept_lesson: "It's a lesson now", accept_knowledge: "It's known now", decline_knowledge: "Declined", confirm_statement: "It holds, on your word", decline_lesson: "Declined", skip_retrospective: "Nothing to learn, then", change_retrospective_rule: "Saved", restore_retrospective_rule: "As the site has it again"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
@@ -269,13 +270,14 @@ async function act(action, target, fields = {}) {
   try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(fields.queue ? "In the queue" : DONE[action] || "Done"); }
   catch (e) {
     toast(e.message);
-    if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "handoff_task" || fields.result || fields.decision || fields.decided || fields.rule) {
+    if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "start_visit" || action === "handoff_task" || fields.result || fields.decision || fields.decided || fields.rule) {
       buttons.forEach(b => b.disabled = false);  // keep what was typed
       return;
     }
   } finally { acting = false; }
   if (got) keepTyped(at, {});
   if (got && action === "offer_handover") location.hash = "#/handover/" + encodeURIComponent(got.id);  // draws it
+  else if (got && action === "start_visit") location.hash = "#/out";
   else route();
 }
 
@@ -490,7 +492,7 @@ async function home() {
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + yourWork(work.rows || [], [...open, ...rows], viewer || about.viewer || "") + (work.error && work.error !== p.error ? `<p class="err">Your work can't be shown: ${esc(work.error)}</p>` : "") +
     `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["notes", "Notes and reminders"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
-  onCallWarning(viewer || about.viewer || ""); commandsLink();
+  onCallWarning(viewer || about.viewer || ""); commandsLink(); outLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
     .catch(() => {});  // a Conn without that panel has no list
@@ -513,6 +515,7 @@ async function caseView(id) {
       <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
     ${open && (c.entities || []).length ? `<p class="meta"><a href="/map#case=${encodeURIComponent(c.id)}">On the map</a></p>` : ""}
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
+    ${whoIsThere(v.visits, c, v.viewer)}
     ${asideCard(c, away)}
     ${backCard(c, away)}
     ${closedWithItOn(c)}
@@ -522,7 +525,7 @@ async function caseView(id) {
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
     ${open ? (up ? "" : askedFor(v.asked)) + learned(v.lessons) : ""}
     ${open && pending && !away ? `<div id="answer"${up ? ` class="over" data-at="${esc(location.hash)}"` : ""}><div${up ? ` class="sheet" role="dialog" aria-modal="true" aria-label="Answer it"` : ""}>
-        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${tapped.how === "accept" ? `<p class="err">Your Accept on the notification didn't go through. Tap it here.</p>` : ""}${v.no_news ? `<p class="err">${noNews(v.no_news)}</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${v.reading ? `<p>${measured(v.reading)}</p>` : ""}${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}${askedFor(v.asked)}</div>` : ""}
+        ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${tapped.how === "accept" ? `<p class="err">Your Accept on the notification didn't go through. Tap it here.</p>` : ""}${v.no_news ? `<p class="err">${noNews(v.no_news)}</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${thereLine(v.visits)}${v.reading ? `<p>${measured(v.reading)}</p>` : ""}${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}${askedFor(v.asked)}</div>` : ""}
         <div class="actions">
         <button class="primary wide" id="accept">Accept: I'm on it</button>
         <button id="decline">False alarm</button><button id="merge">Part of another</button></div>
@@ -563,7 +566,7 @@ async function caseView(id) {
     ["class", "role", "aria-modal", "aria-label"].forEach(a => answer.firstElementChild.removeAttribute(a));
     document.getElementById("gist").remove(); document.getElementById("see").parentElement.remove();
   };
-  wireLookBack(c); wireDrafted(v.lesson_draft); wireAside(c); wireNoteForm(c.id);
+  wireLookBack(c); wireDrafted(v.lesson_draft); wireAside(c); wireNoteForm(c.id); if (v.visits) wireOut();
   if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
@@ -648,6 +651,7 @@ async function route() {
     else if (kind === "cases") await casesView();
     else if (kind === "commands") await commandsView();
     else if (kind === "aside") await asideView();
+    else if (kind === "out") await (id === "new" ? goingView() : outView());
     else if (kind === "places") await placesView();
     else if (kind === "measures") await measuresView(id);
     else if (kind === "alarms") await alarmList();
@@ -672,7 +676,7 @@ pickProjects(() => { openPlaces = null; main.innerHTML = `<p class="note">Loadin
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #deferring:not([hidden]), #closing:not([hidden]), #noting:not([hidden]) #note-text:not(:placeholder-shown), [id^=again-]:not([hidden])") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #putting-off:not([hidden]), #deferring:not([hidden]), #closing:not([hidden]), #noting:not([hidden]) #note-text:not(:placeholder-shown), [id^=again-]:not([hidden]), #going-out") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures")) route(); }, 30000);
 </script>
 </body>
 </html>
