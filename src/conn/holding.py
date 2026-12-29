@@ -9,6 +9,25 @@ from .forms import Ask
 SAFE = "It is not a lock: a switch on the wall still works, so isolate it first."
 
 
+GOES_ON = "Alarms and pages go on as before."
+
+
+def stops(name: str, inside: int | None) -> str:
+    """What a hold for work on a thing stops: everything in it too, which for a site is a lot. ``inside`` is how many that
+    are, None when Lattice can't say."""
+    more = {0: "", 1: " or the 1 thing in it", None: " or anything in it"}.get(inside, f" or any of the {inside} things in it")
+    return f"Nothing in Ops OS switches {name}{more} until"
+
+
+def until(holds: list[Row], viewer: str) -> str:
+    """When what holds for work stop can be switched again: after everybody who works on it is done."""
+    who = dict.fromkeys(str(h.get("by")) for h in holds if h.get("for_work"))
+    others = [w for w in who if w != viewer]
+    if not others:
+        return "you say you're done"
+    return " and ".join([*(["you"] if viewer in who else []), *others]) + (" are done" if len(who) > 1 else " is done")
+
+
 def scope(h: Row) -> str:
     if h.get("for_work"):
         return "This thing and its parts are"
@@ -22,9 +41,13 @@ def first(holds: list[Row], viewer: str) -> Row | None:
     return next((h for h in holds if h.get("by") == viewer), holds[0] if holds else None)
 
 
-def work(name: str) -> Ask:
-    about = f"{name}\nNothing in Ops OS switches it or its parts until you say you're done, or someone lifts it for you. {SAFE}"
-    return Ask("Are you working on it?", about, "Hold it and its parts", [("reason", "what you are doing, if you like", False)])
+def work(name: str, inside: int | None = None) -> Ask:
+    about = (f"This is for when your hands are on it. {stops(name, inside)} you say you're done, or someone lifts it for you. "
+             f"{GOES_ON}\n"
+             f"It is not for remembering something, such as a part to order.\n{SAFE}")
+    does = "Hold it and its parts" if inside is None else "Hold it"
+    does += f" and the {inside} thing{'s' * (inside != 1)} in it" if inside else ""
+    return Ask("Are you working on it?", about, does, [("reason", "what you are doing, if you like", False)])
 
 
 def pause(name: str) -> Ask:

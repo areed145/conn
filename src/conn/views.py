@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
+from .hierarchy import inside
 from .names import names
 from .neighbors import NeighborError, Neighbors
 from .panels import components, cut_off, holds, marked, named, news_from, quiet_sites, real_first
@@ -358,7 +359,8 @@ async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
 
 async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
     """One thing: its name, its live values, what a person can ask of it now as Helm answers that, what holds it, its latest
-    commands, what is ``known`` about it, and how Seer would change that (``knowledge_draft``)."""
+    commands, how many things are ``inside`` it, what is ``known`` about it, and how Seer would change that
+    (``knowledge_draft``)."""
     errors: dict[str, str] = {}
 
     async def helm(path: str, **query: Any) -> list[dict[str, Any]]:
@@ -369,10 +371,10 @@ async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
                 errors["helm"] = str(e)
             return []
 
-    called, state, actions, last, held, (pages, change) = await asyncio.gather(
+    called, state, actions, last, held, (pages, change, within) = await asyncio.gather(
         names(n, [target]), live(n, [target], errors), helm("/actions", target=target, **({"by": viewer} if viewer else {})),
         helm("/commands", target=target, limit=5), helm("/holds"),
-        asyncio.gather(known(n, [target], errors), knowledge_draft(n, target, errors)),
+        asyncio.gather(known(n, [target], errors), knowledge_draft(n, target, errors), inside(n, target)),
     )  # fmt: skip
     if work := [h["target"] for h in held if h.get("for_work")]:  # it can be on something this is part of: say what in words
         words = {i: name for i, name in (called | await names(n, work)).items() if name}
@@ -383,7 +385,7 @@ async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
             return str(reason)
 
         actions = [a | {"reasons": [said(r) for r in a.get("reasons") or []]} for a in actions]
-    return {"id": target, "name": called.get(target), "state": state, "actions": actions, "commands": last,
+    return {"id": target, "name": called.get(target), "state": state, "actions": actions, "commands": last, "inside": within,
             "known": pages[0] if pages else None, "knowledge_draft": change,
             "holds": [h | {"name": called.get(target)} for h in held if h.get("target") == target], "errors": errors}
 

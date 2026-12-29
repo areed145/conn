@@ -192,6 +192,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **I'm working on it** says what it stops before the tap (#275): the thing and everything in it, how many that are, and that alarms go on, and
+  that it isn't for remembering something. The hold says the same on the thing's page, and its button that it lifts the hold.
+  Somebody held a whole site to note that a sensor needs batteries. `GET /api/thing/{id}` has `inside`.
 - An update reaches every browser at once (#269): the pages' scripts and styles have an address that changes with what is in them, since a proxy such as Cloudflare can tell browsers to
   keep a file for hours.
 - The map's project switch (#266). What the last project had goes off the map at once, a slow answer isn't thrown away because the next was asked for, a project with no places no longer

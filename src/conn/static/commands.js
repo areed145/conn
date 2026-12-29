@@ -11,6 +11,16 @@ const holdWords = h => `on hold by ${esc(h.by)}${h.for_work ? ", who is working 
 const heldName = h => h.name || h.target;
 const holdScope = (h, on) => h.for_work ? `${h.target === on ? "This thing" : esc(heldName(h))} and its parts are ` : h.site ? `Everything at ${esc(h.site)} is ` : h.target ? "Everything to this thing is " : "This command is ";
 
+/* What a hold for work on a thing stops: everything in it too, which for a site is a lot. ``n`` is how many that are, null when
+   Lattice can't say. */
+const andInside = n => n === 0 ? "" : n === 1 ? " or the 1 thing in it" : n ? ` or any of the ${n} things in it` : " or anything in it";
+const workStops = (what, n) => `Nothing in Ops OS switches ${esc(what)}${andInside(n)} until`;
+function untilDone(holds, viewer) {  // after everybody who works on it is done
+  const who = [...new Set(holds.filter(h => h.for_work).map(h => h.by))], others = who.filter(w => w !== viewer);
+  return others.length ? [...(who.includes(viewer) ? ["you"] : []), ...others].map(esc).join(" and ") + (who.length > 1 ? " are done" : " is done") : "you say you're done";
+}
+const GOES_ON = "Alarms and pages go on as before.";
+
 const elsewhere = (h, on) => h.for_work && h.target !== on ? `<p class="note">This command's thing is part of it, or Helm can't tell whether it is. Lifting the hold frees all of ${esc(heldName(h))}.</p>` : "";
 
 function askWhy(key, words, needed, send) {  // a button that opens a box for why, and sends it at the second tap
@@ -30,7 +40,7 @@ const whyBox = (key, hint, button, about = key) => `<div id="why-${key}" hidden>
 function lifts(h, viewer) {
   if (!h.for_work) return ["Lift", "Why is it safe to go on?", "Lift the hold", "Say why it is safe to go on"];
   const what = heldName(h);
-  if (h.by === viewer) return [`I'm done with ${what}`, "Anything to add? You can leave this empty", `I'm clear of ${what} and its parts: lift the hold`, ""];
+  if (h.by === viewer) return [`I'm done: lift the hold on ${what}`, "Anything to add? You can leave this empty", `I'm clear of ${what} and its parts: lift the hold`, ""];
   return [`Lift the hold on ${what} for ${h.by}`, `Ask ${h.by} first. How do you know that nobody is at ${what} or its parts?`,
     `Nobody is at ${what} or its parts: lift the hold`, `Say how you know that nobody is at ${what}`];
 }
@@ -184,13 +194,15 @@ async function thingView(id, forCase = "") {  // one thing: its last value, what
   if (here !== turn) return;
   main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${forCase ? `<p class="note">What you ask for here is for the case. ${caseLink(forCase, "Back to it")}</p>` : ""}${values(v.state)}
     ${v.holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h, v.id)}${holdWords(h)}</p>
+      ${h.for_work ? `<p class="note">${workStops(v.name || v.id, v.inside)} ${untilDone(v.holds, v.viewer)}. ${GOES_ON}</p>` : ""}
       ${liftBox(h, i, v.viewer)}</div>`).join("")}
     ${v.actions.length ? `<h2>Ask for</h2><div class="actions">${v.actions.map((a, i) => `<button id="do-${i}"${a.allowed ? "" : " disabled"}>${esc(verbOf(a.action))}</button>`).join("")}</div>
       ${refusals(v.actions).map(r => `<p class="err">${esc(r)}</p>`).join("")}
       <div id="sure" hidden class="card"></div>` : `<p class="note">There is nothing to ask of it here.</p>`}
     ${v.holds.length || !v.actions.length ? "" : `<div class="actions"><button id="pause">Pause it</button></div>${whyBox("pause", "Why? You can leave this empty", "Let nothing switch it")}`}
-    ${works ? `<div class="actions"><button id="work">I'm working on it</button></div>${whyBox("work", "What are you doing? You can leave this empty", "Hold it and its parts")}
-      <p class="note">Nothing in Ops OS switches it or its parts until you say you're done, or someone lifts it for you. It is not a lock: a switch on the wall still works, so isolate it first.</p>` : ""}
+    ${works ? `<div class="actions"><button id="work">I'm working on it</button></div>${whyBox("work", "What are you doing? You can leave this empty", v.inside ? `Hold it and the ${v.inside === 1 ? "1 thing" : `${v.inside} things`} in it` : v.inside === 0 ? "Hold it" : "Hold it and its parts")}
+      <p class="note">This is for when your hands are on it. ${workStops(v.name || v.id, v.inside)} you say you're done, or someone lifts it for you. ${GOES_ON}
+      It is not for remembering something, such as a part to order.</p><p class="note">It is not a lock: a switch on the wall still works, so isolate it first.</p>` : ""}
     ${knownHere(v.known, v.knowledge_draft)}
     ${v.commands.length ? `<h2>Before</h2>${v.commands.map(c => commandRow(c, verbOf(c.action))).join("")}` : ""}
     ${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;

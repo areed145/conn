@@ -18,6 +18,7 @@ from rich.console import Console
 import conn
 from conn.app import Conn, create_app
 from conn.console import command_view
+from conn.holding import until
 from conn.neighbors import Neighbors
 from conn.settings import Config
 
@@ -145,6 +146,63 @@ def test_lifting_a_hold_for_work_says_what_it_frees() -> None:
     assert all("Compressor 2" in x for x in (*other, *own[::2], note)) and own[3] == ""
     assert "frees all of Compressor 2" in note and none == ""
     assert "Compressor 2 and its parts are on hold by kate" in row
+
+
+def test_a_thing_says_how_much_a_hold_for_work_on_it_stops(phone: TestClient, fake: Fake, cfg: Config) -> None:
+    assert phone.get("/api/thing/ent_VALVE").json()["inside"] is None  # this Lattice can't say
+    leaf = {"kind": "device", "children": [], "more": 0}
+    room = {"id": "r", "kind": "room", "children": [leaf | {"id": "a"}, leaf | {"id": "b"}], "more": 0}
+    twice = {"id": "a", "kind": "device", "seen": True}
+    tree = {"roots": [{"id": "ent_VALVE", "kind": "site", "children": [room, twice], "more": 0}]}
+    fake.text["lattice", "/api/ns/lake/entities/ent_VALVE/tree"] = json.dumps(tree)
+    v = phone.get("/api/thing/ent_VALVE").json()
+    assert v["inside"] == 3 and v["errors"] == {}  # each once
+    cfg.hierarchies = ["location", "network"]
+    asked: dict[str, Any] = {"location": tree}
+
+    def lattice(req: httpx.Request) -> httpx.Response:
+        if not req.url.path.endswith("/tree"):
+            return fake(req)
+        got = asked.get(req.url.params["hierarchy"])
+        return httpx.Response(200, json=got) if got else httpx.Response(404, json={"detail": "no hierarchy"})
+
+    both = TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(lattice)))))
+    assert both.get("/api/thing/ent_VALVE").json()["inside"] == 3  # the namespace doesn't have the other one
+    asked["network"] = {"roots": [{"id": "ent_VALVE", "kind": "site", "children": [], "more": 0}]}
+    assert both.get("/api/thing/ent_VALVE").json()["inside"] is None  # Helm goes by one of them
+    asked["network"] = tree
+    room["more"] = 3
+    assert both.get("/api/thing/ent_VALVE").json()["inside"] is None  # not all of them are listed
+    fake.down = {"lattice"}
+    assert phone.get("/api/thing/ent_VALVE").json()["inside"] is None
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_page_says_what_a_hold_for_work_stops_before_and_after() -> None:
+    script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
+    const esc = String, main = {}, errors = () => "", knownHere = () => "", values = () => "";
+    const wireKnown = () => {}, putTyped = () => {};
+    const document = {getElementById: () => ({querySelector: () => ({})})}; let turn = 0, given_;
+    helmHere = async () => true; const api = async () => given_;
+    const v = {id: "s", name: "Lake", viewer: "adam", errors: {}, holds: [], actions: [], commands: [], inside: 214, state: []};
+    const by = who => ({id: "h", target: "s", name: "Lake", by: who, for_work: true, reason: "batteries"});
+    (async () => { const out = [];
+      for (const x of [v, {...v, inside: null}, {...v, inside: 0}, {...v, holds: [by("adam")]}, {...v, holds: [by("kate")]},
+                       {...v, holds: [by("adam"), by("kate")]}])
+        { given_ = x; await thingView("s"); out.push(main.innerHTML); }
+      console.log(JSON.stringify(out)); })();"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    before, unknown, alone, own, other, two = json.loads(out.stdout)
+    assert "switches Lake or any of the 214 things in it until you say you're done" in before
+    assert "Alarms and pages go on as before" in before and "not for remembering something" in before
+    assert "Hold it and the 214 things in it" in before
+    assert "switches Lake or anything in it until" in unknown and "switches Lake until" in alone and ">Hold it<" in alone
+    assert "I'm done: lift the hold on Lake" in own and "any of the 214 things in it until you say you're done. Alarms" in own
+    assert "until kate is done. Alarms" in other
+    assert two.count("until you and kate are done. Alarms") == 2 and "until you say you're done. Alarms" not in two
+    mine, hers = WORK | {"by": "adam"}, WORK
+    assert [until(h, "adam") for h in ([mine], [hers], [mine, hers])] == [
+        "you say you're done", "kate is done", "you and kate are done"]  # fmt: skip
 
 
 def test_a_hold_says_what_it_is_on(phone: TestClient, fake: Fake) -> None:
