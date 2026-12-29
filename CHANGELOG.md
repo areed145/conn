@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A caller can be for exercises only (#282): `exercises: [site, ...]` on an entry of `http.callers`. Conn takes what they do to Dispatch and Helm with
+  their own token, whether or not those are marked `sign_in: true`, and nothing to any other piece. They read only who is out (`GET /api/visits`).
+  Add them to `http.callers` of Dispatch and Helm first.
 - "I know, later" from wherever a person sees a problem (areed145/relay#580). **Write a note** is on a case, on a thing's page, on an alarm's page and, for the
   shift, under **Notes and reminders** (`#/notes`), each with a reminder if you like: in 20 minutes, tomorrow, or on any day. In the terminal it is one key, `.`, on
   the highlighted case or alarm, or on the shift. An alarm's page also has **Put it off until a day**, for one that has no case, and the alarms a site came

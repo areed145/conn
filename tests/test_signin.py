@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -15,10 +16,11 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
 
+from conn.actions import ACTIONS
 from conn.app import Conn, create_app
 from conn.id_token import LEEWAY
 from conn.settings import Config
-from conn.signin import COOKIE, FLOW, SIGNED_OUT, local_path
+from conn.signin import COOKIE, FLOW, FOR_EXERCISES, SIGNED_OUT, local_path
 
 from .conftest import Fake
 
@@ -321,6 +323,51 @@ def test_a_caller_acts_with_a_token_of_their_own_and_as_nobody_else(crew: TestCl
     for bad in ("nora", "", "${NOT_SET}", "None"):
         assert crew.post("/api/act", json=APPROVE, headers={"Authorization": f"Bearer {bad}"}).status_code == 401
     assert len(fake.calls) == before
+
+
+@pytest.fixture
+def practice(c: TestClient) -> TestClient:
+    """The same, where nora is made up for the exercise at field, and Dispatch doesn't take sign-ins."""
+    conn: Conn = c.app.state.conn  # type: ignore[attr-defined]
+    raw = conn.cfg.model_dump()
+    raw["http"]["callers"] = [{"name": "nora", "token": "nora-t", "exercises": ["field"]}]
+    full = Config.model_validate(raw)
+    conn.cfg = conn.neighbors.cfg = full
+    return TestClient(create_app(full, conn))
+
+
+def test_an_owner_always_hears_who_is_made_up(practice: TestClient, fake: Fake) -> None:
+    """Conn's own token would do for them what it may do itself (#282)."""
+    for action, target in (("claim_task", "tsk_1"), ("approve_command", "cmd_1"), ("check_in", "visit_1")):
+        practice.post("/api/act", json={"action": action, "target": target}, headers=NORA)
+        assert fake.auth[-1] == "Bearer nora-t", action
+    practice.get("/api/visits", headers=NORA)
+    assert set(fake.auth) == {"Bearer nora-t"}
+
+
+def test_what_somebody_made_up_asks_leaves_the_projects_of_others_alone(practice: TestClient, fake: Fake) -> None:
+    practice.get("/api/visits?project=home", headers=NORA)
+    assert not [path for _, _, path, _ in fake.calls if path == "/api/projects"]
+
+
+def test_somebody_made_up_reaches_no_owner_that_cant_tell(practice: TestClient, fake: Fake) -> None:
+    fields = {"question": "why", "text": "x", "version": 1, "alarm": {}, "change": {}, "reach": {}, "take": True, "value": 1,
+              "channel": "a", "address": "b", "test": "t", "statement": "s"}
+    for action, (owner, _) in ACTIONS.items():
+        if owner not in ("dispatch", "helm"):
+            r = practice.post("/api/act", json={"action": action, "target": "a", "fields": fields}, headers=NORA)
+            assert r.status_code == 403 and "for exercises only" in r.json()["detail"], action
+    assert not fake.calls
+
+
+def test_somebody_made_up_reads_nothing_else(practice: TestClient, fake: Fake) -> None:
+    for route in practice.app.routes:  # type: ignore[attr-defined]
+        path = getattr(route, "path", "")
+        for how in (getattr(route, "methods", None) or set()) - {"HEAD"}:
+            if path.startswith("/api/") and (how, path) not in FOR_EXERCISES and path != "/api/session":
+                url = re.sub(r"\{\w+(:path)?\}", "x", path)
+                assert practice.request(how, url, headers=NORA).status_code == 403, (how, path)
+    assert not fake.calls
 
 
 def test_an_owner_that_does_not_have_the_caller_is_what_to_put_right(crew: TestClient, fake: Fake) -> None:

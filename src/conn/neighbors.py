@@ -27,6 +27,10 @@ AWAY = ("dispatch", 503)
 IDLE_S = 2.0
 
 
+# The owners that check whom each request is from, and know who is made up. Somebody who is reaches no other.
+CHECKS = ("dispatch", "helm")
+
+
 class NeighborError(RuntimeError):
     """A neighbor didn't do what was asked. ``status`` and ``detail`` are set when it refused, in its own words."""
 
@@ -73,6 +77,7 @@ class Neighbors:
     def __init__(self, cfg: Config, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.cfg = cfg
         self._person: str | None = None
+        self._made_up: str | None = None  # whose token that is, when they are one of ``http.callers`` for exercises only
         self.only: Only | None = None  # the project they are asked about; None: every one
         for name, n in cfg.neighbors.items():
             if n.unset:
@@ -90,11 +95,13 @@ class Neighbors:
 
     def as_person(self, token: str | None) -> Neighbors:
         """The same neighbors, asked by a signed-in person: an owner that checks sign-ins gets ``token``, the person's
-        own, in place of Conn's, so it knows who is asking and which roles they have."""
+        own, in place of Conn's, so it knows who is asking and which roles they have. Conn's own token never speaks for
+        somebody who is made up for an exercise."""
         if not token:
             return self
         mine = copy.copy(self)
         mine._person = token
+        mine._made_up = next((c.name for c in self.cfg.http.callers if c.exercises and c.token == token), None)
         return mine
 
     def about(self, only: Only) -> Neighbors:
@@ -109,10 +116,16 @@ class Neighbors:
     def names(self) -> list[str]:
         return sorted(self._clients)
 
+    def _for_them(self, name: str) -> None:
+        if self._made_up and name not in CHECKS:
+            why = f"{self._made_up} is for exercises only, and {name} can't tell what is part of one"
+            raise NeighborError(why, 403, why)
+
     async def _send(self, name: str, method: str, path: str, **kw: Any) -> httpx.Response:
+        self._for_them(name)
         if name not in self._clients:
             raise NeighborError(f"{name} is not configured")
-        person = bool(self._person and self.cfg.neighbors[name].sign_in)
+        person = bool(self._person and (self._made_up or self.cfg.neighbors[name].sign_in))
         if person:
             kw["headers"] = {"Authorization": f"Bearer {self._person}"}
         try:
@@ -161,6 +174,7 @@ class Neighbors:
     async def stream(self, name: str, path: str, *, idle: float = 45.0, **params: Any) -> AsyncIterator[AsyncIterator[str]]:
         """A long-lived GET read line by line, such as Relay's server-sent events. ``idle`` is how long a quiet
         connection may go without a byte (Relay sends a keepalive every 15 seconds) before it counts as dropped."""
+        self._for_them(name)
         if name not in self._clients:
             raise NeighborError(f"{name} is not configured")
         timeout = httpx.Timeout(self.cfg.neighbors[name].timeout, read=idle)

@@ -26,6 +26,8 @@ class Caller(Model):
 
     name: str = Field(examples=["nora"])
     token: str | None = Field(None, description="Theirs alone, normally ${ENV_VAR}; a caller without one can't get in")
+    exercises: list[str] | None = Field(None, min_length=1, description="The sites of exercises they are made up for, and the "
+                                                                        "only ones they may do anything at. Default: any site")
 
     @field_validator("name")
     @classmethod
