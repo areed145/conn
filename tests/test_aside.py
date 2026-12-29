@@ -173,7 +173,7 @@ def test_a_repair_that_is_put_off_shows_while_another_alarm_makes_its_case_ring(
     assert "Nobody is paged about it until then, except as below." in quiet and "So it rings" not in quiet
 
 
-def drawn(shelf: str, alarm: dict[str, Any]) -> dict[str, Any]:
+def drawn(shelf: str, alarm: dict[str, Any], tap: str = 'made["send-shelving"]?.onclick?.();') -> dict[str, Any]:
     """An alarm's own page once what is shelved is known: what it shows, and what its first button of a kind sends."""
     assert NODE
     script = f"""const esc = x => String(x ?? ""), when = x => "@" + x; let turn = 0; const sent = [];
@@ -183,7 +183,7 @@ def drawn(shelf: str, alarm: dict[str, Any]) -> dict[str, Any]:
         setAttribute() {{}}, querySelectorAll: s => s === "[data-hours]" ? [el("hour")] : [], querySelector: () => el("hour")}};
       const document = {{getElementById: el}};
       {(STATIC / "aside.js").read_text()}
-      drawShelf({json.dumps(alarm)}).then(() => {{ made["send-shelving"]?.onclick?.();
+      drawShelf({json.dumps(alarm)}).then(() => {{ {tap}
         console.log(JSON.stringify({{html: el("shelf").innerHTML, sent}})); }})"""
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
@@ -205,6 +205,17 @@ def test_an_alarms_own_page_says_what_is_shelved_and_shelves_it_at_home_only() -
     assert "It still rings for anything else." in got["html"] and "Shelve it for a while" in got["html"]
     assert "Can't tell whether it is shelved: gone" in drawn('throw new Error("gone")', alarm)["html"]
     assert drawn("return {shelved: null}", alarm) == {"html": "", "sent": []}
+
+
+@needs_node
+def test_an_alarm_with_no_case_is_put_off_until_a_day() -> None:
+    alarm = {"alarm": "sensor-silent", "title": "Bedroom: silent", "site": "lake", "about": "ent_S", "shared": True}
+    tap = 'el("off-until").value = "2027-01-01"; el("send-off").onclick();'
+    got = drawn("return {site: 'lake', shelved: []}", alarm, tap)
+    [(action, target, fields)] = got["sent"]
+    assert (action, target, fields["entity"], fields["site"]) == ("shelve_alarm", "sensor-silent", "ent_S", "lake")
+    assert fields["reason"] == "why" and fields["until"].startswith("2027-01-01T") and "Put it off until a day" in got["html"]
+    assert "Put it off until a day" not in drawn("return {site: 'lake', shelved: []}", alarm | {"about": None})["html"]
 
 
 def test_no_page_file_takes_a_name_that_another_has() -> None:

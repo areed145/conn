@@ -280,7 +280,7 @@ async function alarmView(id) {
     <div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>${unfinished ? "" : nowCard(g)}${errors(v.errors)}
     ${change || v.errors.sigint ? "" : `<p class="note">${unfinished ? "This form can't finish it" : "It says more than this form can show"}, so change it through Sigint's API.</p>`}
     ${v.errors.dispatch ? "" : `<div class="actions">${trial ? `<button class="primary wide" id="live">Turn it on</button><button class="wide" id="longer">Run the trial another week</button>` : ""}
-      ${change ? `<button class="${trial ? "" : "primary "}wide" id="change">${unfinished ? "Finish it" : "Change it"}</button>` : ""}<button class="wide" id="remove">Remove it</button></div>`}<div id="shelf"></div>
+      ${change ? `<button class="${trial ? "" : "primary "}wide" id="change">${unfinished ? "Finish it" : "Change it"}</button>` : ""}<button class="wide" id="remove">Remove it</button></div>`}<div id="shelf"></div><div id="notes-of"></div>
     <p class="note"><a href="#/alarms">All alarms</a></p>`;
   if (g.stage !== "draft" && !trial && !v.errors.sigint) sayGoing(g.asset, null);
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
@@ -294,7 +294,8 @@ async function alarmView(id) {
     } catch (err) { toast(err.message); }
     if (location.hash === "#/alarm/" + encodeURIComponent(id)) route();
   };
-  if (!unfinished && !trial) drawShelf({alarm: id, title: titled(g), site: g.site, about: a.conditions ? null : a.entity});
+  if (!unfinished && !trial) drawShelf({alarm: id, title: titled(g), site: g.site, about: a.conditions ? null : a.entity, thing: bare(g.name)});
+  if (a.entity && !unfinished) drawNotes(a.entity, bare(g.name));  // about the thing, so its case has them too
   const {stage, trial_until, ...asOn} = a;
   on("live", decide(asOn, "It's on"));
   on("longer", decide({...a, trial_until: WEEK(trial_until)}, "The trial goes on"));

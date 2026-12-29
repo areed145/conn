@@ -345,6 +345,7 @@ def test_a_late_answer_is_not_drawn_over_the_page_a_person_went_to(view: str, le
     let answer;
     const main = {{innerHTML: "the case"}}, esc = String, errors = () => "", priority = () => "", when = String;
     const location = {{hash: ""}};
+    const drawShelf = () => {{}}, drawNotes = () => {{}};
     const document = {{getElementById: () => ({{value: "1"}})}};
     const api = path => path === "/api/processes"
       ? new Promise(done => answer = () => done([]))

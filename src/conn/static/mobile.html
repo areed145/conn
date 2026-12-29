@@ -170,10 +170,11 @@
 <script src="/static/places.js"></script>
 <script src="/static/aside.js"></script>
 <script src="/static/visits.js"></script>
+<script src="/static/notes.js"></script>
 <script src="/static/measures.js"></script>
 <script src="/static/methods.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/out and #/out/new (visits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/methods and #/method/<name> (run one of Seer's methods, methods.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/out and #/out/new (visits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/methods and #/method/<name> (run one of Seer's methods, methods.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), #/notes (your notes and reminders, notes.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -234,9 +235,9 @@ function mins(s) { return s == null ? "" : s >= 3600 ? `${+(s / 3600).toFixed(1)
 let hiding = 0;
 function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(hiding); hiding = setTimeout(() => t.hidden = true, ms); }
 
-const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
+const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", close_anyway: "Closed", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
-  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", answer_limit: "Kept", resume_case: "It's back", return_alarm: "It's back", start_visit: "They are on the list", check_in: "Heard from", end_visit: "They have left, so off the list",
+  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", answer_limit: "Kept", resume_case: "It's back", write_note: "Kept", remind_note: "It will", finish_note: "Done", return_alarm: "It's back", start_visit: "They are on the list", check_in: "Heard from", end_visit: "They have left, so off the list",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back",
   write_retrospective: "Kept", accept_lesson: "It's a lesson now", accept_knowledge: "It's known now", decline_knowledge: "Declined", confirm_statement: "It holds, on your word", decline_lesson: "Declined", skip_retrospective: "Nothing to learn, then", change_retrospective_rule: "Saved", restore_retrospective_rule: "As the site has it again"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
@@ -397,6 +398,7 @@ function scope(h) {
       ${h.state === "accepted" ? `<span class="chip ${c.state === "moved" ? "" : "normal"}">${esc(c.state)}</span>` : ""}</div>`)) +
     list(h.offered ? "Shelved or put off when it was offered" : "Shelved or put off", (h.aside || []).map(a => `<div><span>${toCase(a.case_id, a.title)}<span class="label">${esc(a.reason)}${(a.limits || []).length ? `<br>Until then: ${a.limits.map(esc).join("; ")}` : ""}${(a.still_ring || []).length ? `<br>Still rings: ${a.still_ring.map(esc).join(", ")}` : ""}</span></span><span class="label">until ${when(a.until)}</span></div>`)) +
     ((h.aside || []).length ? `<p class="note"><a href="#/aside">What is shelved or put off now</a></p>` : "") +
+    list("Notes", (h.notes || []).map(noteLine)) +
     ((h.problems || []).length ? `<p class="err">${h.problems.map(esc).join("<br>")}</p>` : "");
 }
 function offers(rows) {
@@ -497,7 +499,7 @@ async function home() {
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + yourWork(work.rows || [], [...open, ...rows], viewer || about.viewer || "") + (work.error && work.error !== p.error ? `<p class="err">Your work can't be shown: ${esc(work.error)}</p>` : "") +
-    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ...((about.neighbors || []).includes("seer") ? [["methods", "Run a method"]] : []), ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
+    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["notes", "Notes and reminders"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ...((about.neighbors || []).includes("seer") ? [["methods", "Run a method"]] : []), ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
   onCallWarning(viewer || about.viewer || ""); commandsLink(); outLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
@@ -523,6 +525,7 @@ async function caseView(id) {
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
     ${whoIsThere(v.visits, c, v.viewer)}
     ${asideCard(c, away)}
+    ${backCard(c, away)}
     ${closedWithItOn(c)}
     ${retired(c.retired)}
     ${open && step && step.mark ? `<div class="card"><p class="err">${esc(step.mark)}</p></div>` : ""}
@@ -547,7 +550,7 @@ async function caseView(id) {
         ${step.offer || (v.viewer && step.assignee && step.assignee !== v.viewer) ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button>
         ${step.decision ? "" : `<button class="wide" id="say">Say what you decided</button>`}</div>
-      <div id="fill" hidden>${stillOnForm(step.still_on)}${step.decision ? decisionForm(step.decision, "step") : ""}${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
+      <div id="fill" hidden>${stillOnForm(step.still_on)}${notBackForm(step.not_back)}${step.decision ? decisionForm(step.decision, "step") : ""}${stepForm(step.form)}<div class="actions"><button class="primary wide" id="send-done">Done</button></div></div>
       <div id="whom" hidden><input id="person" data-typed="person ${now}" list="people" autocapitalize="off" autocomplete="off" placeholder="Who takes it?">
         ${v.people ? takers(v.people) : ""}
         <textarea id="brief" data-typed="brief ${now}" rows="2" placeholder="What should they know?"></textarea>
@@ -561,7 +564,7 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
   if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");
@@ -572,7 +575,7 @@ async function caseView(id) {
     ["class", "role", "aria-modal", "aria-label"].forEach(a => answer.firstElementChild.removeAttribute(a));
     document.getElementById("gist").remove(); document.getElementById("see").parentElement.remove();
   };
-  wireLookBack(c); wireDrafted(v.lesson_draft); wireAside(c); if (v.visits) wireOut();
+  wireLookBack(c); wireDrafted(v.lesson_draft); wireAside(c); wireNoteForm(c.id); if (v.visits) wireOut();
   if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
   on("accept", () => act("accept_case", c.id));
   on("decline", () => { document.getElementById("why").hidden = false; document.getElementById("into").hidden = true; });
@@ -588,13 +591,13 @@ async function caseView(id) {
     toast("Say which case first");
   });
   on("done", () => {
-    if (!step.decision && !step.still_on && !asksFor(step.form)) return act("complete_task", step.id);
+    if (!step.decision && !step.still_on && !(step.not_back || []).length && !asksFor(step.form)) return act("complete_task", step.id);
     turn++;  // a redraw still on its way must not wipe the form
     document.getElementById("done").disabled = true;
     document.getElementById("fill").hidden = false;
     const fill = document.getElementById("fill");
     fill.scrollIntoView({block: "nearest"});
-    if (!step.still_on && (!step.decision || !step.decision.options.length)) fill.querySelector("input, textarea, select").focus();  // the options are to tap
+    if (!step.still_on && !(step.not_back || []).length && (!step.decision || !step.decision.options.length)) fill.querySelector("input, textarea, select").focus();  // the options are to tap
   });
   wireDecision(document.getElementById("fill") || main, "step");
   wireOptions(() => { const b = document.getElementById("done"); if (b && !b.disabled) b.click(); });
@@ -615,9 +618,9 @@ async function caseView(id) {
     if (said.made && (step.unsafe || {})[said.made.decided] && !said.made.why) return toast("Say why, as it isn't safe now");
     const got = filledIn(step.form, fill);
     if (got.missing) return toast(`Fill in: ${got.missing}`);
-    const stays = document.getElementById("stays"), why = stays ? stays.value.trim() : "";
+    const stays = document.getElementById("stays"), why = stays ? stays.value.trim() : "", now = document.getElementById("anyway-done"), anyway = now ? now.value.trim() : "";
     const by = said.made ? wentBy(step, v.options, said.made.decided) : [];
-    act("complete_task", step.id, {result: got.result, ...(said.made ? {decision: {...said.made, ...(by.length ? {evidence: by} : {})}} : {}), ...(why ? {stay_closed: why} : {})});
+    act("complete_task", step.id, {result: got.result, ...(said.made ? {decision: {...said.made, ...(by.length ? {evidence: by} : {})}} : {}), ...(why ? {stay_closed: why} : {}), ...(anyway ? {close_anyway: anyway} : {})});
   });
   on("give", () => { document.getElementById("whom").hidden = false; document.getElementById("where").hidden = true; });
   on("free", () => { document.getElementById("where").hidden = false; document.getElementById("whom").hidden = true; });
@@ -655,7 +658,7 @@ async function route() {
   try {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
-    else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && decodeURIComponent(part));
+    else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && part !== "note" ? decodeURIComponent(part) : "", part === "note");
     else if (kind === "lesson" && id) await lessonView(decodeURIComponent(id));
     else if (kind === "cases") await casesView();
     else if (kind === "commands") await commandsView();
@@ -675,6 +678,7 @@ async function route() {
     else if (kind === "process" && id) await (part ? stepView(decodeURIComponent(id), part, place) : processView(decodeURIComponent(id)));
     else if (kind === "make") await makeAlarm(id);
     else if (kind === "settings") await settingsView();
+    else if (kind === "notes") await notesView();
     else if (kind === "reach") await (id ? arrived(decodeURIComponent(id)) : reachView());
     else if (kind === "handover") await (id ? handoverView(decodeURIComponent(id)) : handoverDraft());
     else await home();
@@ -686,7 +690,7 @@ pickProjects(() => { openPlaces = null; main.innerHTML = `<p class="note">Loadin
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #deferring:not([hidden]), #going-out") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures") && !location.hash.startsWith("#/method")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #putting-off:not([hidden]), #deferring:not([hidden]), #closing:not([hidden]), #noting:not([hidden]) #note-text:not(:placeholder-shown), [id^=again-]:not([hidden]), #going-out") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures") && !location.hash.startsWith("#/method")) route(); }, 30000);
 </script>
 </body>
 </html>

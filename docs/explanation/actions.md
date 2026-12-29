@@ -12,6 +12,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `accept_case` | Dispatch `POST /cases/{id}/accept` | `{"person": viewer}`: triage says it is real, and the viewer takes it |
 | `decline_case` | Dispatch `POST /cases/{id}/decline` | `{"by": viewer, "reason": fields.reason}`: a false alarm, which Dispatch tells Sigint |
 | `merge_case` | Dispatch `POST /cases/{id}/merge` | `{"by": viewer, "into": fields.into}`: part of another case |
+| `close_anyway` | Dispatch `PATCH /cases/{id}` | `{"actor": viewer, "close": "closed", "close_anyway": fields.reason}`: close a case [before everything it took down is back](https://areed145.github.io/dispatch/explanation/cases/#until-everything-is-back) |
 | `shelve_case` | Dispatch `POST /cases/{id}/shelve` | `{"by": viewer, "until": fields.until, "reason": fields.reason}`: [shelve](https://areed145.github.io/dispatch/explanation/shelving/) the case's alarms for a while |
 | `defer_case` | Dispatch `POST /cases/{id}/defer` | `{"by": viewer, "due": fields.due, "reason": fields.reason, "limits": fields.limits}`: [put its repair off](https://areed145.github.io/dispatch/explanation/shelving/#deferring-a-repair), or change that |
 | `resume_case` | Dispatch `POST /cases/{id}/resume` | `{"person": viewer}`: take a shelved or deferred case up again now |
@@ -20,6 +21,9 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `check_in` | Dispatch `POST /visits/{id}/check-in` | `{"by": viewer, "until": fields.until}`: they were heard from |
 | `end_visit` | Dispatch `POST /visits/{id}/end` | `{"by": viewer}`: they are out of there |
 | `return_alarm` | Dispatch `POST /shelved/{id}/return` | `{"person": viewer}`: return it to service now |
+| `write_note` | Dispatch `POST /notes`, or `POST /cases/{id}/notes` with a target | `{"by": viewer, "text": fields.text, "remind": fields.remind}`, and `entity` and `entity_name` for a thing that has no case: keep a [note](https://areed145.github.io/dispatch/explanation/cases/#notes-and-reminders), with a reminder if you like |
+| `remind_note` | Dispatch `POST /notes/{id}/remind` | `{"by": viewer, "remind": fields.remind}`: be reminded of it again |
+| `finish_note` | Dispatch `POST /notes/{id}/done` | `{"person": viewer}`: nobody needs it any more |
 | `decide_case` | Dispatch `POST /cases/{id}/decisions` | `{"by": viewer, "decided": ..., "why": ..., "options": ..., "evidence": ...}`, from the same `fields`: [what the viewer decided](https://areed145.github.io/dispatch/explanation/cases/#decisions), also on a case that has closed |
 | `write_retrospective` | Dispatch `POST /cases/{id}/retrospective` | `{"by": viewer, "lesson": ..., "why": ..., "follow_ups": [...]}`, from the same `fields`: [what the viewer learned](https://areed145.github.io/dispatch/explanation/cases/#retrospectives) from a case that is over |
 | `skip_retrospective` | Dispatch `POST /cases/{id}/retrospective/skip` | `{"by": viewer, "reason": fields.reason}`: there is nothing to learn from it |
@@ -30,7 +34,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `confirm_statement` | Seer `POST /knowledge/{id}/statements/{statement}/confirm` | `{"by": viewer}`: the statement `fields.statement` about the thing `target` still holds, on the viewer's word |
 | `change_retrospective_rule`, `restore_retrospective_rule` | Dispatch `PUT`, `DELETE /api/retrospective-rule` | `fields.rule`, which cases are big, with `fields.version` as the query |
 | `claim_task` | Dispatch `POST /tasks/{id}/claim` | `{"person": viewer}` |
-| `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result, "decision": fields.decision, "stay_closed": fields.stay_closed}`. `decision` is `{"decided", "why"}`, for a step that asks for one. `stay_closed` is why the case this ends is to stay closed though its alarm is still on |
+| `complete_task` | Dispatch `POST /tasks/{id}/complete` | `{"by": viewer, "result": fields.result, "decision": fields.decision, "stay_closed": fields.stay_closed, "close_anyway": fields.close_anyway}`. `decision` is `{"decided", "why"}`, for a step that asks for one. `stay_closed` is why the case this ends is to stay closed though its alarm is still on, and `close_anyway` why it closes though something isn't back: without it such a case stays open until that is |
 | `handoff_task` | Dispatch `POST /tasks/{id}/handoff` | `{"by": viewer, "person" \| "queue" \| "agent": ..., "note": fields.note}`: a queue or an agent has it at once, whoever had it; a person has to accept it |
 | `offer_handover` | Dispatch `POST /handovers` | `{"by": viewer, "person" \| "role": ..., "note": fields.note, "scope": fields.scope}`: the viewer's open work, to the next person |
 | `accept_handover` | Dispatch `POST /handovers/{id}/accept` | `{"person": viewer}` |

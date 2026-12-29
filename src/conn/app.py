@@ -30,6 +30,7 @@ from .live import Live
 from .measures import MOST_DAYS, measures
 from .neighbors import NeighborError, Neighbors
 from .node import mount_basics
+from .notes import listing as note_listing
 from .panels import Hierarchy, Panel, build_panels, render
 from .settings import Config
 from .signin import Door, Looking, Viewer, mount_sign_in
@@ -308,6 +309,13 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def offers(who: Looking, viewer: str | None = None, project: Project = None) -> dict[str, Any]:
         """The open handovers to or from the viewer, from Dispatch."""
         return await one(views.offers(await c.asking(who.token, project), viewer or who.name or cfg.viewer))
+
+    @app.get("/api/notes")
+    async def notes(who: Looking, viewer: str | None = None, entity: str | None = None) -> dict[str, Any]:
+        """The viewer's notes that aren't done, or everyone's about the thing ``entity``, with when each reminds, from Dispatch.
+        ``notes`` is null when that is too old to keep any."""
+        name = viewer or who.name or cfg.viewer
+        return {"viewer": name, "notes": await one(note_listing(c.neighbors.as_person(who.token), name, entity))}
 
     @app.get("/api/handover/{handover_id}")
     async def handover(who: Looking, handover_id: str) -> dict[str, Any]:
