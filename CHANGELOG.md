@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A case says how much of what it took down is back, and names the rest (areed145/relay#578): "18 of 23 back", on the phone and in the terminal console. A step
   whose end would close it says so first. A person can close it without waiting, and says why (`close_anyway`, `e` in the terminal). It needs a Dispatch
   that asks Sigint (`back_for`).
+- The limits that drawings and other documents give show on the phone beside Sigint's own (#272), linked from the Alarms page. A person takes one or turns it
+  down there. `GET /api/document-limits` and the action `answer_limit`. It needs a Sigint that has `GET /ops/document-limits`.
 - One project for all of Conn (#265): what a person picks on the phone's page, the web page, the map or in the terminal console shows on all of
   them, and stays. It is in the new settings page (`/m/#/settings`), and the project's name at the top of every page is a shortcut to it.
   An exercise is marked there. Until a person picks one, Conn shows its own site's project, as before.

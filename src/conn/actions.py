@@ -55,6 +55,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "remove_recipient": ("dispatch", "/api/recipients/{id}"),
     "change_alarm": ("sigint", "/ops/site-alarms/{id}"),
     "restore_alarm": ("sigint", "/ops/site-alarms/{id}"),
+    "answer_limit": ("sigint", "/ops/document-limits/{id}/answer"),
     "change_rule": ("dispatch", "/api/standing-rules/{id}"),
     "restore_rule": ("dispatch", "/api/standing-rules/{id}"),
     "change_piece": ("relay", "/api/pieces/{id}"),
@@ -144,6 +145,10 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         if not fields.get("test"):
             raise ValueError("confirm_reach needs fields.test: the test page's id")
         return {"by": viewer, "test": str(fields["test"])}
+    if action == "answer_limit":
+        if not isinstance(fields.get("take"), bool) or fields.get("value") is None:
+            raise ValueError("answer_limit needs fields.take, true or false, and fields.value: the limit that the viewer saw")
+        return {k: fields[k] for k in ("take", "value", "alarm", "why") if fields.get(k) is not None}
     if action == "draft_alarm":
         if not str(fields.get("text") or "").strip():
             raise ValueError("draft_alarm needs fields.text: what the alarm is for")
@@ -209,6 +214,9 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         if neighbor == "sigint":  # giving up before it answers would leave a person not knowing whether the alarm is on
             more["timeout"] = PATIENCE
         return await n.call(neighbor, METHODS[action], path, params=query, **more)
+    if action == "answer_limit":  # it reads Dossier, and may save an alarm
+        sent = body(action, viewer, fields)
+        return await n.call(neighbor, "POST", path, params={"by": viewer}, json=sent, timeout=PATIENCE)
     if action == "test_reach":
         return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=REACH_PATIENCE)
     if action == "draft_alarm":

@@ -407,6 +407,14 @@ drafted is there to accept, reword or decline, and is listed above the triage qu
 
 ![A step that asks what you decided](../assets/screens/phone-decision.png){ width="320" }
 
+### Limits in documents, on the phone
+
+A drawing or a list of settings says what a reading should stay above or below, such as where a tank trips. When Dossier has read some,
+the phone's **Alarms** page links to them and says how many aren't as Sigint has them (`/m/#/document-limits`). A tap shows what the document says and
+where, what Sigint has, and the two answers: take it, which changes Sigint's alarm or drafts one where it has none, or leave Sigint's as it is,
+with why. [Sigint keeps the answer](https://areed145.github.io/sigint/explanation/ops-os/#limits-that-documents-give), and asks again when the
+document gives another value. This is on the phone's page only.
+
 ### Alarms on the phone
 
 **Alarms**, in the list at the foot of the phone's first page (`/m/#/alarms`), lists everything that can page you or open a case, by

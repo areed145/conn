@@ -152,6 +152,7 @@
 <script src="/static/projects.js"></script>
 <script src="/static/alarms.js"></script>
 <script src="/static/standing.js"></script>
+<script src="/static/limits.js"></script>
 <script src="/static/forms.js"></script>
 <script src="/static/commands.js"></script>
 <script src="/static/processes.js"></script>
@@ -163,7 +164,7 @@
 <script src="/static/aside.js"></script>
 <script src="/static/measures.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -226,7 +227,7 @@ function toast(msg, ms = 4000) { const t = document.getElementById("toast"); t.t
 
 const DONE = {accept_case: "Accepted", decline_case: "Declined", merge_case: "Merged", close_anyway: "Closed", complete_task: "Done", decide_case: "Kept", claim_task: "It's yours",
   approve_command: "Approved", reject_command: "Rejected", cancel_command: "Withdrawn", hold: "Paused", lift_hold: "Lifted", request_command: "Asked", handoff_task: "Offered", offer_handover: "Offered",
-  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", resume_case: "It's back", return_alarm: "It's back",
+  shelve_case: "Shelved", shelve_alarm: "Shelved", defer_case: "Put off", answer_limit: "Kept", resume_case: "It's back", return_alarm: "It's back",
   accept_handover: "It's yours", decline_handover: "Declined", withdraw_handover: "Taken back",
   write_retrospective: "Kept", accept_lesson: "It's a lesson now", accept_knowledge: "It's known now", decline_knowledge: "Declined", confirm_statement: "It holds, on your word", decline_lesson: "Declined", skip_retrospective: "Nothing to learn, then", change_retrospective_rule: "Saved", restore_retrospective_rule: "As the site has it again"};
 /* What was typed for an answer stays in this tab until that answer went through: over a redraw, a sign-in and a look at another
@@ -650,6 +651,7 @@ async function route() {
     else if (kind === "alarms") await alarmList();
     else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));
     else if (kind === "site-alarm" && id) await siteAlarmView(decodeURIComponent(id));
+    else if (kind === "document-limits") await (id ? documentLimitView(decodeURIComponent(id)) : documentLimitsView());
     else if (kind === "rule" && id) await ruleView(decodeURIComponent(id));
     else if (kind === "piece" && id) await pieceView(decodeURIComponent(id));
     else if (kind === "processes") await processList();

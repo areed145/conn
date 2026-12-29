@@ -46,6 +46,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `remove_recipient` | Dispatch `DELETE /api/recipients/{id}` | `fields.version` and `by=viewer` in the query |
 | `change_alarm` | Sigint `PUT /ops/site-alarms/{id}` | `fields.change`: what a person changes about an alarm the site came with (`{"on", "low", "high", "on_delay", "silent_after", "horizon", "summary"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `restore_alarm` | Sigint `DELETE /ops/site-alarms/{id}` | `fields.version` and `by=viewer` in the query: it is as the site has it |
+| `answer_limit` | Sigint `POST /ops/document-limits/{id}/answer` | `fields.take`, `fields.value` (the one the viewer saw), `fields.alarm` and `fields.why`, with `by=viewer` in the query: take a [document's limit](https://areed145.github.io/sigint/explanation/ops-os/#limits-that-documents-give), or turn it down |
 | `change_rule` | Dispatch `PUT /api/standing-rules/{id}` | `fields.change`: what a person changes about a page rule or trigger (`{"on", "to", "quiet", "title", "message"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `restore_rule` | Dispatch `DELETE /api/standing-rules/{id}` | `fields.version` and `by=viewer` in the query |
 | `change_piece` | Relay `PUT /api/pieces/{id}` | `fields.change`: what a person changes about a watch on a piece of Ops OS (`{"on", "after_s"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
