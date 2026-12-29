@@ -209,6 +209,36 @@ def test_a_case_lists_its_steps_with_who_did_each(cfg: Config, conn: Conn, fake:
     assert "Steps" not in said()  # an older Dispatch
 
 
+STORM = [{"name": "look"}, {"name": "count", "branch": "ramp"}, {"name": "standby", "branch": "power"}, {"name": "respond"}]
+
+
+def test_a_case_several_teams_work_shows_each_teams_step(cfg: Config, conn: Conn, fake: Fake) -> None:
+    """areed145/relay#579."""
+    asked = {"action": "power.start", "id": "cmd_7", "state": "pending", "params": {}, "target": "ent_1"}
+    standby = {"id": "t2", "step": "standby", "state": "ready", "title": "Try it", "queue": "techops", "command": asked}
+    tasks = [{"id": "t0", "step": "look", "state": "done", "title": "Look"},
+             {"id": "t1", "step": "count", "state": "ready", "title": "Count", "queue": "tow", "mark": "Nobody came"},
+             standby]  # fmt: skip
+    fake.cases = [FREEZER | {"triage": "accepted", "tasks": tasks, "steps": STORM}]
+    fake.task = {"id": "t2", "state": "ready", "queue": "techops"}
+    v = client(cfg, conn).get("/api/case/case_9").json()
+    assert v["yours"] == ["t2"] and v["asked"]["task_id"] == "t2"  # not only the first open step can ask Helm
+    page = Console(width=110, record=True, file=io.StringIO())
+    page.print(case_view(v))
+    said = page.export_text()
+    lines = [x.strip() for x in said.splitlines()]
+    at = lines.index("Steps")
+    assert lines[at + 1 : at + 6] == [
+        "✓ Look", "At the same time:", "›   Count  now, queue tow", "›   Standby  now, queue techops", "· Respond"]  # fmt: skip
+    assert "Nobody came" in said and re.search(r"step\s+Try it.*\n\s*and\s+Count", said)  # the viewer's own first
+    fake.task = {"id": "elsewhere", "state": "ready"}
+    assert client(cfg, conn).get("/api/case/case_9").json()["yours"] == []
+    fake.cases = [FREEZER | {"tasks": tasks[:2], "steps": STORM}]
+    fake.calls.clear()
+    assert client(cfg, conn).get("/api/case/case_9").json()["yours"] == []
+    assert "/work" not in [x[2] for x in fake.calls]  # with one step there is nothing to choose
+
+
 HEAT = {"id": "cmd_7", "state": "pending", "action": "climate.set_temperature", "params": {"temperature": 68},
         "target": "ent_THERMOSTAT", "otherwise": "visit"}  # fmt: skip
 
@@ -411,7 +441,7 @@ def test_the_timeline_says_who_was_paged_and_what_was_marked(
     c = client(cfg, conn)
     assert [(m["what"], m["by"]) for m in c.get("/api/case/case_9").json()["timeline"]] == [
         ("navaid.transfer was not approved in time", "dispatch"), ("Not approved in time: navaid.transfer", "to ben")]
-    assert "step.mark" in c.get("/m/").text
+    assert "t.mark" in c.get("/m/").text
 
 
 @pytest.mark.parametrize("state, triage, says", [

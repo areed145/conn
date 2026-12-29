@@ -308,6 +308,9 @@ think about first, such as a role that nobody holds. Cases that are open keep th
 If someone else saves in between, the form keeps what you typed and says so, and saving again adds yours to theirs. Seer's draft from a
 sentence is on the [phone's page](#how-cases-are-worked-on-the-phone).
 
+A step that is worked [at the same time as others](https://areed145.github.io/dispatch/explanation/processes/#several-teams-at-once) says so, with the
+part it is in. A step added between two of those joins the part of the one before it. The parts themselves are set in the site's own file.
+
 ## Trends
 
 ![Five things with their readings, what watches each and a chart of the one that matters](../assets/screens/terminal-trends.png)
@@ -391,6 +394,9 @@ command from a page's link. Both list the pieces with their health and a link to
 Under the triage queue, **Your work** lists the steps you have, what is escalated or most urgent first, so a case you
 accepted stays there until it is closed, also while no step of it is yours, as while Seer has the one before. **For
 anyone with your role** lists the steps nobody has taken yet. **Open cases** has every open case, whoever has it.
+
+When several teams work a case at once, its page lists each team's step, with who has it and until when. The buttons are for your own step, and a tap
+on another moves them there. **I'm on it** takes a step that nobody has yet. The terminal lists the same steps, yours first.
 
 On the phone, a step that asks what you decided has a button for each of its options, and room for something else. **Say what you
 decided** is on any case you work, and cases that closed before you said are listed above the triage queue.
