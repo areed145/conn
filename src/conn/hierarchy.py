@@ -12,6 +12,7 @@ from collections import Counter
 from typing import Any
 from urllib.parse import quote
 
+from .names import WAIT, spaces
 from .neighbors import NeighborError, Neighbors, Partly
 from .panels import components
 
@@ -87,6 +88,35 @@ class _Tree:
                     seen.add(child["id"])
                     todo.append(child["id"])
         return dict(Counter(q for x in seen - {i} if (q := self.quality(x))))
+
+
+async def inside(n: Neighbors, i: str) -> int | None:
+    """How many things there are in a thing, all the way down: what a hold for work on it stops too. None when that can't be
+    said for sure, or not soon enough: nobody should wait for a number to stop a command. Helm goes by one hierarchy, and Conn
+    doesn't know which, so where two of them have different things in it there is no number."""
+    if not n.has("lattice"):
+        return None
+
+    async def under(at: str, **ask: str) -> set[str] | None:
+        try:
+            tree = _Tree(await n.get("lattice", at, depth=DEPTH, limit=WIDTH, **ask), None)
+        except NeighborError as e:
+            if e.status == 404:  # this namespace has no such hierarchy
+                return None
+            raise
+        if any(tree.more.values()):
+            raise LookupError("Lattice didn't list all of them")
+        return set(tree.kind) - {i}
+
+    try:
+        async with asyncio.timeout(WAIT):
+            space = (await spaces(n, [i]))[i]
+            at = f"/api/ns/{quote(space, safe='')}/entities/{quote(i, safe='')}/tree"
+            asks: list[dict[str, str]] = [{"hierarchy": h} for h in n.cfg.hierarchies] or [{}]
+            found = [x for x in await asyncio.gather(*(under(at, **ask) for ask in asks)) if x is not None]
+    except (NeighborError, LookupError, TypeError, AttributeError, TimeoutError):
+        return None
+    return len(found[0]) if found and all(x == found[0] for x in found) else None
 
 
 def says(counts: dict[str, int]) -> str:
