@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The limits that drawings and other documents give show on the phone beside Sigint's own (#272), linked from the Alarms page. A person takes one or turns it
+  down there. `GET /api/document-limits` and the action `answer_limit`. It needs a Sigint that has `GET /ops/document-limits`.
+- One project for all of Conn (#265): what a person picks on the phone's page, the web page, the map or in the terminal console shows on all of
+  them, and stays. It is in the new settings page (`/m/#/settings`), and the project's name at the top of every page is a shortcut to it.
+  An exercise is marked there. Until a person picks one, Conn shows its own site's project, as before.
 - A lesson that an agent left for a person to accept (areed145/seer#70) has a page of its own on the phone, `#/lesson/<id>`, since it has no case to be on.
 - A map background can be spread over several hosts (`hosts`), and when one doesn't load the map shows the next one in the list (#262).
 - What is known about a thing, from Seer, shows on the thing's page with what each statement rests on, and on its cases (areed145/relay#599). A change that Seer
@@ -185,6 +190,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **I'm working on it** says what it stops before the tap (#275): the thing and everything in it, how many that are, and that alarms go on, and
   that it isn't for remembering something. The hold says the same on the thing's page, and its button that it lifts the hold.
   Somebody held a whole site to note that a sensor needs batteries. `GET /api/thing/{id}` has `inside`.
+- An update reaches every browser at once (#269): the pages' scripts and styles have an address that changes with what is in them, since a proxy such as Cloudflare can tell browsers to
+  keep a file for hours.
 - The map's project switch (#266). What the last project had goes off the map at once, a slow answer isn't thrown away because the next was asked for, a project with no places no longer
   shows the last area, and a low screen with its layers open still shows the whole site.
 - A case and an alert say the site they are about (areed145/relay#453). One Sigint can watch several sites, and the airport's case said "lake",

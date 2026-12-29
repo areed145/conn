@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -181,6 +182,20 @@ def test_the_page_and_what_it_needs_are_served_from_here(site: Site) -> None:
     for name in ("leaflet.js", "leaflet.css", "map.js", "map.css"):
         assert f"/static/{name}" in page and web.get(f"/static/{name}").status_code == 200
     assert "BSD 2-Clause" in web.get("/static/leaflet.LICENSE").text
+
+
+@pytest.mark.parametrize("at", ["/map", "/m/", "/web"])
+def test_a_changed_script_has_another_address(site: Site, at: str) -> None:
+    """A proxy told browsers to keep them for four hours, so a new page ran with old scripts (#269)."""
+    conn = of(site)
+    web = TestClient(create_app(conn.cfg, conn))
+    got = web.get(at)
+    assert got.headers["cache-control"] == "no-cache"
+    asked = re.findall(r'(?:src|href)="(/static/([\w.-]+\.(?:js|css))[^"]*)"', got.text)
+    assert asked
+    for address, name in asked:
+        script = web.get(address)
+        assert address == f"/static/{name}?v={hashlib.sha256(script.content).hexdigest()[:8]}"
 
 
 # -- what moves --

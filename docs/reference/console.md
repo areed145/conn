@@ -75,14 +75,19 @@ The console redraws a panel when Relay says it changed ([Live updates](../explan
 
 Where the pieces work several [projects](https://areed145.github.io/relay/ops-os/projects/), such as a home and an exercise about an
 oilfield, every tab shows one of them, and the line at its top says which. `N`, or a tap on that line, lists them all with how many
-cases are open in each. Conn always opens on the project its own site is in, and doesn't keep the choice. While you look at
-another, the line says so when one that is real has something open; an exercise doesn't call, but its count is in the list. With one
-project there is no line and no key.
+cases are open in each. While you look at another, the line says so when one that is real has something open; an exercise doesn't
+call, but its count is in the list. With one project there is no line and no key.
+
+The choice is one for all of Conn. Pick a project here, on the web page, on the map, on the phone's page or in its settings
+(`/m/#/settings`), and the others show it too, now and the next time. The browser keeps it, so another browser or phone has its own, and a
+console in a shell keeps one in `~/.config/conn/trends.json` for each Conn. Until you pick one, and when the one you picked is gone, Conn
+shows the project its own site is in. A console that is already open in another tab shows the new one once you reload it.
 
 - **System** lists the pieces whichever project you look at, because one set of them works all.
 - A row that says no site, and that its owner can't place, is in all of them. Nothing is ever in none.
 - A case or a command that a link opens shows whatever project it is of. So do **Trends** and the search for a thing.
-- The web page has the same line, and so does the phone's page on each of its lists.
+- The web page, the map and the phone's page have the project's name at the top of every page, which opens the list. An exercise's name is
+  marked, so nobody takes it for home. Picking another on a page about one thing, such as a case, goes to the first page.
 
 Conn asks each piece which projects it has (`GET /api/projects`, Sigint's `GET /ops/projects`) and keeps no list of its own.
 
@@ -400,6 +405,14 @@ The page of a thing has [what is known about it](https://areed145.github.io/seer
 drafted is there to accept, reword or decline, and is listed above the triage queue once the panel `knowledge_drafts` is on.
 
 ![A step that asks what you decided](../assets/screens/phone-decision.png){ width="320" }
+
+### Limits in documents, on the phone
+
+A drawing or a list of settings says what a reading should stay above or below, such as where a tank trips. When Dossier has read some,
+the phone's **Alarms** page links to them and says how many aren't as Sigint has them (`/m/#/document-limits`). A tap shows what the document says and
+where, what Sigint has, and the two answers: take it, which changes Sigint's alarm or drafts one where it has none, or leave Sigint's as it is,
+with why. [Sigint keeps the answer](https://areed145.github.io/sigint/explanation/ops-os/#limits-that-documents-give), and asks again when the
+document gives another value. This is on the phone's page only.
 
 ### Alarms on the phone
 

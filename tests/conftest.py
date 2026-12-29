@@ -197,6 +197,13 @@ def no_links(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OPS_OS_LINKS", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def nothing_kept(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """So is what a person's console kept: their panels and their project."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
+    monkeypatch.delenv("CONSOLE_KEPT", raising=False)
+
+
 @pytest.fixture
 def fake() -> Fake:
     return Fake()

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
+from hashlib import sha256
 from importlib.resources import files
 from typing import Any
 
@@ -16,11 +18,14 @@ _STATIC = {
     "standing.js": _JS,
     "forms.js": _JS,
     "lessons.js": _JS,
+    "limits.js": _JS,
     "commands.js": _JS,
     "processes.js": _JS,
     "reach.js": _JS,
     "places.js": _JS,
     "projects.js": _JS,
+    "projects.css": "text/css",
+    "settings.js": _JS,
     "map.js": _JS,
     "map.css": "text/css",
     "leaflet.js": _JS,
@@ -37,23 +42,35 @@ _STATIC = {
 }
 
 
+def _page(name: str) -> HTMLResponse:
+    """A page whose scripts and styles have what is in them in their address (``map.js?v=1f2e3d4c``). A proxy may tell browsers
+    to keep a file for hours whatever Conn says, as Cloudflare does (#269). A changed file is then another one."""
+
+    def named(m: re.Match[str]) -> str:
+        return f"{m[0]}?v={sha256(files('conn').joinpath(f'static/{m[1]}').read_bytes()).hexdigest()[:8]}"
+
+    page = files("conn").joinpath(f"static/{name}").read_text()
+    page = re.sub(r"(?<=[\"'])/static/([\w.-]+\.(?:js|css))(?=[\"'])", named, page)
+    return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+
 def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, Any]:
         return health()
 
     @app.get("/web", response_class=HTMLResponse, include_in_schema=False)
-    async def web() -> str:
-        return files("conn").joinpath("static/console.html").read_text()
+    async def web() -> HTMLResponse:
+        return _page("console.html")
 
     @app.get("/map", response_class=HTMLResponse, include_in_schema=False)
-    async def the_map() -> str:
-        return files("conn").joinpath("static/map.html").read_text()
+    async def the_map() -> HTMLResponse:
+        return _page("map.html")
 
     @app.get("/m/", response_class=HTMLResponse, include_in_schema=False)
-    async def phone() -> str:
+    async def phone() -> HTMLResponse:
         """The phone's page: the triage queue, and one case or command from a page's link (``/m/#/case/<id>``)."""
-        return files("conn").joinpath("static/mobile.html").read_text()
+        return _page("mobile.html")
 
     @app.get("/m", include_in_schema=False)
     async def phone_slash() -> RedirectResponse:
