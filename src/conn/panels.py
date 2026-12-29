@@ -16,6 +16,7 @@ from .aside import SetAside
 from .links import links
 from .names import names
 from .neighbors import NeighborError, Neighbors, Partly
+from .notes import Noted
 from .plugins import available
 from .reach import on_call
 from .readings import measured
@@ -538,7 +539,7 @@ class Answers:
 
 BUILTIN: dict[str, type[Any]] = {
     p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
-                      SetAside, Out, Commands, Holds, Answers, LessonDrafts, KnowledgeDrafts, State,
+                      SetAside, Out, Noted, Commands, Holds, Answers, LessonDrafts, KnowledgeDrafts, State,
                         Hierarchy, Sources, Sites)}
 
 

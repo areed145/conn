@@ -15,6 +15,7 @@ _JS, _SVG, _PNG = "text/javascript", "image/svg+xml", "image/png"
 _STATIC = {
     "alarms.js": _JS,
     "aside.js": _JS,
+    "notes.js": _JS,
     "visits.js": _JS,
     "standing.js": _JS,
     "forms.js": _JS,

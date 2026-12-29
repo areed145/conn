@@ -109,6 +109,13 @@ def cases(got: Rows, _: bool) -> list[Line]:
             "state": Text("handover", style=WARN), "due": h.get("due"), "mark": "escalated" if h.get("escalated") else None,
         }  # fmt: skip
         out.append(Line("handovers", h, cells, (("handovers", h),)))
+    for note in got.get("notes", []):
+        about = f"  on {note['about']}" if note.get("about") else ""
+        cells = {
+            "title": note.get("text"), "next": Text(f"a note of yours{about}", style=DIM), "state": Text("note", style=DIM),
+            "due": note.get("remind") if not note.get("reminded") else None,
+        }  # fmt: skip
+        out.append(Line("notes", note, cells, (("notes", note),)))
     big = {c["id"]: c for c in got.get("retrospectives", [])}
     for c in got.get("undecided", []):
         says = Text.assemble(("say what you decided", WARN), (f"  closed {at}" if (at := C.clock(c.get("closed"))) else "", DIM))
@@ -252,7 +259,7 @@ class Tab:
 
 
 JOINED: dict[str, Tab] = {
-    "cases": Tab("Cases", ("work", "handovers", "undecided", "retrospectives", "triage", "cases", "on_call"),
+    "cases": Tab("Cases", ("work", "handovers", "notes", "undecided", "retrospectives", "triage", "cases", "on_call"),
                  ("title", "next", "priority", "loss", "due", "site", "mark", "no_news_since"), ("due", "state", "title"), cases),
     "alerts": Tab("Alerts", ("alerts",), few=("summary", "set_off", "state", "time"), lines=alerts),
     "alarms": Tab("Alarms", (ALARMS,), ("title", "goes_off", "who_hears", "state"), ("state", "title"), alarms),

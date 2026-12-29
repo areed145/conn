@@ -419,6 +419,21 @@ def _now(state: list[Row]) -> list[RenderableType]:
     return [Text(""), heading("Now"), grid(*rows)]
 
 
+def _noted(notes: list[Row] | None) -> list[RenderableType]:
+    """What people wrote down on a case, by whom and when, and when somebody is reminded of it."""
+    if not notes:
+        return []
+    out: list[RenderableType] = [Text(""), heading("Notes")]
+    for n in notes:
+        said = f"  {n['by']}, {clock(n['at'])}"
+        if n.get("done"):
+            said += f", done {clock(n['done'])}"
+        elif n.get("remind") and not n.get("reminded"):
+            said += f", reminds {n['holder']} {clock(n['remind'])}"
+        out.append(Text.assemble((str(n["text"]), DIM if n.get("done") else INK), (said, DIM)))
+    return out
+
+
 def _happened(timeline: list[Row]) -> list[RenderableType]:
     if not timeline:
         return []
@@ -501,7 +516,7 @@ def case_view(v: Row) -> RenderableType:
     for x in c.get("retired") or []:  # Lattice no longer has it: a person says what that means for the case
         by, why = f" by {x['by']}" if x.get("by") else "", f": {x['why']}" if x.get("why") else ""
         out.append(Text(f"{x.get('name') or x['id']} was retired in Lattice {clock(x.get('at'))}{by}{why}", style=WARN))
-    out += [Text(x, style=WARN) for x in _closed_with_it_on(c)]
+    out += [Text(x, style=WARN) for x in [*how_far_back(c.get("recovery")), *_closed_with_it_on(c)]]
     if now and now.get("mark"):
         out.append(Text(str(now["mark"]), style=WARN))
     if v.get("asked"):
@@ -543,7 +558,7 @@ def case_view(v: Row) -> RenderableType:
         names = [str(x.get("name") or x.get("id")) for x in c["impact"]]
         cut = c.get("impact_truncated")  # Lattice stopped counting, so there are more than it lists
         about.append(("affects", (f"{len(names)} or more, such as " if cut else "") + ", ".join(names[:5] if cut else names)))
-    out += [Text(""), grid(*about), *_decided(c), *_looked_into(v.get("investigation"))]
+    out += [Text(""), grid(*about), *_noted(c.get("notes")), *_decided(c), *_looked_into(v.get("investigation"))]
     joined = [a for a in c.get("alerts") or [] if a.get("joined") != "opened"]
     again = [a for a in joined if a.get("joined") == "same"]  # an alarm that is here already, raised by another system too
     for says, some in (("Set off with it", [a for a in joined if a not in again]), ("Seen a second way", again)):
@@ -586,6 +601,30 @@ def leaves_on(left: Row | None) -> list[str]:
     return [f"This closes the case. Still on: {on}", then, "To shelve it instead, open the case on the phone page."]
 
 
+def _some(names: list[str], shown: int = 3) -> str:
+    return ", ".join(names[:shown]) + (f" and {len(names) - shown} more" if len(names) > shown else "")
+
+
+def not_back(missing: list[str] | None) -> list[str]:
+    """What finishing the last step of a case leaves down, and what comes of it."""
+    return [f"Not back yet: {_some(missing)}", "The case stays open until they are, unless you say why not."] if missing else []
+
+
+def how_far_back(r: Row | None) -> list[str]:
+    """How much of what a case took down is back, what isn't, and what becomes of the case."""
+    if not r or not (r.get("of") or r.get("waiting") or r.get("trouble")):
+        return []
+    names = [str(m.get("name") or m["id"]) + (" (silent)" if m.get("state") == "silent" else "") for m in r.get("missing") or []]
+    out = [f"{r['back']} of {r['of']} back" + (f". Not yet: {_some(names, 8)}" if names else "")] if r.get("of") else []
+    if r.get("trouble"):
+        out.append(f"Can't tell now what is back: {r['trouble']}")
+    elif r.get("closes"):
+        out.append(f"It closes by itself {clock(r['closes'])}, if everything stays back")
+    elif r.get("waiting") and names:
+        out.append("It stays open until they are back")
+    return out
+
+
 def _closed_with_it_on(c: Row) -> list[str]:
     """How a case hangs together with one that was closed while its alarm was still on."""
     out = [f"Its alarm was still on after {c['again_of']} was closed"] if c.get("again_of") else []
@@ -595,6 +634,10 @@ def _closed_with_it_on(c: Row) -> list[str]:
         out.append(f"Closed with its alarm on. If it still is, a case opens again {clock(c['opens_again'])}")
     if stays := c.get("stay_closed"):
         out.append(f"{stays['by']} closed it for good with its alarm on: {stays['reason']}")
+    if anyway := c.get("close_anyway"):
+        names = [str(m.get("name") or m["id"]) for m in anyway["missing"]]
+        were = "was" if len(names) == 1 else "were"
+        out.append(f"{anyway['by']} closed it before {_some(names)} {were} back: {anyway['reason']}")
     return out
 
 
