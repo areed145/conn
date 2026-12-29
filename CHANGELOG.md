@@ -9,11 +9,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - An option that isn't safe now shows why in place of its price (areed145/relay#671), and is never marked as the one that costs least. The risk of any other option
   comes before its costs. It needs a Dispatch whose tasks have `unsafe`; with a Seer that doesn't know that, nothing has a total while an option is unsafe.
+- A caller can be for exercises only (#282): `exercises: [site, ...]` on an entry of `http.callers`. Conn takes what they do to Dispatch and Helm with
+  their own token, whether or not those are marked `sign_in: true`, and nothing to any other piece. They read only who is out (`GET /api/visits`).
+  Add them to `http.callers` of Dispatch and Helm first.
 - "I know, later" from wherever a person sees a problem (areed145/relay#580). **Write a note** is on a case, on a thing's page, on an alarm's page and, for the
   shift, under **Notes and reminders** (`#/notes`), each with a reminder if you like: in 20 minutes, tomorrow, or on any day. In the terminal it is one key, `.`, on
   the highlighted case or alarm, or on the shift. An alarm's page also has **Put it off until a day**, for one that has no case, and the alarms a site came
   with can be shelved from their page too. The panel is `notes`, the actions `write_note`, `remind_note` and `finish_note`, and `GET /api/notes` is new. It
-  needs a Dispatch that keeps notes.
+  needs a Dispatch that keeps notes. The lake's file has the panel (areed145/relay#666).
 - A case says how much of what it took down is back, and names the rest (areed145/relay#578): "18 of 23 back", on the phone and in the terminal console. A step
   whose end would close it says so first. A person can close it without waiting, and says why (`close_anyway`, `e` in the terminal). It needs a Dispatch
   that asks Sigint (`back_for`).

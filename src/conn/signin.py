@@ -43,10 +43,12 @@ SIGNED_OUT_S = 400 * 86400  # the longest a browser keeps a cookie
 @dataclass(frozen=True)
 class Viewer:
     """Who is looking. ``name`` is None when only the shared token (or nothing) vouches for the request, and ``token``
-    is their own, from the provider or as one of ``http.callers``, to pass on to an owner that checks it."""
+    is their own, from the provider or as one of ``http.callers``, to pass on to an owner that checks it. ``made_up``
+    is for one of those who is there for exercises only."""
 
     name: str | None = None
     token: str | None = None
+    made_up: bool = False
 
 
 class SignIn:
@@ -117,7 +119,7 @@ class Door:
         got = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
         for c in self.callers:
             if got and c.token and same(got, c.token):
-                return Viewer(c.name, c.token)
+                return Viewer(c.name, c.token, made_up=bool(c.exercises))
         if got and self.token and same(got, self.token):
             return Viewer()
         if self.provider is None:
@@ -153,9 +155,16 @@ class Door:
             raise HTTPException(403, f"actions are only taken from Conn's own page at {self.cfg.url}")
 
 
+# What somebody made up for an exercise may ask of Conn. Dispatch and Helm say which of it is theirs.
+FOR_EXERCISES = {("POST", "/api/act"), ("GET", "/api/visits")}
+
+
 async def _viewer(request: Request) -> Viewer:
     door: Door = request.app.state.door
-    return await door.who(request)
+    who = await door.who(request)
+    if who.made_up and (request.method, getattr(request.scope.get("route"), "path", None)) not in FOR_EXERCISES:
+        raise HTTPException(403, f"{who.name} is for exercises only: they may act on what is part of one, and read who is out")
+    return who
 
 
 Looking = Annotated[Viewer, Depends(_viewer)]

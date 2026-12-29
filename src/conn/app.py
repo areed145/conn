@@ -337,6 +337,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def out(who: Looking, project: Project = None) -> dict[str, Any]:
         """Who said that they are out at a place, and the sites that keep that, from Dispatch. Each is null when that is too old
         to say."""
+        project = None if who.made_up else project  # Dispatch gives them only their own, and nobody else's list is read as them
         return {"viewer": who.name or cfg.viewer} | await one(visits.listing(await c.asking(who.token, project)))
 
     @app.get("/api/visits/places")
