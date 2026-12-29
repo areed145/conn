@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from textual.widgets import Input
 
 from conn.app import Conn, create_app
-from conn.notes import Notes
+from conn.notes import Noted
 from conn.tui import Ask
 
 from . import conftest
@@ -72,10 +72,10 @@ async def test_the_list(client: TestClient, conn: Conn, fake: Fake) -> None:
     fake.notes = [ROUGH, WATER, BATTERIES]
     assert client.get("/api/notes").json() == {"viewer": "adam", "notes": [ROUGH, WATER, BATTERIES]}
     assert [r["about"] for r in rows_of(client, "lt-1")] == ["lt-1"]
-    rows = await Notes().rows(conn.neighbors, "adam")
+    rows = await Noted().rows(conn.neighbors, "adam")
     assert [r["id"] for r in rows] == ["note_1", "note_2", "note_3"], "what reminds comes first"
     fake.notes = None  # a Dispatch that keeps none answers 404
-    assert client.get("/api/notes").json()["notes"] is None and await Notes().rows(conn.neighbors, "adam") == []
+    assert client.get("/api/notes").json()["notes"] is None and await Noted().rows(conn.neighbors, "adam") == []
 
 
 def js(expr: str) -> Any:

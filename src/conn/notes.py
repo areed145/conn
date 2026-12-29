@@ -21,7 +21,7 @@ async def listing(n: Neighbors, viewer: str, entity: str | None = None) -> list[
         raise
 
 
-class Notes:
+class Noted:
     """The viewer's own notes: those that remind them first, the soonest at the top."""
 
     name, title, needs = "notes", "Notes", "dispatch"
