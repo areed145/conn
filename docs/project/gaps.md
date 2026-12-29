@@ -9,9 +9,6 @@ What Conn doesn't cover yet, and the questions still open. Gaps that span pieces
   isn't on, `viewer` is a config value and one Conn serves one person ([relay#35](https://github.com/areed145/relay/issues/35)).
 - **Entities.** A thing's page has its last value, what Helm lets a person ask of it and its latest commands. It doesn't
   have its cases, alerts and lessons yet ([relay#32](https://github.com/areed145/relay/issues/32)).
-- **Commands from outside the house.** The Conn at the lake opens from anywhere and is linked to Helm, behind Cloudflare Access and a
-  person's own sign-in. Not on record yet: a test from outside that shows Helm refusing everyone else, that no browser holds Helm's shared token,
-  and that every agent and service has a token of its own, which can't approve ([relay#265](https://github.com/areed145/relay/issues/265)).
 - **Watching the pieces.** Relay tells a person when one stops, and Conn lists and changes those watches. One that runs but
   falls behind raises nothing yet ([relay#293](https://github.com/areed145/relay/issues/293)).
 
