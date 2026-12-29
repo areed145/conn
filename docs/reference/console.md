@@ -272,7 +272,7 @@ The same screen has the holds on a thing, and three more keys:
 
 | Key | Does |
 |---|---|
-| `w` | **I'm working on it**: nothing in Ops OS switches the thing or its parts until you say you're done |
+| `w` | **I'm working on it**: nothing in Ops OS switches the thing or anything in it until you say you're done. It says how many things that are. Alarms go on |
 | `p` | Pause it: no command to it runs until someone lifts that |
 | `l` | Lift a hold, your own first: with more than one, Approvals has each. Your own work needs no reason. For someone else's, ask them, then say how you know that nobody is at it |
 

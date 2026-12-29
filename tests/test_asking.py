@@ -352,9 +352,12 @@ async def test_saying_that_one_works_on_it_and_is_done(console, pieces):
         await p.press("w")
         await until(p, lambda: isinstance(app.screen, Ask))
         assert "isolate it first" in said(app, "#what") and pieces.sent == []
+        told = " ".join(said(app, "#what").split())
+        assert "or anything in it until you say you're done" in told and "Alarms and pages go on" in told
         await p.press(*"filter", "enter")
         await until(p, lambda: app.screen is s and "working on it: filter" in said(app, "#thing"))
         assert pieces.sent == [("/holds", {"target": "lt-1", "for_work": True, "by": "adam", "reason": "filter"})]
+        assert "in it until you say you're done. Alarms and pages go on" in " ".join(said(app, "#thing").split())
         assert "This thing and its parts are on hold by adam" in said(app, "#thing") and s._may() == {"lift"}
         await p.press("l")
         await until(p, lambda: isinstance(app.screen, Ask))
