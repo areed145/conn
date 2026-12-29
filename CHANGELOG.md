@@ -11,7 +11,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   shift, under **Notes and reminders** (`#/notes`), each with a reminder if you like: in 20 minutes, tomorrow, or on any day. In the terminal it is one key, `.`, on
   the highlighted case or alarm, or on the shift. An alarm's page also has **Put it off until a day**, for one that has no case, and the alarms a site came
   with can be shelved from their page too. The panel is `notes`, the actions `write_note`, `remind_note` and `finish_note`, and `GET /api/notes` is new. It
-  needs a Dispatch that keeps notes.
+  needs a Dispatch that keeps notes. The lake's file has the panel (areed145/relay#666).
 - A case says how much of what it took down is back, and names the rest (areed145/relay#578): "18 of 23 back", on the phone and in the terminal console. A step
   whose end would close it says so first. A person can close it without waiting, and says why (`close_anyway`, `e` in the terminal). It needs a Dispatch
   that asks Sigint (`back_for`).
