@@ -16,6 +16,7 @@ from .names import names
 from .neighbors import NeighborError, Neighbors
 from .panels import components, cut_off, holds, marked, named, news_from, quiet_sites, real_first
 from .readings import beside, measured, readings
+from .visits import at_case
 
 
 def happening(kind: Any) -> str:
@@ -252,7 +253,8 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     the first things it is about, what earlier cases taught (``lessons``), the ``queues`` somebody holds and the ``people``
     besides ``viewer`` who are on call or next, for handing a step on,
     where there is a Helm the ``things`` it is about, by name, to ask for a command on, the command its step ``asked`` Helm for
-    while nobody knows what comes of it, the lesson that Seer drafted from it once it is over and that nobody has accepted or
+    while nobody knows what comes of it, who said that they are there (``visits``), the lesson that Seer
+    drafted from it once it is over and that nobody has accepted or
     declined yet (``lesson_draft``), the ``others`` it can be part of while it waits for triage, and, while its site is
     quiet, which site that is and when it was last heard (``no_news``). That says ``cut_off`` too when the site works the case
     and Dispatch can't reach it, so nothing here can answer it."""
@@ -279,9 +281,9 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
 
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
     asked = _asked(c)
-    timeline, state, quiet, ((roles, people), could), (looked, drafted, pages), (learned, called) = await asyncio.gather(
+    timeline, state, quiet, ((roles, people), could, there), (looked, drafted, pages), (learned, called) = await asyncio.gather(
         told(), live(n, c.get("entities") or [], errors), quiet_sites(n),
-        asyncio.gather(held(), rest()),
+        asyncio.gather(held(), rest(), at_case(n, case_id, errors)),
         asyncio.gather(investigation(n, case_id, errors), lesson_draft(n, c, errors),
                        known(n, (c.get("entities") or [])[:3], errors)),  # a flood has dozens
         asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])])),
@@ -293,7 +295,8 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     elif site in quiet and c.get("state") == "open":
         no_news = {"site": site, "since": quiet[site]}
     return {"case": c, "says": standing(c), "reading": measured(c), "timeline": timeline, "state": state,
-            "no_news": no_news, "investigation": looked, "known": pages, "lessons": learned, "lesson_draft": drafted,
+            "visits": there, "no_news": no_news, "investigation": looked, "known": pages, "lessons": learned,
+            "lesson_draft": drafted,
             "queues": roles, "people": people, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
             "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
 
