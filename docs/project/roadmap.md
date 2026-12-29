@@ -24,8 +24,8 @@ labeled `conn`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 ## Next steps
 
 1. **Commands at home** ([relay#19](https://github.com/areed145/relay/issues/19)): lights at both houses are asked for and approved in Conn, and Hewie's
-   thermostat can be. A lock is next, and so is the test from outside the house in
-   [relay#265](https://github.com/areed145/relay/issues/265).
+   thermostat can be. The kitchen lights have been switched from outside the house
+   ([relay#265](https://github.com/areed145/relay/issues/265)). A lock is next.
 2. **Entities** ([relay#32](https://github.com/areed145/relay/issues/32)): everything about one thing on its page, with its alerts, cases and lessons.
 3. **Approvals** ([relay#23](https://github.com/areed145/relay/issues/23)): a waiting command is also a Dispatch task for the right role.
 4. **Screens for the abnormal** ([relay#60](https://github.com/areed145/relay/issues/60)): an overview that shows what is off first.
