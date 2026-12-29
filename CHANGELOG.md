@@ -10,6 +10,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - What each way to respond would cost, side by side, where a person decides (areed145/relay#635): the total, what it is made of, the range, how long until it is over,
   how often it works, what it needs, and how all that was worked out. A tap on one picks it, and the numbers are kept with the decision. On the phone's case page and
   in the terminal console. `GET /api/case/{id}` has `options`. It needs a Dispatch whose steps have `estimates`, and a Seer that compares them for the totals.
+- Run one of Seer's methods from the phone (areed145/seer#78), such as whether the deicing fluid lasts: **Run a method** (`#/methods`) lists those that the
+  project is offered. A person picks the readings and from when, and reads the answer with its range and what it assumes. Conn reads the readings with the
+  person's own access and hands them to Seer, so Seer needs no Sigint token for it. No model is asked and nothing is kept. `GET /api/methods`,
+  `GET /api/methods/{name}` and `POST /api/methods/{name}` are new.
 - Who is out at a place (areed145/relay#577), where a site keeps it. On the phone, **Who is out** (`#/out`) lists who said so and until when, and there
   somebody says that they go out, are all right, or are out of there. A case says who said that they are there, on the phone and in the terminal, and that
   there may be others when Dispatch can't be sure. The panel is `visits`, the actions `start_visit`, `check_in` and `end_visit`, and `GET /api/visits` and
@@ -168,6 +172,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The roadmap page leaves what runs at the lake to Relay's roadmap, which keeps it for every piece (areed145/relay#653).
 - What checks a person's sign-in is now `id_token.py`, the same file in every piece, copied from Relay's developer kit (areed145/relay#416).
   Who gets in, and what they may do, is as before.
 - The steps for saving an alarm are in Conn once (#203). The phone had a copy of the terminal's in its own script, 130 lines that had to be
@@ -194,6 +199,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **I'm working on it** says what it stops before the tap (#275): the thing and everything in it, how many that are, and that alarms go on, and
+  that it isn't for remembering something. The hold says the same on the thing's page, and its button that it lifts the hold.
+  Somebody held a whole site to note that a sensor needs batteries. `GET /api/thing/{id}` has `inside`.
 - An update reaches every browser at once (#269): the pages' scripts and styles have an address that changes with what is in them, since a proxy such as Cloudflare can tell browsers to
   keep a file for hours.
 - The map's project switch (#266). What the last project had goes off the map at once, a slow answer isn't thrown away because the next was asked for, a project with no places no longer

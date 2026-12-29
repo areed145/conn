@@ -271,7 +271,7 @@ The same screen has the holds on a thing, and three more keys:
 
 | Key | Does |
 |---|---|
-| `w` | **I'm working on it**: nothing in Ops OS switches the thing or its parts until you say you're done |
+| `w` | **I'm working on it**: nothing in Ops OS switches the thing or anything in it until you say you're done. It says how many things that are. Alarms go on |
 | `p` | Pause it: no command to it runs until someone lifts that |
 | `l` | Lift a hold, your own first: with more than one, Approvals has each. Your own work needs no reason. For someone else's, ask them, then say how you know that nobody is at it |
 
@@ -504,6 +504,19 @@ somebody else, such as on the radio, says so for them. A case says who said that
 The list has every project's, whichever you look at, with the real ones first. Nobody is looked for: an empty list means that nobody said so, not that nobody is there.
 
 ![Who is out, on the phone](../assets/screens/phone-who-is-out.png){ width="320" }
+
+### Run a method, on the phone
+
+With Seer among the pieces, **Run a method** (`/m/#/methods`) lists the
+[calculations](https://areed145.github.io/seer/explanation/methods/) that the chosen project is offered, such as whether the deicing
+fluid lasts. Pick one, find each reading by the name of its thing, and say from when to read it. The page shows from when to when
+there are readings, and the last one, before you run anything. What you leave empty under **More you can say** is Seer's own default.
+
+The answer is a sentence, then its range, how it was worked out and what that assumes, and the readings it used. When there is too
+little to go on, it says what is missing instead. No model is asked, and nothing is changed or kept: the form stays in this browser
+tab only. Conn reads the readings with your own access, so nobody gets an answer from readings they may not see.
+
+![A method's answer, on the phone](../assets/screens/phone-method.png){ width="320" }
 
 ### How cases are worked, on the phone
 

@@ -161,6 +161,9 @@ class EntityCommands(ModalScreen["str | None"]):
         out += [
             Text(f"{holding.scope(h)} {on_hold(h)}", WARN) for h in v.get("holds") or []
         ]
+        if any(h.get("for_work") for h in v.get("holds") or []):
+            done = holding.until(v["holds"], str(v.get("viewer") or ""))
+            out.append(Text(f"{holding.stops(self.called, v.get('inside'))} {done}. {holding.GOES_ON}", DIM))
         out += [self.told] if self.told else []
         out += [Text(str(e), BAD) for e in (v.get("errors") or {}).values()]
         offers = list({a["action"]: a for a in v.get("actions") or []}.values())
@@ -218,7 +221,8 @@ class EntityCommands(ModalScreen["str | None"]):
         return action in self._may() if action in ("work", "pause", "lift") else super().check_action(action, parameters)
 
     def action_work(self) -> None:
-        self._hold(holding.work(self.called), "hold", self.target, lambda got: {"on": "thing", "for_work": True} | got)
+        ask = holding.work(self.called, (self.row or {}).get("inside"))
+        self._hold(ask, "hold", self.target, lambda got: {"on": "thing", "for_work": True} | got)
 
     def action_pause(self) -> None:
         self._hold(holding.pause(self.called), "hold", self.target, lambda got: {"on": "thing"} | got)
