@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import __version__, alarm_saving, alarms, aside, document_limits, processes, reach, site_map, views, visits
+from . import __version__, alarm_saving, alarms, aside, document_limits, methods, processes, reach, site_map, views, visits
 from .actions import ACTIONS, act
 from .by_project import Projects
 from .live import Live
@@ -39,6 +39,10 @@ log = logging.getLogger("conn")
 
 
 Project = Annotated[str | None, Query(min_length=1, description="Only of this project, as GET /api/projects names it")]
+
+
+class MethodIn(BaseModel):
+    inputs: dict[str, Any] = Field(description="As the method's own inputs say, in GET /api/methods/{name}")
 
 
 class ActIn(BaseModel):
@@ -392,6 +396,22 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def readings(who: Looking, entity: str, namespace: str | None = None) -> Any:
         """What Sigint can watch about a thing: each reading, its unit and what it is now."""
         return await asked(alarms.readings(c.neighbors.as_person(who.token), entity, namespace))
+
+    @app.get("/api/methods")
+    async def calculations(who: Looking, project: Project = None) -> Any:
+        """The methods that Seer can run, or those that a project is offered."""
+        return await asked(methods.listing(await c.asking(who.token, project)))
+
+    @app.get("/api/methods/{name}")
+    async def calculation(who: Looking, name: str) -> Any:
+        """One of Seer's methods: the practice it follows, when it holds, its inputs as a JSON Schema, and an example."""
+        return await asked(methods.one(c.neighbors.as_person(who.token), name))
+
+    @app.post("/api/methods/{name}")
+    async def calculate(who: Looking, name: str, body: MethodIn, project: Project = None) -> Any:
+        """Run one of Seer's methods. Each reading that ``inputs`` names as ``{"tag", "since"}`` is read from Sigint as whoever
+        asks, and handed to Seer. Nothing is kept or changed, and no model is asked."""
+        return await asked(methods.run(await c.asking(who.token, project), name, body.inputs))
 
     @app.get("/api/trends")
     async def past(who: Looking, tag: list[str] = Query(), since: str = "1D") -> Any:  # noqa: B008

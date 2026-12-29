@@ -537,6 +537,7 @@ def case_view(v: Row) -> RenderableType:
         out += [Text(""), grid(*facts)]
     before = _learned(v.get("lessons") or [])  # to act on while it is open; after that, what this one taught comes first
     out += before if c.get("state") == "open" else [*_looked_back(c), *_drafted(v.get("lesson_draft")), *before]
+    out += _options(now, v.get("options"))
     out += _steps(c)
     about: list[tuple[str, RenderableType]] = [
         ("state", Text(str(v.get("says") or c.get("state")), style=WARN if c.get("triage") == "pending" else "")),
@@ -706,6 +707,71 @@ def _decided(c: Row) -> list[RenderableType]:
             out.append(grid(*facts))
     if owed:
         out.append(Text(f"It closed before {owed} said what they decided", style=WARN))
+    return out
+
+
+def in_money(x: float, unit: str) -> str:
+    x = float(f"{x:.3g}")
+    says = f"{x:,.0f}" if abs(x) >= 100 or x == int(x) else f"{x:g}"
+    return f"{unit}{says}" if len(unit) == 1 else f"{says} {unit}".strip()
+
+
+def in_time(hours: float) -> str:
+    if hours < 1.5:
+        return f"{max(1, round(hours * 60))} min"
+    return f"{hours:.2g} h" if hours < 48 else f"{hours / 24:.2g} days"
+
+
+def options_of(step: Row | None, compared: Row | None) -> list[Row]:
+    """The options of a step, as Seer compared them, or as Dispatch has them. None when no option has an estimate."""
+    d = (step or {}).get("decision") or {}
+    if not step or not d.get("estimates"):
+        return []
+    if compared and compared.get("task_id") == step.get("id"):
+        return list(compared["options"])
+    return [{"name": o, "estimate": d["estimates"].get(o)} for o in d.get("options") or []]
+
+
+def says_option(o: Row, money: str) -> str:
+    """What one option would cost, in a line."""
+    e = o.get("estimate")
+    if not e:
+        return "no estimate"
+    works = "always works" if e["works"] == 1 else f"works {e['works']:.0%} of the time, or else: {e['otherwise']}"
+    if o.get("expected") is None:
+        return f"{in_money(e['costs'], money)} to do, takes {e['takes']}, {works}"
+    low, high = in_money(o["low"], money), in_money(o["high"], money)
+    return f"about {in_money(o['expected'], money)} ({low} to {high}), over in about {in_time(o['hours'])}, {works}"
+
+
+def went_by(step: Row, compared: Row | None, decided: str) -> list[Row]:
+    """What a decision went by, to be kept with it: the loss and Seer's numbers change later."""
+    if not compared or compared.get("task_id") != step.get("id") or compared["result"].get("refused"):
+        return []
+    money = str((compared.get("worth") or {}).get("money") or "")
+    own = next((o for o in compared["options"] if o["name"] == decided and o.get("expected") is not None), None)
+    said = ""
+    if own:
+        low, high = in_money(own["low"], money), in_money(own["high"], money)
+        said = f"{decided} was expected to cost {in_money(own['expected'], money)}, from {low} to {high}. "
+    if lost := compared.get("losing"):
+        how = "expected to be" if compared.get("losing_said_by") == "site" else "being"
+        said += f"{lost['value']:g} {lost['unit']} was {how} lost. "
+    return [{"kind": "comparison", "source": "seer", "text": said + compared["result"]["says"]}]
+
+
+def _options(step: Row | None, compared: Row | None) -> list[RenderableType]:
+    """What each way to respond would cost, side by side, while a person has to choose."""
+    if not (rows := options_of(step, compared)):
+        return []
+    money = str((((step or {}).get("decision") or {}).get("worth") or {}).get("money") or "")
+    said = compared["result"]["says"] if compared else "Seer hasn't compared these, so there are no totals."
+    out: list[RenderableType] = [Text(""), heading("What each would cost"), Text(said)]
+    for o in rows:  # its name on a line of its own: a phone is narrow
+        e = o.get("estimate") or {}
+        out += [Text(str(o["name"]), style=f"bold {INK}"), Text(f"  {says_option(o, money)}")]
+        out += [Text(f"  needs {', '.join(e['needs'])}", style=DIM)] if e.get("needs") else []
+        out += [Text(f"  {e['risk']}", style=WARN)] if e.get("risk") else []
     return out
 
 

@@ -46,7 +46,7 @@
   header img { width: 28px; height: 28px; }
   header .site { margin-left: auto; color: var(--muted); font-size: 14px; }
   /* A narrow header has room for the project's name, which says more. Settings has who is signed in. */
-  @media (max-width: 480px) { header #projects:not([hidden]) + .site { visibility: hidden; width: 0; } header #projects:not([hidden]) ~ #me .who { display: none; } }
+  @media (max-width: 480px) { header #projects:not([hidden]) + .site { visibility: hidden; width: 0; overflow: hidden; } header #projects:not([hidden]) ~ #me .who { display: none; } }
   .choices { padding: 0 16px; } .choice { display: flex; width: 100%; min-height: 60px; padding: 8px 0; align-items: center; justify-content: space-between; border: 0;
     border-top: 1px solid var(--line); background: none; color: var(--fg); font: 16px "DM Sans", sans-serif; text-align: left; cursor: pointer; }
   .choice:first-child { border-top: 0; } .choice.on > :last-child { color: var(--accent); font-weight: 700; font-size: 20px; }
@@ -124,6 +124,12 @@
   button.place[aria-expanded="true"] .turn::before { content: "▾"; } .place.part { min-height: 40px; padding-left: calc(30px + var(--deep) * 14px); border-top-style: dashed; }
   .q-stale { color: var(--muted); }
   ol.steps { margin: 0 0 8px; padding-left: 22px; } ol.steps li { padding: 4px 0; } ol.steps li.done, ol.steps li.sent, ol.steps li.not-done { color: var(--muted); }
+  .option { display: block; width: 100%; text-align: left; padding: 12px 14px; margin: 10px 0; border-radius: 12px; border: 1px solid var(--line);
+            background: var(--surface); color: var(--fg); font: 15px "DM Sans", sans-serif; cursor: pointer; }
+  .option.best { border-color: var(--accent); } .option .top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .option .sum { font-family: "JetBrains Mono", monospace; font-size: 18px; } .option .risk { display: block; color: var(--warn); font-size: 14px; }
+  .option .bar { display: flex; height: 6px; margin: 6px 0; border-radius: 3px; overflow: hidden; background: var(--surface-2); }
+  .option .bar .spent { background: var(--accent); } .option .bar .lost { background: var(--warn); }
   ul.facts { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; } ul.facts li { padding: 3px 0; overflow-wrap: anywhere; }
   .cause { padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; } .cause.out { color: var(--muted); }
   .many summary { padding: 0; } .many summary b { color: var(--fg); } .many summary .meta { margin-top: 6px; } .many a.case { background: none; border: 0; box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; margin: 0; padding: 10px 0; }
@@ -157,6 +163,7 @@
 <script src="/static/commands.js"></script>
 <script src="/static/processes.js"></script>
 <script src="/static/lessons.js"></script>
+<script src="/static/options.js"></script>
 <script src="/static/push.js"></script>
 <script src="/static/reach.js"></script>
 <script src="/static/settings.js"></script>
@@ -165,8 +172,9 @@
 <script src="/static/visits.js"></script>
 <script src="/static/notes.js"></script>
 <script src="/static/measures.js"></script>
+<script src="/static/methods.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/out and #/out/new (visits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), #/notes (your notes and reminders, notes.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/out and #/out/new (visits.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/methods and #/method/<name> (run one of Seer's methods, methods.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), #/notes (your notes and reminders, notes.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -491,7 +499,7 @@ async function home() {
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + yourWork(work.rows || [], [...open, ...rows], viewer || about.viewer || "") + (work.error && work.error !== p.error ? `<p class="err">Your work can't be shown: ${esc(work.error)}</p>` : "") +
-    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["notes", "Notes and reminders"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
+    `<nav class="card pieces go">${[["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["notes", "Notes and reminders"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ...((about.neighbors || []).includes("seer") ? [["methods", "Run a method"]] : []), ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
   onCallWarning(viewer || about.viewer || ""); commandsLink(); outLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
@@ -537,6 +545,7 @@ async function caseView(id) {
         ${up ? `<div class="actions"><button class="wide" id="see">See the case first</button></div>` : ""}</div></div>` : ""}
     ${open && !pending && step && step.offer ? `<div class="card"><p>${esc(step.offer.by)} hands this over to ${esc(to(step.offer))}, who hasn't accepted it yet.
         <a href="#/handover/${encodeURIComponent(step.offer.handover_id)}">Open</a></p></div>` : ""}
+    ${open && !pending && !away ? optionsCard(step, v.options) : ""}
     ${open && !pending && !away && step ? `<div class="actions"><button class="${v.asked ? "" : "primary "}wide" id="done">${v.asked ? "I did it by hand" : `Done: ${esc(step.title)}`}</button>
         ${step.offer || (v.viewer && step.assignee && step.assignee !== v.viewer) ? "" : `<button class="wide" id="give">Hand it to someone</button>`}
         <button class="wide" id="free">Put it in a queue</button>
@@ -591,6 +600,7 @@ async function caseView(id) {
     if (!step.still_on && !(step.not_back || []).length && (!step.decision || !step.decision.options.length)) fill.querySelector("input, textarea, select").focus();  // the options are to tap
   });
   wireDecision(document.getElementById("fill") || main, "step");
+  wireOptions(() => { const b = document.getElementById("done"); if (b && !b.disabled) b.click(); });
   on("say", () => {
     turn++;
     document.getElementById("say").disabled = true;
@@ -608,7 +618,8 @@ async function caseView(id) {
     const got = filledIn(step.form, fill);
     if (got.missing) return toast(`Fill in: ${got.missing}`);
     const stays = document.getElementById("stays"), why = stays ? stays.value.trim() : "", now = document.getElementById("anyway-done"), anyway = now ? now.value.trim() : "";
-    act("complete_task", step.id, {result: got.result, ...(said.made ? {decision: said.made} : {}), ...(why ? {stay_closed: why} : {}), ...(anyway ? {close_anyway: anyway} : {})});
+    const by = said.made ? wentBy(step, v.options, said.made.decided) : [];
+    act("complete_task", step.id, {result: got.result, ...(said.made ? {decision: {...said.made, ...(by.length ? {evidence: by} : {})}} : {}), ...(why ? {stay_closed: why} : {}), ...(anyway ? {close_anyway: anyway} : {})});
   });
   on("give", () => { document.getElementById("whom").hidden = false; document.getElementById("where").hidden = true; });
   on("free", () => { document.getElementById("where").hidden = false; document.getElementById("whom").hidden = true; });
@@ -654,6 +665,8 @@ async function route() {
     else if (kind === "out") await (id === "new" ? goingView() : outView());
     else if (kind === "places") await placesView();
     else if (kind === "measures") await measuresView(id);
+    else if (kind === "methods") await methodsView();
+    else if (kind === "method" && id) await methodView(decodeURIComponent(id));
     else if (kind === "alarms") await alarmList();
     else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));
     else if (kind === "site-alarm" && id) await siteAlarmView(decodeURIComponent(id));
@@ -676,7 +689,7 @@ pickProjects(() => { openPlaces = null; main.innerHTML = `<p class="note">Loadin
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #putting-off:not([hidden]), #deferring:not([hidden]), #closing:not([hidden]), #noting:not([hidden]) #note-text:not(:placeholder-shown), [id^=again-]:not([hidden]), #going-out") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #putting-off:not([hidden]), #deferring:not([hidden]), #closing:not([hidden]), #noting:not([hidden]) #note-text:not(:placeholder-shown), [id^=again-]:not([hidden]), #going-out") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures") && !location.hash.startsWith("#/method")) route(); }, 30000);
 </script>
 </body>
 </html>

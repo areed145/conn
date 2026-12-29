@@ -24,6 +24,7 @@ from conn.tabs import MOVED
 from conn.tui import HOME, Ask, ConnConsole, Help, _form, _typed
 
 from . import conftest
+from . import test_options as options
 from .conftest import CASE, Fake
 from .test_alarms import NOTE
 from .test_alarms_tab import until
@@ -797,6 +798,29 @@ async def test_a_step_that_decides_takes_an_option_by_its_number(console: Any, f
         {"by": "adam", "result": {"hours": 3}, "decision": {"decided": "Stay home", "why": ""}},
         {"by": "adam", "result": {}, "decision": {"decided": "Call Kate", "why": "She is near"}},
     ]
+
+
+async def test_a_step_shows_what_each_option_costs_and_keeps_it(console: Any, fake: Fake, monkeypatch: Any) -> None:
+    monkeypatch.setitem(conftest.TASK, "decision", options.STEP["decision"])
+    fake.cases = [conftest.FREEZER | {"tasks": [options.STEP]}]
+    monkeypatch.setitem(conftest.TASK, "case_id", "case_9")
+    fake.options = options.COMPARED | {"task_id": conftest.TASK["id"]}
+    app = console(tab="cases")
+    async with app.run_test(size=(120, 45)) as p:
+        await settle(app, p)
+        await p.press("d")
+        await settle(app, p)
+        assert isinstance(app.screen, Ask) and "2 Send a mechanic\n   about $4,900" in app.screen.about
+        await p.press("2", "enter")
+        await settle(app, p)
+        fake.options = None  # without Seer nobody waits to decide
+        await p.press("d")
+        await settle(app, p)
+        assert isinstance(app.screen, Ask) and "$900 to do" in app.screen.about
+        await p.press("2", "enter")
+        await settle(app, p)
+    first, second = (body["decision"] for _, _, path, body in fake.calls if path == "/tasks/tsk_1/complete")
+    assert first["decided"] == "Send a mechanic" and first["evidence"][0]["source"] == "seer" and "evidence" not in second
 
 
 async def test_a_case_that_closed_before_its_decision_asks_for_it(console: Any, fake: Fake, cfg: Any) -> None:

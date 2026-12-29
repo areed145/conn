@@ -43,6 +43,7 @@ TAKES = {
     ("helm", "/holds"),
     ("seer", "/answers"),
     ("seer", "/drafts/lessons"),
+    ("seer", "/methods"),
     ("sigint", "/ops/document-limits"),
 }
 WAIT = 2.0  # seconds: a piece that hangs doesn't hold up the others' panels
