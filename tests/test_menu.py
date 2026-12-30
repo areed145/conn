@@ -39,3 +39,20 @@ def test_every_page_asks_for_it(cfg: Config, conn: Conn, page: str) -> None:
     c = TestClient(create_app(cfg, conn))
     assert "siteMenu(" in c.get(page).text
     assert "/api/menu" in c.get("/static/menu.js").text
+
+
+@pytest.mark.parametrize("page", ["/web", "/m/"])
+def test_conn_has_a_menu_of_its_own(cfg: Config, conn: Conn, page: str) -> None:
+    c = TestClient(create_app(cfg, conn))
+    text = c.get(page).text
+    assert "connMenu(" in text
+    assert text.index("/static/site-menu.js") < text.index("/static/menu.js")
+    assert 'action="/logout"' in text  # what its Sign out submits
+    assert "KKSiteMenu" in c.get("/static/site-menu.js").text
+
+
+def test_the_version_is_the_commit_the_image_was_built_from(cfg: Config, conn: Conn, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CONN_COMMIT", "")
+    assert "commit" not in TestClient(create_app(cfg, conn)).get("/healthz").json()
+    monkeypatch.setenv("CONN_COMMIT", "0123abc")
+    assert TestClient(create_app(cfg, conn)).get("/healthz").json()["commit"] == "0123abc"

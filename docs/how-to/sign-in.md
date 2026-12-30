@@ -33,7 +33,7 @@ It works with any OpenID Connect provider. The steps are for [Pocket ID](https:/
     [Sigint](https://areed145.github.io/sigint/how-to/sign-in/) and
     [Dispatch](https://areed145.github.io/dispatch/how-to/sign-in/). Without it they can only save drafts.
 
-Open a case link on the phone: it goes through Pocket ID and comes back to the case, with your name in the header.
+Open a case link on the phone: it goes through Pocket ID and comes back to the case, with your name in the menu at the right of the header.
 
 ## People without a sign-in
 

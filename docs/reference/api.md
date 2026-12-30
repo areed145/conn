@@ -6,7 +6,7 @@ Served by `conn serve` on port 8090. When a token is set, every route except `/h
 
 | Route | Does |
 |---|---|
-| `GET /healthz` | `{"ok": true, "site": ...}` |
+| `GET /healthz` | `{"ok": true, "site": ...}`, and the `commit` it was built from where the image was given one (`COMMIT`, a build argument) |
 | `GET /` | The [terminal console](console.md), or a redirect to `/web` when it is off or not installed |
 | `GET /web` | The [web page](console.md#the-web-pages) |
 | `GET`, `POST /terminal/session`, `/terminal/ws` | How the console's page signs in and runs; not for other callers |
