@@ -37,9 +37,9 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 "DM Sans", system-ui, sans-serif; }
   .mono, code, td.mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 13px; }
-  header { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
-  header .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
-  header .brand img { width: 32px; height: 32px; }
+  header { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  header .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 20px; line-height: 1.1; }
+  header .brand img { width: 46px; height: 46px; }
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line);
           color: var(--muted); text-decoration: none; font-size: 13px; background: var(--surface); cursor: pointer; }
   .pill img { width: 20px; height: 20px; border-radius: 50%; }
@@ -90,7 +90,8 @@
   #toast { position: fixed; bottom: 16px; right: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
            padding: 8px 14px; box-shadow: var(--shadow); font-size: 13px; }
   @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
-  @media (max-width: 700px) { header { flex-wrap: wrap; padding: 12px; } main { padding: 12px; } .pill > span:not(#me-name) { display: none; } }
+  @media (max-width: 700px) { header { padding: 8px 12px; } header .brand img { width: 38px; height: 38px; } main { padding: 12px; } .pill > span { display: none; } }
+  @media (max-width: 480px) { header { gap: 8px; } header #live-status, header #site, header a.pill { display: none; } }
   .intro a { color: var(--accent); }
 </style>
 </head>
@@ -101,7 +102,7 @@
   <span class="spacer"></span>
   <span class="status" id="live-status" title="Polling every 30 seconds"><span class="dot" id="live-dot"></span><span id="live">every 30s</span></span>
   <span class="status"><span class="dot" id="dot"></span><span id="site">…</span></span>
-  <form id="me" method="post" action="/logout" hidden><button class="pill" title="Sign out" style="font-family: inherit"><span id="me-name"></span> · sign out</button></form>
+  <form id="me" method="post" action="/logout" hidden><button class="pill" title="Sign out" style="font-family: inherit"><span class="who"><span id="me-name"></span> · </span>sign out</button></form>
   <button class="pill" id="theme" title="Light or dark (t)">◐</button>
   <a class="pill" href="https://areed145.github.io/" title="All of areed145's projects"><img src="https://areed145.github.io/assets/avatar.png" alt=""><span>areed145</span></a>
 </header>
