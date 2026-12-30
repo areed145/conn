@@ -194,6 +194,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The header of the web page and the phone page is 64 pixels high, with a larger logo and name (#292). On a narrow phone the web page's header stays on one
+  row: it leaves out the site's name, how often it polls and the link to areed145's projects.
 - The roadmap page leaves what runs at the lake to Relay's roadmap, which keeps it for every piece (areed145/relay#653).
 - What checks a person's sign-in is now `id_token.py`, the same file in every piece, copied from Relay's developer kit (areed145/relay#416).
   Who gets in, and what they may do, is as before.
