@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import sys
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
@@ -179,7 +180,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     app.state.conn = c
     door = app.state.door = Door(cfg, transport)
     mount_sign_in(app, door)
-    mount_basics(app, lambda: {"ok": True, "site": cfg.site})
+    commit = os.environ.get("CONN_COMMIT", "")  # set when the image is built (Dockerfile)
+    mount_basics(app, lambda: {"ok": True, "site": cfg.site} | ({"commit": commit} if commit else {}))
     if not _serve_terminal(app, cfg, door):
 
         @app.get("/", include_in_schema=False)

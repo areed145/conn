@@ -37,7 +37,7 @@ A panel whose neighbor isn't configured isn't watched. A burst of messages becom
 ## When the tail drops
 
 The tails run only while a console is open, and stop when the last one closes. If one drops, Conn tries again every
-`live.retry` seconds (default 5) and tells the consoles. The header then says **every 30s** instead of **live**, and
+`live.retry` seconds (default 5) and tells the consoles. The menu at the right of the header then says **Polling every 30 seconds** instead of **Live**, and
 the console goes back to redrawing every panel every 30 seconds. When the tail is back, it redraws everything once, to
 catch what it missed. Even while live, it redraws everything every 5 minutes, and a panel with a case or a step whose site
 can't be reached every 30 seconds, because Dispatch finds out for itself when the site is back.

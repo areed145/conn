@@ -40,20 +40,16 @@
   header { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
   header .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 20px; line-height: 1.1; }
   header .brand img { width: 46px; height: 46px; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line);
-          color: var(--muted); text-decoration: none; font-size: 13px; background: var(--surface); cursor: pointer; }
-  .pill img { width: 20px; height: 20px; border-radius: 50%; }
-  .pill:hover { border-color: var(--accent); color: var(--fg); }
   nav { display: flex; gap: 4px; margin-left: 12px; flex-wrap: wrap; }
   nav button { border: 0; background: none; color: var(--muted); font: 500 13px "DM Sans", sans-serif; padding: 6px 12px;
                border-radius: 999px; cursor: pointer; }
   nav button[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
   nav button kbd { font: 11px "JetBrains Mono", monospace; opacity: .6; margin-left: 4px; }
   .spacer { flex: 1; }
+  #me { display: none; }  /* the menu signs out with it (menu.js) */
   .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.ok { background: var(--ok); } .dot.no { background: var(--no); }
-  .dot.live { background: var(--accent); }
   .card.fresh h2 { background: var(--accent-soft); transition: background 0s; }
   .card h2 { transition: background 1.2s; }
   main { padding: 24px; max-width: 1400px; margin: 0 auto; }
@@ -90,8 +86,8 @@
   #toast { position: fixed; bottom: 16px; right: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
            padding: 8px 14px; box-shadow: var(--shadow); font-size: 13px; }
   @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
-  @media (max-width: 700px) { header { padding: 8px 12px; } header .brand img { width: 38px; height: 38px; } main { padding: 12px; } .pill > span { display: none; } }
-  @media (max-width: 480px) { header { gap: 8px; } header #live-status, header #site, header a.pill { display: none; } }
+  @media (max-width: 700px) { header { padding: 8px 12px; } header .brand img { width: 38px; height: 38px; } main { padding: 12px; } }
+  @media (max-width: 480px) { header { gap: 8px; } header #site { display: none; } }
   .intro a { color: var(--accent); }
 </style>
 </head>
@@ -100,23 +96,24 @@
   <div class="brand"><img src="/static/logo.svg" alt="">Conn</div>
   <div id="projects" hidden></div>
   <span class="spacer"></span>
-  <span class="status" id="live-status" title="Polling every 30 seconds"><span class="dot" id="live-dot"></span><span id="live">every 30s</span></span>
   <span class="status"><span class="dot" id="dot"></span><span id="site">…</span></span>
-  <form id="me" method="post" action="/logout" hidden><button class="pill" title="Sign out" style="font-family: inherit"><span class="who"><span id="me-name"></span> · </span>sign out</button></form>
-  <button class="pill" id="theme" title="Light or dark (t)">◐</button>
-  <a class="pill" href="https://areed145.github.io/" title="All of areed145's projects"><img src="https://areed145.github.io/assets/avatar.png" alt=""><span>areed145</span></a>
+  <form id="me" method="post" action="/logout" hidden><span id="me-name"></span></form>
 </header>
 <main>
   <p class="intro">One screen over all of it. Every row belongs to the piece that shows it; actions go to that piece, which decides.
-    Keys: <kbd>1</kbd>–<kbd>9</kbd> focus a panel, <kbd>j</kbd>/<kbd>k</kbd> move, <kbd>r</kbd> refresh all, <kbd>N</kbd> pick a project, <kbd>t</kbd> theme.
-    <a href="/map">Map</a> · <a href="/m/#/measures">How alarms are handled</a> · <a href="/m/#/settings">Settings</a></p>
+    Keys: <kbd>1</kbd>–<kbd>9</kbd> focus a panel, <kbd>j</kbd>/<kbd>k</kbd> move, <kbd>r</kbd> refresh all, <kbd>N</kbd> pick a project, <kbd>t</kbd> theme.</p>
   <div class="grid" id="grid"></div>
   <pre id="detail" hidden></pre>
   <div id="toast" hidden></div>
 </main>
 <script src="/static/projects.js"></script>
+<script src="/static/site-menu.js"></script>
 <script src="/static/menu.js"></script>
-<script>siteMenu(document.querySelector("header"));</script>
+<script>
+siteMenu(document.querySelector("header"));
+const menu = connMenu(document.querySelector("header"), [{label: "Map", href: "/map"}, {label: "How alarms are handled", href: "/m/#/measures"}, {label: "Settings", href: "/m/#/settings"}]);
+if (menu) menu.update({note: "Polling every 30 seconds"});
+</script>
 <script>
 /* The overview: one card per panel, each a table from one neighbor. Buttons call POST /api/act, which forwards to the owner. */
 const ROW_ACTIONS = {
@@ -266,9 +263,7 @@ async function flush() {
 }
 function setLive(on) {
   live = on;
-  document.getElementById("live").textContent = on ? "live" : "every 30s";
-  document.getElementById("live-dot").className = "dot" + (on ? " live" : "");
-  document.getElementById("live-status").title = on ? "Panels redraw when Relay says something changed" : "Polling every 30 seconds";
+  if (menu) menu.update({note: on ? "Live: panels redraw when Relay says something changed" : "Polling every 30 seconds"});
 }
 function onEvent(e) {
   if (e.type === "status") {
@@ -321,7 +316,6 @@ function toggleTheme() {
   const next = dark ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next); localStorage.setItem("theme", next);
 }
-document.getElementById("theme").addEventListener("click", toggleTheme);
 async function health() {
   try { const h = await (await fetch("/healthz")).json(); document.getElementById("site").textContent = h.site || "";
         document.getElementById("dot").className = "dot " + (h.ok ? "ok" : "no"); }

@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- One menu at the right of the header of the web page and the phone page (#294), with the map, how alarms are handled, the settings, Conn's docs and code, the
+  theme, who is signed in with **Sign out**, whether the page is live, and the commit that runs. It replaces the separate buttons and the links above the web
+  page's panels. `docker build --build-arg COMMIT=...` names the commit, and `GET /healthz` then has it.
 - A menu of the deployment's own sites at the left of the header of the web page, the map and the phone page (#290). `menu` in the config, or
   `CONN_MENU`, names the script that has it, and `GET /api/menu` gives it only to someone who is let in. Without it nothing changes.
 - Several teams on one case (areed145/relay#579). A case page lists each team's open step, with who has it and until when, and its buttons are for the viewer's own.

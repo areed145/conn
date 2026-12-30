@@ -1,6 +1,6 @@
 # How alarms are handled
 
-An alarm is only as good as what happens after it. This page (`/m/#/measures`, linked from the phone's start page and from the web page)
+An alarm is only as good as what happens after it. This page (`/m/#/measures`, linked from the phone's start page and from the menu on every page)
 shows the last day, week or month in numbers, each beside what is good enough here.
 
 Conn counts nothing itself. [Sigint](https://areed145.github.io/sigint/) counts the alarms, [Dispatch](https://areed145.github.io/dispatch/)
