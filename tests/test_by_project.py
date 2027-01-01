@@ -114,7 +114,9 @@ def test_each_list_is_of_the_one_asked_for(two: Conn, pieces: Pieces) -> None:
     panels = {p["name"]: p["rows"] for p in http.get("/api/overview", params={"project": "field"}).json()}
     assert len(panels["cases"]) == 2 and len(panels["alerts"]) == 1
     http.get("/api/on-call", params={"project": "field"})
+    http.get("/api/map", params={"project": "field"})
     asked = {(h, p) for h, p, project in pieces.asked if project == "field"}
+    assert ("relay", "/api/state") in asked, "the values of the other projects are most of them, and take the longest"
     assert {("dispatch", "/work"), ("dispatch", "/api/on-call"), ("helm", "/commands"), ("seer", "/answers")} <= asked
 
 

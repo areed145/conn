@@ -240,6 +240,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- What the lake showed on the first page (#307). A search finds things at a site that has nothing of the kinds in `watch`, where the homes' kinds hid all of a
+  field's and an airport's. On a narrow screen every figure over the map shows, and a long list of layers starts folded and scrolls. A view in Conn's Grafana that
+  is left open signs in again by itself, as Conn's pages do. An open map hears of changes again after Conn restarts.
+- `GET /api/map` asks Relay only for the values of the project that is shown, and Lattice only for the names that it shows (#307).
 - A change to what the charts read from reaches browsers once the image in `deploy/grafana` is built again (#302). They kept the old file for up to four hours.
 - The view **Readings** opens on the first thing. It was empty until somebody typed in **Thing** (#299).
 - **I'm working on it** says what it stops before the tap (#275): the thing and everything in it, how many that are, and that alarms go on, and

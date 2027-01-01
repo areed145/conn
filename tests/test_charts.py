@@ -160,6 +160,30 @@ def test_a_thing_to_type_in_starts_with_no_words(query: str, typed: str | None, 
     assert got.stdout.strip() == f"/api/things?q={asked}"
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+@pytest.mark.parametrize("signs_in", [True, False])
+def test_a_view_left_open_signs_in_again(signs_in: bool) -> None:
+    """The sign-in runs out after an hour, and a view asks again every minute (#307)."""
+    script = """
+      const [file, sign_in] = JSON.parse(process.argv[1]), went = [];
+      globalThis.window = {}; window.top = window.self = window;
+      globalThis.location = {pathname: "/charts/d/readings", search: "?kiosk", assign: (to) => went.push(to)};
+      globalThis.fetch = async (url) => url === "/api/session" ? {ok: true, status: 200, json: async () => ({sign_in})}
+        : {ok: false, status: 401, json: async () => ({})};
+      globalThis.define = (names, make) => {
+        const data = {DataSourceApi: class {}, DataSourcePlugin: class { constructor(c) { this.c = c; } }};
+        const conn = new (make(data, {getTemplateSrv: () => ({replace: (x) => x})}).plugin.c)();
+        const ask = () => conn.testDatasource().catch((e) => e.message);
+        Promise.all([ask(), ask()]).then((said) => setTimeout(() => console.log(JSON.stringify([said[0], went])), 20));
+      };
+      require("vm").runInThisContext(require("fs").readFileSync(file, "utf8"));
+    """
+    args = json.dumps([str(DEPLOY / "plugins/opsos-conn-datasource/module.js"), signs_in])
+    got = subprocess.run(["node", "-e", script, args], capture_output=True, text=True, check=True, timeout=30)
+    back = ["/login?next=%2Fcharts%2Fd%2Freadings%3Fkiosk"] if signs_in else []
+    assert json.loads(got.stdout) == ["Sign in to Conn, then load this again", back]
+
+
 def test_a_page_has_the_header_and_a_frame_does_not(cfg: Config, conn: Conn, ask: Ask, grafana: Grafana) -> None:
     grafana.page = b"<html><head></head><body></body></html>"
     c = ask(cfg, conn)

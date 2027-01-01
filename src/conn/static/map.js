@@ -39,7 +39,8 @@ const FOLDS = "conn-map-folds";
 const folds = () => { try { return JSON.parse(localStorage.getItem(FOLDS)) || {}; } catch { return {}; } };
 const foldKey = name => name + (phone.matches ? "-phone" : "");
 const opened = {};  // by a tap on the map, until the page is left
-const isOpen = name => opened[name] ?? folds()[foldKey(name)] ?? !phone.matches;
+let many = false;  // a long list of layers would cover the map, so it starts folded
+const isOpen = name => opened[name] ?? folds()[foldKey(name)] ?? !(phone.matches || name === "layers" && many);
 function setFolds() {
   for (const [name, button] of [["layers", "show-layers"], ["needs", "needs-head"]]) {
     at(name).hidden = !isOpen(name); at(button).setAttribute("aria-expanded", isOpen(name));
@@ -437,6 +438,7 @@ function chips() {
   for (const t of things.values()) { const k = kinds.get(t.properties.kind) || {n: 0, as: isArea(t) ? "area" : isLine(t) ? "line" : "point"}; k.n++; kinds.set(t.properties.kind, k); }
   const all = [["cases", "Open cases", data.cases.filter(c => c.at.length).length, "spot"], ...(data.visits ? [["people", "People", data.visits.filter(v => v.at.length).length, "person"]] : []), ["links", "What depends on what", null, "dash"],
     ...[...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, v]) => ["kind:" + k, words(k), v.n, v.as]), ...sensors.map(s => ["sensor:" + s.id, "Seen by " + short(nameOf(s)), s.features.length, "--move"]), ...data.layers.map((l, i) => ["file:" + l.id, l.name, l.features, tint(i)])];
+  if (many !== all.length > 12) { many = !many; setFolds(); }
   at("layers").innerHTML = all.map(([key, name, n, as]) => `<button class="chip" data-layer="${esc(key)}" aria-pressed="${!hidden.has(key)}">${sample[as] || stroke(as)}${esc(name)}${n === null ? "" : ` <span class="n">${n}</span>`}</button>`).join("");
 }
 at("layers").addEventListener("click", e => {
@@ -538,7 +540,10 @@ async function follow() {  // Conn says when something changed; without that, th
   const {sign_in} = await session, token = sign_in ? "" : localStorage.getItem("conn-token");
   if (token) return;  // an EventSource can't send one
   let soon = 0;
-  new EventSource("/api/live").onmessage = e => { const m = JSON.parse(e.data); if (m.type === "refresh" && !document.hidden) { clearTimeout(soon); soon = setTimeout(read, 800); } };
+  const live = new EventSource("/api/live");
+  // The browser gives up for good after an answer such as 502, which is what a Conn that restarts gives.
+  live.onerror = () => { if (live.readyState === EventSource.CLOSED) setTimeout(() => { if (data && !document.hidden) read(); follow(); }, 15000); };
+  live.onmessage = e => { const m = JSON.parse(e.data); if (m.type === "refresh" && !document.hidden) { clearTimeout(soon); soon = setTimeout(read, 800); } };
 }
 
 map.on("zoomend resize", () => { draw(); drawMoving(); }); map.on("moveend", () => { if (data) draw(); });

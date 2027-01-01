@@ -41,6 +41,7 @@ TAKES = {
     ("dispatch", "/api/processes"),
     ("helm", "/commands"),
     ("helm", "/holds"),
+    ("relay", "/api/state"),
     ("seer", "/answers"),
     ("seer", "/drafts/lessons"),
     ("seer", "/methods"),
