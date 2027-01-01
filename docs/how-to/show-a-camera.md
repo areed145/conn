@@ -19,6 +19,9 @@ The camera has to be a thing in Lattice. Conn goes up from what the case is abou
   camera outside.
 - **Where it is**, without one: a camera in the hall is near whatever is in the hall. Being in the same house or at the same field isn't near.
 
+Without a `sees`, every hierarchy counts unless the config's `hierarchies` names those to use. Name only the one of places, such as `[location]`: two things on the same hub or access point can be
+rooms apart.
+
 A namespace whose relation has another name says so with `sees` on the camera below. Up to three show when they are as near.
 
 ## 3. Name it in the config

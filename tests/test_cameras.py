@@ -210,7 +210,7 @@ def drawn(steps: str, listed: Any) -> list[str]:
       URL.createObjectURL = () => "blob:" + ++n; URL.revokeObjectURL = () => 0;
       let buttons = {{}};
       const at = {{innerHTML: "", querySelectorAll: q => {{
-        const k = q.includes("now") ? "now" : "live"; return [buttons[k] = {{dataset: {{[k]: "0"}}}}]; }}}};
+        const k = q.match(/data-(\\w+)/)[1]; return [buttons[k] = {{dataset: {{[k]: "0"}}}}]; }}}};
       const document = {{getElementById: () => at}};
       const api = async (p, o = {{}}) => {{
         asked.push(p); if (fails[p]) throw new Error(fails[p]); return o.picture ? "blob" : {json.dumps(listed)}; }};
@@ -245,6 +245,21 @@ def test_the_page_says_when_a_camera_does_not_answer_and_draws_nothing_without_o
     page, _ = drawn(steps, {"cameras": [{"name": "Hall", "then": False, "live": None}], "at": OPENED, "now": True})
     assert "Hall didn't answer" in page and "<img" not in page and "keeps no picture" in page
     assert drawn("await drawCameras('c'); see();", {"cameras": [], "at": None, "now": False})[0] == ""
+
+
+@needs_node
+def test_a_picture_from_then_that_failed_can_be_asked_for_again() -> None:
+    steps = "fails['/api/case/c/cameras/Hall/then'] = 'Hall has no picture from then'; await drawCameras('c'); await settle();"
+    steps += " see(); fails = {}; await buttons.then.onclick(); see();"
+    failed, again, _ = drawn(steps, {"cameras": [{"name": "Hall", "then": True, "live": None}], "at": OPENED, "now": False})
+    assert "has no picture from then" in failed and "Ask again" in failed
+    assert 'src="blob:1"' in again and "Ask again" not in again
+
+
+def test_the_page_asks_for_cameras_only_where_one_is_listed(house: House) -> None:
+    at = AT.removesuffix("/cameras")
+    assert house.conn().get(at).json()["cameras"] is False and house.conn(camera("Hall")).get(at).json()["cameras"] is True
+    assert "if (v.cameras) drawCameras(" in (STATIC / "mobile.html").read_text()
 
 
 def test_every_script_of_the_phones_page_is_served(house: House) -> None:

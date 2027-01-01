@@ -15,6 +15,7 @@ function cameraCard(x, i, list, got) {
   return `<div class="card camera"><p><b>${esc(x.name)}</b>${says ? `<span class="label">${esc(says)}</span>` : ""}</p>
     ${picture && x.live ? `<a href="${esc(x.live)}" target="_blank" rel="noopener" aria-label="${esc(x.name)}, live">${picture}</a>` : picture}
     ${failed}${waits ? `<p class="meta">Getting the picture…</p>` : ""}
+    ${then && then.why ? `<div class="actions"><button class="wide" data-then="${i}">Ask again for the one from then</button></div>` : ""}
     ${list.now || x.live ? `<div class="actions">${list.now ? `<button data-now="${i}"${now && now.waits ? " disabled" : ""}${x.live ? "" : ` class="wide"`}>${now && now.src ? "Take another look" : "See it now"}</button>` : ""}${x.live ? `<button data-live="${i}"${list.now ? "" : ` class="wide"`}>Live video</button>` : ""}</div>` : ""}</div>`;
 }
 function putCameras(mine) {
@@ -22,6 +23,7 @@ function putCameras(mine) {
   if (!at || looked !== mine || !(mine.list.cameras || []).length) return;
   at.innerHTML = `<h2>${mine.list.cameras.length > 1 ? "Nearest cameras" : "Nearest camera"}</h2>` + mine.list.cameras.map((x, i) => cameraCard(x, i, mine.list, mine.got)).join("");
   at.querySelectorAll("[data-now]").forEach(b => b.onclick = () => getStill(mine, +b.dataset.now, "now"));
+  at.querySelectorAll("[data-then]").forEach(b => b.onclick = () => getStill(mine, +b.dataset.then, "then"));  // a recorder may save it a moment later
   at.querySelectorAll("[data-live]").forEach(b => b.onclick = () => window.open(mine.list.cameras[+b.dataset.live].live, "_blank", "noopener"));
 }
 async function getStill(mine, i, moment) {

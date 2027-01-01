@@ -311,10 +311,10 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def case(who: Looking, case_id: str, viewer: str | None = None) -> dict[str, Any]:
         """One case from Dispatch, with its chain of messages on Relay and the live values of its entities."""
         me = who.name or viewer or cfg.viewer
-        return await one(views.case(c.neighbors.as_person(who.token), case_id, me)) | {"viewer": me}
+        return await one(views.case(c.neighbors.as_person(who.token), case_id, me)) | {"viewer": me, "cameras": bool(cfg.cameras)}
 
     def may_look(who: Viewer) -> None:
-        if cfg.sign_in and who.name is None:
+        if cfg.cameras and cfg.sign_in and who.name is None:
             raise HTTPException(403, "the shared token can't see a camera once sign-in is on: sign in to look")
 
     @app.get("/api/case/{case_id}/cameras")
