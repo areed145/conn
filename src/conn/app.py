@@ -342,18 +342,34 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def case_still(who: Looking, case_id: str, name: str, moment: cameras.Moment) -> Response:
         """A still from one of them, from ``then``, when the alarm went off, or ``now``. Nobody on the way may keep it."""
         may_look(who)
+        return await picture(cameras.still(c.neighbors.as_person(who.token), case_id, name, moment, transport))
+
+    async def picture(load: Any) -> Response:
         try:
-            picture, kind = await asked(cameras.still(c.neighbors.as_person(who.token), case_id, name, moment, transport))
+            got, kind = await asked(load)
         except cameras.NoPicture as e:
             raise HTTPException(e.status, str(e)) from e
         headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
-        return Response(picture, media_type=kind, headers=headers)
+        return Response(got, media_type=kind, headers=headers)
 
     @app.get("/api/thing/{target}")
     async def thing(who: Looking, target: str) -> dict[str, Any]:
         """One thing in Lattice: its values, what can be asked of it, and its latest commands."""
         viewer = who.name or ("" if cfg.sign_in else cfg.viewer)  # where people sign in, nobody is looking until they do
-        return await one(views.thing(c.neighbors.as_person(who.token), target, viewer)) | {"viewer": viewer}
+        looks = any(x.page for x in cfg.cameras)
+        return await one(views.thing(c.neighbors.as_person(who.token), target, viewer)) | {"viewer": viewer, "cameras": looks}
+
+    @app.get("/api/thing/{target}/cameras")
+    async def thing_cameras(who: Looking, target: str) -> dict[str, Any]:
+        """The camera that this thing is, where the config says that its own ``page`` may show it. Empty for anything else."""
+        may_look(who)
+        return await one(cameras.of_thing(c.neighbors.as_person(who.token), target))
+
+    @app.get("/api/thing/{target}/cameras/{name}/now")
+    async def thing_still(who: Looking, target: str, name: str) -> Response:
+        """Its picture from now. Nobody on the way may keep it."""
+        may_look(who)
+        return await picture(cameras.still_of_thing(c.neighbors.as_person(who.token), target, name, transport))
 
     @app.get("/api/thing/{target}/documents")
     async def about_thing(who: Looking, target: str) -> dict[str, Any]:

@@ -192,7 +192,7 @@ async function thingView(id, forCase = "", noting = false) {  // one thing: its 
   const here = turn, v = await api("/api/thing/" + encodeURIComponent(id));
   const works = await helmHere() && !v.errors.helm && !v.holds.some(h => h.for_work && h.by === v.viewer);
   if (here !== turn) return;
-  main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${forCase ? `<p class="note">What you ask for here is for the case. ${caseLink(forCase, "Back to it")}</p>` : ""}${values(v.state)}
+  main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${forCase ? `<p class="note">What you ask for here is for the case. ${caseLink(forCase, "Back to it")}</p>` : ""}${values(v.state)}<div id="cameras"></div>
     ${v.holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h, v.id)}${holdWords(h)}</p>
       ${h.for_work ? `<p class="note">${workStops(v.name || v.id, v.inside)} ${untilDone(v.holds, v.viewer)}. ${GOES_ON}</p>` : ""}
       ${liftBox(h, i, v.viewer)}</div>`).join("")}
@@ -226,6 +226,7 @@ async function thingView(id, forCase = "", noting = false) {  // one thing: its 
   if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", v.id, {on: "thing", reason}));
   if (works) askWhy("work", "", false, reason => act("hold", v.id, {on: "thing", for_work: true, reason}));
   putTyped();
+  if (v.cameras) drawCameras(v.id, "thing");
   drawNotes(v.id, v.name, noting);
   drawPapers(v.id);
   drawCharts(v.id);

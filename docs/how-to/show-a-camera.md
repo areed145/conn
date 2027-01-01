@@ -56,6 +56,7 @@ cameras:
 | `then` | Where a recorder has its picture from `{time}`, in Unix seconds. Leave it out when nothing records, and the case only offers one from now |
 | `token` | Sent to both as a bearer token. Home Assistant's are long-lived access tokens: make one for a user of its own who isn't an administrator |
 | `live` | Where a person sees it live. The browser goes there by itself, with that person's own sign-in |
+| `page` | `true`: the camera's own page (`/m/#/thing/<id>`) has its picture from now too, whether or not anything is wrong. False by default, and then only a case near it shows one |
 
 `${NAME}` in an address is read from the environment too. A camera with one that isn't set is left out, and the log says so.
 

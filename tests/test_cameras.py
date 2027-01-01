@@ -167,12 +167,28 @@ def test_a_case_gives_only_its_own_cameras_and_now_only_while_open(house: House)
     assert not any(r.url.host.endswith(".cam") for r in house.asked)
 
 
+def test_a_cameras_own_page_shows_it_only_where_the_config_says_so(house: House) -> None:
+    c = house.conn(camera("Hall"), camera("Attic", page=True))
+    assert c.get("/api/thing/cam-attic").json()["cameras"] is True
+    here = {"cameras": [{"name": "Attic", "then": False, "live": None}], "at": None, "now": True}
+    assert c.get("/api/thing/cam-attic/cameras").json() == here
+    got = c.get("/api/thing/cam-attic/cameras/Attic/now")
+    assert got.content == b"jpg" and got.headers["cache-control"] == "private, no-store"
+    house.asked.clear()
+    for thing in ("cam-hall", "attic", "hall", "nothing"):
+        assert c.get(f"/api/thing/{thing}/cameras").json() == {"cameras": [], "at": None, "now": False}, thing
+        for name in ("Hall", "Attic"):
+            assert c.get(f"/api/thing/{thing}/cameras/{name}/now").status_code == 404, "listed for cases, and no more"
+    assert not any(r.url.host.endswith(".cam") for r in house.asked)
+    assert house.conn(camera("Hall")).get("/api/thing/cam-hall").json()["cameras"] is False, "so the page doesn't ask"
+
+
 def test_where_people_sign_in_somebody_has_to(house: House) -> None:
     sign_in = {"issuer": "https://id", "client_id": "conn", "url": "https://conn"}
     callers = [{"name": "nora", "token": "hers"}, {"name": "mia", "token": "made-up", "exercises": ["harbor"]}]
-    c = house.conn(camera("Hall"), sign_in=sign_in, http={"token": "shared", "callers": callers})
+    c = house.conn(camera("Hall", page=True), sign_in=sign_in, http={"token": "shared", "callers": callers})
     for token, status in (("shared", 403), ("made-up", 403), ("hers", 200)):
-        for path in (AT, AT + "/Hall/now"):
+        for path in (AT, AT + "/Hall/now", "/api/thing/cam-hall/cameras", "/api/thing/cam-hall/cameras/Hall/now"):
             assert c.get(path, headers={"authorization": f"Bearer {token}"}).status_code == status, (token, path)
     assert c.get(AT).status_code == 401
 
@@ -256,10 +272,23 @@ def test_a_picture_from_then_that_failed_can_be_asked_for_again() -> None:
     assert 'src="blob:1"' in again and "Ask again" not in again
 
 
+@needs_node
+def test_a_cameras_own_page_gets_its_picture_when_asked_and_forgets_it_after() -> None:
+    steps = "location.hash = '#/thing/x'; await drawCameras('x', 'thing'); await settle(); see(); await buttons.now.onclick();"
+    steps += " see(); window.left(); see(); location.hash = '#/'; window.left(); await drawCameras('x', 'thing'); see();"
+    one = {"cameras": [{"name": "Hall", "then": False, "live": None}], "at": None, "now": True}
+    first, second, same, back, asked = drawn(steps, one)
+    assert "What it sees" in first and "See it now" in first and "<img" not in first and "alarm" not in first
+    assert 'src="blob:1"' in second and second == same and "<img" not in back
+    at = "/api/thing/x/cameras"
+    assert asked.split() == [at, f"{at}/Hall/now", at]
+
+
 def test_the_page_asks_for_cameras_only_where_one_is_listed(house: House) -> None:
     at = AT.removesuffix("/cameras")
     assert house.conn().get(at).json()["cameras"] is False and house.conn(camera("Hall")).get(at).json()["cameras"] is True
     assert "if (v.cameras) drawCameras(" in (STATIC / "mobile.html").read_text()
+    assert 'if (v.cameras) drawCameras(v.id, "thing")' in (STATIC / "commands.js").read_text()
 
 
 def test_every_script_of_the_phones_page_is_served(house: House) -> None:
