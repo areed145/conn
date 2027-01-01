@@ -58,8 +58,8 @@ async def _nothing() -> set[str]:
 
 
 async def _sending(n: Neighbors) -> set[str]:
-    """What sends numbers now, from Relay. A whole site has the shortest name and sends nothing itself: all that is in it would be
-    read for its charts. Empty when Relay can't say."""
+    """What sends numbers now, from Relay, so that a view doesn't open on something with nothing to draw. Empty when Relay can't
+    say."""
     if not n.has("relay"):
         return set()
     try:

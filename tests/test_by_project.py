@@ -121,7 +121,7 @@ def test_each_list_is_of_the_one_asked_for(two: Conn, pieces: Pieces) -> None:
 
 
 def test_things_of_the_project_come_first(two: Conn, pieces: Pieces, monkeypatch: Any) -> None:
-    """The charts opened on "Ocant", a whole site of another project, because its name was the shortest."""
+    """The charts opened on "Ocant", of another project, because its name was the shortest."""
     get = two.neighbors.__class__.get
     found = {"home": [("h1", "Kitchen pump"), ("h2", "Home")], "spare": [],
              "field": [("f0", "GL"), ("f1", "GL-7 pump"), ("f2", "GL-8 mode")]}  # fmt: skip
@@ -142,7 +142,7 @@ def test_things_of_the_project_come_first(two: Conn, pieces: Pieces, monkeypatch
         return [r["id"] for r in http.get("/api/things", params=params).json()]
 
     assert ids(q="pump") == ["f1", "h1"] and ids(q="pump", project="home") == ["h1", "f1"]
-    assert ids(q="", project="field") == ["f1"], "neither the whole site nor one that only has words"
+    assert ids(q="", project="field") == ["f1"], "neither one that sends nothing nor one that only has words"
     values.clear()
     assert ids(q="", project="field") == ["f0", "f1", "f2"], "without Relay's word it is every thing of the project"
 

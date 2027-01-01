@@ -186,7 +186,7 @@ OPENED = """
 @pytest.mark.parametrize(("kept", "first"), [(None, "Freezer"), ('{"project": "field"}', "W1"),
                                              ('{"project": "gone"}', "Freezer")])  # fmt: skip
 def test_a_view_opens_on_the_project_that_is_shown_and_reads_a_thing_once(kept: str | None, first: str) -> None:
-    """It opened on a whole site of another project, and read all that is in it again for each chart (#305)."""
+    """It opened on the shortest name of any project, and asked for its readings again for each chart (#305)."""
     args = json.dumps([str(DEPLOY / "plugins/opsos-conn-datasource/module.js"), kept])
     got = subprocess.run(["node", "-e", OPENED, args], capture_output=True, text=True, check=True, timeout=30)
     opened, asked = json.loads(got.stdout)
