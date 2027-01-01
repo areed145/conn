@@ -242,6 +242,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Places** shows every site's (#313). A namespace with nothing in the config's `hierarchies` shows its own, where the homes' names left the others empty. What a
+  hold for work on a thing stops is counted so too. On a phone a long project name gives way to the menu beside it.
 - **Readings** in Conn's Grafana opens on a thing that sends numbers in the project that is shown, where it opened on the shortest name in any project (#305). It asks
   for a thing's readings once, and not again for each chart. `GET /api/things` takes `project`, and lists its things first.
 - What the lake showed on the first page (#307). A search finds things at a site that has nothing of the kinds in `watch`, where the homes' kinds hid all of a

@@ -163,11 +163,14 @@ def test_a_thing_says_how_much_a_hold_for_work_on_it_stops(phone: TestClient, fa
     def lattice(req: httpx.Request) -> httpx.Response:
         if not req.url.path.endswith("/tree"):
             return fake(req)
-        got = asked.get(req.url.params["hierarchy"])
+        got = asked.get(req.url.params.get("hierarchy", "own"))
         return httpx.Response(200, json=got) if got else httpx.Response(404, json={"detail": "no hierarchy"})
 
     both = TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(lattice)))))
     assert both.get("/api/thing/ent_VALVE").json()["inside"] == 3  # the namespace doesn't have the other one
+    asked["own"] = asked.pop("location")  # it has neither, and one of its own
+    assert both.get("/api/thing/ent_VALVE").json()["inside"] == 3
+    asked["location"] = asked.pop("own")
     asked["network"] = {"roots": [{"id": "ent_VALVE", "kind": "site", "children": [], "more": 0}]}
     assert both.get("/api/thing/ent_VALVE").json()["inside"] is None  # Helm goes by one of them
     asked["network"] = tree

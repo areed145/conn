@@ -198,10 +198,20 @@ def test_every_hierarchy_of_every_namespace(web: TestClient, pieces: Pieces) -> 
 
 def test_only_the_hierarchies_the_config_names(pieces: Pieces) -> None:
     net = {"roots": [node("internet", "device", "Internet")]}
-    pieces.spaces = {"home": {"network": net, "location": TREE}, "plant": {"physical": net}, "empty": {}}
+    pieces.spaces = {"home": {"network": net, "location": TREE}, "empty": {}}
     assert "internet" in rows(TestClient(start(pieces)))
     assert list(rows(TestClient(start(pieces, ["location"])), "")) == ["hewie", "lake"]
     assert list(rows(TestClient(start(pieces, ["location", "network"])), "")) == ["hewie", "lake", "internet"]
+
+
+def test_a_namespace_with_none_of_those_shows_its_own(pieces: Pieces) -> None:
+    """The homes' ``location`` left a field, an airport and a platform with no places at all (#313)."""
+    gear = {"roots": [node("ocant", "field", "Ocant")]}
+    pieces.spaces = {"offshore": {"equipment": gear},
+                     "moved": {"location": {"roots": []}, "physical": {"roots": [node("m", "x", "M")]}}}  # fmt: skip
+    assert list(rows(TestClient(start(pieces, ["location"])), "")) == ["ocant", "m"]
+    pieces.spaces = {"home": {"location": TREE, "equipment": gear}}
+    assert list(rows(TestClient(start(pieces, ["location"])), "")) == ["hewie", "lake"]
 
 
 def test_a_circle_ends_and_what_lattice_left_out_is_said(web: TestClient, pieces: Pieces) -> None:
