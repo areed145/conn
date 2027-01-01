@@ -59,7 +59,7 @@ def test_the_lake_gives_every_piece_its_token(monkeypatch: pytest.MonkeyPatch) -
     assert [(b.name, b.projects) for b in cfg.map.backgrounds] == [("Satellite", ["home"])]
 
 
-def test_the_lake_lists_only_the_cameras_that_look_outside_and_none_without_their_address(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_lake_lists_only_the_outdoor_cameras_and_none_without_their_address(monkeypatch: pytest.MonkeyPatch) -> None:
     lake = Path(__file__).parents[1] / "deploy" / "conn.lake.yaml"
     monkeypatch.delenv("CAMERAS_URL", raising=False)
     assert load_config(lake).cameras == []
