@@ -27,8 +27,13 @@ Most services refuse to be in a frame, and the widget is then blank. Let in only
 Content-Security-Policy: frame-ancestors https://conn.example.net
 ```
 
-Grafana has only an on and an off for this. Turn on `allow_embedding` under `[security]`, which lets every site in, and have the proxy in front of it add
-the header above. Keep everyone from going around that proxy.
+Grafana has only an on and an off for this (`allow_embedding`), and on lets every site in. Leave it off, and have the proxy in front of Grafana
+take out its `X-Frame-Options` and add the header above. In nginx:
+
+```nginx
+proxy_hide_header X-Frame-Options;
+add_header Content-Security-Policy "frame-ancestors https://conn.example.net" always;
+```
 
 ## 3. Signing in
 
