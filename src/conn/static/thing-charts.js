@@ -1,16 +1,23 @@
 /* Charts of what a page is about, from Conn's own Grafana: on a thing's page, and on an open case's for the thing it is about. Sigint says
    which readings there are and which stands out, and that one's chart is first. Nothing here needs setting up, and it is empty where there
    is no Grafana. Loaded before the page's own script, whose main, turn and api it uses, as it does drawWidgets. */
-const MOST_CHARTS = 3, MOST_LINES = 6;
+const MOST_CHARTS = 3, MOST_LINES = 6, DAY = 864e5, FARTHEST = 29 * DAY;  // Sigint gives 31 days, and a day before it stopped is drawn too
 const STANDS = ["alert", "past", "moved"];
-/* A chart for each reading that is in alarm or past its limit, as beside others its own rise would be a flat line. Then one for the rest of each unit. */
-function chartsOf(readings) {
-  const rank = r => r.stands ? STANDS.indexOf(r.stands) : (r.watched || []).length ? 5 : 6;
-  const charts = new Map(), rows = readings.filter(r => typeof r.now === "number" && !r.states).sort((a, b) => rank(a) - rank(b));
-  const key = r => rank(r) < 2 ? r.tag : "unit " + (r.unit || "");
+/* A chart for each reading that is in alarm or past its limit, as beside others its own rise would be a flat line. Then one for the rest of
+   each unit, those with a reading that changed in the day first: the others are flat lines. An older Sigint doesn't say which did. */
+const urgent = r => r.stands === "alert" || r.stands === "past";
+const quietSince = (r, now = Date.now()) => r.at ? (now - Date.parse(r.at) > DAY ? r.at : null) : null;
+function chartsOf(readings, now = Date.now()) {
+  const rank = r => r.stands ? STANDS.indexOf(r.stands) : ((r.watched || []).length ? 5 : 6) + (r.varied === false ? 2 : 0);
+  const fits = r => typeof r.now === "number" && !r.states && !(quietSince(r, now) && (!urgent(r) || now - Date.parse(r.at) > FARTHEST));
+  const charts = new Map(), rows = readings.filter(fits).sort((a, b) => rank(a) - rank(b));
+  const key = r => urgent(r) ? r.tag : "unit " + (r.unit || "");
   rows.forEach(r => charts.set(key(r), [...charts.get(key(r)) || [], r]));
   return [...charts.values()].slice(0, MOST_CHARTS).map(u => u.slice(0, MOST_LINES));
 }
+/* One in alarm that has nothing to draw: it stopped longer ago than Sigint draws, or nobody knows when. So the page says so. */
+const silentOf = (readings, now = Date.now()) => readings.filter(r => urgent(r) && !r.states && (r.now == null || !!quietSince(r, now) && now - Date.parse(r.at) > FARTHEST));
+const silence = r => `${chartTitle([r])}: ${r.at ? `last heard ${when(r.at)}` : `no reading to draw${(r.alert || {}).start ? `, and in alarm since ${when(r.alert.start)}` : ""}`}`;
 function chartTitle(rows) {
   const names = [...new Set(rows.map(r => r.label || r.tag))], text = names.slice(0, 2).join(", ") + (names.length > 2 ? ` and ${names.length - 2} more` : "");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -50,19 +57,24 @@ async function drawCharts(entity, site = "") {
   if (!await canChart()) return;
   if (!projects.rows.length) await readProjects();
   const own = projects.rows.find(p => p.own), of = projects.rows.find(p => (p.sites || []).includes(site)) || projects.rows.find(p => p.name === projects.here) || own;
-  let found = [], space = "";
+  let found = [], silent = [], space = "";
   for (const p of new Set([of, own])) {  // a link can open a thing of this node's own while another project is shown
     space = p ? p.name : "";
     const got = await api(`/api/trends/things?entity=${encodeURIComponent(entity)}${space ? "&namespace=" + encodeURIComponent(space) : ""}`).catch(() => null);
     if (!got) { if (charted.of === entity) charted.of = ""; return; }  // tried again when the page is next drawn
-    if ((found = chartsOf((got.things[0] || {}).readings || [])).length) break;
+    const readings = (got.things[0] || {}).readings || [];
+    found = chartsOf(readings); silent = silentOf(readings);
+    if (found.length || silent.length) break;
   }
-  if (charted.of !== entity || !found.length) return;  // moved on, or there is nothing to draw
+  if (charted.of !== entity || !(found.length || silent.length)) return;  // moved on, or there is nothing to draw
   const into = document.createElement("div"), head = document.createElement("h2");
-  head.textContent = "Last 24 hours";
-  drawWidgets(into, found.map(rows => ({title: chartTitle(rows),
-    url: "/charts/d-solo/one-chart/x?" + new URLSearchParams({panelId: 1, "var-readings": JSON.stringify(rows.map(r => ({tag: r.tag, label: r.label, thing: rows.some(x => x.thing !== rows[0].thing) ? r.thing : "", unit: r.unit, stands: r.stands})))}) + "&hideLogo=true&theme={theme}",
-    link: "/charts/d/readings?" + new URLSearchParams({"var-thing": `${space}|${entity}`})})));
-  charted.box.replaceChildren(head, into);
+  head.textContent = found.some(rows => !quietSince(rows[0])) ? "Last 24 hours" : "Readings";
+  const stopped = rows => quietSince(rows[0]);  // it has the chart to itself, for the day before it stopped and a little after
+  const from = rows => stopped(rows) ? {from: Date.parse(stopped(rows)) - DAY, to: Date.parse(stopped(rows)) + DAY / 4} : {};
+  drawWidgets(into, found.map(rows => ({title: chartTitle(rows) + (stopped(rows) ? `, last heard ${when(stopped(rows))}` : ""),
+    url: "/charts/d-solo/one-chart/x?" + new URLSearchParams({panelId: 1, ...from(rows), "var-readings": JSON.stringify(rows.map(r => ({tag: r.tag, label: r.label, thing: rows.some(x => x.thing !== rows[0].thing) ? r.thing : "", unit: r.unit, stands: r.stands})))}) + "&hideLogo=true&theme={theme}",
+    link: "/charts/d/readings?" + new URLSearchParams({"var-thing": `${space}|${entity}`, ...from(rows)})})));
+  const says = silent.map(r => Object.assign(document.createElement("p"), {className: "err", textContent: silence(r)}));
+  charted.box.replaceChildren(head, ...says, into);
   placeCharts();
 }

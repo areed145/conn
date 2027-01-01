@@ -251,6 +251,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A sensor in alarm because it stopped has a chart of its last readings on its thing's page, or a line that says when it was last heard (#322). Readings that
+  changed in the last day are drawn before flat lines, and Charts opens on one, where Sigint says which did (areed145/sigint#212). Build the image in
+  `deploy/grafana` again.
 - Charts opens on a thing with something to draw (#317): one in alarm, or else one that an alarm watches, and not on the shortest name. `GET /api/things`
   without words has what an alarm watches first.
 - **Places** shows every site's (#313). A namespace with nothing in the config's `hierarchies` shows its own, where the homes' names left the others empty. What a

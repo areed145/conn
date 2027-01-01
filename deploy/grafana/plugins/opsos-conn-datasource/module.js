@@ -47,8 +47,8 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
     if (!(got.readings || []).length && got.note) throw new Error(got.note);
     return got.readings || [];
   }
-  // A view opens on the first thing: one in alarm, or else the first that has a number to draw. Things that send nothing to the
-  // historian are last. Sigint reads them all at once, and the one that opens isn't read again.
+  // A view opens on the first thing: one in alarm, or else the first with a reading that changed in the last day. Flat lines are
+  // after those, and things with nothing of the last day to draw are last. Sigint reads them all at once, and the one that opens isn't read again.
   const LOOK = 12;
   async function worthFirst(found) {
     const look = found.slice(0, LOOK), space = (look[0] || {}).namespace, same = look.filter((t) => t.namespace === space);
@@ -58,9 +58,9 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
     const got = (await ask("/api/trends/things", p).catch(() => ({}))).things || [];
     if (got.length !== same.length) return found;
     const rank = new Map(same.map((t, i) => {
-      const has = (got[i].readings || []).filter((r) => typeof r.now === "number");
+      const has = (got[i].readings || []).filter((r) => typeof r.now === "number" && !(Date.now() - Date.parse(r.at) > 864e5));
       if (has.length) kept.set(t.namespace + "|" + t.id, {at: Date.now(), got: Promise.resolve(got[i].readings)});
-      return [t, !has.length ? 2 : has.some((r) => r.stands === "alert" || r.stands === "past") ? 0 : 1];
+      return [t, !has.length ? 3 : has.some((r) => r.stands === "alert" || r.stands === "past") ? 0 : has.some((r) => r.varied !== false) ? 1 : 2];
     }));
     return same.sort((a, b) => rank.get(a) - rank.get(b)).concat(found.filter((t) => !rank.has(t)));
   }

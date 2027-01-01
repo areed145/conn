@@ -307,8 +307,9 @@ def test_a_chart_in_a_page_has_the_readings_it_was_given_and_their_limits() -> N
 def test_a_view_opens_on_a_thing_with_something_to_draw() -> None:
     """Ocant opened on a flow line with no reading in the historian (#317)."""
     script = """
-      const has = {flow: [], pump: [1], hot: [1], tank: [1]}, asked = [];
-      const reading = (id) => has[id].map((now) => ({tag: id, now, stands: id === "hot" ? "alert" : null}));
+      const has = {flow: [], flat: [1], pump: [1], hot: [1], tank: [1]}, asked = [];
+      const reading = (id) =>
+        has[id].map((now) => ({tag: id, now, varied: id !== "flat", stands: id === "hot" ? "alert" : null}));
       const answer = (url) => url.startsWith("/api/trends/things")
         ? {things: new URLSearchParams(url.split("?")[1]).getAll("entity").map((id) => ({readings: reading(id)}))}
         : url.startsWith("/api/things") ? Object.keys(has).map((id) => ({id, name: id, namespace: "field"})) : [];
@@ -325,4 +326,23 @@ def test_a_view_opens_on_a_thing_with_something_to_draw() -> None:
     """
     plugin = (DEPLOY / "plugins/opsos-conn-datasource/module.js").read_text()
     got = subprocess.run(["node", "-e", script + plugin], capture_output=True, text=True, check=True, timeout=30)
-    assert json.loads(got.stdout) == [["hot", "pump", "tank", "flow"], 1, ["flow", "pump", "hot", "tank"]]
+    assert json.loads(got.stdout) == [["hot", "pump", "tank", "flat", "flow"], 1, ["flow", "flat", "pump", "hot", "tank"]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_sensor_that_stopped_has_its_last_readings_or_a_line_that_says_so() -> None:
+    """What was in alarm because nothing came any more had no chart at all (#322)."""
+    script = """
+      const now = Date.parse("2027-01-01T12:00:00Z"), when = (t) => t.slice(0, 10);
+      const r = (tag, at, stands, more) => ({tag, label: tag, unit: tag[0], at, stands, now: 1, varied: true, ...more});
+      const rows = [r("flat", "2027-01-01T11:00:00Z", null, {varied: false}), r("moves", "2027-01-01T11:00:00Z"),
+                    r("quiet", "2026-12-22T00:00:00Z"), r("stopped", "2026-12-22T00:00:00Z", "alert"),
+                    r("gone", "2026-10-01T00:00:00Z", "alert"),
+                    r("blank", null, "alert", {now: null, alert: {start: "2026-12-22T05:00:00Z"}})];
+      console.log(JSON.stringify([chartsOf(rows, now).map((c) => c.map((x) => x.tag)), silentOf(rows, now).map(silence)]));
+    """
+    own = files("conn").joinpath("static/thing-charts.js").read_text()
+    got = subprocess.run(["node", "-e", own + script], capture_output=True, text=True, check=True, timeout=30)
+    charts, lines = json.loads(got.stdout)
+    assert charts == [["stopped"], ["moves"], ["flat"]]
+    assert lines == ["Gone: last heard 2026-10-01", "Blank: no reading to draw, and in alarm since 2026-12-22"]
