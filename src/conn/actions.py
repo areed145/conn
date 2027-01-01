@@ -68,6 +68,7 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "restore_piece": ("relay", "/api/pieces/{id}"),
     "save_process": ("dispatch", "/api/processes/{id}"),
     "restore_process": ("dispatch", "/api/processes/{id}"),
+    "end_on_call": ("dispatch", "/api/on-call/overrides/{id}"),
     "save_reach": ("relay", "/api/reach/{id}"),
     "clear_reach": ("relay", "/api/reach/{id}"),
     "test_reach": ("relay", "/api/reach/{id}/test"),
@@ -224,6 +225,8 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         if action == "confirm_statement" and not fields.get("statement"):
             raise ValueError("confirm_statement needs fields.statement: the id of the one that still holds")
         path = path.format(id=quote(target, safe=""), statement=quote(str(fields.get("statement") or ""), safe=""))
+    if action == "end_on_call":
+        return await n.call(neighbor, "DELETE", path, params={"by": viewer})
     if action in METHODS:
         query = {k: fields[k] for k in ("version", "dry_run", "draft") if fields.get(k) is not None}
         query["by"] = viewer

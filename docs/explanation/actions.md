@@ -20,6 +20,7 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `start_visit` | Dispatch `POST /visits` | `{"by": viewer, "place": target, "until": ..., "person": ..., "site": ..., "every": ..., "note": ...}`, from the same `fields`: somebody [is out at a place](https://areed145.github.io/dispatch/explanation/visits/), the viewer unless `person` says who |
 | `check_in` | Dispatch `POST /visits/{id}/check-in` | `{"by": viewer, "until": fields.until}`: they were heard from |
 | `end_visit` | Dispatch `POST /visits/{id}/end` | `{"by": viewer}`: they are out of there |
+| `end_on_call` | Dispatch `DELETE /api/on-call/overrides/{id}?by=viewer` | Nothing: take an override of a rota away. The made-up crew takes a seat back with it after a [practice](../how-to/practice.md) |
 | `return_alarm` | Dispatch `POST /shelved/{id}/return` | `{"person": viewer}`: return it to service now |
 | `write_note` | Dispatch `POST /notes`, or `POST /cases/{id}/notes` with a target | `{"by": viewer, "text": fields.text, "remind": fields.remind}`, and `entity` and `entity_name` for a thing that has no case: keep a [note](https://areed145.github.io/dispatch/explanation/cases/#notes-and-reminders), with a reminder if you like |
 | `remind_note` | Dispatch `POST /notes/{id}/remind` | `{"by": viewer, "remind": fields.remind}`: be reminded of it again |
