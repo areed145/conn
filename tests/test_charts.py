@@ -301,3 +301,28 @@ def test_a_chart_in_a_page_has_the_readings_it_was_given_and_their_limits() -> N
     plugin = (DEPLOY / "plugins/opsos-conn-datasource/module.js").read_text()
     got = subprocess.run(["node", "-e", script + plugin], capture_output=True, text=True, check=True, timeout=30)
     assert json.loads(got.stdout) == [["/api/trends"], [["discharge", [275]], ["suction", []]]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_view_opens_on_a_thing_with_something_to_draw() -> None:
+    """Ocant opened on a flow line with no reading in the historian (#317)."""
+    script = """
+      const has = {flow: [], pump: [1], hot: [1], tank: [1]}, asked = [];
+      const reading = (id) => has[id].map((now) => ({tag: id, now, stands: id === "hot" ? "alert" : null}));
+      const answer = (url) => url.startsWith("/api/trends/things")
+        ? {things: new URLSearchParams(url.split("?")[1]).getAll("entity").map((id) => ({readings: reading(id)}))}
+        : url.startsWith("/api/things") ? Object.keys(has).map((id) => ({id, name: id, namespace: "field"})) : [];
+      globalThis.fetch = async (url) => { asked.push(url); return {ok: true, status: 200, json: async () => answer(url)}; };
+      globalThis.define = async (names, make) => {
+        const data = {DataSourceApi: class {}, DataSourcePlugin: class { constructor(c) { this.c = c; } }};
+        const conn = new (make(data, {getTemplateSrv: () => ({replace: (x) => x})}).plugin.c)();
+        const names_ = async (o) => (await conn.metricFindQuery("things ", o)).map((t) => t.text);
+        const opened = await names_({});
+        await conn.metricFindQuery("units field|hot", {});
+        const once = asked.filter((x) => x.startsWith("/api/trends/things")).length;
+        console.log(JSON.stringify([opened, once, await names_({searchFilter: "f"})]));
+      };
+    """
+    plugin = (DEPLOY / "plugins/opsos-conn-datasource/module.js").read_text()
+    got = subprocess.run(["node", "-e", script + plugin], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(got.stdout) == [["hot", "pump", "tank", "flow"], 1, ["flow", "pump", "hot", "tank"]]

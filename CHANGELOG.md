@@ -245,6 +245,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Charts opens on a thing with something to draw (#317): one in alarm, or else one that an alarm watches, and not on the shortest name. `GET /api/things`
+  without words has what an alarm watches first.
 - **Places** shows every site's (#313). A namespace with nothing in the config's `hierarchies` shows its own, where the homes' names left the others empty. What a
   hold for work on a thing stops is counted so too. On a phone a long project name gives way to the menu beside it.
 - **Readings** in Conn's Grafana opens on a thing that sends numbers in the project that is shown, where it opened on the shortest name in any project (#305). It asks
