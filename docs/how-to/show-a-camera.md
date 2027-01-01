@@ -22,6 +22,19 @@ The camera has to be a thing in Lattice. Conn goes up from what the case is abou
 Without a `sees`, every hierarchy counts unless the config's `hierarchies` names those to use. Name only the one of places, such as `[location]`: two things on the same hub or access point can be
 rooms apart.
 
+To say what one `sees`, send Lattice the camera and the thing by ids that they have there already. For a doorbell camera that looks out from the front door:
+
+```bash
+curl -X POST http://lattice.local:8095/api/ns/home/sync -H "Authorization: Bearer $LATTICE_TOKEN" -H "Content-Type: application/json" -d '
+{"sources": [{"source": "cameras",
+  "records": [
+    {"key": "doorbell", "kind": "entity", "name": "lake/Doorbell", "identifiers": {"ha_entity": "lake/camera.doorbell"}},
+    {"key": "front door", "kind": "device", "name": "lake/Front door", "identifiers": {"ha_device": "lake/<the door sensor>"}}],
+  "relations": [{"type": "sees", "from": "cameras:doorbell", "to": "cameras:front door"}]}]}'
+```
+
+Name a device and not one reading of it, so that a case about any of its readings finds the camera. Send every camera in one go: what you send takes the place of what was there.
+
 A namespace whose relation has another name says so with `sees` on the camera below. Up to three show when they are as near.
 
 ## 3. Name it in the config

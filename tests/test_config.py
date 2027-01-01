@@ -53,9 +53,21 @@ def test_the_lake_gives_every_piece_its_token(monkeypatch: pytest.MonkeyPatch) -
     names = [x.split("=")[0] for x in (deploy / "lake.env.example").read_text().splitlines() if "=" in x and x[0] != "#"]
     for name in names:
         monkeypatch.setenv(name, "t")
+    monkeypatch.setenv("CAMERAS_URL", "http://ha")
     cfg = load_config(deploy / "conn.lake.yaml")
     assert [k for k, n in cfg.neighbors.items() if not n.token] == []
     assert [(b.name, b.projects) for b in cfg.map.backgrounds] == [("Satellite", ["home"])]
+
+
+def test_the_lake_lists_only_the_outdoor_cameras_and_none_without_their_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    lake = Path(__file__).parents[1] / "deploy" / "conn.lake.yaml"
+    monkeypatch.delenv("CAMERAS_URL", raising=False)
+    assert load_config(lake).cameras == []
+    monkeypatch.setenv("CAMERAS_URL", "http://ha:8123")
+    monkeypatch.setenv("CAMERAS_TOKEN", "t")
+    shown = load_config(lake).cameras
+    assert [c.name for c in shown] == ["Front Yard", "Backyard", "Doorbell"] and {c.token for c in shown} == {"t"}
+    assert shown[2].still == "http://ha:8123/api/camera_proxy/camera.doorbell"
 
 
 @pytest.mark.parametrize("section", [

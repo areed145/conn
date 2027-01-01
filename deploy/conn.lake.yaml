@@ -29,3 +29,21 @@ map:
       max_zoom: 16
       photo: true
       projects: [home]
+# What a case may show a still of: the three that look outside, and no other (areed145/relay#746). Each is left out until
+# CAMERAS_URL (Home Assistant's address) and CAMERAS_TOKEN (of a user of its own there, no administrator) are set for Conn.
+cameras:
+  - name: Front Yard
+    entity: ha_entity=lake/camera.front_yard
+    namespace: home
+    still: "${CAMERAS_URL}/api/camera_proxy/camera.front_yard"
+    token: "${CAMERAS_TOKEN}"
+  - name: Backyard
+    entity: ha_entity=lake/camera.backyard
+    namespace: home
+    still: "${CAMERAS_URL}/api/camera_proxy/camera.backyard"
+    token: "${CAMERAS_TOKEN}"
+  - name: Doorbell
+    entity: ha_entity=lake/camera.doorbell
+    namespace: home
+    still: "${CAMERAS_URL}/api/camera_proxy/camera.doorbell"
+    token: "${CAMERAS_TOKEN}"
