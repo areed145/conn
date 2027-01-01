@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
+import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -24,13 +27,17 @@ class Grafana:
     def __init__(self) -> None:
         self.asked: list[httpx.Request] = []
         self.down = False
+        self.page = b"<p>views</p>"
+        self.views: list[dict[str, str]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if self.down:
             raise httpx.ConnectError("refused")
         self.asked.append(request)
+        if request.url.path == "/charts/api/search":
+            return httpx.Response(200, json=self.views)
         headers = {"Content-Type": "text/html", "X-Frame-Options": "deny", "Set-Cookie": "grafana_session=x", "X-Kept": "1"}
-        return httpx.Response(200, headers=headers, stream=httpx.ByteStream(b"<p>views</p>"))
+        return httpx.Response(200, headers=headers, stream=httpx.ByteStream(self.page))
 
 
 @pytest.fixture
@@ -128,3 +135,71 @@ def test_a_widget_can_be_one_of_its_charts() -> None:
     assert own.url.startswith("/charts/")
     with pytest.raises(ValidationError):
         Widget(title="Rooms", url="/api/info")
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+@pytest.mark.parametrize(("query", "typed", "asked"), [
+    ("things $__searchFilter", None, ""), ("things ${__searchFilter}", None, ""), ("things $__searchFilter", "garage", "garage"),
+    ("things pump", None, "pump"),
+])  # fmt: skip
+def test_a_thing_to_type_in_starts_with_no_words(query: str, typed: str | None, asked: str) -> None:
+    """Grafana leaves ``$__searchFilter`` as it is until somebody types."""
+    script = """
+      const [file, query, typed] = JSON.parse(process.argv[1]), asked = [];
+      const answer = (url) => url.startsWith("/api/info") ? {} : [];
+      globalThis.fetch = async (url) => { asked.push(url); return {ok: true, status: 200, json: async () => answer(url)}; };
+      globalThis.define = (names, make) => {
+        const data = {DataSourceApi: class {}, DataSourcePlugin: class { constructor(c) { this.c = c; } }};
+        const {plugin} = make(data, {getTemplateSrv: () => ({replace: (x) => x})});
+        new plugin.c().metricFindQuery(query, typed ? {searchFilter: typed} : {}).then(() => console.log(asked.pop()));
+      };
+      require("vm").runInThisContext(require("fs").readFileSync(file, "utf8"));
+    """
+    args = json.dumps([str(DEPLOY / "plugins/opsos-conn-datasource/module.js"), query, typed])
+    got = subprocess.run(["node", "-e", script, args], capture_output=True, text=True, check=True, timeout=30)
+    assert got.stdout.strip() == f"/api/things?q={asked}"
+
+
+def test_a_page_has_the_header_and_a_frame_does_not(cfg: Config, conn: Conn, ask: Ask, grafana: Grafana) -> None:
+    grafana.page = b"<html><head></head><body></body></html>"
+    c = ask(cfg, conn)
+    page = {"Accept": "text/html,*/*", "Accept-Encoding": "gzip", "Sec-Fetch-Dest": "document"}
+    got = c.get("/charts/d/rooms", headers=page)
+    assert re.search(r"/static/charts\.js\?v=\w{8}\"></script></head><body>", got.text)
+    assert grafana.asked[-1].headers["accept-encoding"] == "identity"  # what is compressed can't be added to
+    assert int(got.headers["content-length"]) == len(got.content)
+    for name in re.findall(r"/static/[\w.-]+", got.text):
+        assert c.get(name).status_code == 200
+    framed = c.get("/charts/d-solo/rooms", headers=page | {"Sec-Fetch-Dest": "iframe"})
+    assert framed.content == grafana.page
+
+
+def test_the_header_lists_the_pages_and_the_views(cfg: Config, conn: Conn, ask: Ask, grafana: Grafana) -> None:
+    grafana.views = [{"uid": "lights", "title": "Lights", "folderTitle": "House"}, {"uid": "readings", "title": "Readings"},
+                     {"uid": "a b", "title": "Live", "folderTitle": "House"},
+                     {"uid": "power", "title": "Power", "folderTitle": "Energy"}]
+    c = ask(cfg, conn)
+    got = c.get("/api/pages").json()
+    assert [p["title"] for p in got] == ["Work", "Alarms", "Places", "Map", "Terminal", "Charts", "Energy", "House"]
+    house = [{"title": "Lights", "url": "/charts/d/lights"}, {"title": "Live", "url": "/charts/d/a%20b"}]
+    assert got[5:] == [{"title": "Charts", "url": "/charts/d/readings"}, {"title": "Energy", "url": "/charts/d/power"},
+                       {"title": "House", "url": "/charts/", "pages": house}]
+    asked = len(grafana.asked)
+    assert c.get("/api/pages").json() == got and len(grafana.asked) == asked  # not asked again at once
+    home = c.get("/charts/?theme=light", headers={"Accept": "text/html"})
+    assert (home.status_code, home.headers["location"]) == (307, "/charts/d/readings?theme=light")
+
+
+def test_the_header_works_with_grafana_stopped_or_without_one(cfg: Config, conn: Conn, ask: Ask, grafana: Grafana) -> None:
+    grafana.down = True
+    assert ask(cfg, conn).get("/api/pages").json()[-1] == {"title": "Charts", "url": "/charts/"}
+    cfg.grafana = None
+    assert "Charts" not in [p["title"] for p in TestClient(create_app(cfg, conn)).get("/api/pages").json()]
+
+
+@pytest.mark.parametrize("page", ["/web", "/map", "/m/"])
+def test_every_page_has_the_header(cfg: Config, conn: Conn, page: str) -> None:
+    c = TestClient(create_app(cfg, conn))
+    assert "connPages(" in c.get(page).text
+    cfg.http.token = "secret"
+    assert TestClient(create_app(cfg, conn)).get("/api/pages").status_code == 401

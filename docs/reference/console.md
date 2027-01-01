@@ -392,6 +392,9 @@ readings and their charts, and the last line of the screen says to update it.
 The web page is at `/web`, with every panel on one page. The phone's page is at `/m/`: the triage queue, your work, and one case or
 command from a page's link. Both list the pieces with their health and a link to each.
 
+The header of each has Conn's pages, **Work**, **Alarms**, **Places**, **Map** and **Terminal**, and the views of its [Grafana](../how-to/charts.md), where it has one. The views and the
+map have the same. The terminal fills its page and has no header: the browser's back button leaves it.
+
 Where the config names [widgets](../how-to/show-a-widget.md), the web page shows them after its panels, and the phone under **Widgets**.
 
 Under the triage queue, **Your work** lists the steps you have, what is escalated or most urgent first, so a case you

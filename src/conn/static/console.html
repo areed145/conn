@@ -45,7 +45,7 @@
                border-radius: 999px; cursor: pointer; }
   nav button[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
   nav button kbd { font: 11px "JetBrains Mono", monospace; opacity: .6; margin-left: 4px; }
-  .spacer { flex: 1; }
+  .spacer { flex: 1; } conn-pages ~ .spacer { display: none; }
   #me { display: none; }  /* the menu signs out with it (menu.js) */
   .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
@@ -113,10 +113,12 @@
 <script src="/static/projects.js"></script>
 <script src="/static/site-menu.js"></script>
 <script src="/static/menu.js"></script>
+<script src="/static/pages.js"></script>
 <script src="/static/widgets.js"></script>
 <script>
 siteMenu(document.querySelector("header"));
-const pages = [{label: "Map", href: "/map"}, {label: "How alarms are handled", href: "/m/#/measures"}, {label: "Settings", href: "/m/#/settings"}];
+connPages(document.querySelector("header .brand"));
+const pages = [{label: "How alarms are handled", href: "/m/#/measures"}, {label: "Settings", href: "/m/#/settings"}];
 const menu = connMenu(document.querySelector("header"), pages);
 if (menu) menu.update({note: "Polling every 30 seconds"});
 </script>

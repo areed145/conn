@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- One header over Conn's pages and the views of its Grafana (areed145/relay#728), on the web page, the map, the phone page and the views, which have it in place of
+  Grafana's menus. Each folder of views is a group in it, and `GET /api/pages` lists them. Views are light or dark as Conn is. The image in `deploy/grafana` changed.
 - Charts (areed145/relay#729): a Grafana of Conn's own, at `/charts/` of Conn's address. `deploy/grafana` is its image, with Conn as what it reads from and a view,
   **Readings**, of any thing in Lattice. Whoever is let in to Conn can look, with no other sign-in, and sees what Conn would show them. A site's own views are files.
   `grafana.url` in the config or `CONN_GRAFANA` turns it on. Without it nothing changes.
@@ -231,6 +233,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The view **Readings** opens on the first thing. It was empty until somebody typed in **Thing** (#299).
 - **I'm working on it** says what it stops before the tap (#275): the thing and everything in it, how many that are, and that alarms go on, and
   that it isn't for remembering something. The hold says the same on the thing's page, and its button that it lifts the hold.
   Somebody held a whole site to note that a sensor needs batteries. `GET /api/thing/{id}` has `inside`.

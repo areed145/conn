@@ -5,18 +5,23 @@ it any other way: it runs beside Conn on a network that only the two share. Conn
 
 Grafana isn't told who is looking, and never gets the sign-in, which would also open the other pieces. Its views ask Conn's
 API for what they show, from the browser, so each person sees what they may see (``deploy/grafana``).
+
+A view opened as a page has Conn's header over it, in place of Grafana's menus (``static/charts.js``). In a frame it has none.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import AsyncIterator
-from urllib.parse import urlencode
+from typing import Any
+from urllib.parse import quote, urlencode
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 
+from .node import versioned
 from .settings import GrafanaConfig
 from .signin import Door, viewer_of
 
@@ -28,11 +33,48 @@ BODY = 1_000_000  # bytes: a view asks for less
 _HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer",
         "transfer-encoding", "upgrade"}  # fmt: skip
 _KEPT_BACK = _HOP | {"authorization", "cookie", "content-length", "x-api-key", "cf-access-jwt-assertion"}
+HEADER = ('<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">'
+          '<link rel="stylesheet" href="/static/charts.css">') + "".join(
+    f'<script src="/static/{name}.js"></script>' for name in ("site-menu", "menu", "pages", "charts"))
+LISTED = 30  # seconds the list of views is kept, as long as Grafana takes to see a changed file
 _NOT_BACK = _HOP | {"set-cookie", "x-frame-options", "content-security-policy"}
 
 
-def mount_charts(app: FastAPI, cfg: GrafanaConfig, door: Door, transport: httpx.AsyncBaseTransport | None = None) -> None:
-    base = cfg.url.rstrip("/")
+class Views:
+    """The views that Grafana has, for the pages' headers."""
+
+    def __init__(self, cfg: GrafanaConfig, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self.base, self.transport = cfg.url.rstrip("/"), transport
+        self.until, self.groups = 0.0, [_group("Charts", [])]
+
+    async def listed(self) -> list[dict[str, Any]]:
+        """A group for each folder of views, and ``Charts`` first for those in none. Only ``Charts`` while Grafana can't say."""
+        if time.monotonic() < self.until:
+            return self.groups
+        try:
+            async with httpx.AsyncClient(timeout=2, transport=self.transport) as client:
+                got = await client.get(f"{self.base}{AT}/api/search", params={"type": "dash-db", "limit": 200})
+            groups: dict[str, list[dict[str, str]]] = {"Charts": []}
+            for v in sorted(got.raise_for_status().json(), key=lambda v: (v.get("folderTitle", ""), v["title"])):
+                view = {"title": str(v["title"]), "url": f"{AT}/d/{quote(v['uid'], safe='')}"}
+                groups.setdefault(v.get("folderTitle") or "Charts", []).append(view)
+            self.groups = [_group(title, views) for title, views in groups.items() if views] or [_group("Charts", [])]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
+            log.warning("the views can't be listed: %s", e or type(e).__name__)
+            self.groups = [_group("Charts", [])]
+        self.until = time.monotonic() + LISTED
+        return self.groups
+
+
+def _group(title: str, views: list[dict[str, str]]) -> dict[str, Any]:
+    """A group of one is that view, and one of none is Grafana's first page."""
+    group = {"title": title, "url": views[0]["url"] if len(views) == 1 else f"{AT}/"}
+    return group | ({"pages": views} if len(views) > 1 else {})
+
+
+def mount_charts(app: FastAPI, cfg: GrafanaConfig, door: Door, transport: httpx.AsyncBaseTransport | None = None) -> Views:
+    """Serve it, and say which views it has."""
+    base, views = cfg.url.rstrip("/"), Views(cfg, transport)
 
     @app.get(AT, include_in_schema=False)
     async def slash() -> Response:
@@ -57,6 +99,14 @@ def mount_charts(app: FastAPI, cfg: GrafanaConfig, door: Door, transport: httpx.
         raw = request.scope.get("raw_path") or request.url.path.encode()
         url = httpx.URL(base).copy_with(raw_path=raw.split(b"?")[0] + (b"?" + q if (q := request.scope["query_string"]) else b""))
         headers = [(k, v) for k, v in request.headers.items() if k not in _KEPT_BACK]
+        page = "text/html" in request.headers.get("accept", "") and request.headers.get("sec-fetch-dest") != "iframe"
+        if page and not path:  # the first view, by its own address, so that the header can say where this is
+            first = (await views.listed())[0]
+            if (to := first.get("pages", [first])[0]["url"]) != f"{AT}/":
+                query = request.url.query
+                return RedirectResponse(to + (f"?{query}" if query else ""), 307, {"Cache-Control": "no-store"})
+        if page:  # as it is, to put the header in
+            headers = [(k, v) for k, v in headers if k != "accept-encoding"] + [("accept-encoding", "identity")]
         client = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=3), transport=transport)
         try:
             got = await client.send(client.build_request(request.method, url, headers=headers, content=body or None), stream=True)
@@ -73,7 +123,16 @@ def mount_charts(app: FastAPI, cfg: GrafanaConfig, door: Door, transport: httpx.
                 await got.aclose()
                 await client.aclose()
 
-        answer = StreamingResponse(rest(), got.status_code)
-        answer.raw_headers = [(k.lower(), v) for k, v in got.headers.raw if k.decode("latin-1").lower() not in _NOT_BACK]
+        back = [(k.lower(), v) for k, v in got.headers.raw if k.decode("latin-1").lower() not in _NOT_BACK]
+        answer: Response
+        if page and got.headers.get("content-type", "").startswith("text/html") and "content-encoding" not in got.headers:
+            html = b"".join([part async for part in rest()]).replace(b"</head>", versioned(HEADER).encode() + b"</head>", 1)
+            answer = Response(html, got.status_code)
+            back = [(k, v) for k, v in back if k != b"content-length"] + [(b"content-length", str(len(html)).encode())]
+        else:
+            answer = StreamingResponse(rest(), got.status_code)
+        answer.raw_headers = back
         answer.headers["content-security-policy"] = "frame-ancestors 'self'"  # Conn's own pages, for widgets
         return answer
+
+    return views

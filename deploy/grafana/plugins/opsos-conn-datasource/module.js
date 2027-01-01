@@ -58,7 +58,8 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
     }
 
     async metricFindQuery(query, o) {
-      const asked = runtime.getTemplateSrv().replace(query, (o || {}).scopedVars).trim();
+      // What is typed comes in `searchFilter`. Until then Grafana leaves the text that stands for it as it is.
+      const asked = runtime.getTemplateSrv().replace(query.replace(/\$\{?__searchFilter(:\w+)?\}?/g, ""), (o || {}).scopedVars).trim();
       const word = asked.split(" ")[0], rest = asked.slice(word.length).trim();
       if (word === "units") {
         if (!rest) return [];
