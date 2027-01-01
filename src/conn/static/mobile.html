@@ -132,6 +132,7 @@
             background: var(--surface); color: var(--fg); font: 15px "DM Sans", sans-serif; cursor: pointer; }
   .option.best { border-color: var(--accent); } .option .top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
   .option .sum { font-family: "JetBrains Mono", monospace; font-size: 18px; } .option .risk { display: block; color: var(--warn); font-size: 14px; }
+  .camera img { display: block; width: 100%; min-height: 120px; border-radius: 8px; background: var(--surface-2); }
   .option .bar { display: flex; height: 6px; margin: 6px 0; border-radius: 3px; overflow: hidden; background: var(--surface-2); }
   .option .bar .spent { background: var(--accent); } .option .bar .lost { background: var(--warn); }
   ul.facts { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; } ul.facts li { padding: 3px 0; overflow-wrap: anywhere; }
@@ -185,6 +186,7 @@ connMenu(document.querySelector("header"), [{label: "How alarms are handled", hr
 <script src="/static/standing.js"></script>
 <script src="/static/limits.js"></script>
 <script src="/static/documents.js"></script>
+<script src="/static/cameras.js"></script>
 <script src="/static/thing-charts.js"></script>
 <script src="/static/forms.js"></script>
 <script src="/static/commands.js"></script>
@@ -620,8 +622,8 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${open && (c.entities || []).length ? chartsPlace(c.entities[0]) : ""}${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}<div id="papers-of"></div>${timeline(v.timeline)}${errors(v.errors)}`;
-  if ((c.entities || []).length) drawPapers(c.entities[0], true);
+    <div id="cameras"></div>${open && (c.entities || []).length ? chartsPlace(c.entities[0]) : ""}${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}<div id="papers-of"></div>${timeline(v.timeline)}${errors(v.errors)}`;
+  if ((c.entities || []).length) { if (v.cameras) drawCameras(c.id); drawPapers(c.entities[0], true); }
   if (open && (c.entities || []).length) drawCharts(c.entities[0], c.site);
   if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };

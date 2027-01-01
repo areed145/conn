@@ -441,6 +441,12 @@ where, what Sigint has, and the two answers: take it, which changes Sigint's ala
 with why. [Sigint keeps the answer](https://areed145.github.io/sigint/explanation/ops-os/#limits-that-documents-give), and asks again when the
 document gives another value. This is on the phone's page only.
 
+### The nearest camera, on the phone
+
+Where the config lists [cameras](../how-to/show-a-camera.md), a case's page has **Nearest camera** under its buttons. It shows the picture from when the alarm went off,
+where something recorded it. **See it now** gets one from now, only while the case is open, and **Live video** or a tap on the picture opens the camera's own page. A camera that
+doesn't answer says so, and the rest of the page waits for none. This is on the phone's page only.
+
 ### What documents say, on the phone
 
 The page of a thing has **In documents** where Dossier has read any that name it, such as its work orders, its procedure and the equipment list,
