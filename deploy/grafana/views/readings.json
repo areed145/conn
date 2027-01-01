@@ -1,0 +1,123 @@
+{
+  "uid": "readings",
+  "title": "Readings",
+  "description": "The readings of one thing, a chart for each unit.",
+  "tags": [],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "editable": false,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "links": [
+    {
+      "title": "Conn",
+      "type": "link",
+      "url": "/web",
+      "icon": "external link",
+      "targetBlank": false,
+      "keepTime": false,
+      "includeVars": false,
+      "asDropdown": false,
+      "tags": [],
+      "tooltip": "Back to Conn"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "thing",
+        "label": "Thing",
+        "type": "query",
+        "datasource": {
+          "uid": "conn",
+          "type": "opsos-conn-datasource"
+        },
+        "query": "things $__searchFilter",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "sort": 0,
+        "options": [],
+        "current": {}
+      },
+      {
+        "name": "unit",
+        "type": "query",
+        "hide": 2,
+        "datasource": {
+          "uid": "conn",
+          "type": "opsos-conn-datasource"
+        },
+        "query": "units $thing",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "sort": 1,
+        "options": [],
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "$unit",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "conn",
+        "type": "opsos-conn-datasource"
+      },
+      "repeat": "unit",
+      "repeatDirection": "h",
+      "maxPerRow": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "conn",
+            "type": "opsos-conn-datasource"
+          },
+          "thing": "$thing",
+          "unit": "$unit"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

@@ -9,11 +9,18 @@ services:
     env_file: lake.env
     environment:
       CONN_CONFIG: /etc/conn/conn.yaml
+      CONN_GRAFANA: http://grafana:3000    # the charts at /charts/; without it Conn has none
     ports: ["8110:8110"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./conn.lake.yaml:/etc/conn/conn.yaml:ro
-    networks: [default, outside]
+    networks: [default, outside, charts]
+    restart: unless-stopped
+  # What draws Conn's charts (docs/how-to/charts.md). Only Conn reaches it, and it reaches nothing. It keeps nothing either.
+  grafana:
+    build: ./grafana
+    networks: [charts]
+    mem_limit: 768m
     restart: unless-stopped
   # conn.kk6gpv.net, from Cloudflare to Conn. Off until started with --profile tunnel; docs/how-to/outside.md comes first.
   tunnel:
@@ -41,5 +48,7 @@ services:
     healthcheck: {test: ["CMD", "test", "-e", "/tmp/up"], interval: 2s, retries: 15}
     restart: unless-stopped
 networks:
+  charts:              # Conn and its Grafana, and nobody else
+    internal: true
   outside:             # Conn and its tunnel, and nobody else
     enable_ipv6: false # the wall's rules are for IPv4

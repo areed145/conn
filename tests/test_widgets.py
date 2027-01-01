@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from conn.app import Conn, create_app
 from conn.console import Server
-from conn.settings import Config, Widget
+from conn.settings import Config, GrafanaConfig, Widget
 from conn.story import Which
 from conn.tui import ConnConsole
 
@@ -66,6 +66,20 @@ async def test_the_terminal_opens_one_in_a_browser(cfg: Config, conn: Conn, monk
             await p.press(*keys)
             await until(p, lambda: not isinstance(app.screen, Which))
         assert went == ["https://charts/d/climate", "https://charts/d-solo/weather/?panelId=11&theme=dark"]
+
+
+async def test_the_terminal_opens_conns_charts_in_full(cfg: Config, conn: Conn, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg.grafana, cfg.live.enabled = GrafanaConfig(url="http://grafana:3000"), False
+    went: list[str] = []
+    app = terminal(cfg, conn)
+    monkeypatch.setattr(app, "open_url", lambda url, **_: went.append(url))
+    async with app.run_test(size=(120, 40)) as p:
+        await until(p, lambda: app.info)
+        await p.press("W")
+        await until(p, lambda: isinstance(app.screen, Which))
+        await p.press("enter")
+        await until(p, lambda: went)
+        assert went == ["http://conn/charts/"]
 
 
 async def test_the_terminal_has_no_key_for_none(cfg: Config, conn: Conn) -> None:

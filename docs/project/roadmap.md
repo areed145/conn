@@ -16,6 +16,7 @@ labeled `conn`. The [Ops OS roadmap](https://areed145.github.io/relay/ops-os/roa
 | The phone's page, with alarms, processes, places and notifications | Built |
 | Who is out at a place, and who is where a case is | Built; off where a site keeps no visits |
 | What is coming in the next 12 hours | Built; a forecast comes in only at the synthetic sites |
+| Charts, by a Grafana of Conn's own | Built; the homes' views are still in their own Grafana |
 | Terminal console, in a shell and in the browser, and the web page | Built |
 | HTTP API, MCP server (`overview`, `panel`), CLI (`serve`, `mcp`, `overview`, `check`) | Built |
 | Live updates: Relay's tail redraws only the panels a message touches | Built |

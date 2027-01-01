@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from . import __version__, ahead, alarm_saving, alarms, aside, document_limits, methods, processes, reach, site_map, views, visits
 from .actions import ACTIONS, act
 from .by_project import Projects
+from .charts import mount_charts
 from .live import Live
 from .measures import MOST_DAYS, measures
 from .neighbors import NeighborError, Neighbors
@@ -180,6 +181,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     app.state.conn = c
     door = app.state.door = Door(cfg, transport)
     mount_sign_in(app, door)
+    if cfg.grafana:
+        mount_charts(app, cfg.grafana, door, transport)
     commit = os.environ.get("CONN_COMMIT", "")  # set when the image is built (Dockerfile)
     mount_basics(app, lambda: {"ok": True, "site": cfg.site} | ({"commit": commit} if commit else {}))
     if not _serve_terminal(app, cfg, door):
@@ -193,7 +196,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return {"version": __version__, "site": cfg.site, "viewer": who.name or cfg.viewer,
                 "person": who.name, "neighbors": c.neighbors.names(), "panels": [p.name for p in c.panels],
                 "actions": sorted(ACTIONS), "live": c.live.enabled, "trends": [t.model_dump() for t in cfg.trends],
-                "widgets": [w.model_dump() for w in cfg.widgets]}
+                "widgets": [w.model_dump() for w in cfg.widgets],
+                "charts": "/charts/" if cfg.grafana else None}
 
     @app.get("/api/live")
     async def live(who: Looking, request: Request) -> StreamingResponse:

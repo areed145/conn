@@ -116,7 +116,8 @@
 <script src="/static/widgets.js"></script>
 <script>
 siteMenu(document.querySelector("header"));
-const menu = connMenu(document.querySelector("header"), [{label: "Map", href: "/map"}, {label: "How alarms are handled", href: "/m/#/measures"}, {label: "Settings", href: "/m/#/settings"}]);
+const pages = [{label: "Map", href: "/map"}, {label: "How alarms are handled", href: "/m/#/measures"}, {label: "Settings", href: "/m/#/settings"}];
+const menu = connMenu(document.querySelector("header"), pages);
 if (menu) menu.update({note: "Polling every 30 seconds"});
 </script>
 <script>
@@ -330,6 +331,7 @@ pickProjects(() => { sel = -1; panels = []; document.getElementById("detail").hi
 health(); setInterval(health, 15000); load(); follow();
 api("/api/info").then(i => {  // apart from the grid, which is drawn again at every change
   const into = document.getElementById("widgets");
+  if (i.charts && menu) menu.update({actions: [{label: "Charts", href: i.charts}, ...pages]});
   if ((i.widgets || []).length) { into.hidden = false; drawWidgets(into, i.widgets); }
 }).catch(() => {});
 setInterval(() => {  // live: only panels nothing watches or with a site that can't be reached, which Dispatch notices without a message, plus everything every 5 minutes; otherwise everything

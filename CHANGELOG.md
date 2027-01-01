@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Charts (areed145/relay#729): a Grafana of Conn's own, at `/charts/` of Conn's address. `deploy/grafana` is its image, with Conn as what it reads from and a view,
+  **Readings**, of any thing in Lattice. Whoever is let in to Conn can look, with no other sign-in, and sees what Conn would show them. A site's own views are files.
+  `grafana.url` in the config or `CONN_GRAFANA` turns it on. Without it nothing changes.
 - Widgets (areed145/relay#757): pages of other services, such as one chart of a Grafana, in frames on the web page and on the phone (`#/widgets`). `widgets` in the
   config names them, and `GET /api/info` has them. In the terminal `W` opens one in a browser. Without any nothing changes.
 - One menu at the right of the header of the web page and the phone page (#294), with the map, how alarms are handled, the settings, Conn's docs and code, the

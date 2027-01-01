@@ -1,0 +1,14 @@
+{
+  "type": "datasource",
+  "name": "Conn",
+  "id": "opsos-conn-datasource",
+  "metrics": true,
+  "info": {
+    "version": "1.0.0",
+    "updated": "2027-01-01",
+    "description": "Things and their readings, asked of the Conn that shows this Grafana",
+    "author": {"name": "areed145"},
+    "logos": {"small": "img/logo.svg", "large": "img/logo.svg"}
+  },
+  "dependencies": {"grafanaDependency": ">=13.0.0", "plugins": []}
+}

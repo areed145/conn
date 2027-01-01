@@ -1,0 +1,85 @@
+/* What a view reads: Conn's API, at the address the browser already has open, with the sign-in of whoever is looking. So a view
+   shows a person what Conn would, and there is no key here. No build step: Grafana loads this file as it is.
+
+   A query has `tags`, readings as Sigint names them, or `thing`, whose readings it draws, with `unit` for only those in that unit.
+   `thing` is "<namespace>|<Lattice id>", as the variables below give it, or a Lattice reference alone.
+   A variable's query is "things <words>" or "units <thing>". */
+define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
+  "use strict";
+  const NO_UNIT = "no unit";
+  const LONGEST = 31 * 24;  // hours that Sigint gives
+  const MOST = 12;          // readings in one chart
+
+  async function ask(path, params) {
+    const r = await fetch(path + "?" + params, {credentials: "same-origin"});
+    const got = await r.json().catch(() => ({}));
+    if (r.status === 401) throw new Error("Sign in to Conn, then load this again");
+    if (!r.ok) throw new Error(typeof got.detail === "string" ? got.detail : "Conn answered " + r.status);
+    return got;
+  }
+  function of(thing) {
+    const i = thing.indexOf("|"), p = new URLSearchParams({entity: thing.slice(i + 1)});
+    if (i > 0) p.set("namespace", thing.slice(0, i));
+    return p;
+  }
+  async function readings(thing) {
+    const got = ((await ask("/api/trends/things", of(thing))).things || [])[0] || {};
+    if (!(got.readings || []).length && got.note) throw new Error(got.note);
+    return got.readings || [];
+  }
+
+  class Conn extends data.DataSourceApi {
+    async query(o) {
+      const from = o.range.from.valueOf(), to = o.range.to.valueOf(), replace = runtime.getTemplateSrv();
+      const hours = Math.max(1, Math.ceil((Date.now() - from) / 36e5));
+      if (hours > LONGEST) throw new Error("Sigint gives the last 31 days: pick a later start");
+      const frames = await Promise.all(o.targets.filter((t) => !t.hide).map(async (t) => {
+        const fill = (x) => replace.replace(x, o.scopedVars);
+        let about = (t.tags || []).map((x) => ({tag: fill(x)}));
+        if (t.thing) {
+          const thing = fill(t.thing), unit = t.unit ? fill(t.unit) : "";
+          if (!thing) return [];
+          about = (await readings(thing)).filter((r) => typeof r.now !== "string" && (!unit || (r.unit || NO_UNIT) === unit)).slice(0, MOST);
+        }
+        if (!about.length) return [];
+        const p = new URLSearchParams(about.map((r) => ["tag", r.tag]));
+        p.set("since", hours + "H");
+        const named = new Map(about.map((r) => [r.tag, r]));
+        return ((await ask("/api/trends", p)).tags || []).map((r) => {
+          const rows = (r.drawn || []).map((d) => [Date.parse(d[0]), d[3]]).filter((d) => d[0] <= to), it = named.get(r.tag) || {};
+          const name = it.label ? (it.thing ? it.thing + " " + it.label : it.label) : r.tag.split("/").pop();
+          return data.toDataFrame({refId: t.refId, name, fields: [
+            {name: "time", type: data.FieldType.time, values: rows.map((d) => d[0])},
+            {name: "value", type: data.FieldType.number, config: {displayNameFromDS: name, unit: suffix(r.unit || it.unit)}, values: rows.map((d) => d[1])},
+          ]});
+        });
+      }));
+      return {data: frames.flat()};
+    }
+
+    async metricFindQuery(query, o) {
+      const asked = runtime.getTemplateSrv().replace(query, (o || {}).scopedVars).trim();
+      const word = asked.split(" ")[0], rest = asked.slice(word.length).trim();
+      if (word === "units") {
+        if (!rest) return [];
+        const units = new Set((await readings(rest)).filter((r) => typeof r.now !== "string").map((r) => r.unit || NO_UNIT));
+        return [...units].map((u) => ({text: u, value: u}));
+      }
+      if (word === "things") {
+        const words = ((o || {}).searchFilter || rest).trim();
+        const picked = words ? [] : ((await ask("/api/info", "")).trends || []).filter((t) => t.entity)
+          .map((t) => ({text: t.name, value: (t.namespace || "") + "|" + t.entity}));
+        const found = picked.length ? [] : await ask("/api/things", new URLSearchParams({q: words}));
+        return picked.concat(found.map((t) => ({text: t.name, value: t.namespace + "|" + t.id})));
+      }
+      throw new Error("a variable asks for things or units, not " + word);
+    }
+
+    async testDatasource() {
+      await ask("/api/info", "");
+      return {status: "success", message: "Conn answers"};
+    }
+  }
+  const suffix = (u) => (u ? "suffix: " + u : undefined);
+  return {plugin: new data.DataSourcePlugin(Conn)};
+});
