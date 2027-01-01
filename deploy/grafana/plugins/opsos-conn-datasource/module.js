@@ -70,6 +70,8 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
           if (!thing) return [];
           about = (await readings(thing)).filter((r) => typeof r.now !== "string" && (!unit || (r.unit || NO_UNIT) === unit)).slice(0, MOST);
         }
+        // a chart in one of Conn's pages: the page has read which there are, and gives them
+        if (t.readings) about = JSON.parse(replace.replace(t.readings, o.scopedVars, "raw") || "[]");
         if (!about.length) return [];
         const p = new URLSearchParams(about.map((r) => ["tag", r.tag]));
         p.set("since", hours + "H");
@@ -79,7 +81,7 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
           const name = it.label ? (it.thing ? it.thing + " " + it.label : it.label) : r.tag.split("/").pop();
           return data.toDataFrame({refId: t.refId, name, fields: [
             {name: "time", type: data.FieldType.time, values: rows.map((d) => d[0])},
-            {name: "value", type: data.FieldType.number, config: {displayNameFromDS: name, unit: suffix(r.unit || it.unit)}, values: rows.map((d) => d[1])},
+            {name: "value", type: data.FieldType.number, config: {displayNameFromDS: name, unit: suffix(r.unit || it.unit), ...(t.readings ? limits(r, it, about.length) : {})}, values: rows.map((d) => d[1])},
           ]});
         });
       }));
@@ -110,6 +112,14 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
       await ask("/api/info", "");
       return {status: "success", message: "Conn answers"};
     }
+  }
+  // Its alarms' limits, as dashed lines: of the only reading there is, or of each that stands out. All of six would hide the chart.
+  function limits(r, it, of) {
+    const has = (r.limits || []).filter((l) => !l.held);
+    const at = [...new Set(has.flatMap((l) => [l.low, l.high]).filter((v) => typeof v === "number"))].sort((a, b) => a - b);
+    if (!at.length || (of > 1 && it.stands !== "alert" && it.stands !== "past")) return {};
+    const steps = [{value: -Infinity, color: "red"}].concat(at.map((value) => ({value, color: "red"})));
+    return {thresholds: {mode: "absolute", steps}, custom: {thresholdsStyle: {mode: "dashed"}}};
   }
   const suffix = (u) => (u ? "suffix: " + u : undefined);
   return {plugin: new data.DataSourcePlugin(Conn)};
