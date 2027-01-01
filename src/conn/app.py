@@ -49,6 +49,7 @@ from .neighbors import NeighborError, Neighbors
 from .node import mount_basics
 from .notes import listing as note_listing
 from .panels import Hierarchy, Panel, build_panels, render
+from .practice import Practice
 from .settings import Config
 from .signin import Door, Looking, Viewer, mount_sign_in
 
@@ -113,6 +114,18 @@ class PreviewIn(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
 
 
+class PracticeIn(BaseModel):
+    site: str
+    role: str = Field(description="The seat to take, one of the site's in GET /api/practice")
+    upset: str | None = Field(None, description="One that the seat is for. None: a surprise")
+    seed: str | None = Field(None, description="Of one that was practiced before, to have the same again")
+
+
+class HandIn(BaseModel):
+    what: str = Field(examples=["reset"], description="One of the site's by_hand in GET /api/practice")
+    thing: str = Field(examples=["W-1"])
+
+
 class TryIn(BaseModel):
     alarm: dict[str, Any] = Field(description="The alarm, as Sigint's `PUT /ops/alarms/{id}` takes it")
     since: str = Field("7D", description="How far back, up to 31D")
@@ -122,12 +135,13 @@ class Conn:
     """What a running console holds: its neighbors, its panels and the live feed that says when to redraw them.
     Nothing else."""
 
-    def __init__(self, cfg: Config, neighbors: Neighbors | None = None) -> None:
+    def __init__(self, cfg: Config, neighbors: Neighbors | None = None, practice: Practice | None = None) -> None:
         self.cfg = cfg
         self.neighbors = neighbors or Neighbors(cfg)
         self.panels: list[Panel] = build_panels(cfg.panels)
         self.live = Live(cfg.live, self.neighbors, self.panels)
         self.projects = Projects()
+        self.practice = practice or Practice(cfg)
 
     async def asking(self, token: str | None = None, project: str | None = None) -> Neighbors:
         """The neighbors as whoever is looking asks them, about one project or all."""
@@ -189,6 +203,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         finally:
             await c.live.stop()
             await c.neighbors.close()
+            await c.practice.close()
 
     app = FastAPI(title="Conn", version=__version__, lifespan=lifespan,
                   description="One screen over Lattice, Relay, Sigint, Dispatch, Helm and Seer.")
@@ -212,7 +227,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return {"version": __version__, "site": cfg.site, "viewer": who.name or cfg.viewer,
                 "person": who.name, "neighbors": c.neighbors.names(), "panels": [p.name for p in c.panels],
                 "actions": sorted(ACTIONS), "live": c.live.enabled, "trends": [t.model_dump() for t in cfg.trends],
-                "widgets": [w.model_dump() for w in cfg.widgets],
+                "widgets": [w.model_dump() for w in cfg.widgets], "practice": bool(c.practice.sites),
                 "charts": "/charts/" if cfg.grafana else None}
 
     @app.get("/api/live")
@@ -595,6 +610,36 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def retrospective_rule(who: Looking) -> Any:
         """Which cases are big enough to look back on once they are over, and what the config file says, from Dispatch."""
         return await asked(c.neighbors.as_person(who.token).get("dispatch", "/api/retrospective-rule"))
+
+    def practicing(who: Viewer, viewer: str | None) -> str:
+        """Who practices: a real person, as themselves. The made-up crew's upsets are the simulator's to choose."""
+        if who.made_up:
+            raise HTTPException(403, f"{who.name} is made up for an exercise, and practice is for people")
+        if who.name is None:
+            raise HTTPException(403, "practice rings your own phone, so sign in to say who you are")
+        return acting(who, viewer)
+
+    @app.get("/api/practice")
+    async def practice(who: Looking, viewer: str | None = None) -> dict[str, Any]:
+        """The made-up sites where the viewer can practice, each with its seats and their upsets, the one the viewer is in now,
+        and how their last ones went beside the answer key. ``doubt`` is why a page might not reach them."""
+        return await c.practice.listing(c.neighbors.as_person(who.token), c.projects, practicing(who, viewer))
+
+    @app.post("/api/practice", status_code=201)
+    async def begin_practice(who: Looking, body: PracticeIn, viewer: str | None = None) -> Any:
+        """Take a seat at a made-up site: the viewer goes on call there, and something goes wrong a few minutes later."""
+        me, n = practicing(who, viewer), c.neighbors.as_person(who.token)
+        return await asked(c.practice.start(n, c.projects, me, body.model_dump()))
+
+    @app.post("/api/practice/{site}/hand")
+    async def by_hand(who: Looking, site: str, body: HandIn, viewer: str | None = None) -> Any:
+        """What the viewer does on site in their practice, such as resetting a pump's overload."""
+        return await asked(c.practice.hand(site, practicing(who, viewer), body.what, body.thing))
+
+    @app.post("/api/practice/{site}/leave")
+    async def leave_practice(who: Looking, site: str, viewer: str | None = None) -> Any:
+        """Give the seat back: the viewer is off call there at once, and the made-up crew goes on with what is open."""
+        return await asked(c.practice.leave(c.neighbors.as_person(who.token), site, practicing(who, viewer)))
 
     @app.post("/api/act")
     async def do(who: Looking, body: ActIn) -> Any:

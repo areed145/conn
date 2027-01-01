@@ -259,6 +259,36 @@ class Widget(Model):
         return v
 
 
+class PracticeSite(Model):
+    """A made-up site's simulator, which a person may ask for an upset to practice on."""
+
+    url: str = Field(examples=["${SIMS_URL}:8830"], description="Where it answers. A variable may stand for any part of it")
+    token: str = Field(examples=["${SIMS_PRACTICE_TOKEN}"], description="What its simulator.yaml has as practice")
+    timeout: float = 10.0
+    _unset: list[str] = PrivateAttr(default_factory=list)
+
+    @model_validator(mode="after")
+    def _filled(self) -> PracticeSite:
+        """One that isn't set turns this site off, and not all of Conn: a practice is less than that."""
+        for key in ("url", "token"):
+            value = getattr(self, key)
+            self._unset += [name for name in _REF.findall(value) if not os.environ.get(name)]
+            setattr(self, key, _REF.sub(lambda m: os.environ.get(m[1], ""), value))
+        if self.ready and not re.match(r"https?://[^/\s]", self.url):
+            raise ValueError("a simulator's url must start with http:// or https://")
+        if self.ready and not self.token:
+            raise ValueError("a simulator needs a token, so that only Conn can ask it for an upset")
+        return self
+
+    @property
+    def ready(self) -> bool:
+        return not self._unset
+
+    @property
+    def unset(self) -> str:
+        return " and ".join(dict.fromkeys(self._unset))
+
+
 class MapConfig(Model):
     backgrounds: list[Background] = Field(default_factory=list, description="None: the map asks nobody outside")
 
@@ -279,6 +309,8 @@ class Config(Model):
     watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
     map: MapConfig = Field(default_factory=MapConfig)
+    practice: dict[str, PracticeSite] = Field(default_factory=dict, description="The simulators of made-up sites where people "
+                                                                                "can practice, each by its site. None: no page")
     menu: str | None = Field(None, description="A script with a menu of the deployment's sites, for the pages' headers")
     measures: MeasuresConfig = Field(default_factory=MeasuresConfig, description="The targets beside how alarms are handled")
 

@@ -564,6 +564,13 @@ tab only. Conn reads the readings with your own access, so nobody gets an answer
 
 ![A method's answer, on the phone](../assets/screens/phone-method.png){ width="320" }
 
+### Practice, on the phone
+
+Where a made-up site's simulator is in the config, **Practice** (`/m/#/practice`) lets you [take a seat there](../how-to/practice.md),
+answer what goes wrong, and see how it went beside the answer key.
+
+![How a practice went, on the phone](../assets/screens/phone-practice.png){ width="320" }
+
 ### How cases are worked, on the phone
 
 `/m/#/measures`, **How alarms are handled** on the phone, shows [how the last day, week or month went](../explanation/measures.md).

@@ -45,6 +45,7 @@ _STATIC = {
     "charts.js": _JS,
     "charts.css": "text/css",
     "methods.js": _JS,
+    "practice.js": _JS,
     "push.js": _JS,
     "logo.svg": _SVG,
     "favicon.svg": _SVG,
