@@ -184,7 +184,8 @@ def test_a_thing_says_how_much_a_hold_for_work_on_it_stops(phone: TestClient, fa
 def test_the_page_says_what_a_hold_for_work_stops_before_and_after() -> None:
     script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
     const esc = String, main = {}, errors = () => "", knownHere = () => "", values = () => "";
-    const wireKnown = () => {}, putTyped = () => {}, drawNotes = () => {}, drawPapers = () => {}, chartsPlace = () => "", drawCharts = () => {};
+    const wireKnown = () => {}, putTyped = () => {}, drawNotes = () => {}, drawPapers = () => {};
+    const chartsPlace = () => "", drawCharts = () => {};
     const document = {getElementById: () => ({querySelector: () => ({})})}; let turn = 0, given_;
     helmHere = async () => true; const api = async () => given_;
     const v = {id: "s", name: "Lake", viewer: "adam", errors: {}, holds: [], actions: [], commands: [], inside: 214, state: []};
