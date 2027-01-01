@@ -33,7 +33,7 @@ It takes up to 500 MB of memory and publishes no port. Take the variable out to 
 ## The view it starts with
 
 **Readings** shows the readings of one thing in Lattice, a chart for each unit. Type in **Thing** to look for another. Before you type it offers what `trends` in
-[the config](../reference/configuration.md) has, or the things of the project that send numbers. It opens on one in alarm, or else on one that an alarm watches. Sigint gives the last 31 days.
+[the config](../reference/configuration.md) has, or the things of the project that send numbers. It opens on one in alarm, or else on one that an alarm watches and that changed in the last day. Sigint gives the last 31 days.
 
 ## Charts beside the work
 
@@ -41,7 +41,9 @@ A thing's page and an open case's page have up to three charts of the last day, 
 phone under its buttons. A case's are of the first thing it is about.
 
 - A reading in alarm, or past a limit, has a chart to itself, first, with its alarms' limits as dashed lines.
-- The others share a chart for each unit, six at most. What moved lately comes first, then what an alarm watches.
+- One that stopped is drawn for the day before its last reading, and its title says when that was. When that is more than four weeks ago, or not known, a line
+  says so instead.
+- The others share a chart for each unit, six at most. What moved lately comes first, then what an alarm watches. Those that kept one value all day are last.
 - **Open** has the thing in **Readings**.
 
 There are none when Sigint has no number for the thing, or when the image beside Conn is older than this: build it again after you update Conn.
