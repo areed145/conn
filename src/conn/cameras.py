@@ -54,14 +54,20 @@ async def _up(n: Neighbors, space: str, i: str) -> tuple[Spots, set[str]]:
     return spots, tops
 
 
+async def _entity(n: Neighbors, camera: Camera) -> str | None:
+    """The camera's Lattice id, when it has one thing by that reference."""
+    found = (await n.get("lattice", f"/api/ns/{quote(camera.namespace, safe='')}/lookup", ref=camera.entity))["entities"]
+    if len(found) != 1:
+        log.warning("the camera %s can't be placed: Lattice has %d things called %s", camera.name, len(found), camera.entity)
+        return None
+    return str(found[0])
+
+
 async def _shows(n: Neighbors, camera: Camera) -> Spots:
     """What a camera shows: what Lattice says that it sees, or else whatever is where it is."""
     at = f"/api/ns/{quote(camera.namespace, safe='')}"
-    found = (await n.get("lattice", f"{at}/lookup", ref=camera.entity))["entities"]
-    if len(found) != 1:
-        log.warning("the camera %s can't be placed: Lattice has %d things called %s", camera.name, len(found), camera.entity)
+    if (i := await _entity(n, camera)) is None:
         return {}
-    i = found[0]
     near = await n.get("lattice", f"{at}/entities/{quote(i, safe='')}/neighbors", type=camera.sees, direction="out")
     if seen := {r["to_entity"]: 0 for r in near["relations"] if r["from_entity"] == i and r["type"] == camera.sees}:
         return seen
@@ -134,6 +140,36 @@ async def still(
             raise NoPicture(f"{name} keeps no pictures from before", 404)
         url = camera.then.replace("{time}", str(int(datetime.fromisoformat(c["opened"]).timestamp())))
     return await _fetch(camera, url, moment, transport)
+
+
+async def _at_thing(n: Neighbors, thing: str) -> list[Camera]:
+    """The listed cameras that are this thing, of those that say their own page may show them."""
+    if not (cameras := [c for c in n.cfg.cameras if c.page]) or not n.has("lattice"):
+        return []
+    try:
+        async with asyncio.timeout(WAIT):
+            where = await spaces(n, [thing])
+            listed = [c for c in cameras if c.namespace == where.get(thing)]
+            ids = await asyncio.gather(*(_entity(n, c) for c in listed))
+    except TimeoutError as e:
+        raise NeighborError("lattice didn't say in time which camera this is") from e
+    return [c for c, i in zip(listed, ids, strict=True) if i == thing]
+
+
+async def of_thing(n: Neighbors, thing: str) -> dict[str, Any]:
+    """As :func:`listing`, for a camera's own page: no alarm went off, so there is only a picture from now."""
+    found = await _at_thing(n, thing)
+    return {"cameras": [{"name": x.name, "then": False, "live": x.live} for x in found], "at": None, "now": bool(found)}
+
+
+async def still_of_thing(
+    n: Neighbors, thing: str, name: str, transport: httpx.AsyncBaseTransport | None = None
+) -> tuple[bytes, str]:
+    """A camera's picture from now, for its own page."""
+    camera = next((x for x in await _at_thing(n, thing) if x.name == name), None)
+    if camera is None:
+        raise NoPicture("This page shows no such camera", 404)
+    return await _fetch(camera, camera.still, "now", transport)
 
 
 async def _fetch(camera: Camera, url: str, moment: Moment, transport: httpx.AsyncBaseTransport | None) -> tuple[bytes, str]:

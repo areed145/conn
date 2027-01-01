@@ -278,6 +278,7 @@ class Camera(Model):
                              description="Where a recorder has its picture from {time}, in Unix seconds. None: it keeps none")
     token: str | None = Field(None, description="For both, normally ${ENV_VAR}")
     live: str | None = Field(None, description="Where a person sees it live: the camera's own page or app")
+    page: bool = Field(False, description="Whether its own page shows its picture from now too, without any case")
 
     @field_validator("still", "then", "live")
     @classmethod
