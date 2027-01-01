@@ -240,6 +240,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Readings** in Conn's Grafana opens on a thing that sends numbers in the project that is shown, where it opened on a whole site of any project (#305). It asks
+  for a thing's readings once, and not again for each chart. `GET /api/things` takes `project`, and lists its things first.
 - What the lake showed on the first page (#307). A search finds things at a site that has nothing of the kinds in `watch`, where the homes' kinds hid all of a
   field's and an airport's. On a narrow screen every figure over the map shows, and a long list of layers starts folded and scrolls. A view in Conn's Grafana that
   is left open signs in again by itself, as Conn's pages do. An open map hears of changes again after Conn restarts.

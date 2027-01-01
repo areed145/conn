@@ -160,6 +160,41 @@ def test_a_thing_to_type_in_starts_with_no_words(query: str, typed: str | None, 
     assert got.stdout.strip() == f"/api/things?q={asked}"
 
 
+OPENED = """
+  const [file, kept] = JSON.parse(process.argv[1]), asked = [];
+  globalThis.localStorage = {getItem: () => kept};
+  const rows = [{name: "home", own: true}, {name: "field", own: false}];
+  const reading = (tag, unit) => ({tag, unit, label: tag, now: 1});
+  const answer = (url) => url.startsWith("/api/projects") ? rows
+    : url.startsWith("/api/info") ? {trends: [{entity: "lt-1", name: "Freezer"}]}
+    : url.startsWith("/api/trends/things") ? {things: [{readings: [reading("a", "F"), reading("b", "psi")]}]}
+    : url.startsWith("/api/trends") ? {tags: []} : [{id: "w1", name: "W1", namespace: "field"}];
+  globalThis.fetch = async (url) => { asked.push(url); return {ok: true, status: 200, json: async () => answer(url)}; };
+  globalThis.define = async (names, make) => {
+    const data = {DataSourceApi: class {}, DataSourcePlugin: class { constructor(c) { this.c = c; } }};
+    const conn = new (make(data, {getTemplateSrv: () => ({replace: (x) => x})}).plugin.c)();
+    const [first] = await conn.metricFindQuery("things ", {}), range = {from: new Date(), to: new Date()};
+    await conn.metricFindQuery("units " + first.value, {});
+    await Promise.all(["F", "psi"].map((unit) => conn.query({range, targets: [{thing: first.value, unit}]})));
+    console.log(JSON.stringify([first.text, asked]));
+  };
+  require("vm").runInThisContext(require("fs").readFileSync(file, "utf8"));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+@pytest.mark.parametrize(("kept", "first"), [(None, "Freezer"), ('{"project": "field"}', "W1"),
+                                             ('{"project": "gone"}', "Freezer")])  # fmt: skip
+def test_a_view_opens_on_the_project_that_is_shown_and_reads_a_thing_once(kept: str | None, first: str) -> None:
+    """It opened on a whole site of another project, and read all that is in it again for each chart (#305)."""
+    args = json.dumps([str(DEPLOY / "plugins/opsos-conn-datasource/module.js"), kept])
+    got = subprocess.run(["node", "-e", OPENED, args], capture_output=True, text=True, check=True, timeout=30)
+    opened, asked = json.loads(got.stdout)
+    assert opened == first
+    assert ("/api/things?q=&project=field" in asked) is (first == "W1")
+    assert len([x for x in asked if x.startswith("/api/trends/things")]) == 1
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 @pytest.mark.parametrize("signs_in", [True, False])
 def test_a_view_left_open_signs_in_again(signs_in: bool) -> None:

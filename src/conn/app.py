@@ -458,9 +458,10 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await one(site_map.layer(c.neighbors.as_person(who.token), layer_id))
 
     @app.get("/api/things")
-    async def things(who: Looking, q: str) -> Any:
-        """The things in Lattice that fit ``q``, to pick what an alarm watches."""
-        return await asked(alarms.things(c.neighbors.as_person(who.token), q))
+    async def things(who: Looking, q: str, project: Project = None) -> Any:
+        """The things in Lattice that fit ``q``, to pick what an alarm watches or a view charts. Those of ``project`` come first,
+        and without words only those of it that send numbers are listed."""
+        return await asked(alarms.things(await c.asking(who.token, project), q))
 
     @app.get("/api/readings")
     async def readings(who: Looking, entity: str, namespace: str | None = None) -> Any:
