@@ -3,7 +3,7 @@
 A **widget** is a page of another service in a frame, such as one chart of the Grafana you already have. The web page shows widgets after its
 panels, and the phone under **Widgets**. A terminal can't show a page, so `W` there lists them and opens one in a browser.
 
-Conn never reads the page. What is on it, and who may see it, is up to the service it comes from. To show rows that a piece of Ops OS
+Conn never reads the page. What is on it, and who may see it, is up to the service it comes from. For charts of what the pieces know, Conn can have [a Grafana of its own](charts.md), which needs none of steps 2 and 3. To show rows that a piece of Ops OS
 has, [add a panel](add-a-panel.md) instead.
 
 ## 1. Name it in the config

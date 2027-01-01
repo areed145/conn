@@ -1,0 +1,73 @@
+# Draw charts with Grafana
+
+Conn can have a [Grafana](https://grafana.com/oss/grafana/) of its own for views with charts. It is at `/charts/` of Conn's address, under **Charts** in the menu
+of the web page and on the phone. In the terminal `W` opens it in a browser. It is optional, and Conn works the same without it.
+
+## Turn it on
+
+`deploy/grafana` is its image: Grafana, unchanged, with its settings, what it reads from and a first view. Run it on a network that only Conn is on,
+because it lets in whoever reaches it. In Compose, `deploy/docker-compose.charts.yml` adds it to a file that has Conn:
+
+```yaml
+services:
+  conn:
+    environment:
+      CONN_GRAFANA: http://grafana:3000
+    networks: [default, charts]
+  grafana:
+    build: ./grafana          # deploy/grafana of this repo
+    networks: [charts]
+    restart: unless-stopped
+networks:
+  charts: {internal: true}
+```
+
+It takes about 300 MB of memory and publishes no port. Take the variable out to turn the charts off.
+
+## Who sees what
+
+- **There is no second sign-in.** Conn lets in whoever it would let in anyway, to look. Nobody can change a view in the browser.
+- **A view shows a person what Conn would.** It asks Conn's API from the browser, with the person's own sign-in. Grafana holds no key and isn't told who is looking.
+- A browser has to get in by [signing in](sign-in.md), or Conn has to be open to whoever reaches it. A Conn with only a token has nothing to open `/charts/` with.
+
+## The view it starts with
+
+**Readings** shows the readings of one thing in Lattice, a chart for each unit. Type in **Thing** to look for another. Before you type it offers what `trends` in
+[the config](../reference/configuration.md) has, or the first things Lattice gives. Sigint gives the last 31 days.
+
+## Add your own
+
+A view is a dashboard as a JSON file. Mount the folder that has yours at `/etc/grafana/site`; a folder in it is a folder of views. A changed file shows within half a minute.
+
+```yaml
+  grafana:
+    volumes: ["./views:/etc/grafana/site:ro"]
+```
+
+Its queries go to the data source `conn`, of the type `opsos-conn-datasource`, and have one of these:
+
+| In a query | Draws |
+|---|---|
+| `"tags": ["lake/sensor.chest_freezer_temperature"]` | Those readings, as Sigint names them |
+| `"thing": "ha_area=lake/garage"` | What is in a thing, 12 readings at most. Also `"<namespace>|<Lattice id>"`, and with `"unit": "°F"` only the readings in that unit |
+
+A variable's query is `things <words>`, `things $__searchFilter` for one to type in, or `units <thing>`.
+
+A chart worked out in Grafana is only a picture. When an alarm or a case needs the number, work it out in Sigint or with a method in Seer. Alerts are off in
+this Grafana for the same reason.
+
+!!! warning "Another data source"
+
+    You can add one, such as a historian, under `/etc/grafana/provisioning/datasources`. Whoever Conn lets in can then ask it for anything it has, whatever they
+    may see in Conn.
+
+## Show one chart on Conn's first page
+
+Name it as a [widget](show-a-widget.md), by its path:
+
+```yaml
+widgets:
+  - title: Garage
+    url: "/charts/d-solo/readings/x?panelId=1&var-thing=%7Cha_area%3Dlake/garage&var-unit=%C2%B0F&theme={theme}"
+    link: /charts/d/readings
+```

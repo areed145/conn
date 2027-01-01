@@ -43,7 +43,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `N` | Another [project](#projects), or all of them, where the pieces work several |
 | `0` | Go to another piece |
 | `M` | [The map](#the-map), on the place of the highlighted row |
-| `W` | [Widgets](../how-to/show-a-widget.md): a page of another service, in a browser. Only where the config has some |
+| `W` | [Charts](../how-to/charts.md) and [widgets](../how-to/show-a-widget.md), in a browser. Only where the config has them |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
 | `a`, `x`, `m` | On a case to triage: accept it, decline it as a false alarm, or merge it into another |
 | `o` | On an open case: hand off its step, whoever has it. To `queue:NAME` or `agent:NAME` it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person |

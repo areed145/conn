@@ -228,6 +228,19 @@ class Background(Model):
         return self
 
 
+class GrafanaConfig(Model):
+    """Conn's own Grafana, which draws its charts (``deploy/grafana``)."""
+
+    url: str = Field(examples=["http://grafana:3000"], description="Where Conn reaches it. Nobody else should be able to")
+
+    @field_validator("url")
+    @classmethod
+    def _address(cls, v: str) -> str:
+        if not re.fullmatch(r"https?://[^/\s]+/?", v):
+            raise ValueError(f"{v!r} must be http:// or https://, a host and a port, with no path")
+        return v
+
+
 class Widget(Model):
     """A page of another service, which Conn shows in a frame and never reads."""
 
@@ -241,8 +254,8 @@ class Widget(Model):
     @field_validator("url", "link")
     @classmethod
     def _address(cls, v: str | None) -> str | None:
-        if v is not None and not re.match(r"https?://[^/\s]", v):
-            raise ValueError(f"{v!r} must be an address that starts with http:// or https://")
+        if v is not None and not re.match(r"https?://[^/\s]|/charts/", v):
+            raise ValueError(f"{v!r} must be an address that starts with http://, https:// or, for Conn's own charts, /charts/")
         return v
 
 
@@ -260,6 +273,7 @@ class Config(Model):
     hierarchies: list[str] = Field(default_factory=list, description="Lattice's that say where things are; none: every one")
     trends: list[TrendReading] = Field(default_factory=list, max_length=24,
                                        description="What Trends starts with, for whoever has arranged nothing there")
+    grafana: GrafanaConfig | None = Field(None, description="Conn's own Grafana, shown at /charts/. None: no charts")
     widgets: list[Widget] = Field(default_factory=list, max_length=24,
                                   description="Pages of other services, such as charts, shown in frames after the panels")
     watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
@@ -277,7 +291,7 @@ class Config(Model):
 
 
 ENV = {"CONN_SITE": ("site",), "CONN_TOKEN": ("http", "token"), "CONN_PORT": ("http", "port"), "CONN_VIEWER": ("viewer",),
-       "CONN_MENU": ("menu",), "CONN_CONSOLE_SIGN_IN": ("http", "console_sign_in")}
+       "CONN_MENU": ("menu",), "CONN_GRAFANA": ("grafana", "url"), "CONN_CONSOLE_SIGN_IN": ("http", "console_sign_in")}
 
 
 def load_config(path: str | Path | None = None, **overrides: Any) -> Config:
@@ -296,6 +310,9 @@ def load_config(path: str | Path | None = None, **overrides: Any) -> Config:
         if var in os.environ:
             if keys == ("http", "token") and not os.environ[var]:
                 continue  # empty is the same as unset: it must not turn off the token the file asks for
+            if keys == ("grafana", "url") and not os.environ[var]:
+                raw.pop("grafana", None)  # empty turns the charts off
+                continue
             node = raw
             for k in keys[:-1]:
                 node = node.setdefault(k, {})

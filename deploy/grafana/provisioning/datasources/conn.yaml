@@ -1,0 +1,3 @@
+apiVersion: 1
+datasources:
+  - {name: Conn, uid: conn, type: opsos-conn-datasource, access: proxy, isDefault: true, editable: false}

@@ -159,7 +159,7 @@ class Door:
 FOR_EXERCISES = {("POST", "/api/act"), ("GET", "/api/visits")}
 
 
-async def _viewer(request: Request) -> Viewer:
+async def viewer_of(request: Request) -> Viewer:
     door: Door = request.app.state.door
     who = await door.who(request)
     if who.made_up and (request.method, getattr(request.scope.get("route"), "path", None)) not in FOR_EXERCISES:
@@ -167,7 +167,7 @@ async def _viewer(request: Request) -> Viewer:
     return who
 
 
-Looking = Annotated[Viewer, Depends(_viewer)]
+Looking = Annotated[Viewer, Depends(viewer_of)]
 
 
 def kept(cookies: Mapping[str, str]) -> str:

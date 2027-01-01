@@ -1,0 +1,15 @@
+# Conn's charts (docs/how-to/charts.md), added to a Compose file that has Conn as `conn`:
+#   docker compose -f docker-compose.lake.yml -f docker-compose.charts.yml --env-file lake.env up -d
+services:
+  conn:
+    environment:
+      CONN_GRAFANA: http://grafana:3000
+    networks: [default, charts]
+  # Only Conn reaches it, and it reaches nothing. It keeps nothing either.
+  grafana:
+    build: ./grafana
+    networks: [charts]
+    mem_limit: 768m
+    restart: unless-stopped
+networks:
+  charts: {internal: true}   # Conn and its Grafana, and nobody else

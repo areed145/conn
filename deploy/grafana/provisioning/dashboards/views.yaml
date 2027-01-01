@@ -1,0 +1,5 @@
+apiVersion: 1
+providers:
+  - {name: conn, type: file, allowUiUpdates: false, options: {path: /etc/grafana/views}}
+  # the site's own, each folder in it a folder of views; nothing is mounted there at first
+  - {name: site, type: file, allowUiUpdates: false, updateIntervalSeconds: 30, options: {path: /etc/grafana/site, foldersFromFilesStructure: true}}
