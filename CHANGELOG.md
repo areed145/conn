@@ -235,6 +235,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A change to what the charts read from reaches browsers once the image in `deploy/grafana` is built again (#302). They kept the old file for up to four hours.
 - The view **Readings** opens on the first thing. It was empty until somebody typed in **Thing** (#299).
 - **I'm working on it** says what it stops before the tap (#275): the thing and everything in it, how many that are, and that alarms go on, and
   that it isn't for remembering something. The hold says the same on the thing's page, and its button that it lifts the hold.
