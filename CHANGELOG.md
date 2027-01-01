@@ -10,6 +10,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A still from the nearest camera on a case's page (areed145/relay#746): one from when the alarm went off, where a recorder has it, and one from now when a person asks. A tap goes to
   the live video. `cameras` in the config lists those that may show, and Lattice says which is nearest. Conn keeps no picture. `GET /api/case/{id}/cameras` and
   `GET /api/case/{id}/cameras/{name}/{then|now}` are new. Without any camera listed nothing changes.
+- Practice (#319, areed145/relay#745), `#/practice` on the phone: take a seat at a made-up site, with an upset of your choice or a surprise, and answer it as on any day. Your own
+  phone is paged for it, marked as an exercise. At the end you see what you did beside the answer key, and can start the same one again. `practice` in the config names the
+  sites' simulators; without it nothing changes. `GET` and `POST /api/practice`, `POST /api/practice/{site}/hand` and `/leave` are new, and so is the action `end_on_call`.
 - Charts beside the work (#315): a thing's page and an open case's have up to three charts of the last day from Conn's own Grafana, for any project and with
   nothing to set up. A reading in alarm has one to itself, with its limits. Build the image in `deploy/grafana` again: until then there are none.
 - Conn's terminal console shows a project's label too, in the line and the list of the project picker (areed145/relay#798).
@@ -248,6 +251,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Charts opens on a thing with something to draw (#317): one in alarm, or else one that an alarm watches, and not on the shortest name. `GET /api/things`
+  without words has what an alarm watches first.
 - **Places** shows every site's (#313). A namespace with nothing in the config's `hierarchies` shows its own, where the homes' names left the others empty. What a
   hold for work on a thing stops is counted so too. On a phone a long project name gives way to the menu beside it.
 - **Readings** in Conn's Grafana opens on a thing that sends numbers in the project that is shown, where it opened on the shortest name in any project (#305). It asks

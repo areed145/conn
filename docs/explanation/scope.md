@@ -33,4 +33,5 @@ How a person arranged the screen is part of the screen. Conn's server still does
 | Keeping history | Relay's streams, and each piece's own store |
 | Keeping pictures, and live video | The recorder or the camera's own app. Conn passes on [a still](../how-to/show-a-camera.md) when somebody looks at a case |
 | Drawing charts | A [Grafana](../how-to/charts.md) that Conn starts beside it. Its views are files of the site |
+| What goes wrong in a [practice](../how-to/practice.md), its answer key and its score | The made-up site's simulator |
 | Sign-in and who someone is | The sign-in provider, such as Pocket ID (see [Sign-in](../how-to/sign-in.md)) |

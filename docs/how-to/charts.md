@@ -33,7 +33,7 @@ It takes up to 500 MB of memory and publishes no port. Take the variable out to 
 ## The view it starts with
 
 **Readings** shows the readings of one thing in Lattice, a chart for each unit. Type in **Thing** to look for another. Before you type it offers what `trends` in
-[the config](../reference/configuration.md) has, or the first things Lattice gives. Sigint gives the last 31 days.
+[the config](../reference/configuration.md) has, or the things of the project that send numbers. It opens on one in alarm, or else on one that an alarm watches. Sigint gives the last 31 days.
 
 ## Charts beside the work
 
