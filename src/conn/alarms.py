@@ -26,25 +26,27 @@ PATIENCE = 60.0  # seconds: noisy readings take Sigint a while to try, and a sav
 
 async def things(n: Neighbors, q: str) -> list[dict[str, Any]]:
     """The things in Lattice that fit ``q``, in every namespace this Conn may read, those with it in their name first. Asked about
-    one project, its own come before the others'. Without words they are what there is to chart in it: see :func:`_sending`."""
+    one project, its own come before the others'. Without words they are what there is to chart in it, and what an alarm watches
+    is first: see :func:`_sending` and :func:`_watched`."""
     spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
     here = {s for s in spaces if n.only is None or n.only.has_space(s)}
     words = q.lower().split()
     if not words and here:
         spaces = [s for s in spaces if s in here]
     most = FOUND * 5 if words else EVERY
-    pages, sending = await asyncio.gather(
+    pages, sending, watched = await asyncio.gather(
         asyncio.gather(*(n.get("lattice", f"/api/ns/{quote(s, safe='')}/entities", q=q, limit=most) for s in spaces)),
         _nothing() if words else _sending(n),
+        _nothing() if words else _watched(n),
     )
     rows = [
         {"id": e["id"], "name": e.get("name") or e["id"], "kind": e.get("kind"), "namespace": space}
         for space, page in zip(spaces, pages, strict=True)
         for e in page.get("entities") or []
     ]
-    rows = [r for r in rows if r["id"] in sending] or rows
+    rows = [r for r in rows if r["id"] in sending or r["id"] in watched] or rows
     rows.sort(key=lambda r: (r["namespace"] not in here, not all(w in str(r["name"]).lower() for w in words),
-                             len(str(r["name"])), str(r["name"])))  # fmt: skip
+                             r["id"] not in watched, len(str(r["name"])), str(r["name"])))  # fmt: skip
     if not n.cfg.watch:
         return rows[:FOUND]
     fits = {r["namespace"] for r in rows if r["kind"] in n.cfg.watch}
@@ -67,6 +69,16 @@ async def _sending(n: Neighbors) -> set[str]:
     except NeighborError:
         return set()
     return {e["entity"] for e in state if any(_number(v.get("value")) for v in (e.get("components") or {}).values())}
+
+
+async def _watched(n: Neighbors) -> set[str]:
+    """What an alarm watches, from Sigint: somebody thought it worth looking at. Empty when Sigint can't say."""
+    if not n.has("sigint"):
+        return set()
+    try:
+        return {a["entity"] for a in await n.get("sigint", "/ops/assets") if a.get("entity") and a.get("monitors")}
+    except NeighborError:
+        return set()
 
 
 def _number(value: Any) -> bool:

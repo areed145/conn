@@ -47,6 +47,23 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
     if (!(got.readings || []).length && got.note) throw new Error(got.note);
     return got.readings || [];
   }
+  // A view opens on the first thing: one in alarm, or else the first that has a number to draw. Things that send nothing to the
+  // historian are last. Sigint reads them all at once, and the one that opens isn't read again.
+  const LOOK = 12;
+  async function worthFirst(found) {
+    const look = found.slice(0, LOOK), space = (look[0] || {}).namespace, same = look.filter((t) => t.namespace === space);
+    if (same.length < 2) return found;
+    const p = new URLSearchParams(same.map((t) => ["entity", t.id]));
+    if (space) p.set("namespace", space);
+    const got = (await ask("/api/trends/things", p).catch(() => ({}))).things || [];
+    if (got.length !== same.length) return found;
+    const rank = new Map(same.map((t, i) => {
+      const has = (got[i].readings || []).filter((r) => typeof r.now === "number");
+      if (has.length) kept.set(t.namespace + "|" + t.id, {at: Date.now(), got: Promise.resolve(got[i].readings)});
+      return [t, !has.length ? 2 : has.some((r) => r.stands === "alert" || r.stands === "past") ? 0 : 1];
+    }));
+    return same.sort((a, b) => rank.get(a) - rank.get(b)).concat(found.filter((t) => !rank.has(t)));
+  }
   // The project that is shown in Conn, as its pages keep it in this browser (static/projects.js), or else this node's own.
   async function project() {
     const rows = await ask("/api/projects", "").catch(() => []), own = rows.find((p) => p.own);
@@ -103,7 +120,8 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
         const picked = words || !here.own ? [] : ((await ask("/api/info", "")).trends || []).filter((t) => t.entity)
           .map((t) => ({text: t.name, value: (t.namespace || "") + "|" + t.entity}));
         const found = picked.length ? [] : await ask("/api/things", new URLSearchParams(here.name ? {q: words, project: here.name} : {q: words}));
-        return picked.concat(found.map((t) => ({text: t.name, value: t.namespace + "|" + t.id})));
+        const rows = words ? found : await worthFirst(found);
+        return picked.concat(rows.map((t) => ({text: t.name, value: t.namespace + "|" + t.id})));
       }
       throw new Error("a variable asks for things or units, not " + word);
     }
