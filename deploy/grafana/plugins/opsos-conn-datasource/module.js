@@ -111,7 +111,9 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
       const word = asked.split(" ")[0], rest = asked.slice(word.length).trim();
       if (word === "units") {
         if (!rest) return [];
-        const units = new Set((await readings(rest)).filter((r) => typeof r.now !== "string").map((r) => r.unit || NO_UNIT));
+        const all = (await readings(rest)).filter((r) => typeof r.now !== "string"), from = o && o.range ? o.range.from.valueOf() : 0;
+        const drawn = all.filter((r) => r.at && Date.parse(r.at) >= from);  // the others would be empty charts
+        const units = new Set((drawn.length ? drawn : all).map((r) => r.unit || NO_UNIT));
         return [...units].map((u) => ({text: u, value: u}));
       }
       if (word === "things") {
