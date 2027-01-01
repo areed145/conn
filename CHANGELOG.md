@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Widgets (areed145/relay#757): pages of other services, such as one chart of a Grafana, in frames on the web page and on the phone (`#/widgets`). `widgets` in the
+  config names them, and `GET /api/info` has them. In the terminal `W` opens one in a browser. Without any nothing changes.
 - One menu at the right of the header of the web page and the phone page (#294), with the map, how alarms are handled, the settings, Conn's docs and code, the
   theme, who is signed in with **Sign out**, whether the page is live, and the commit that runs. It replaces the separate buttons and the links above the web
   page's panels. `docker build --build-arg COMMIT=...` names the commit, and `GET /healthz` then has it.

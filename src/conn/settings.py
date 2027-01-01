@@ -228,6 +228,24 @@ class Background(Model):
         return self
 
 
+class Widget(Model):
+    """A page of another service, which Conn shows in a frame and never reads."""
+
+    title: str = Field(min_length=1)
+    url: str = Field(
+        examples=["https://charts.example.net/d-solo/climate/?panelId=2&theme={theme}"],
+        description="The page for the frame. {theme} in it becomes light or dark, as Conn is",
+    )
+    link: str | None = Field(None, description="Where its link goes, when that isn't the page in the frame")
+
+    @field_validator("url", "link")
+    @classmethod
+    def _address(cls, v: str | None) -> str | None:
+        if v is not None and not re.match(r"https?://[^/\s]", v):
+            raise ValueError(f"{v!r} must be an address that starts with http:// or https://")
+        return v
+
+
 class MapConfig(Model):
     backgrounds: list[Background] = Field(default_factory=list, description="None: the map asks nobody outside")
 
@@ -242,6 +260,8 @@ class Config(Model):
     hierarchies: list[str] = Field(default_factory=list, description="Lattice's that say where things are; none: every one")
     trends: list[TrendReading] = Field(default_factory=list, max_length=24,
                                        description="What Trends starts with, for whoever has arranged nothing there")
+    widgets: list[Widget] = Field(default_factory=list, max_length=24,
+                                  description="Pages of other services, such as charts, shown in frames after the panels")
     watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
     map: MapConfig = Field(default_factory=MapConfig)

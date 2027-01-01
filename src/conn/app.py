@@ -192,7 +192,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def info(who: Looking) -> dict[str, Any]:
         return {"version": __version__, "site": cfg.site, "viewer": who.name or cfg.viewer,
                 "person": who.name, "neighbors": c.neighbors.names(), "panels": [p.name for p in c.panels],
-                "actions": sorted(ACTIONS), "live": c.live.enabled, "trends": [t.model_dump() for t in cfg.trends]}
+                "actions": sorted(ACTIONS), "live": c.live.enabled, "trends": [t.model_dump() for t in cfg.trends],
+                "widgets": [w.model_dump() for w in cfg.widgets]}
 
     @app.get("/api/live")
     async def live(who: Looking, request: Request) -> StreamingResponse:
