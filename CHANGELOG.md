@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A project goes by what people call it (#309): the web page, the map, the phone's page and the settings show its `label` in Lattice. `GET /api/projects` has it, and
+  the namespace stays what Conn asks and keeps.
 - The map is the first page on the web (areed145/relay#731), laid out as Tower in Fuzer. The main figures are over it, and a tap on one leaves only those cases.
   **Needs you** beside it has the viewer's own work first, commands that wait for a yes, and the place that is chosen. Cases that lie together are one spot with
   their number, late ones have a clock, people who said they are out are on it, and a new case is ringed. Both panels fold, and the browser keeps that.

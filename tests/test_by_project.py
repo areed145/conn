@@ -39,6 +39,7 @@ class Pieces(Fake):
     def __init__(self) -> None:
         super().__init__()
         self.knows = {"dispatch"}
+        self.labels: dict[str, str] = {}
         self.asked: list[tuple[str, str, str | None]] = []
         self.cases = [CASE | {"site": "home"}, *WELLS]
         self.alerts = [ALERT, ALERT | {"id": "m2", "data": {"summary": "Well 1 is down", "site": "northfield", "alert_id": "a2"}}]
@@ -50,7 +51,8 @@ class Pieces(Fake):
         if path in ("/api/projects", "/ops/projects") and host in self.knows and host not in self.down:
             return httpx.Response(200, json=[HOME, FIELD])
         if host == "lattice" and path == "/api":
-            return httpx.Response(200, json={"namespaces": [{"name": n} for n in ("home", "field", "spare")]})
+            spaces = [{"name": n, "label": self.labels.get(n)} for n in ("home", "field", "spare")]
+            return httpx.Response(200, json={"namespaces": spaces})
         if host == "lattice" and path.endswith("/hierarchies/-/tree"):
             space = path.split("/")[3]
             return httpx.Response(200, json={"roots": [{"id": f"lt-{space}", "name": space, "kind": "site"}]})
@@ -147,6 +149,20 @@ def test_things_of_the_project_come_first(two: Conn, pieces: Pieces, monkeypatch
     assert ids(q="", project="field") == ["f0", "f1", "f2"], "without Relay's word it is every thing of the project"
 
 
+def test_a_project_has_the_label_lattice_gives_it(two: Conn, pieces: Pieces, monkeypatch: Any) -> None:
+    http = TestClient(create_app(two.cfg, two))
+    monkeypatch.setattr("conn.by_project.FRESH", 0.0)
+
+    def labels() -> list[str]:
+        return [r["label"] for r in http.get("/api/projects").json()]
+
+    assert labels() == ["home", "field"], "this Lattice says none"
+    pieces.labels = {"field": "Northfield"}
+    assert labels() == ["home", "Northfield"]
+    pieces.down = {"lattice"}
+    assert labels() == ["home", "Northfield"], "it keeps those it had"
+
+
 def test_older_pieces_are_sorted_by_site_and_a_row_without_one_stays(two: Conn, pieces: Pieces, monkeypatch: Any) -> None:
     http = TestClient(create_app(two.cfg, two))
     rows = [COMMAND, COMMAND | {"id": "cmd_2", "site": "northfield"}]
@@ -239,6 +255,17 @@ def test_the_pages_say_what_is_open_in_another_real_project() -> None:
     _, html = page('await projectsFirst(); projects.here = "field"; drawProjects(); return [0, spot.innerHTML];')
     assert "home: 1 case or alert is open" in html
     assert page(line, rows=[HOME]) == [True, ""]
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_the_pages_call_a_project_by_its_label_and_ask_by_its_name() -> None:
+    rows = [HOME | {"label": "Home"}, FIELD | {"label": "North & Co"}]
+    start = 'pickProjects(() => {}); await projectsFirst(); changeProject("field");'
+    asks, line = page(f'{start} return [ofProject("/api/map"), spot.innerHTML];', rows=rows)
+    assert asks == "/api/map?project=field" and "<b>North & Co</b><i>exercise</i>" in line and "Home: 1 case" in line
+    assert '<option value="field" selected>North & Co · exercise · 2 open</option>' in line
+    html = page("await projectsFirst(); await settingsView(); return main.innerHTML;", rows=rows)
+    assert "<b>North & Co</b>" in html and 'data-choose="field"' in html
 
 
 @pytest.mark.skipif(NODE is None, reason="needs node")

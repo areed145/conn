@@ -19,8 +19,8 @@ def build_server(conn: Any) -> Any:
 
     @mcp.tool
     async def list_projects() -> list[dict[str, Any]]:
-        """The projects that the pieces work, this node's own first: name, sites, whether it is an exercise (not real), and how
-        many cases are open there."""
+        """The projects that the pieces work, this node's own first: name, label (what people call it), sites,
+        whether it is an exercise (not real), and how many cases are open there."""
         result: list[dict[str, Any]] = await conn.projects.listed(conn.neighbors)
         return result
 
