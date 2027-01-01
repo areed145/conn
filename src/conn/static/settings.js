@@ -8,7 +8,7 @@ async function settingsView() {
     ? `<p class="meta">What all of Conn shows in this browser: here, on the web page, on the map and in the terminal. It stays until you pick another.</p>
       <div class="card choices" role="radiogroup" aria-labelledby="project-title">${projects.rows.map(p => row(p.name, says(p), p.exercise)).join("")}${row(EVERY, "every project together")}</div>
       <p class="note">Whichever you pick, the top of the page says when something is open in another project that is real.</p>`
-    : `<p class="note">${projects.rows.length ? `This Conn works one project, ${esc(projects.rows[0].name)}.` : "There is one project here, so there is nothing to pick."}</p>`) +
+    : `<p class="note">${projects.rows.length ? `This Conn works one project, ${esc(projectName(projects.rows[0].name))}.` : "There is one project here, so there is nothing to pick."}</p>`) +
     `<h2>Pages</h2><nav class="card pieces go"><a href="#/reach"><span>How to reach me</span><span class="label">›</span></a></nav>`;
   const me = document.getElementById("me");
   if (!me.hidden) main.innerHTML += `<p class="note">Signed in as <b>${esc(document.getElementById("me-name").textContent)}</b></p>`;

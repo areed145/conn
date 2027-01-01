@@ -9,6 +9,7 @@ a row that says no site stays in all of them, so that nothing is ever in none.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from time import monotonic
@@ -81,16 +82,29 @@ class Projects:
 
     def __init__(self) -> None:
         self._last: dict[str, list[Row]] = {}
+        self._labels: dict[str, str] = {}
         self._at = -FRESH
 
     async def listed(self, n: Neighbors) -> list[Row]:
-        """The node's own first: ``name``, ``sites``, ``exercise``, ``own``, and how many are ``open`` and ``urgent``. Empty when
-        no piece here can say."""
+        """The node's own first: ``name``, ``label``, ``sites``, ``exercise``, ``own``, and how many are ``open`` and ``urgent``.
+        ``label`` is what people call it, as Lattice has it. Empty when no piece here can say."""
         if monotonic() - self._at >= FRESH:
-            await asyncio.gather(*(self._ask(n, piece) for piece in SAYS if n.has(piece)))
+            await asyncio.gather(self._name(n), *(self._ask(n, piece) for piece in SAYS if n.has(piece)))
             self._at = monotonic()
         said = {p: self._last[p] for p in SAYS if p in self._last}
-        return joined([*said.values()], [said[p] for p in COUNTS if p in said], n.cfg.site)
+        rows = joined([*said.values()], [said[p] for p in COUNTS if p in said], n.cfg.site)
+        return [{"name": r["name"], "label": self._labels.get(r["name"], r["name"]), **r} for r in rows]
+
+    async def _name(self, n: Neighbors) -> None:
+        """What Lattice calls each project. Until it has answered, and when it can't, they go by their names."""
+        from .neighbors import NeighborError
+
+        if not n.has("lattice"):
+            return
+        with contextlib.suppress(NeighborError, TimeoutError):
+            async with asyncio.timeout(WAIT):
+                spaces = (await n.get("lattice", "/api")).get("namespaces") or []
+            self._labels = {s["name"]: str(s.get("label") or s["name"]) for s in spaces}
 
     async def _ask(self, n: Neighbors, piece: str) -> None:
         from .neighbors import NeighborError

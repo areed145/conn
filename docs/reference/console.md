@@ -91,7 +91,8 @@ shows the project its own site is in. A console that is already open in another 
 - The web page, the map and the phone's page have the project's name at the top of every page, which opens the list. An exercise's name is
   marked, so nobody takes it for home. Picking another on a page about one thing, such as a case, goes to the first page.
 
-Conn asks each piece which projects it has (`GET /api/projects`, Sigint's `GET /ops/projects`) and keeps no list of its own.
+Conn asks each piece which projects it has (`GET /api/projects`, Sigint's `GET /ops/projects`) and keeps no list of its own. The web page, the map and the phone's page call each one by its `label` in Lattice, such as *Ocant* for the
+namespace `offshore`, and by the namespace where it has none. The terminal console shows the namespace.
 
 ## Where things are
 
