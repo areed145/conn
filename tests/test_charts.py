@@ -346,3 +346,25 @@ def test_a_sensor_that_stopped_has_its_last_readings_or_a_line_that_says_so() ->
     charts, lines = json.loads(got.stdout)
     assert charts == [["stopped"], ["moves"], ["flat"]]
     assert lines == ["Gone: last heard 2026-10-01", "Blank: no reading to draw, and in alarm since 2026-12-22"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_unit_with_nothing_in_the_period_has_no_chart() -> None:
+    """A thermostat had two empty charts of four (#324)."""
+    script = """
+      let rows = [{unit: "F", now: 70, at: "2027-01-01T11:00:00Z"}, {unit: "min", now: 15, at: "2026-12-20T00:00:00Z"},
+                  {now: null, at: null}];
+      globalThis.fetch = async (url) => ({ok: true, status: 200, json: async () => ({things: [{readings: rows}]})});
+      globalThis.define = async (names, make) => {
+        const data = {DataSourceApi: class {}, DataSourcePlugin: class { constructor(c) { this.c = c; } }};
+        const conn = new (make(data, {getTemplateSrv: () => ({replace: (x) => x})}).plugin.c)();
+        const units = async (thing, from) =>
+          (await conn.metricFindQuery("units " + thing, {range: {from: new Date(from)}})).map((u) => u.text);
+        const got = [await units("a|1", "2026-12-31T12:00:00Z"), await units("a|1", "2026-12-10T00:00:00Z")];
+        rows = rows.slice(1);
+        console.log(JSON.stringify([...got, await units("a|2", "2026-12-31T12:00:00Z")]));
+      };
+    """
+    plugin = (DEPLOY / "plugins/opsos-conn-datasource/module.js").read_text()
+    got = subprocess.run(["node", "-e", script + plugin], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(got.stdout) == [["F"], ["F", "min"], ["min", "no unit"]], "all of them, when none has anything"

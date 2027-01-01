@@ -251,6 +251,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Readings** leaves out the chart of a unit with nothing in the period that is shown (#324). Build the image in `deploy/grafana` again.
 - A sensor in alarm because it stopped has a chart of its last readings on its thing's page, or a line that says when it was last heard (#322). Readings that
   changed in the last day are drawn before flat lines, and Charts opens on one, where Sigint says which did (areed145/sigint#212). Build the image in
   `deploy/grafana` again.
