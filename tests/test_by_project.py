@@ -189,6 +189,7 @@ def test_a_piece_that_is_away_keeps_the_projects_it_had(two: Conn, pieces: Piece
 
 
 async def test_the_console_opens_on_the_nodes_own_and_n_picks_another(two: Conn, pieces: Pieces) -> None:
+    pieces.labels = {"field": "Onshore"}
     two.cfg.panels = ["triage", "cases", "alerts", "health"]
     app_ = create_app(two.cfg, Conn(two.cfg, two.neighbors))
     app = ConnConsole(Server("http://conn", None, None, httpx.ASGITransport(app=app_)), splash=False, tab="cases")
@@ -208,7 +209,7 @@ async def test_the_console_opens_on_the_nodes_own_and_n_picks_another(two: Conn,
         assert "home ▾" in line() and "●" not in line()
         await pilot.press("N", "down", "enter")
         await until(2)
-        assert "field ▾" in line() and "● home: 1 case or alert is open" in line()
+        assert "Onshore ▾" in line() and "● home: 1 case or alert is open" in line()
         pieces.knows = set()  # Dispatch is being updated: what was picked stays
         two_said = app.projects
         await app._read_projects()
