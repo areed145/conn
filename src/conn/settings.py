@@ -6,6 +6,7 @@ neighbor's API, including Relay's.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from pathlib import Path
@@ -13,6 +14,8 @@ from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ModelWrapValidatorHandler, PrivateAttr, field_validator, model_validator
+
+log = logging.getLogger("conn.settings")
 
 _TOKEN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -259,6 +262,42 @@ class Widget(Model):
         return v
 
 
+IMAGE = ("image/jpeg", "image/png", "image/webp")  # what a camera may answer with
+
+
+class Camera(Model):
+    """A camera whose stills a case may show, when it is the nearest to what the case is about. None shows unless it is here."""
+
+    name: str = Field(min_length=1, max_length=80, pattern=r"^[^/]+$", examples=["Driveway"])
+    entity: str = Field(examples=["ha_entity=lake/camera.driveway"], description="The camera in Lattice, a reference or id")
+    namespace: str = Field(examples=["home"], description="The Lattice namespace it is in. Only cases there show it")
+    sees: str = Field("sees", description="The relation in Lattice from a camera to what is in its picture")
+    still: str = Field(examples=["http://homeassistant.local:8123/api/camera_proxy/camera.driveway"],
+                       description="Where its picture from now is")
+    then: str | None = Field(None, examples=["http://frigate.local:5000/api/driveway/recordings/{time}/snapshot.jpg"],
+                             description="Where a recorder has its picture from {time}, in Unix seconds. None: it keeps none")
+    token: str | None = Field(None, description="For both, normally ${ENV_VAR}")
+    live: str | None = Field(None, description="Where a person sees it live: the camera's own page or app")
+
+    @field_validator("still", "then", "live")
+    @classmethod
+    def _address(cls, v: str | None) -> str | None:
+        if v is not None and not re.match(r"https?://[^/\s]", v):
+            raise ValueError("a camera's addresses must start with http:// or https://")
+        return v
+
+    @field_validator("token")
+    @classmethod
+    def _env(cls, v: str | None) -> str | None:
+        return env(v)
+
+    @model_validator(mode="after")
+    def _when(self) -> Camera:
+        if self.then is not None and "{time}" not in self.then:
+            raise ValueError("a camera's then needs {time} in it, or it would show another moment as that one")
+        return self
+
+
 class MapConfig(Model):
     backgrounds: list[Background] = Field(default_factory=list, description="None: the map asks nobody outside")
 
@@ -276,11 +315,34 @@ class Config(Model):
     grafana: GrafanaConfig | None = Field(None, description="Conn's own Grafana, shown at /charts/. None: no charts")
     widgets: list[Widget] = Field(default_factory=list, max_length=24,
                                   description="Pages of other services, such as charts, shown in frames after the panels")
+    cameras: list[Camera] = Field(default_factory=list, max_length=100,
+                                  description="Those whose stills a case may show. None: no case shows a picture")
     watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
     map: MapConfig = Field(default_factory=MapConfig)
     menu: str | None = Field(None, description="A script with a menu of the deployment's sites, for the pages' headers")
     measures: MeasuresConfig = Field(default_factory=MeasuresConfig, description="The targets beside how alarms are handled")
+
+    @field_validator("cameras", mode="before")
+    @classmethod
+    def _addresses(cls, v: Any) -> Any:
+        """``${NAME}`` is read from the environment here too. A camera with one that isn't set is left out: a picture on a case
+        is no reason for Conn not to start."""
+        kept = []
+        for c in v if isinstance(v, list) else []:
+            at = {k: x for k in ("still", "then", "live") if isinstance(c, dict) and isinstance(x := c.get(k), str)}
+            if unset := {name for x in at.values() for name in _REF.findall(x) if not os.environ.get(name)}:
+                log.warning("the camera %s is left out: %s is not set", c.get("name"), ", ".join(sorted(unset)))
+                continue
+            kept.append(c | {k: _REF.sub(lambda m: os.environ[m[1]], x) for k, x in at.items()} if at else c)
+        return kept if isinstance(v, list) else v
+
+    @field_validator("cameras")
+    @classmethod
+    def _one_each(cls, v: list[Camera]) -> list[Camera]:
+        if len({c.name for c in v}) != len(v):
+            raise ValueError("two cameras have the same name")
+        return v
 
     @field_validator("site")
     @classmethod

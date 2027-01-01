@@ -31,6 +31,7 @@ from . import (
     alarm_saving,
     alarms,
     aside,
+    cameras,
     document_limits,
     documents,
     methods,
@@ -311,6 +312,27 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One case from Dispatch, with its chain of messages on Relay and the live values of its entities."""
         me = who.name or viewer or cfg.viewer
         return await one(views.case(c.neighbors.as_person(who.token), case_id, me)) | {"viewer": me}
+
+    def may_look(who: Viewer) -> None:
+        if cfg.sign_in and who.name is None:
+            raise HTTPException(403, "the shared token can't see a camera once sign-in is on: sign in to look")
+
+    @app.get("/api/case/{case_id}/cameras")
+    async def case_cameras(who: Looking, case_id: str) -> dict[str, Any]:
+        """The cameras nearest to what a case is about, of those the config lists. Apart from the case, which waits for none."""
+        may_look(who)
+        return await one(cameras.listing(c.neighbors.as_person(who.token), case_id))
+
+    @app.get("/api/case/{case_id}/cameras/{name}/{moment}")
+    async def case_still(who: Looking, case_id: str, name: str, moment: cameras.Moment) -> Response:
+        """A still from one of them, from ``then``, when the alarm went off, or ``now``. Nobody on the way may keep it."""
+        may_look(who)
+        try:
+            picture, kind = await asked(cameras.still(c.neighbors.as_person(who.token), case_id, name, moment, transport))
+        except cameras.NoPicture as e:
+            raise HTTPException(e.status, str(e)) from e
+        headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+        return Response(picture, media_type=kind, headers=headers)
 
     @app.get("/api/thing/{target}")
     async def thing(who: Looking, target: str) -> dict[str, Any]:

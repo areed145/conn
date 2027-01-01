@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A still from the nearest camera on a case's page (areed145/relay#746): one from when the alarm went off, where a recorder has it, and one from now when a person asks. A tap goes to
+  the live video. `cameras` in the config lists those that may show, and Lattice says which is nearest. Conn keeps no picture. `GET /api/case/{id}/cameras` and
+  `GET /api/case/{id}/cameras/{name}/{then|now}` are new. Without any camera listed nothing changes.
 - Conn's terminal console shows a project's label too, in the line and the list of the project picker (areed145/relay#798).
 - A project goes by what people call it (#309): the web page, the map, the phone's page and the settings show its `label` in Lattice. `GET /api/projects` has it, and
   the namespace stays what Conn asks and keeps.

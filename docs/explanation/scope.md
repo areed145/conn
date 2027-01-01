@@ -31,5 +31,6 @@ How a person arranged the screen is part of the screen. Conn's server still does
 | Whether an alert is real | Sigint |
 | Which records are the same pump | Lattice |
 | Keeping history | Relay's streams, and each piece's own store |
+| Keeping pictures, and live video | The recorder or the camera's own app. Conn passes on [a still](../how-to/show-a-camera.md) when somebody looks at a case |
 | Drawing charts | A [Grafana](../how-to/charts.md) that Conn starts beside it. Its views are files of the site |
 | Sign-in and who someone is | The sign-in provider, such as Pocket ID (see [Sign-in](../how-to/sign-in.md)) |
