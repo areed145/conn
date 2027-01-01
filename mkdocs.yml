@@ -85,6 +85,7 @@ nav:
       - Add a panel: how-to/add-a-panel.md
       - Draw charts with Grafana: how-to/charts.md
       - Show a page of another service: how-to/show-a-widget.md
+      - Show a page of another site: how-to/show-another-site.md
       - Sign people in: how-to/sign-in.md
       - Open Conn from outside: how-to/outside.md
       - Get notifications from Conn: how-to/notifications.md
