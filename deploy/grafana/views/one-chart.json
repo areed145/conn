@@ -1,0 +1,80 @@
+{
+  "uid": "one-chart",
+  "title": "One chart",
+  "description": "A chart in one of Conn's own pages (static/thing-charts.js), which says which readings.",
+  "tags": [
+    "in-page"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "editable": false,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "links": [],
+  "templating": {
+    "list": [
+      {
+        "name": "readings",
+        "type": "textbox",
+        "hide": 2,
+        "query": "[]",
+        "options": [],
+        "current": {
+          "text": "[]",
+          "value": "[]"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "conn",
+        "type": "opsos-conn-datasource"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "conn",
+            "type": "opsos-conn-datasource"
+          },
+          "readings": "$readings"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

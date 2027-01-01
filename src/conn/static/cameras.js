@@ -4,11 +4,11 @@
 let looked = {id: null, list: null, got: {}};
 function forgetStills() { Object.values(looked.got).forEach(x => x.src && URL.revokeObjectURL(x.src)); looked = {id: null, list: null, got: {}}; }
 window.addEventListener("hashchange", () => { if (looked.id !== null && location.hash !== "#/case/" + encodeURIComponent(looked.id)) forgetStills(); });
-const clock = t => new Date(t).toLocaleTimeString([], {timeStyle: "short"});
+const cameraClock = t => new Date(t).toLocaleTimeString([], {timeStyle: "short"});
 /* What is shown of one camera: the newest picture there is, or why there is none. */
 function cameraCard(x, i, list, got) {
   const then = got[i + " then"], now = got[i + " now"], shown = now && now.src ? now : then && then.src ? then : null;
-  const says = shown ? (shown === now ? `Now, at ${clock(now.at)}` : `When the alarm went off, ${when(list.at)}`) : x.then ? "" : "It keeps no picture from when the alarm went off.";
+  const says = shown ? (shown === now ? `Now, at ${cameraClock(now.at)}` : `When the alarm went off, ${when(list.at)}`) : x.then ? "" : "It keeps no picture from when the alarm went off.";
   const picture = shown ? `<img src="${shown.src}" alt="${esc(x.name)}, ${esc(says)}">` : "";
   const failed = [then, now].filter(s => s && s.why).map(s => `<p class="err">${esc(s.why)}</p>`).join("");
   const waits = [then, now].some(s => s && s.waits);
