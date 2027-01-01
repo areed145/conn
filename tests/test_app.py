@@ -34,7 +34,7 @@ def test_console_and_health_are_open(cfg: Config, conn: Conn) -> None:
     c = client(cfg, conn)
     assert c.get("/healthz").json() == {"ok": True, "site": "home"}
     assert "<title>conn</title>" in c.get("/").text  # the terminal console
-    assert "<title>Conn</title>" in c.get("/web").text and c.get("/m/").status_code == 200
+    assert "<title>Conn</title>" in c.get("/panels").text and c.get("/m/").status_code == 200
     assert c.get("/static/logo.svg").status_code == 200
     assert c.get("/api/overview").status_code == 401
     assert c.get("/api/overview", headers={"Authorization": "Bearer t"}).status_code == 200

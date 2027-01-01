@@ -68,6 +68,8 @@ class Site(Fake):
         self.cases, self.alerts = CASES, []
         self.places = True
         self.state: list[Row] = []
+        self.visits: list[Row] | None = None
+        self.commands: list[Row] = []
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         host, path = req.url.host, req.url.path
@@ -83,6 +85,10 @@ class Site(Fake):
                 "of": {i: i if i in own else ON.get(i) for i in asked}})  # fmt: skip
         if host == "dispatch" and (c := next((c for c in self.cases if path == f"/cases/{c['id']}"), None)):
             return httpx.Response(200, json=c)
+        if (host, path) == ("helm", "/commands"):
+            return httpx.Response(200, json=self.commands)
+        if host == "dispatch" and path.startswith("/visits") and self.visits is not None:
+            return httpx.Response(200, json=[{"site": "field"}] if path.endswith("/sites") else self.visits)
         if (host, path) == ("relay", "/api/state"):
             return httpx.Response(200, json=self.state)
         if host == "dossier" and path == "/api/layers":
@@ -157,6 +163,33 @@ def test_a_lattice_without_a_map_says_so(site: Site) -> None:
     assert r.status_code == 502 and "too old to have a map" in r.json()["detail"]
 
 
+def test_who_is_out_and_what_waits_for_a_yes_are_at_their_places(site: Site) -> None:
+    assert read(site)["visits"] is None, "nobody can say"
+    site.visits = []
+    assert read(site)["visits"] == [], "a site that keeps them, and nobody is out"
+    site.visits = [{"id": "v1", "person": "kim", "place": "gauge", "due": None, "late": True, "site": "field"},
+                   {"id": "v2", "person": "ana", "place": "gone", "site": "field", "exercise": True}]
+    site.commands = [{"id": "cmd_1", "action": "open_valve", "target": "tank", "requested_by": "seer", "site": "field"}]
+    m = read(site)
+    assert [(v["person"], v["at"], v["late"]) for v in m["visits"]] == [("kim", ["w1"], True), ("Exercise: ana", [], None)]
+    assert [(w["id"], w["action"], w["at"]) for w in m["waiting"]] == [("cmd_1", "open_valve", ["tank"])]
+
+
+def test_a_case_says_whether_its_next_step_is_known(site: Site, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("conn.site_map.MOST_STEPS", 1)
+    assert [(c["next_known"], c["next"] is not None) for c in read(site)["cases"]] == [(True, True), (False, False)]
+
+
+@pytest.mark.parametrize(("lattice", "first"), [(True, "/map"), (False, "/panels")])
+def test_the_map_is_the_first_page_where_something_says_where_things_are(site: Site, lattice: bool, first: str) -> None:
+    conn = of(site)
+    if not lattice:
+        del conn.cfg.neighbors["lattice"]
+    web = TestClient(create_app(conn.cfg, conn))
+    assert web.get("/web", follow_redirects=False).headers["location"] == first
+    assert web.get("/api/pages").json()[0]["url"] == first and "<title>Conn" in web.get("/web").text
+
+
 def test_a_layer_of_a_file_is_as_dossier_has_it(site: Site) -> None:
     conn = of(site)
     assert TestClient(create_app(conn.cfg, conn)).get("/api/map/layers/roads/1").json()["type"] == "FeatureCollection"
@@ -184,7 +217,7 @@ def test_the_page_and_what_it_needs_are_served_from_here(site: Site) -> None:
     assert "BSD 2-Clause" in web.get("/static/leaflet.LICENSE").text
 
 
-@pytest.mark.parametrize("at", ["/map", "/m/", "/web"])
+@pytest.mark.parametrize("at", ["/map", "/m/", "/panels"])
 def test_a_changed_script_has_another_address(site: Site, at: str) -> None:
     """A proxy told browsers to keep them for four hours, so a new page ran with old scripts (#269)."""
     conn = of(site)
@@ -257,9 +290,10 @@ def test_another_project_leaves_nothing_of_the_last_one_and_a_slow_answer_still_
     code = page[page.index("let reading = null") : page.index("async function readIt()")]
     script = """
       let data = {}, picked = "c1", fitted = "home",
+        place = "lake", only = "late", yours = null, loose = [], known = new Set(), fresh = new Map(), listed = "",
         things = new Map([["lake", {}]]), inside = new Map(), files = {}, sensors = [];
       let note = "", looking = 0, cleared = 0, asked = 0, most = 0, now = 0, drawn = null, last = "home";
-      const moving = new Map(), tails = new Map(), layer = {clearLayers: () => cleared++};
+      const long = new Set(), ring = () => {}, moving = new Map(), tails = new Map(), layer = {clearLayers: () => cleared++};
       const under = layer, shapes = layer, marks = layer, movers = layer;
       const map = {closePopup() {}}, at = () => ({}), says = () => {};
       async function readIt() {
@@ -270,13 +304,13 @@ def test_another_project_leaves_nothing_of_the_last_one_and_a_slow_answer_still_
     """ + code + """
       (async () => {
         await read(); last = "field"; read(); another();
-        const left = [data, things.size, cleared];
+        const left = [data, things.size, cleared, place, known, only];
         const busy = setInterval(read, 20);
         await new Promise(r => setTimeout(r, 200)); clearInterval(busy);
         console.log(JSON.stringify({left, drawn, most}));
       })();"""
     said = subprocess.run([str(NODE), "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
-    assert json.loads(said) == {"left": [None, 0, 4], "drawn": "field", "most": 2}, "one read at a time, and the one left behind"
+    assert json.loads(said) == {"left": [None, 0, 4, None, None, "open"], "drawn": "field", "most": 2}, "one at a time"
 
 
 # -- in characters --

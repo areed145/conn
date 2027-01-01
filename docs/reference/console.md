@@ -112,13 +112,26 @@ close the tab.
 
 ## The map
 
-Where the trouble is, what it affects and who is on it, at `/map` on a computer and a phone. It is a real map: things have
-their latitude and longitude in Lattice, as a point, a line or an area, and you can drag it, zoom it and find yourself on it.
+The first page on the web, at `/map`, on a computer and a phone: where the trouble is, what it affects, who is on it and what needs you. It fills
+the page, and everything else lies over it. It is a real map: things have their latitude and longitude in Lattice, as a point, a line or an area,
+and you can drag it, zoom it and find yourself on it.
 
-![An oilfield's map with an open case](../assets/screens/web-map.png)
+![A made-up oilfield: the figures and the layers over the map, and what needs you beside it](../assets/screens/web-map.png)
 
-- **The open cases** are listed beside it, or on a sheet at the bottom of a phone, the most urgent first. Each has its number on the
-  map, who has its next step and by when. Choose one to go there and see what it reaches.
+![The same on a phone, with what needs you folded](../assets/screens/phone-map.png){ width="320" }
+
+- **The figures** at the top count the open cases: all, **Yours**, **Urgent or high**, **Late**, **Nobody has it** and **To triage**. Tap one to leave
+  only those on the map and in the list, and again for all of them. **Out there** counts who said that they are out, and goes to that list. It is
+  there only where a site keeps it. A `+` after a number means that it may be more: Conn asks for the steps of the 40 most urgent cases.
+- **Needs you** is beside the map, or a sheet at the bottom of a phone: your own work first, then commands that wait for a yes, the other open cases,
+  alerts that no case is open for and what is on hold. Each case has its number on the map, who has its next step and by when. Point at one to
+  see a ring around its place. Choose it to go there and see what it reaches.
+- **A spot** is an open case beside what it is about: red for urgent or high, amber for normal, blue for low. Cases that would overlap are one spot
+  with how many they are, such as `×12`, and a tap comes closer. A clock on it says that one is late.
+- **A triangle** is a person who said that they are out there, by their first letter. It is red when they are late to check in.
+- **A new case** is ringed for a few seconds, and stays marked as new in the list for two minutes.
+- **Choose a place** to have it at the top of **Needs you**: what is open there and in what is inside it, what reaches it, and who is out there.
+- **Layers** and **Needs you** fold away, and this browser keeps how you left them. On a phone both start folded.
 - **A thing's mark** is the worst that is so there. Places too small to show what is in them are one mark until you come closer.
 
     | Mark | It means |
@@ -129,13 +142,13 @@ their latitude and longitude in Lattice, as a point, a line or an area, and you 
     | `‖` | On hold |
     | `?` | Everything there has gone without news |
 
-- **Layers** are switched on and off at the top: what depends on what, and map files that Dossier has read, such as roads or leases.
+- **Layers** are switched on and off under the figures: the cases, the people, each kind of thing, what depends on what, and map files that Dossier has read, such as roads or leases.
 - **What moves**, such as aircraft, shows as an arrow with its name and where it has just been, for each sensor that sees some. Tap one for its
   height, speed and the rest. Two sensors that see the same one make one mark. It fades when its sensor is late, and goes when the sensor is
   silent. The [properties](#what-a-sensor-sends) are the sensor's own.
 - **A background** of streets or photos is there only if [your config names one](configuration.md#map-backgrounds), because the service it
   comes from sees which area you look at.
-- Keys: `1` to `9` a case, `f` all of it, `+` and `-` zoom, `esc` lets go.
+- Keys: `1` to `9` a case, `f` all of it, `+` and `-` zoom, `l` the layers, `w` what needs you, `esc` lets go.
 
 A thing with no place of its own, such as a gauge, counts where it is: on the nearest thing around it that has one.
 
@@ -389,10 +402,10 @@ readings and their charts, and the last line of the screen says to update it.
 
 ## The web pages
 
-The web page is at `/web`, with every panel on one page. The phone's page is at `/m/`: the triage queue, your work, and one case or
+`/web` goes to [the map](#the-map), or to the panels where Conn reads no Lattice, since nothing says where things are there. The panels are at `/panels`, all on one page. The phone's page is at `/m/`: the triage queue, your work, and one case or
 command from a page's link. Both list the pieces with their health and a link to each.
 
-The header of each has Conn's pages, **Work**, **Alarms**, **Places**, **Map** and **Terminal**, and the views of its [Grafana](../how-to/charts.md), where it has one. The views and the
+The header of each has Conn's pages, **Map**, **Work**, which is the panels, **Alarms**, **Places** and **Terminal**, and the views of its [Grafana](../how-to/charts.md), where it has one. The views and the
 map have the same. The terminal fills its page and has no header: the browser's back button leaves it.
 
 Where the config names [widgets](../how-to/show-a-widget.md), the web page shows them after its panels, and the phone under **Widgets**.

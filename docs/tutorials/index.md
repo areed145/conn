@@ -23,7 +23,7 @@ neighbors:
 ```bash
 conn -c conn.yaml check       # the neighbors and panels it will use
 conn -c conn.yaml overview    # every panel, printed
-conn -c conn.yaml serve       # the terminal console on http://localhost:8090, the web page on /web
+conn -c conn.yaml serve       # the terminal console on http://localhost:8090, the web pages on /web
 ```
 
 To try it with something on screen, start Dispatch, Helm and Seer from their own examples, open a case, request a

@@ -7,11 +7,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The map is the first page on the web (areed145/relay#731), laid out as Tower in Fuzer. The main figures are over it, and a tap on one leaves only those cases.
+  **Needs you** beside it has the viewer's own work first, commands that wait for a yes, and the place that is chosen. Cases that lie together are one spot with
+  their number, late ones have a clock, people who said they are out are on it, and a new case is ringed. Both panels fold, and the browser keeps that.
+  `GET /api/map` has `waiting`, `visits` and each case's `next_known`. `/web` goes to the map, and the panels are at `/panels`. Without a Lattice `/web` goes there.
 - What documents say about a thing (#303): its page on the phone lists its work orders, procedures and other records as Dossier has read them, and opens a drawing
   with the thing marked. A case's page has the same about what it is about. `GET /api/thing/{id}/documents` and `GET /api/document-page/{version}/{page}` are new.
   Without a Dossier nothing changes.
-- Pages of other sites in Conn's header (areed145/relay#731). `pages` in the config names them, alone or several under one tab, and each shows whole under the
-  header, on a desktop and a phone. Conn reads nothing from them. Without any nothing changes.
 - One header over Conn's pages and the views of its Grafana (areed145/relay#728), on the web page, the map, the phone page and the views, which have it in place of
   Grafana's menus. Each folder of views is a group in it, and `GET /api/pages` lists them. Views are light or dark as Conn is. The image in `deploy/grafana` changed.
 - Charts (areed145/relay#729): a Grafana of Conn's own, at `/charts/` of Conn's address. `deploy/grafana` is its image, with Conn as what it reads from and a view,

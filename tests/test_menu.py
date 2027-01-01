@@ -34,14 +34,14 @@ def test_the_environment_names_it(monkeypatch: pytest.MonkeyPatch) -> None:
     assert load_config().menu == "/etc/menu/switcher.js"
 
 
-@pytest.mark.parametrize("page", ["/web", "/map", "/m/"])
+@pytest.mark.parametrize("page", ["/panels", "/map", "/m/"])
 def test_every_page_asks_for_it(cfg: Config, conn: Conn, page: str) -> None:
     c = TestClient(create_app(cfg, conn))
     assert "siteMenu(" in c.get(page).text
     assert "/api/menu" in c.get("/static/menu.js").text
 
 
-@pytest.mark.parametrize("page", ["/web", "/m/"])
+@pytest.mark.parametrize("page", ["/panels", "/m/"])
 def test_conn_has_a_menu_of_its_own(cfg: Config, conn: Conn, page: str) -> None:
     c = TestClient(create_app(cfg, conn))
     text = c.get(page).text

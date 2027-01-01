@@ -39,6 +39,12 @@ async def listing(n: Neighbors) -> dict[str, Any]:
     return {"visits": None if visits is None else real_first(visits), "sites": sites}
 
 
+async def out_now(n: Neighbors) -> list[dict[str, Any]] | None:
+    """Who said that they are out now. None where nobody can say: the Dispatch is too old, or none of its sites keeps visits."""
+    visits, sites = await asyncio.gather(_ask(n, "/visits"), _ask(n, "/visits/sites"))
+    return list(visits) if visits is not None and (visits or sites) else None
+
+
 async def at_case(n: Neighbors, case_id: str, errors: dict[str, str]) -> dict[str, Any] | None:
     """Who said that they are where a case is, and why there may be more. None where no site keeps it.
     ``visits`` is null when Dispatch couldn't say."""
