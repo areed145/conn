@@ -259,27 +259,6 @@ class Widget(Model):
         return v
 
 
-class SitePage(Model):
-    """A page of another site, which Conn shows whole under its own header and never reads."""
-
-    title: str = Field(min_length=1)
-    url: str = Field(examples=["https://field.example.net/#/map"], description="{theme} in it becomes light or dark, as Conn is")
-    group: str | None = Field(None, min_length=1, description="The tab that lists it, with others. None: a tab of its own")
-    note: str | None = Field(None, description="A line over the page, such as whose things these are")
-
-    @field_validator("url")
-    @classmethod
-    def _address(cls, v: str) -> str:
-        if not re.match(r"https?://[^/\s]", v):
-            raise ValueError(f"{v!r} must be an address that starts with http:// or https://")
-        return v
-
-    @property
-    def name(self) -> str:
-        """What it is called in Conn's address."""
-        return re.sub(r"[^a-z0-9]+", "-", f"{self.group or ''} {self.title}".lower()).strip("-")
-
-
 class MapConfig(Model):
     backgrounds: list[Background] = Field(default_factory=list, description="None: the map asks nobody outside")
 
@@ -297,23 +276,11 @@ class Config(Model):
     grafana: GrafanaConfig | None = Field(None, description="Conn's own Grafana, shown at /charts/. None: no charts")
     widgets: list[Widget] = Field(default_factory=list, max_length=24,
                                   description="Pages of other services, such as charts, shown in frames after the panels")
-    pages: list[SitePage] = Field(default_factory=list, max_length=24,
-                                  description="Pages of other sites in the header, each shown whole under it")
     watch: list[str] = Field(default_factory=list, description="Lattice kinds an alarm is picked from; none: every one")
     live: LiveConfig = Field(default_factory=LiveConfig)
     map: MapConfig = Field(default_factory=MapConfig)
     menu: str | None = Field(None, description="A script with a menu of the deployment's sites, for the pages' headers")
     measures: MeasuresConfig = Field(default_factory=MeasuresConfig, description="The targets beside how alarms are handled")
-
-    @field_validator("pages")
-    @classmethod
-    def _told_apart(cls, v: list[SitePage]) -> list[SitePage]:
-        names = [p.name for p in v]
-        if twice := next((n for n in names if not n or names.count(n) > 1), None):
-            raise ValueError(f"two pages have the same title in the same group: {twice}")
-        if "" in names:
-            raise ValueError("a page's title needs a letter or a digit")
-        return v
 
     @field_validator("site")
     @classmethod

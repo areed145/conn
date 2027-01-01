@@ -16,7 +16,8 @@ from urllib.parse import quote
 
 from .hierarchy import last_values
 from .neighbors import NeighborError, Neighbors, Partly
-from .panels import Alerts, holds, open_cases, quiet_sites, said_by
+from .panels import EXERCISE, Alerts, Commands, holds, open_cases, quiet_sites, said_by
+from .visits import out_now
 
 Row = dict[str, Any]
 MOST_ASKED = 1000  # things that Lattice says the place of in one answer
@@ -77,7 +78,7 @@ async def _cases(n: Neighbors) -> list[Row]:
 
     async def one(c: Row) -> Row:
         try:
-            return c | {"tasks": (await n.get("dispatch", f"/cases/{c['id']}")).get("tasks")}
+            return c | {"asked": True, "tasks": (await n.get("dispatch", f"/cases/{c['id']}")).get("tasks")}
         except NeighborError:
             return c
 
@@ -99,6 +100,9 @@ async def layer(n: Neighbors, layer_id: str) -> Any:
 
 SAID = ("id", "title", "priority", "triage", "opened", "due", "loss", "exercise", "no_news_since")  # as Dispatch has it
 
+WAITS = ("id", "action", "name", "requested_by", "reason")  # of a command, as Helm has it
+VISIT = ("id", "person", "place_name", "note", "due", "late", "missed")
+
 
 async def site_map(n: Neighbors) -> Row:
     """The map, as GeoJSON in longitude and latitude, with what is so on it now.
@@ -106,7 +110,8 @@ async def site_map(n: Neighbors) -> Row:
     Each feature is a thing, with ``name``, ``kind``, ``in`` (the thing on the map that it is in) and ``state``, the worst
     that is so of it or of something in it that has no place of its own (:data:`WORST`, or null). ``cases`` are the open ones,
     the most urgent first and numbered (``n``), ``at`` where they are and ``reaches`` what they reach there. ``alerts`` are
-    those that no case is open for. ``links`` go from a thing to what a failure of it reaches."""
+    those that no case is open for. ``waiting`` are the commands that wait for a person's yes, and ``visits`` who said that they
+    are out, null where nobody can say. ``links`` go from a thing to what a failure of it reaches."""
     errors: dict[str, str] = {}
 
     async def ask(piece: str, load: Any, without: Any) -> Any:
@@ -125,12 +130,15 @@ async def site_map(n: Neighbors) -> Row:
     spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
     if n.only:
         spaces = [s for s in spaces if n.only.has_space(s)]
-    cases, rows, held, values, quiet, layers = await asyncio.gather(
+    told_by: Any = await asyncio.gather(
         ask("dispatch", _cases(n), []), ask("relay", Alerts().rows(n, ""), []), ask("helm", holds(n), []),
+        ask("helm", Commands().rows(n, ""), []), ask("dispatch", out_now(n), None),
         ask("relay", last_values(n), {}), quiet_sites(n), ask("dossier", _layers(n), []),
     )  # fmt: skip
+    cases, rows, held, waiting, visits, values, quiet, layers = told_by
     if n.only:
-        rows, held = n.only.of(rows), n.only.of(held or [])
+        rows, held, waiting = n.only.of(rows), n.only.of(held or []), n.only.of(waiting)
+        visits = visits and n.only.of(visits)
         quiet = {s: at for s, at in quiet.items() if n.only.has_site(s)}
     causes = [r for r in rows if r["state"] == "open"]
     set_off = [x for r in rows for x in r["knock_ons"] if x["state"] == "open"]
@@ -141,7 +149,8 @@ async def site_map(n: Neighbors) -> Row:
     places = _Places(n, spaces)
     about = [i for r in [*causes, *set_off] for i in r["entities"]] + [i for c in cases for i in c.get("entities") or []]
     on_hold = [h["target"] for h in held or [] if h.get("target")]
-    await places.read([*about, *on_hold, *silent, *(i for ids in reach.values() for i in ids)])
+    there = [v["place"] for v in visits or []] + [c["target"] for c in waiting if c.get("target")]
+    await places.read([*about, *on_hold, *there, *silent, *(i for ids in reach.values() for i in ids)])
     if silent:  # a thing has gone quiet when everything in it has, and one silent gauge on it is less than that
         await places.also(news)
 
@@ -161,6 +170,7 @@ async def site_map(n: Neighbors) -> Row:
         out.append({
             "n": i, **{k: c.get(k) for k in SAID},
             "aside": c.get("aside") is not None, "at": at, "next": _next(c),
+            "next_known": c.get("asked", False),
             "reaches": [x for x in places.at(reach[c["id"]]) if x not in at], "reached": len(reach[c["id"]]),
         })  # fmt: skip
     known = {f"{said_by(c)}/{a}" for c in cases for a in (c.get("data") or {}).get("_alerts") or {}}
@@ -176,6 +186,9 @@ async def site_map(n: Neighbors) -> Row:
         "type": "FeatureCollection", "project": project, "features": places.features, "links": places.links,
         "cases": out, "alerts": loose,
         "holds": [{"what": h["what"], "by": h.get("by"), "at": places.at([h.get("target")])} for h in held or []],
+        "waiting": [{k: c.get(k) for k in WAITS} | {"at": places.at([c.get("target")])} for c in waiting],
+        "visits": visits and [{k: v.get(k) for k in VISIT} | {"at": places.at([v["place"]]),
+                               "person": f"{EXERCISE if v.get('exercise') else ''}{v['person']}"} for v in visits],
         "quiet": [{"site": s, "since": at} for s, at in quiet.items()], "layers": layers, "backgrounds": grounds,
         "problems": places.problems, "errors": errors,
     }  # fmt: skip

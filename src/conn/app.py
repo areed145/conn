@@ -1,5 +1,5 @@
 """The consoles and their small API, served by ``conn serve`` (default port 8090): the terminal console at ``/``
-(:mod:`conn.terminal`), the web page at ``/web`` and the phone's page at ``/m/``.
+(:mod:`conn.terminal`), the web pages at ``/web``, which are the map and the panels, and the phone's page at ``/m/``.
 
 Once a token or sign-in is configured, every route that shows or does anything needs one of them; :mod:`conn.signin`
 says who is looking.
@@ -165,21 +165,6 @@ def _serve_terminal(app: FastAPI, cfg: Config, door: Door) -> bool:
     return True
 
 
-def _other_sites(cfg: Config) -> list[dict[str, Any]]:
-    groups: dict[str, list[dict[str, Any]]] = {}
-    out: list[dict[str, Any]] = []
-    for p in cfg.pages:
-        page = {"title": p.title, "url": f"/page/{p.name}", "shows": p.url, "note": p.note}
-        if p.group is None:
-            out.append(page)
-        elif p.group in groups:
-            groups[p.group].append(page)
-        else:
-            groups[p.group] = [page]
-            out.append({"title": p.group, "url": page["url"], "pages": groups[p.group]})
-    return out
-
-
 def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     c = conn or Conn(cfg)
 
@@ -198,7 +183,9 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     mount_sign_in(app, door)
     views_of = mount_charts(app, cfg.grafana, door, transport) if cfg.grafana else None
     commit = os.environ.get("CONN_COMMIT", "")  # set when the image is built (Dockerfile)
-    mount_basics(app, lambda: {"ok": True, "site": cfg.site} | ({"commit": commit} if commit else {}))
+    placed = "lattice" in cfg.neighbors  # the map is the first page, where something says where things are
+    told = {"ok": True, "site": cfg.site} | ({"commit": commit} if commit else {})
+    mount_basics(app, lambda: told, "/map" if placed else "/panels")
     terminal = _serve_terminal(app, cfg, door)
     if not terminal:
 
@@ -258,14 +245,13 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
 
     @app.get("/api/pages")
     async def pages(who: Looking) -> list[dict[str, Any]]:
-        """What the header of every page leads to: Conn's own pages, the views of its Grafana in a group for each folder, and the
-        pages of other sites in the config. Each has a ``title`` and a ``url``; a group of several has them in ``pages``. One of
-        another site has its address in ``shows``, and its ``note``."""
-        own = {"Work": "/web", "Alarms": "/m/#/alarms", "Places": "/m/#/places", "Map": "/map"}
+        """What the header of every page leads to: Conn's own pages, then the views of its Grafana, a group for each of their
+        folders. Each has a ``title`` and a ``url``; a group of several has them in ``pages``."""
+        own = ({"Map": "/map"} if placed else {}) | {"Work": "/panels", "Alarms": "/m/#/alarms", "Places": "/m/#/places"}
         if terminal:
             own["Terminal"] = "/"
         listed = await views_of.listed() if views_of else []
-        return [*({"title": title, "url": url} for title, url in own.items()), *listed, *_other_sites(cfg)]
+        return [*({"title": title, "url": url} for title, url in own.items()), *listed]
 
     @app.get("/api/projects")
     async def projects(who: Looking) -> list[dict[str, Any]]:

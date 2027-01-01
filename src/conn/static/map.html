@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Map · Conn</title>
+<title>Conn</title>
 <link rel="icon" href="/static/favicon.svg">
 <meta name="theme-color" content="#111217">
 <script>
@@ -22,14 +22,21 @@
 <div id="map" role="application" aria-label="The site's map"></div>
 <section id="top" class="panel" aria-label="What the map shows">
   <div class="line">
-    <a class="brand" href="/" title="Conn"><img src="/static/logo.svg" alt=""><span>Map</span></a>
+    <a class="brand" href="/web" title="Conn"><img src="/static/logo.svg" alt=""><span>Conn</span></a>
     <div id="projects" hidden></div>
-    <button id="show-layers" class="chip" aria-expanded="false" aria-controls="layers">Layers</button>
+    <form id="me" method="post" action="/logout" hidden></form>
   </div>
   <p id="says" role="status"></p>
-  <div id="layers" class="chips" role="group" aria-label="Show or hide what is on the map"></div>
+  <div class="line strip">
+    <div id="figures" role="group" aria-label="The open cases: show only some"></div>
+    <button id="show-layers" class="fold" aria-expanded="false" aria-controls="layers" title="Layers (l)">Layers</button>
+  </div>
+  <div id="layers" class="chips" hidden role="group" aria-label="Show or hide what is on the map"></div>
 </section>
-<section id="side" class="panel" aria-label="What is wrong"><div id="list"><p class="note">Loading…</p></div></section>
+<section id="side" class="panel" aria-label="Needs you">
+  <h1><button id="needs-head" class="fold" aria-expanded="false" aria-controls="needs" title="Needs you (w)"><span>Needs you</span> <span id="needs-n" class="badge"></span></button></h1>
+  <div id="needs" hidden><div id="list"><p class="note">Loading…</p></div></div>
+</section>
 <div id="tools">
   <div id="grounds" class="group" role="group" aria-label="Background" hidden></div>
   <button id="fit" title="Show the whole site (f)">All</button>
@@ -37,9 +44,11 @@
   <div class="group"><button id="in" title="Zoom in (+)" aria-label="Zoom in">+</button><button id="out" title="Zoom out (−)" aria-label="Zoom out">−</button></div>
 </div>
 <script src="/static/projects.js"></script>
+<script src="/static/site-menu.js"></script>
 <script src="/static/menu.js"></script>
 <script src="/static/pages.js"></script>
-<script>siteMenu(document.querySelector("#top .line")); connPages(document.querySelector("#top .line"), {own: true});</script>
+<script>siteMenu(document.querySelector("#top .line")); connPages(document.querySelector("#top .line"), {own: true});
+connMenu(document.querySelector("#top .line"), [{label: "How alarms are handled", href: "/m/#/measures"}, {label: "Settings", href: "/m/#/settings"}], {themed: () => dispatchEvent(new Event("themed"))});</script>
 <script src="/static/leaflet.js"></script>
 <script src="/static/map.js"></script>
 </body>

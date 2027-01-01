@@ -14,7 +14,7 @@ two houses and in an oil and gas operations center alike:
 - **Actions** that go to the owner: claim or complete a task, approve or reject a command, ask Seer. The owner
   decides; Conn shows its answer or its refusal.
 - **An overview for agents** over HTTP and MCP, so one call shows the whole picture.
-- **A map** of each site, with where the trouble is, what it affects and who is on it.
+- **A map** of each site, the first page on the web, with where the trouble is, what it affects, who is on it and what needs you.
 - **A terminal console**, also in the browser and on a phone, with a tab for each question a person asks and the same actions.
 
 Conn keeps no data. Every row on the screen belongs to the piece that shows it, and a piece that is down or not
@@ -56,7 +56,7 @@ its own.
 pip install "conn-console[all] @ git+https://github.com/areed145/conn"
 conn -c examples/conn.local.yaml check       # neighbors and panels
 conn -c examples/conn.local.yaml overview    # every panel, in the terminal
-conn -c examples/conn.local.yaml serve       # terminal console on http://localhost:8090, web page at /web
+conn -c examples/conn.local.yaml serve       # terminal console on http://localhost:8090, web pages at /web
 conn                                         # the same console in this shell
 ```
 

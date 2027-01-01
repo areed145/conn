@@ -1,4 +1,4 @@
-/* Conn's header over its Grafana's pages (charts.js) and over a page of another site (page.js), in the web page's colors, and that page below it. */
+/* Conn's header over its Grafana's pages (charts.js), in the web page's colors, and Grafana below it. */
 html { --conn-h: 64px; }
 .conn-header { --bg: #f6f5f3; --surface: #ffffff; --fg: #1c1917; --muted: #6f6a65; --line: #e4e1dc; --accent: #0a63c8; --accent-soft: color-mix(in srgb, #0a63c8 12%, #ffffff); }
 @media (prefers-color-scheme: dark) {

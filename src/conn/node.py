@@ -42,7 +42,6 @@ _STATIC = {
     "pages.js": _JS,
     "charts.js": _JS,
     "charts.css": "text/css",
-    "page.js": _JS,
     "methods.js": _JS,
     "push.js": _JS,
     "logo.svg": _SVG,
@@ -69,23 +68,24 @@ def _page(name: str) -> HTMLResponse:
     return HTMLResponse(versioned(page), headers={"Cache-Control": "no-cache"})
 
 
-def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
+def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]], first: str = "/map") -> None:
+    """``first`` is the page that ``/web``, the address of every piece's web page, goes to."""
+
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, Any]:
         return health()
 
-    @app.get("/web", response_class=HTMLResponse, include_in_schema=False)
-    async def web() -> HTMLResponse:
+    @app.get("/web", include_in_schema=False)
+    async def web() -> RedirectResponse:
+        return RedirectResponse(first, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/panels", response_class=HTMLResponse, include_in_schema=False)
+    async def panels() -> HTMLResponse:
         return _page("console.html")
 
     @app.get("/map", response_class=HTMLResponse, include_in_schema=False)
     async def the_map() -> HTMLResponse:
         return _page("map.html")
-
-    @app.get("/page/{name}", response_class=HTMLResponse, include_in_schema=False)
-    async def other_site(name: str) -> HTMLResponse:
-        """A page of another site under Conn's header. The page finds out which one from ``/api/pages``."""
-        return _page("page.html")
 
     @app.get("/m/", response_class=HTMLResponse, include_in_schema=False)
     async def phone() -> HTMLResponse:

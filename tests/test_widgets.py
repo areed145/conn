@@ -46,7 +46,7 @@ def test_an_address_is_a_web_address(url: str) -> None:
         Widget(title="Rooms", url=WIND.url, link=url)
 
 
-@pytest.mark.parametrize("page", ["/web", "/m/"])
+@pytest.mark.parametrize("page", ["/panels", "/m/"])
 def test_both_pages_draw_them(cfg: Config, conn: Conn, page: str) -> None:
     c = TestClient(create_app(cfg, conn))
     assert "drawWidgets(" in c.get(page).text

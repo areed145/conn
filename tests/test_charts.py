@@ -180,9 +180,9 @@ def test_the_header_lists_the_pages_and_the_views(cfg: Config, conn: Conn, ask: 
                      {"uid": "power", "title": "Power", "folderTitle": "Energy"}]
     c = ask(cfg, conn)
     got = c.get("/api/pages").json()
-    assert [p["title"] for p in got] == ["Work", "Alarms", "Places", "Map", "Terminal", "Charts", "Energy", "House"]
+    assert [p["title"] for p in got] == ["Work", "Alarms", "Places", "Terminal", "Charts", "Energy", "House"]
     house = [{"title": "Lights", "url": "/charts/d/lights"}, {"title": "Live", "url": "/charts/d/a%20b"}]
-    assert got[5:] == [{"title": "Charts", "url": "/charts/d/readings"}, {"title": "Energy", "url": "/charts/d/power"},
+    assert got[4:] == [{"title": "Charts", "url": "/charts/d/readings"}, {"title": "Energy", "url": "/charts/d/power"},
                        {"title": "House", "url": "/charts/", "pages": house}]
     asked = len(grafana.asked)
     assert c.get("/api/pages").json() == got and len(grafana.asked) == asked  # not asked again at once
@@ -197,7 +197,7 @@ def test_the_header_works_with_grafana_stopped_or_without_one(cfg: Config, conn:
     assert "Charts" not in [p["title"] for p in TestClient(create_app(cfg, conn)).get("/api/pages").json()]
 
 
-@pytest.mark.parametrize("page", ["/web", "/map", "/m/"])
+@pytest.mark.parametrize("page", ["/panels", "/map", "/m/"])
 def test_every_page_has_the_header(cfg: Config, conn: Conn, page: str) -> None:
     c = TestClient(create_app(cfg, conn))
     assert "connPages(" in c.get(page).text

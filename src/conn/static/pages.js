@@ -31,7 +31,7 @@ button::after { content: ""; width: 5px; height: 5px; margin: -3px 2px 0 8px; bo
   }
   // The phone's page holds several of them, told apart by what follows the #.
   const phone = (hash) => /^#\/(alarm|make|site-alarm|rule)/.test(hash) ? "/m/#/alarms" : /^#\/(place|thing)/.test(hash) ? "/m/#/places"
-    : /^#\/(settings|measures)/.test(hash) ? "" : "/web";
+    : /^#\/(settings|measures)/.test(hash) ? "" : "/panels";
   function here(url) {
     const at = location.pathname;
     if (at === "/m/") return phone(location.hash) === url;
@@ -56,7 +56,7 @@ button::after { content: ""; width: 5px; height: 5px; margin: -3px 2px 0 8px; bo
     const link = (p) => {
       const a = el("a", {href: p.url}, p.title);
       // The phone has its own first page.
-      if (p.url === "/web") { const first = () => { a.href = narrow.matches ? "/m/" : "/web"; }; first(); narrow.addEventListener("change", first); }
+      if (p.url === "/panels") { const first = () => { a.href = narrow.matches ? "/m/" : "/panels"; }; first(); narrow.addEventListener("change", first); }
       if (o.go && p.url.startsWith("/charts/")) a.addEventListener("click", (e) => {
         if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault(); o.go(p.url);
