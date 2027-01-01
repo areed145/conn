@@ -24,15 +24,16 @@ function ofProject(path) {
 }
 /* Those that have something open while another is shown. An exercise isn't one: nothing there is real. */
 const openElsewhere = () => projects.here === EVERY ? [] : projects.rows.filter(p => p.name !== projects.here && p.open && !p.exercise);
-const projectName = name => name === EVERY ? "all" : name;
+/* What people call it, as Lattice has it. What Conn asks and keeps goes by the name, which doesn't change. */
+const projectName = name => name === EVERY ? "all" : (projects.rows.find(p => p.name === name) || {}).label || name;
 function projectLine() {
   if (projects.rows.length < 2) return "";
-  const says = p => [p.name, p.exercise ? "exercise" : "", p.open ? `${p.open} open` : ""].filter(Boolean).join(" · ");
+  const says = p => [projectName(p.name), p.exercise ? "exercise" : "", p.open ? `${p.open} open` : ""].filter(Boolean).join(" · ");
   const option = (name, text) => `<option value="${esc(name)}"${name === projects.here ? " selected" : ""}>${esc(text)}</option>`;
   const exercise = projects.rows.some(p => p.name === projects.here && p.exercise);
   return `<span class="shown${exercise ? " exercise" : ""}"><span>Project</span><b>${esc(projectName(projects.here))}</b>${exercise ? "<i>exercise</i>" : ""}<span aria-hidden="true">▾</span>` +
     `<select id="project" aria-label="Project">${projects.rows.map(p => option(p.name, says(p))).join("")}${option(EVERY, "all")}</select></span>` +
-    openElsewhere().map(p => `<button data-project="${esc(p.name)}"><span class="${p.urgent ? "no" : "late"}">●</span> ${esc(p.name)}: ${p.open} ${p.open === 1 ? "case or alert is" : "cases or alerts are"} open</button>`).join("");
+    openElsewhere().map(p => `<button data-project="${esc(p.name)}"><span class="${p.urgent ? "no" : "late"}">●</span> ${esc(projectName(p.name))}: ${p.open} ${p.open === 1 ? "case or alert is" : "cases or alerts are"} open</button>`).join("");
 }
 /* Read them again. When Conn can't say, those there were stay. */
 async function readProjects() {
