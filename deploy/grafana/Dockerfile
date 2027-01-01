@@ -4,7 +4,9 @@
 FROM grafana/grafana:13.3.0
 COPY provisioning /etc/grafana/provisioning
 COPY views /etc/grafana/views
-COPY site /etc/grafana/site
+# makes the folder, empty until the site mounts its own
+WORKDIR /etc/grafana/site
+WORKDIR /usr/share/grafana
 COPY plugins /usr/share/grafana/conn-plugins
 ENV GF_SERVER_ROOT_URL="%(protocol)s://%(domain)s:%(http_port)s/charts/" \
     GF_SERVER_SERVE_FROM_SUB_PATH=true \
