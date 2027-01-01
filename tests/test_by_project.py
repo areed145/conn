@@ -122,6 +122,33 @@ def test_each_list_is_of_the_one_asked_for(two: Conn, pieces: Pieces) -> None:
     assert {("dispatch", "/work"), ("dispatch", "/api/on-call"), ("helm", "/commands"), ("seer", "/answers")} <= asked
 
 
+def test_things_of_the_project_come_first(two: Conn, pieces: Pieces, monkeypatch: Any) -> None:
+    """The charts opened on "Ocant", of another project, because its name was the shortest."""
+    get = two.neighbors.__class__.get
+    found = {"home": [("h1", "Kitchen pump"), ("h2", "Home")], "spare": [],
+             "field": [("f0", "GL"), ("f1", "GL-7 pump"), ("f2", "GL-8 mode")]}  # fmt: skip
+    values = {"f1": {"p": {"value": 3.5}}, "f2": {"mode": {"value": "idle"}, "on": {"value": True}}}
+
+    async def lattice(self: Neighbors, name: str, path: str, **params: Any) -> Any:
+        if name == "lattice" and path.endswith("/entities"):
+            rows = found[path.split("/")[3]]
+            return {"entities": [{"id": i, "name": x, "kind": "k"} for i, x in rows if params["q"] in x]}
+        if (name, path) == ("relay", "/api/state"):
+            return [{"entity": e, "components": x} for e, x in values.items()]
+        return await get(self, name, path, **params)
+
+    monkeypatch.setattr(two.neighbors.__class__, "get", lattice)
+    http = TestClient(create_app(two.cfg, two))
+
+    def ids(**params: str) -> list[str]:
+        return [r["id"] for r in http.get("/api/things", params=params).json()]
+
+    assert ids(q="pump") == ["f1", "h1"] and ids(q="pump", project="home") == ["h1", "f1"]
+    assert ids(q="", project="field") == ["f1"], "neither one that sends nothing nor one that only has words"
+    values.clear()
+    assert ids(q="", project="field") == ["f0", "f1", "f2"], "without Relay's word it is every thing of the project"
+
+
 def test_a_project_has_the_label_lattice_gives_it(two: Conn, pieces: Pieces, monkeypatch: Any) -> None:
     http = TestClient(create_app(two.cfg, two))
     monkeypatch.setattr("conn.by_project.FRESH", 0.0)

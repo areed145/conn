@@ -11,36 +11,71 @@ Ops OS still run is Relay's to watch.
 from __future__ import annotations
 
 import asyncio
+import math
 from typing import Any
 from urllib.parse import quote
 
 from .neighbors import NeighborError, Neighbors
 
 FOUND = 40  # things listed for a search: more than that needs a better word
+EVERY = 1000  # things of a namespace that are looked through when nothing is searched for
 ASKED = 80  # of what a search found, how many are looked up to list each thing once
 SLOW = 8.0  # seconds: Sigint reads all of its events to find the open ones
 PATIENCE = 60.0  # seconds: noisy readings take Sigint a while to try, and a save waits for a run that is going on
 
 
 async def things(n: Neighbors, q: str) -> list[dict[str, Any]]:
-    """The things in Lattice that fit ``q``, in every namespace this Conn may read, those with it in their name first."""
+    """The things in Lattice that fit ``q``, in every namespace this Conn may read, those with it in their name first. Asked about
+    one project, its own come before the others'. Without words they are what there is to chart in it: see :func:`_sending`."""
     spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
-    pages = await asyncio.gather(
-        *(n.get("lattice", f"/api/ns/{quote(s, safe='')}/entities", q=q, limit=FOUND * 5) for s in spaces)
+    here = {s for s in spaces if n.only is None or n.only.has_space(s)}
+    words = q.lower().split()
+    if not words and here:
+        spaces = [s for s in spaces if s in here]
+    most = FOUND * 5 if words else EVERY
+    pages, sending = await asyncio.gather(
+        asyncio.gather(*(n.get("lattice", f"/api/ns/{quote(s, safe='')}/entities", q=q, limit=most) for s in spaces)),
+        _nothing() if words else _sending(n),
     )
     rows = [
         {"id": e["id"], "name": e.get("name") or e["id"], "kind": e.get("kind"), "namespace": space}
         for space, page in zip(spaces, pages, strict=True)
         for e in page.get("entities") or []
     ]
-    words = q.lower().split()
-    rows.sort(key=lambda r: (not all(w in str(r["name"]).lower() for w in words), len(str(r["name"])), str(r["name"])))
+    rows = [r for r in rows if r["id"] in sending] or rows
+    rows.sort(key=lambda r: (r["namespace"] not in here, not all(w in str(r["name"]).lower() for w in words),
+                             len(str(r["name"])), str(r["name"])))  # fmt: skip
     if not n.cfg.watch:
         return rows[:FOUND]
     fits = {r["namespace"] for r in rows if r["kind"] in n.cfg.watch}
     others = [s for s in dict.fromkeys(r["namespace"] for r in rows) if s not in fits]
     free = {s for s, has in zip(others, await asyncio.gather(*(_has_kinds(n, s) for s in others)), strict=True) if not has}
     return await whole(n, [r for r in rows if r["namespace"] in free or r["kind"] in n.cfg.watch][:ASKED], free)
+
+
+async def _nothing() -> set[str]:
+    return set()
+
+
+async def _sending(n: Neighbors) -> set[str]:
+    """What sends numbers now, from Relay, so that a view doesn't open on something with nothing to draw. Empty when Relay can't
+    say."""
+    if not n.has("relay"):
+        return set()
+    try:
+        state = await n.get("relay", "/api/state")
+    except NeighborError:
+        return set()
+    return {e["entity"] for e in state if any(_number(v.get("value")) for v in (e.get("components") or {}).values())}
+
+
+def _number(value: Any) -> bool:
+    if isinstance(value, bool) or value is None:
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
 
 
 async def _has_kinds(n: Neighbors, space: str) -> bool:

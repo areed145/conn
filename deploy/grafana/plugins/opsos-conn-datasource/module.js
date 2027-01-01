@@ -31,10 +31,30 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
     if (i > 0) p.set("namespace", thing.slice(0, i));
     return p;
   }
-  async function readings(thing) {
+  // A view asks for a thing's readings for its units and again for each chart, and Sigint reads a day of them each time.
+  const KEEP = 20000;  // ms: less than the time between two refreshes, so that each one reads them again
+  const kept = new Map();
+  function readings(thing) {
+    const had = kept.get(thing);
+    if (had && (!had.at || Date.now() - had.at < KEEP)) return had.got;
+    const one = {at: 0, got: read(thing)};  // `at` is when the answer came: until then everybody waits for the same one
+    kept.set(thing, one);
+    one.got.then(() => { one.at = Date.now(); }, () => { if (kept.get(thing) === one) kept.delete(thing); });
+    return one.got;
+  }
+  async function read(thing) {
     const got = ((await ask("/api/trends/things", of(thing))).things || [])[0] || {};
     if (!(got.readings || []).length && got.note) throw new Error(got.note);
     return got.readings || [];
+  }
+  // The project that is shown in Conn, as its pages keep it in this browser (static/projects.js), or else this node's own.
+  async function project() {
+    const rows = await ask("/api/projects", "").catch(() => []), own = rows.find((p) => p.own);
+    let here = "";
+    try { here = (JSON.parse(localStorage.getItem("conn-console-kept")) || {}).project; } catch (e) { /* none is kept */ }
+    if (here === "*") return {name: "", own: true};
+    const row = rows.find((p) => p.name === here) || own;
+    return row ? {name: row.name, own: !!row.own} : {name: "", own: true};
   }
 
   class Conn extends data.DataSourceApi {
@@ -77,9 +97,10 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
       }
       if (word === "things") {
         const words = ((o || {}).searchFilter || rest).trim();
-        const picked = words ? [] : ((await ask("/api/info", "")).trends || []).filter((t) => t.entity)
+        const here = await project();
+        const picked = words || !here.own ? [] : ((await ask("/api/info", "")).trends || []).filter((t) => t.entity)
           .map((t) => ({text: t.name, value: (t.namespace || "") + "|" + t.entity}));
-        const found = picked.length ? [] : await ask("/api/things", new URLSearchParams({q: words}));
+        const found = picked.length ? [] : await ask("/api/things", new URLSearchParams(here.name ? {q: words, project: here.name} : {q: words}));
         return picked.concat(found.map((t) => ({text: t.name, value: t.namespace + "|" + t.id})));
       }
       throw new Error("a variable asks for things or units, not " + word);

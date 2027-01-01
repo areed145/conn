@@ -26,7 +26,7 @@ NONE = "none"  # it is of a kind that sends values, and has none
 
 async def _trees(n: Neighbors, space: str) -> list[Row]:
     """The hierarchies of a namespace that say where things are, from their tops down: those the config names, in its
-    order, or every one."""
+    order, or every one. So does a namespace with nothing in those: one site's names say nothing about another's."""
     at = f"/api/ns/{quote(space, safe='')}/hierarchies"
     whole, wanted = {"depth": DEPTH, "limit": WIDTH}, n.cfg.hierarchies
     if not wanted:
@@ -36,9 +36,12 @@ async def _trees(n: Neighbors, space: str) -> list[Row]:
             if e.status != 400:
                 raise
     names = [h["name"] for h in (await n.get("lattice", at))["hierarchies"]]
-    if wanted:
-        names = [x for x in wanted if x in names]
-    return list(await asyncio.gather(*(n.get("lattice", f"{at}/{quote(x, safe='')}/tree", **whole) for x in names)))
+    named = [x for x in wanted if x in names]
+    for some in (named, [x for x in names if x not in named]):
+        trees = await asyncio.gather(*(n.get("lattice", f"{at}/{quote(x, safe='')}/tree", **whole) for x in some))
+        if any(t["roots"] for t in trees):
+            return list(trees)
+    return []
 
 
 async def last_values(n: Neighbors) -> dict[str, list[Row]]:
@@ -114,6 +117,8 @@ async def inside(n: Neighbors, i: str) -> int | None:
             at = f"/api/ns/{quote(space, safe='')}/entities/{quote(i, safe='')}/tree"
             asks: list[dict[str, str]] = [{"hierarchy": h} for h in n.cfg.hierarchies] or [{}]
             found = [x for x in await asyncio.gather(*(under(at, **ask) for ask in asks)) if x is not None]
+            if not found and n.cfg.hierarchies and (own := await under(at)) is not None:  # the only one that its namespace has
+                found = [own]
     except (NeighborError, LookupError, TypeError, AttributeError, TimeoutError):
         return None
     return len(found[0]) if found and all(x == found[0] for x in found) else None

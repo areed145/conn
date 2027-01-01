@@ -12,9 +12,13 @@
 #projects .shown.exercise { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, var(--surface)); }
 #projects .shown.exercise i { color: var(--warn); font-style: normal; font-weight: 600; }
 #projects button { border: 0; background: none; color: var(--fg); font: 14px "DM Sans", sans-serif; text-decoration: underline; cursor: pointer; padding: 4px 0; text-align: left; }
-#projects .no { color: var(--no); } #projects .late { color: var(--warn); }
+#projects .no { color: var(--no); } #projects .late { color: var(--warn); border: 0; padding: 0; margin: 0; }
 /* In a header, what is open in another project has a line of its own under the rest. */
 header { flex-wrap: wrap; }
 header #projects:not([hidden]) { display: contents; }
 header #projects button { order: 9; flex-basis: 100%; }
+/* On a phone the name gives way, or the menu beside it would go to a row of its own. */
+@media (max-width: 760px) { header #projects .shown { flex: 1 1 0; min-width: 84px; max-width: max-content; } #projects .shown b { min-width: 0; } }
+@media (max-width: 480px) { header #projects .shown > span:first-child { display: none; } }
+@media (max-width: 360px) { header > a:first-of-type, header > .brand { font-size: 0 !important; } }
 @media (max-width: 760px) { #projects .shown { min-height: 44px; } #projects button { min-height: 44px; } }

@@ -28,7 +28,7 @@ async function placesView() {
   const at = document.activeElement && document.activeElement.dataset.id;
   main.innerHTML = `<h1>Where things are</h1><p class="meta">Each thing with its last value and when it came. Many only send one when it changes.</p>
     ${p.error ? `<p class="err">${p.rows.length ? "No values now: " : ""}${esc(p.error)}</p>` : ""}
-    ${p.rows.length ? `<div class="card places">${p.rows.map(placeRow).join("")}</div>` : p.error ? "" : `<p class="note">Lattice has no hierarchy to show.</p>`}`;
+    ${p.rows.length ? `<div class="card places">${p.rows.map(placeRow).join("")}</div>` : p.error ? "" : `<p class="note">There is nothing in Lattice's hierarchies here.</p>`}`;
   const opened = new Set(p.rows.filter(r => r.open).map(r => r.id));
   main.querySelectorAll("button.place").forEach(b => {
     if (b.dataset.id === at) b.focus({preventScroll: true});
