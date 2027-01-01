@@ -25,7 +25,21 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import __version__, ahead, alarm_saving, alarms, aside, document_limits, methods, processes, reach, site_map, views, visits
+from . import (
+    __version__,
+    ahead,
+    alarm_saving,
+    alarms,
+    aside,
+    document_limits,
+    documents,
+    methods,
+    processes,
+    reach,
+    site_map,
+    views,
+    visits,
+)
 from .actions import ACTIONS, act
 from .by_project import Projects
 from .charts import mount_charts
@@ -301,6 +315,17 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """One thing in Lattice: its values, what can be asked of it, and its latest commands."""
         viewer = who.name or ("" if cfg.sign_in else cfg.viewer)  # where people sign in, nobody is looking until they do
         return await one(views.thing(c.neighbors.as_person(who.token), target, viewer)) | {"viewer": viewer}
+
+    @app.get("/api/thing/{target}/documents")
+    async def about_thing(who: Looking, target: str) -> dict[str, Any]:
+        """What documents and records say about one thing, by document, from Dossier. ``documents`` is null without one."""
+        return await one(documents.about(c.neighbors.as_person(who.token), target))
+
+    @app.get("/api/document-page/{version}/{number}")
+    async def document_page(who: Looking, version: str, number: int) -> Response:
+        """One page of a drawing or a PDF, as a picture, from Dossier."""
+        png = await asked(documents.page(c.neighbors.as_person(who.token), version, number))
+        return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/commands")
     async def commands(who: Looking, project: Project = None) -> dict[str, Any]:
