@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- What documents say about a thing (#303): its page on the phone lists its work orders, procedures and other records as Dossier has read them, and opens a drawing
+  with the thing marked. A case's page has the same about what it is about. `GET /api/thing/{id}/documents` and `GET /api/document-page/{version}/{page}` are new.
+  Without a Dossier nothing changes.
 - Pages of other sites in Conn's header (areed145/relay#731). `pages` in the config names them, alone or several under one tab, and each shows whole under the
   header, on a desktop and a phone. Conn reads nothing from them. Without any nothing changes.
 - One header over Conn's pages and the views of its Grafana (areed145/relay#728), on the web page, the map, the phone page and the views, which have it in place of

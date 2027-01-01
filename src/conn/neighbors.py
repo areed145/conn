@@ -148,6 +148,13 @@ class Neighbors:
         except ValueError as e:
             raise NeighborError(f"{name} answered {path} with something that isn't JSON: {r.text[:80]!r}") from e
 
+    async def picture(self, name: str, path: str) -> bytes:
+        """A picture that a piece serves, such as a page of a drawing."""
+        r = await self._send(name, "GET", path)
+        if not r.headers.get("content-type", "").startswith("image/png"):
+            raise NeighborError(f"{name} answered {path} with something that isn't a picture")
+        return r.content
+
     async def health(self, name: str) -> dict[str, Any]:
         """What a piece's ``/healthz`` says. Every piece answers with a JSON object but Lattice, which answers ``ok``
         as text. Any other answer, such as a proxy's sign-in page, says nothing about the piece."""

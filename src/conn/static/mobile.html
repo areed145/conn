@@ -88,6 +88,9 @@
   select { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
            padding: 10px 12px; font: 15px "DM Sans", sans-serif; margin: 6px 0; }
   .param { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; }
+  #paper { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #paper > div { position: relative; width: max(100%, 2000px); } #paper.whole > div { width: 100%; } #paper img { display: block; width: 100%; }
+  #paper i { position: absolute; outline: 3px solid #d6336c; outline-offset: 4px; border-radius: 2px; }
   .said { white-space: pre-line; } main a:not(.case) { color: var(--accent); }
   .pieces > * { display: flex; justify-content: space-between; align-items: center; min-height: 48px; border-top: 1px solid var(--line);
                 text-transform: capitalize; }
@@ -178,6 +181,7 @@ connMenu(document.querySelector("header"), [{label: "How alarms are handled", hr
 <script src="/static/alarms.js"></script>
 <script src="/static/standing.js"></script>
 <script src="/static/limits.js"></script>
+<script src="/static/documents.js"></script>
 <script src="/static/forms.js"></script>
 <script src="/static/commands.js"></script>
 <script src="/static/processes.js"></script>
@@ -194,7 +198,7 @@ connMenu(document.querySelector("header"), [{label: "How alarms are handled", hr
 <script src="/static/measures.js"></script>
 <script src="/static/methods.js"></script>
 <script>
-/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/out and #/out/new (visits.js), #/ahead (the next 12 hours, ahead.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/methods and #/method/<name> (run one of Seer's methods, methods.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), #/notes (your notes and reminders, notes.js), and #/case/<id>,
+/* Conn on the phone. Routes: #/ (to triage, and your work), #/cases (the open cases), #/alarms, #/alarm/<id> and #/make/<step> (alarms.js), #/site-alarm/<id>, #/rule/<id> and #/piece/<id> (standing.js), #/processes and #/process/<name> (processes.js), #/document-limits (what documents say a limit is, limits.js), #/paper/<version>/<page>/<thing> (a page of a drawing, documents.js), #/out and #/out/new (visits.js), #/ahead (the next 12 hours, ahead.js), #/handover (offer your work to the next person), #/reach (how to reach me, reach.js), #/places (where things are, with their last values, places.js), #/measures/<days> (how well alarms are handled, measures.js), #/methods and #/method/<name> (run one of Seer's methods, methods.js), #/commands (what waits, is on hold or ran, commands.js), #/aside (what is shelved or put off, aside.js), #/notes (your notes and reminders, notes.js), and #/case/<id>,
    #/command/<id>, #/handover/<id> and #/reach/<test> (where a page's link lands).
    Everything shown is the owner's own answer; every button forwards to the owner through POST /api/act. */
 const main = document.getElementById("main");
@@ -243,7 +247,7 @@ async function api(path, opts = {}) {
     catch (e) { if (r.status >= 500 && d !== "Internal Server Error") d = unreached(opts); }
     throw Object.assign(new Error(typeof d === "string" ? d : d.map ? d.map(x => String(x.msg).replace(/^Value error, /, "")).join("; ") : JSON.stringify(d)), {status: r.status});
   }
-  return r.json();
+  return opts.picture ? r.blob() : r.json();
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])); }
 /* Named in full: "normal" alone, under the title of an alarm, reads as if nothing is wrong. */
@@ -611,7 +615,8 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}${timeline(v.timeline)}${errors(v.errors)}`;
+    ${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}<div id="papers-of"></div>${timeline(v.timeline)}${errors(v.errors)}`;
+  if ((c.entities || []).length) drawPapers(c.entities[0], true);
   if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");
@@ -723,6 +728,7 @@ async function route() {
     else if (kind === "alarm" && id) await alarmView(decodeURIComponent(id));
     else if (kind === "site-alarm" && id) await siteAlarmView(decodeURIComponent(id));
     else if (kind === "document-limits") await (id ? documentLimitView(decodeURIComponent(id)) : documentLimitsView());
+    else if (kind === "paper" && place) await paperView(decodeURIComponent(id), part, decodeURIComponent(place));
     else if (kind === "rule" && id) await ruleView(decodeURIComponent(id));
     else if (kind === "piece" && id) await pieceView(decodeURIComponent(id));
     else if (kind === "processes") await processList();

@@ -17,7 +17,7 @@ const projects = {rows: [], here: keptProject()};
 /* The lists that are of one project. A page about one thing, where a link lands, reads them whole: it can be of any. So does the one
    of who is out, where a reminder to check in lands, and nobody may be missing from it. */
 const LISTS = /^\/api\/(overview|panels\/[^/?]+|commands|aside|visits|on-call|hierarchy|map|map\/moving|alarms|site-alarms|document-limits|processes|handovers|methods(\/[^/?]+)?)(\?|$)/;
-const ONE_THING = /^#\/((case|command|thing|alarm|site-alarm|rule|piece|process|handover|make|lesson|document-limits)\/.|out(\/|$))/;
+const ONE_THING = /^#\/((case|command|thing|alarm|site-alarm|rule|piece|process|handover|make|lesson|document-limits|paper)\/.|out(\/|$))/;
 function ofProject(path) {
   if (projects.rows.length < 2 || !projects.here || projects.here === EVERY || !LISTS.test(path) || ONE_THING.test(location.hash)) return path;
   return path + (path.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(projects.here);
