@@ -110,6 +110,8 @@ def test_the_environment_names_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CONN_CONFIG", raising=False)
     monkeypatch.setenv("CONN_GRAFANA", "http://grafana:3000")
     assert load_config().grafana == GrafanaConfig(url="http://grafana:3000")
+    monkeypatch.setenv("CONN_GRAFANA", "")
+    assert load_config().grafana is None
 
 
 def test_the_view_it_starts_with_reads_from_conn() -> None:

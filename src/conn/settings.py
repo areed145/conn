@@ -310,6 +310,9 @@ def load_config(path: str | Path | None = None, **overrides: Any) -> Config:
         if var in os.environ:
             if keys == ("http", "token") and not os.environ[var]:
                 continue  # empty is the same as unset: it must not turn off the token the file asks for
+            if keys == ("grafana", "url") and not os.environ[var]:
+                raw.pop("grafana", None)  # empty turns the charts off
+                continue
             node = raw
             for k in keys[:-1]:
                 node = node.setdefault(k, {})

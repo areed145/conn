@@ -55,7 +55,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `CONN_TOKEN` | `http.token`, the bearer token for Conn's own API |
 | `OPS_OS_LINKS` | Where a person opens each piece's console: `conn=:8110,relay=:8096,helm=https://helm.example.net`. A bare port is on the host the browser already has open, so give addresses in full when Conn is also [opened from outside](../how-to/outside.md). This is apart from `neighbors`, which is where Conn itself reads them. [Every piece takes the same value](https://areed145.github.io/relay/reference/console/#going-to-another-piece) |
 | `CONN_MENU` | `menu` |
-| `CONN_GRAFANA` | `grafana.url` |
+| `CONN_GRAFANA` | `grafana.url`. Empty: no charts |
 | `CONN_CONSOLE_SIGN_IN` | `http.console_sign_in`: `false` lets anyone who can reach Conn open the [console](console.md#in-the-browser) |
 | `CONN_URL` | The Conn that `conn` with no command opens |
 

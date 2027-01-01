@@ -6,7 +6,7 @@ of the web page and on the phone. In the terminal `W` opens it in a browser. It 
 ## Turn it on
 
 `deploy/grafana` is its image: Grafana, unchanged, with its settings, what it reads from and a first view. Run it on a network that only Conn is on,
-because it lets in whoever reaches it. In Compose, as `deploy/docker-compose.lake.yml` has it:
+because it lets in whoever reaches it. In Compose, `deploy/docker-compose.charts.yml` adds it to a file that has Conn:
 
 ```yaml
 services:
