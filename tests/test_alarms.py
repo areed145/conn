@@ -596,6 +596,26 @@ def test_each_thing_is_listed_once_and_no_place(owners: Owners) -> None:
     assert {(r["id"], tuple(r["has"])) for r in got} == {("d1", ()), ("d2", ("Temperature",)), ("d3", ()), ("e3", ())}
 
 
+@pytest.mark.parametrize("devices", [0, 1])
+def test_a_site_with_nothing_of_the_kinds_to_watch_has_all_of_its_things(owners: Owners, devices: int) -> None:
+    """The homes' kinds left a field and an airport with nothing to find (#307)."""
+    near = {n: {"url": f"http://{n}"} for n in ("lattice", "sigint")}
+    cfg = Config.model_validate({"neighbors": near, "watch": ["device", "entity"]})
+    well, room = {"id": "w1", "kind": "well", "name": "field/NCS-1"}, {"id": "a1", "kind": "area", "name": "lake/NCS room"}
+
+    def lattice(r: httpx.Request) -> httpx.Response:
+        kind, wells = r.url.params.get("kind"), "/wells/" in r.url.path
+        if kind and r.url.path.endswith("/entities"):  # the home has devices, though none that this search finds
+            some = kind == "device" and (not wells or devices)
+            return httpx.Response(200, json={"entities": [{"id": "d9", "kind": "device", "name": "Box"}] if some else []})
+        if r.url.path.endswith("/entities"):
+            return httpx.Response(200, json={"entities": [well if wells else room]})
+        return owners(r)
+
+    c = TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(lattice)))))
+    assert [r["id"] for r in c.get("/api/things?q=ncs").json()] == ([] if devices else ["w1"])
+
+
 def test_how_often_sigint_looks(c: TestClient, owners: Owners) -> None:
     owners.answers["GET", "sigint/ops/scheduler"] = httpx.Response(200, json={"scheduler": "running", "every": "5min"})
     assert c.get("/api/pace").json() == {"every": "5min"}

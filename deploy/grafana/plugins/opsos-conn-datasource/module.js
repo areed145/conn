@@ -13,9 +13,18 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
   async function ask(path, params) {
     const r = await fetch(path + "?" + params, {credentials: "same-origin"});
     const got = await r.json().catch(() => ({}));
-    if (r.status === 401) throw new Error("Sign in to Conn, then load this again");
+    if (r.status === 401) { signIn(); throw new Error("Sign in to Conn, then load this again"); }
     if (!r.ok) throw new Error(typeof got.detail === "string" ? got.detail : "Conn answered " + r.status);
     return got;
+  }
+  // A view that is left open outlives the sign-in. Conn's own pages go through the sign-in and come back, and so does this one.
+  let going = false;
+  async function signIn() {
+    if (going || window.top !== window.self) return;
+    going = true;
+    const {sign_in} = await fetch("/api/session").then((r) => r.json()).catch(() => ({}));
+    if (sign_in) location.assign("/login?next=" + encodeURIComponent(location.pathname + location.search));
+    else going = false;
   }
   function of(thing) {
     const i = thing.indexOf("|"), p = new URLSearchParams({entity: thing.slice(i + 1)});

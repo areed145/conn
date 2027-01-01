@@ -15,8 +15,8 @@ from typing import Any
 from urllib.parse import quote
 
 from .hierarchy import last_values
-from .neighbors import NeighborError, Neighbors, Partly
-from .panels import EXERCISE, Alerts, Commands, holds, open_cases, quiet_sites, said_by
+from .neighbors import NeighborError, Neighbors
+from .panels import EXERCISE, Commands, holds, latest_alerts, name_alerts, open_cases, quiet_sites, said_by
 from .visits import out_now
 
 Row = dict[str, Any]
@@ -88,6 +88,10 @@ async def _cases(n: Neighbors) -> list[Row]:
     return [*await asyncio.gather(*(one(c) for c in found[:MOST_STEPS])), *found[MOST_STEPS:]]
 
 
+async def _alerts(n: Neighbors) -> list[Row]:
+    return (await latest_alerts(n))[0]  # the cases say which alerts they are about too, so no need to say when that isn't known
+
+
 async def _layers(n: Neighbors) -> list[Row]:
     got = await n.get("dossier", "/api/layers", project=n.only.name if n.only else None)
     return [{k: x.get(k) for k in ("id", "name", "source", "features", "bounds")} for x in got["items"]]
@@ -121,8 +125,6 @@ async def site_map(n: Neighbors) -> Row:
             return without
         try:
             return await load
-        except Partly as e:  # which case an alert is on, and the cases say that too
-            return e.rows
         except NeighborError as e:
             errors[piece] = str(e)
             return without
@@ -131,7 +133,7 @@ async def site_map(n: Neighbors) -> Row:
     if n.only:
         spaces = [s for s in spaces if n.only.has_space(s)]
     told_by: Any = await asyncio.gather(
-        ask("dispatch", _cases(n), []), ask("relay", Alerts().rows(n, ""), []), ask("helm", holds(n), []),
+        ask("dispatch", _cases(n), []), ask("relay", _alerts(n), []), ask("helm", holds(n), []),
         ask("helm", Commands().rows(n, ""), []), ask("dispatch", out_now(n), None),
         ask("relay", last_values(n), {}), quiet_sites(n), ask("dossier", _layers(n), []),
     )  # fmt: skip
@@ -150,7 +152,12 @@ async def site_map(n: Neighbors) -> Row:
     about = [i for r in [*causes, *set_off] for i in r["entities"]] + [i for c in cases for i in c.get("entities") or []]
     on_hold = [h["target"] for h in held or [] if h.get("target")]
     there = [v["place"] for v in visits or []] + [c["target"] for c in waiting if c.get("target")]
-    await places.read([*about, *on_hold, *there, *silent, *(i for ids in reach.values() for i in ids)])
+    known = {f"{said_by(c)}/{a}" for c in cases for a in (c.get("data") or {}).get("_alerts") or {}}
+    alone = [r for r in causes if r["id"] not in known]
+    await asyncio.gather(
+        places.read([*about, *on_hold, *there, *silent, *(i for ids in reach.values() for i in ids)]),
+        name_alerts(n, alone),  # the only ones whose name is shown
+    )
     if silent:  # a thing has gone quiet when everything in it has, and one silent gauge on it is less than that
         await places.also(news)
 
@@ -173,10 +180,9 @@ async def site_map(n: Neighbors) -> Row:
             "next_known": c.get("asked", False),
             "reaches": [x for x in places.at(reach[c["id"]]) if x not in at], "reached": len(reach[c["id"]]),
         })  # fmt: skip
-    known = {f"{said_by(c)}/{a}" for c in cases for a in (c.get("data") or {}).get("_alerts") or {}}
     loose = [{"id": r["id"], "title": r["summary"], "name": r["name"], "priority": r["priority"], "time": r["time"],
               "reading": r["reading"], "at": places.at(r["entities"])}
-             for r in causes if r["id"] not in known]  # fmt: skip
+             for r in alone]  # fmt: skip
     for f in places.features:
         f["properties"]["state"] = state.get(f["id"])
     project = n.only.name if n.only else None

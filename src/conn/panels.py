@@ -78,35 +78,47 @@ class Alerts:
     watches = ["sigint.*.alert.>", "work.*.case.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
-        msgs, (on, wrong) = await asyncio.gather(
-            n.get("relay", "/api/messages", subject="sigint.*.alert.>", limit=1000), alert_cases(n)
-        )
-        now: list[tuple[datetime, dict[str, Any]]] = []
-        over: list[tuple[datetime, dict[str, Any]]] = []
-        for r in caused(alerts(msgs)):
-            still = [when(x["time"]) for x in (r, *r["knock_ons"]) if x["state"] == "open"]
-            # what is new is on top, also when what set it off is old
-            if still:
-                now.append((max(still), r))
-            else:
-                over.append((max(when(x["ended"]) for x in (r, *r["knock_ons"])), r))
-        latest = [sorted(x, key=lambda y: y[0], reverse=True) for x in (now, over)]
-        shown = [r for _, r in latest[0] + latest[1][:20]]
-        every = [*shown, *(x for r in shown for x in r["knock_ons"])]  # the causes first, when there are too many to ask about
-        about = dict.fromkeys(i for r in every for i in [*r["entities"][:1], r["root_entity"]] if i)
-        called = await names(n, list(about)[:MOST_NAMED])
-        for r in every:
-            first = r["entities"][0] if r["entities"] else ""
-            asset, root = r.pop("asset"), r.pop("root_entity")
-            r["name"] = called.get(first) or asset or first or None
-            r["set_off_by"] = (called.get(root) or root) if r["consequence_of"] else None
-            c = on.get(r["id"], {})
-            r["case_id"] = c.get("id")
-            if c.get("exercise"):
-                r["summary"] = f"{EXERCISE}{r['summary']}"
+        shown, wrong = await latest_alerts(n)
+        await name_alerts(n, [*shown, *(x for r in shown for x in r["knock_ons"])])  # the causes first, when there are too many
         if wrong:  # the alerts are still worth showing
             raise Partly(f"which case an alert is on isn't known: {wrong}", shown)
         return shown
+
+
+async def latest_alerts(n: Neighbors) -> tuple[list[dict[str, Any]], str | None]:
+    """The rows of :class:`Alerts`, before :func:`name_alerts`, and why the case of each isn't known, when it isn't."""
+    msgs, (on, wrong) = await asyncio.gather(
+        n.get("relay", "/api/messages", subject="sigint.*.alert.>", limit=1000), alert_cases(n)
+    )
+    now: list[tuple[datetime, dict[str, Any]]] = []
+    over: list[tuple[datetime, dict[str, Any]]] = []
+    for r in caused(alerts(msgs)):
+        still = [when(x["time"]) for x in (r, *r["knock_ons"]) if x["state"] == "open"]
+        # what is new is on top, also when what set it off is old
+        if still:
+            now.append((max(still), r))
+        else:
+            over.append((max(when(x["ended"]) for x in (r, *r["knock_ons"])), r))
+    latest = [sorted(x, key=lambda y: y[0], reverse=True) for x in (now, over)]
+    shown = [r for _, r in latest[0] + latest[1][:20]]
+    for r in [*shown, *(x for cause in shown for x in cause["knock_ons"])]:
+        c = on.get(r["id"], {})
+        r["case_id"] = c.get("id")
+        if c.get("exercise"):
+            r["summary"] = f"{EXERCISE}{r['summary']}"
+    return shown, wrong
+
+
+async def name_alerts(n: Neighbors, rows: list[dict[str, Any]]) -> None:
+    """Say what each alert is about by its name (``name``), and what set it off (``set_off_by``). Lattice is asked for each thing
+    in each namespace, so only the rows that someone will read should come here."""
+    about = dict.fromkeys(i for r in rows for i in [*r["entities"][:1], r["root_entity"]] if i)
+    called = await names(n, list(about)[:MOST_NAMED])
+    for r in rows:
+        first = r["entities"][0] if r["entities"] else ""
+        asset, root = r.pop("asset"), r.pop("root_entity")
+        r["name"] = called.get(first) or asset or first or None
+        r["set_off_by"] = (called.get(root) or root) if r["consequence_of"] else None
 
 
 async def alert_cases(n: Neighbors) -> tuple[dict[str, dict[str, Any]], str | None]:

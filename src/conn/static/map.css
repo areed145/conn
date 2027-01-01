@@ -30,6 +30,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 "DM S
 .brand img { width: 26px; height: 26px; }
 #says { margin: 6px 0 0; font-size: 14px; color: var(--muted); } #says:empty { display: none; } #says .no { color: var(--no); font-weight: 600; } #says .late { color: var(--warn); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#layers { max-height: 30vh; overflow-y: auto; }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 11px; border-radius: 999px; border: 1px solid transparent; background: var(--accent-soft); color: var(--fg);
         font: 500 13px "DM Sans", sans-serif; cursor: pointer; }
 .chip[aria-pressed="false"] { background: var(--surface-2); color: var(--muted); text-decoration: line-through; }
@@ -39,6 +40,8 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 "DM S
 .strip { margin-top: 6px; } #figures { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; } #figures::-webkit-scrollbar { display: none; }
 .figure { flex: none; display: grid; gap: 1px; padding: 5px 12px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--muted); font: 500 13px/1.3 "DM Sans", sans-serif; text-align: left; text-decoration: none; cursor: pointer; }
 .figure b { font-size: 20px; line-height: 1.15; color: var(--fg); font-variant-numeric: tabular-nums; } .figure b.no { color: var(--no); } .figure b.late { color: var(--warn); } .figure b.none { color: var(--muted); font-weight: 500; }
+@media (min-width: 761px) { #figures { flex-wrap: wrap; overflow: visible; } }  /* beside Needs you there can be too little room for one row */
+@media (min-width: 761px) and (max-width: 1180px) { .figure { padding: 5px 9px; } }
 .figure:hover { background: var(--surface-2); } .figure[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); } .figure[aria-pressed="true"] span { color: var(--fg); }
 .fold { display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--muted); font: 600 13px "DM Sans", sans-serif; cursor: pointer; min-height: 40px; padding: 4px 8px; border-radius: 8px; }
 .fold:hover { color: var(--fg); } .fold::after { content: ""; flex: none; width: 7px; height: 7px; margin: -4px 4px 0 auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
@@ -114,7 +117,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, .leaflet-marker-ico
 @media (max-width: 760px) {
   #top { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); max-width: none; padding: 8px 10px; }
   #top .line { gap: 10px; } .brand span { display: none; }
-  .chip { min-height: 38px; } .figure { padding: 4px 9px; } .figure span { font-size: 12px; } #layers { max-height: 30vh; overflow-y: auto; }
+  .chip { min-height: 38px; } .figure { padding: 4px 9px; } .figure span { font-size: 12px; }
   #side { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 42vh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   #needs-head::after { transform: rotate(-135deg); margin-top: 4px; } #needs-head[aria-expanded="true"]::after { transform: rotate(45deg); margin-top: -4px; }
   #tools { right: 10px; bottom: calc(42vh + 32px); } #locate, #fit { min-height: 44px; }

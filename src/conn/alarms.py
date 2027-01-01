@@ -35,13 +35,24 @@ async def things(n: Neighbors, q: str) -> list[dict[str, Any]]:
     ]
     words = q.lower().split()
     rows.sort(key=lambda r: (not all(w in str(r["name"]).lower() for w in words), len(str(r["name"])), str(r["name"])))
-    return await whole(n, [r for r in rows if r["kind"] in n.cfg.watch][:ASKED]) if n.cfg.watch else rows[:FOUND]
+    if not n.cfg.watch:
+        return rows[:FOUND]
+    fits = {r["namespace"] for r in rows if r["kind"] in n.cfg.watch}
+    others = [s for s in dict.fromkeys(r["namespace"] for r in rows) if s not in fits]
+    free = {s for s, has in zip(others, await asyncio.gather(*(_has_kinds(n, s) for s in others)), strict=True) if not has}
+    return await whole(n, [r for r in rows if r["namespace"] in free or r["kind"] in n.cfg.watch][:ASKED], free)
 
 
-async def whole(n: Neighbors, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+async def _has_kinds(n: Neighbors, space: str) -> bool:
+    """Whether a namespace has anything of a kind in ``watch``. One site's kinds say nothing about another's."""
+    at = f"/api/ns/{quote(space, safe='')}/entities"
+    return any([(await n.get("lattice", at, kind=k, limit=1)).get("entities") for k in n.cfg.watch])
+
+
+async def whole(n: Neighbors, found: list[dict[str, Any]], free: set[str]) -> list[dict[str, Any]]:
     """Each thing of a kind in ``watch`` once, with the names of what it ``has``, so nobody has to know a thing from a part of
     it. A part stands for the thing it is part of, when that is of such a kind too. Other kinds, such as a room, aren't
-    offered: they have nothing of their own to watch."""
+    offered: they have nothing of their own to watch. In a namespace in ``free`` each is listed as it was found."""
     links: dict[tuple[str, str], tuple[list[dict[str, Any]], list[str]]] = {}
 
     async def look(row: dict[str, Any]) -> None:
@@ -58,10 +69,10 @@ async def whole(n: Neighbors, found: list[dict[str, Any]]) -> list[dict[str, Any
             [str(known[a].get("name") or "") for a, b in pairs if b == me and a in known],
         )
 
-    await asyncio.gather(*(look(r) for r in found))
+    await asyncio.gather(*(look(r) for r in found if r["namespace"] not in free))
     out: dict[tuple[str, str], dict[str, Any]] = {}
     for row in found:
-        within, _ = links[row["namespace"], row["id"]]
+        within, _ = links.setdefault((row["namespace"], row["id"]), ([], []))
         if up := next((e for e in within if e.get("kind") in n.cfg.watch), None):
             row = {"id": up["id"], "name": up.get("name") or up["id"], "kind": up["kind"], "namespace": row["namespace"]}
         out.setdefault((row["namespace"], row["id"]), row)
