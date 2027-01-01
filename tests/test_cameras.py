@@ -117,6 +117,14 @@ def test_what_lattice_says_a_camera_sees_counts_and_not_where_it_hangs(house: Ho
     assert shown(house.conn(camera("Hall"), camera("Attic"))) == ["Attic"]
 
 
+def test_two_that_see_the_same_place_both_show_and_one_that_only_hangs_there_does_not(house: House) -> None:
+    both = camera("Hall"), camera("Attic")
+    house.sees = {"cam-attic": "hall"}
+    assert shown(house.conn(*both)) == ["Attic"]
+    house.sees["cam-hall"] = "hall"
+    assert shown(house.conn(*both)) == ["Hall", "Attic"]
+
+
 def test_one_that_lattice_does_not_know_hides_no_other(house: House) -> None:
     assert shown(house.conn(camera("Gone"), camera("Hall"))) == ["Hall"]
     assert shown(house.conn(camera("Hall", namespace="field"))) == [], "a camera of another project"

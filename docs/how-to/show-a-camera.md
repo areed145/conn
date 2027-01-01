@@ -35,6 +35,18 @@ curl -X POST http://lattice.local:8095/api/ns/home/sync -H "Authorization: Beare
 
 Name a device and not one reading of it, so that a case about any of its readings finds the camera. Send every camera in one go: what you send takes the place of what was there.
 
+!!! note "When Lattice says that `sees` is not in the ontology"
+    A namespace whose ontology is strict takes only the relations it names. Add this one under its `relations`, load the ontology again, and then send the request above:
+
+    ```yaml
+    sees: {label: Sees, description: What is in a camera's picture, from: [entity], to: [device, area]}
+    ```
+
+    `entity`, `device` and `area` are the kinds of a home's camera and of what it sees. Use your own. The homes' ontology in Relay's repo has had it since January 2027, so there you only load it again.
+
+Once one camera `sees` an area, say the same of every other camera that should show there. What a camera `sees` is nearer than where one hangs, so a doorbell that `sees` the front yard would
+otherwise show there alone, and not the front yard's own camera. Both show once both see it.
+
 A namespace whose relation has another name says so with `sees` on the camera below. Up to three show when they are as near.
 
 ## 3. Name it in the config
