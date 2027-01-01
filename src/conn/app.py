@@ -615,6 +615,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """Who practices: a real person, as themselves. The made-up crew's upsets are the simulator's to choose."""
         if who.made_up:
             raise HTTPException(403, f"{who.name} is made up for an exercise, and practice is for people")
+        if who.name is None:
+            raise HTTPException(403, "practice rings your own phone, so sign in to say who you are")
         return acting(who, viewer)
 
     @app.get("/api/practice")

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -93,10 +94,12 @@ class Practice:
         if project is None:
             raise _refused(403, f"{site} isn't an exercise's site, so nobody can practice there")
         await self._made_up(n, projects, project["name"], role)
+        await self._seated_once(n, projects, person)
         wants = {k: asked[k] for k in ("role", "upset", "seed") if asked.get(k)}
         held = await self._ask(site, "POST", "/practice", json={"person": person} | wants)
         seat = held["now"]
         override: str | None = None
+        going: Row = {}
         try:
             if seat["role"] != role:
                 raise NeighborError(f"The simulator of {site} gave another seat than {role}")
@@ -104,7 +107,7 @@ class Practice:
             override = (await n.post("dispatch", "/api/on-call/overrides", going))["id"]
             return await self._ask(site, "POST", "/practice/begin", json={"person": person, "override": override})
         except BaseException:
-            await asyncio.shield(self._undo(n, site, person, override))
+            await asyncio.shield(self._undo(n, site, person, override, going))
             raise
 
     async def _made_up(self, n: Neighbors, projects: Projects, project: str, role: str) -> None:
@@ -115,7 +118,28 @@ class Practice:
         if role not in theirs or any(role in x for x in others):
             raise _refused(403, f"{role} isn't a role of {project} alone, so nobody can take it to practice")
 
-    async def _undo(self, n: Neighbors, site: str, person: str, override: str | None) -> None:
+    async def _seated_once(self, n: Neighbors, projects: Projects, person: str) -> None:
+        """One seat at a time: nobody can answer two."""
+        sites = await self._exercises(n, projects)
+        asks = (self._ask(s, "GET", "/practice", params={"person": person}) for s in sites)
+        for project, got in zip(sites.values(), await asyncio.gather(*asks, return_exceptions=True), strict=True):
+            if isinstance(got, dict) and got.get("now"):  # one that doesn't answer can't be told from one that is off
+                raise _refused(409, f"You have a seat at {project['label']} already. Leave it first, or see it to its end")
+
+    async def _unheard(self, n: Neighbors, going: Row) -> str | None:
+        """The override that Dispatch made although its answer never came."""
+        for o in await n.get("dispatch", "/api/on-call/overrides"):
+            same = (o["role"], o["person"], o["by"]) == (going["role"], going["person"], going["by"])
+            if same and datetime.fromisoformat(o["ends"]) == datetime.fromisoformat(going["ends"]):
+                return str(o["id"])
+        return None
+
+    async def _undo(self, n: Neighbors, site: str, person: str, override: str | None, going: Row) -> None:
+        if going and not override:
+            try:
+                override = await self._unheard(n, going)
+            except NeighborError as e:
+                log.warning("couldn't see whether %s is on call at %s: %s", person, site, e)
         for undo in (self._off_call(n, override, person), self._ask(site, "POST", "/practice/leave", json={"person": person})):
             try:
                 await undo

@@ -38,6 +38,7 @@ class World(Fake):
         self.held: dict[str, str] = {}
         self.order: list[str] = []
         self.refuses: dict[str, httpx.Response] = {}
+        self.silent, self.made = False, []  # Dispatch makes the override, and its answer is lost
         self.gives: str | None = None  # another seat than the one that was asked for
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
@@ -54,7 +55,13 @@ class World(Fake):
             return httpx.Response(200, json=[{"role": r, "people": ["ana"]} for r in ROLES[req.url.params["project"]]])
         if what == "dispatch POST /api/on-call/overrides":
             self.held["ovr_1"] = body["person"]
+            self.made = [body | {"id": "ovr_1"}]
+            if self.silent:
+                raise httpx.ReadTimeout("no answer", request=req)
             return httpx.Response(201, json=body | {"id": "ovr_1"})
+        if what == "dispatch GET /api/on-call/overrides":
+            others = [{"id": "ovr_0", "role": "on-call", "person": "adam", "by": "adam", "ends": UNTIL}]
+            return httpx.Response(200, json=others + self.made)
         if what.startswith("dispatch DELETE /api/on-call/overrides/"):
             person = self.held.pop(path.rpartition("/")[2], None)
             return httpx.Response(200, json={"person": person}) if person else httpx.Response(404, json={"detail": "no override"})
@@ -94,7 +101,8 @@ def web(world: World) -> TestClient:
 def test_a_person_goes_on_call_as_themselves_before_anything_goes_wrong(web: TestClient, world: World) -> None:
     got = web.post("/api/practice", json={"site": "north", "role": "operator", "upset": "overload"})
     assert got.status_code == 201 and got.json()["now"]["override"] == "ovr_1"
-    assert world.order == ["sims POST /practice", "dispatch POST /api/on-call/overrides", "sims POST /practice/begin"]
+    asked = "sims GET /practice"  # whether they have a seat already
+    assert world.order == [asked, "sims POST /practice", "dispatch POST /api/on-call/overrides", "sims POST /practice/begin"]
     sent = {(h, p): b for h, m, p, b in world.calls if m == "POST"}
     assert sent["dispatch", "/api/on-call/overrides"] == {"role": "operator", "person": "adam", "by": "adam", "ends": UNTIL}
     assert sent["sims", "/practice"] == {"person": "adam", "role": "operator", "upset": "overload"}
@@ -130,6 +138,20 @@ def test_a_start_that_fails_halfway_leaves_nobody_on_call(web: TestClient, world
     assert not world.held and world.now is None
 
 
+def test_an_answer_of_dispatchs_that_is_lost_leaves_nobody_on_call(web: TestClient, world: World) -> None:
+    world.silent = True
+    assert web.post("/api/practice", json={"site": "north", "role": "operator"}).status_code == 502
+    assert not world.held and world.now is None
+    assert [o for o in world.order if "DELETE" in o] == ["dispatch DELETE /api/on-call/overrides/ovr_1"]  # and no other of theirs
+
+
+def test_nobody_has_two_seats(web: TestClient, world: World) -> None:
+    web.post("/api/practice", json={"site": "north", "role": "operator"})
+    world.order.clear()
+    r = web.post("/api/practice", json={"site": "north", "role": "operator"})
+    assert r.status_code == 409 and "already" in r.json()["detail"] and world.order == ["sims GET /practice"]
+
+
 def test_a_simulator_that_gives_another_seat_is_not_believed(web: TestClient, world: World) -> None:
     world.gives = "on-call"
     assert web.post("/api/practice", json={"site": "north", "role": "operator"}).status_code == 502
@@ -150,6 +172,8 @@ def test_practice_is_for_people_who_say_who_they_are(web: TestClient, world: Wor
     assert web.post("/api/practice?viewer=kate", json=ask).status_code == 403
     assert web.get("/api/practice?viewer=kate").status_code == 403
     assert web.get("/api/practice", headers={"Authorization": "Bearer x"}).status_code == 401
+    shared = {"Authorization": "Bearer shared"}  # whoever has it could ring anybody
+    assert web.post("/api/practice?viewer=kate", json=ask, headers=shared).status_code == 403
     assert world.order == []
 
 
