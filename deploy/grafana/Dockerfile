@@ -8,6 +8,13 @@ COPY views /etc/grafana/views
 WORKDIR /etc/grafana/site
 WORKDIR /usr/share/grafana
 COPY plugins /usr/share/grafana/conn-plugins
+# Browsers and proxies keep the plugin's file by its version, so what is in its files is part of that: a change reaches them at once.
+USER root
+RUN cd conn-plugins/opsos-conn-datasource \
+    && v="1.0.0-$(find . -type f | sort | xargs cat | sha256sum | cut -c1-8)" \
+    && sed -i "s/\"version\": \"1.0.0\"/\"version\": \"$v\"/" plugin.json \
+    && grep -q "\"$v\"" plugin.json
+USER grafana
 ENV GF_SERVER_ROOT_URL="%(protocol)s://%(domain)s:%(http_port)s/charts/" \
     GF_SERVER_SERVE_FROM_SUB_PATH=true \
     GF_USERS_DEFAULT_THEME=system \
