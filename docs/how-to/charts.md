@@ -1,7 +1,7 @@
 # Draw charts with Grafana
 
-Conn can have a [Grafana](https://grafana.com/oss/grafana/) of its own for views with charts. It is at `/charts/` of Conn's address, under **Charts** in the menu
-of the web page and on the phone. In the terminal `W` opens it in a browser. It is optional, and Conn works the same without it.
+Conn can have a [Grafana](https://grafana.com/oss/grafana/) of its own for views with charts. It is at `/charts/` of Conn's address. Its views are
+in the header of Conn's pages, and Conn's header is over them. In the terminal `W` opens it in a browser. It is optional, and Conn works the same without it.
 
 ## Turn it on
 
@@ -22,7 +22,7 @@ networks:
   charts: {internal: true}
 ```
 
-It takes about 300 MB of memory and publishes no port. Take the variable out to turn the charts off.
+It takes up to 500 MB of memory and publishes no port. Take the variable out to turn the charts off.
 
 ## Who sees what
 
@@ -37,7 +37,8 @@ It takes about 300 MB of memory and publishes no port. Take the variable out to 
 
 ## Add your own
 
-A view is a dashboard as a JSON file. Mount the folder that has yours at `/etc/grafana/site`; a folder in it is a folder of views. A changed file shows within half a minute.
+A view is a dashboard as a JSON file. Mount the folder that has yours at `/etc/grafana/site`; a folder in it is a group in Conn's header, with a list of its views.
+A folder with one view is a tab for that view, and views in no folder are under **Charts**. A new or changed file shows within a minute.
 
 ```yaml
   grafana:

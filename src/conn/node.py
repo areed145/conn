@@ -39,6 +39,9 @@ _STATIC = {
     "menu.js": _JS,
     "site-menu.js": _JS,
     "widgets.js": _JS,
+    "pages.js": _JS,
+    "charts.js": _JS,
+    "charts.css": "text/css",
     "methods.js": _JS,
     "push.js": _JS,
     "logo.svg": _SVG,
@@ -50,16 +53,19 @@ _STATIC = {
 }
 
 
-def _page(name: str) -> HTMLResponse:
-    """A page whose scripts and styles have what is in them in their address (``map.js?v=1f2e3d4c``). A proxy may tell browsers
+def versioned(html: str) -> str:
+    """``html`` whose scripts and styles have what is in them in their address (``map.js?v=1f2e3d4c``). A proxy may tell browsers
     to keep a file for hours whatever Conn says, as Cloudflare does (#269). A changed file is then another one."""
 
     def named(m: re.Match[str]) -> str:
         return f"{m[0]}?v={sha256(files('conn').joinpath(f'static/{m[1]}').read_bytes()).hexdigest()[:8]}"
 
+    return re.sub(r"(?<=[\"'])/static/([\w.-]+\.(?:js|css))(?=[\"'])", named, html)
+
+
+def _page(name: str) -> HTMLResponse:
     page = files("conn").joinpath(f"static/{name}").read_text()
-    page = re.sub(r"(?<=[\"'])/static/([\w.-]+\.(?:js|css))(?=[\"'])", named, page)
-    return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(versioned(page), headers={"Cache-Control": "no-cache"})
 
 
 def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:

@@ -181,11 +181,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     app.state.conn = c
     door = app.state.door = Door(cfg, transport)
     mount_sign_in(app, door)
-    if cfg.grafana:
-        mount_charts(app, cfg.grafana, door, transport)
+    views_of = mount_charts(app, cfg.grafana, door, transport) if cfg.grafana else None
     commit = os.environ.get("CONN_COMMIT", "")  # set when the image is built (Dockerfile)
     mount_basics(app, lambda: {"ok": True, "site": cfg.site} | ({"commit": commit} if commit else {}))
-    if not _serve_terminal(app, cfg, door):
+    terminal = _serve_terminal(app, cfg, door)
+    if not terminal:
 
         @app.get("/", include_in_schema=False)
         async def console() -> RedirectResponse:
@@ -240,6 +240,16 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
             log.warning("the menu of sites can't be read: %s", e)
             script = b""
         return Response(script or None, 200 if script else 204, {"Cache-Control": "private, no-store"}, "text/javascript")
+
+    @app.get("/api/pages")
+    async def pages(who: Looking) -> list[dict[str, Any]]:
+        """What the header of every page leads to: Conn's own pages, then the views of its Grafana, a group for each of their
+        folders. Each has a ``title`` and a ``url``; a group of several has them in ``pages``."""
+        own = {"Work": "/web", "Alarms": "/m/#/alarms", "Places": "/m/#/places", "Map": "/map"}
+        if terminal:
+            own["Terminal"] = "/"
+        listed = await views_of.listed() if views_of else []
+        return [*({"title": title, "url": url} for title, url in own.items()), *listed]
 
     @app.get("/api/projects")
     async def projects(who: Looking) -> list[dict[str, Any]]:

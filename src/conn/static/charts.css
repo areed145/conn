@@ -1,0 +1,16 @@
+/* Conn's header over its Grafana's pages (charts.js), in the web page's colors, and Grafana below it. */
+html { --conn-h: 64px; }
+.conn-header { --bg: #f6f5f3; --surface: #ffffff; --fg: #1c1917; --muted: #6f6a65; --line: #e4e1dc; --accent: #0a63c8; --accent-soft: color-mix(in srgb, #0a63c8 12%, #ffffff); }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .conn-header { --bg: #111217; --surface: #181b1f; --fg: #f3f1ee; --muted: #9fa1ab; --line: #2c2f35; --accent: #2e96ff; --accent-soft: color-mix(in srgb, #2e96ff 16%, #181b1f); }
+}
+html[data-theme="dark"] .conn-header { --bg: #111217; --surface: #181b1f; --fg: #f3f1ee; --muted: #9fa1ab; --line: #2c2f35; --accent: #2e96ff; --accent-soft: color-mix(in srgb, #2e96ff 16%, #181b1f); }
+html.conn-on body > #reactRoot { position: fixed !important; inset: var(--conn-h) 0 0 !important; height: auto !important; overflow: auto; }
+.conn-header { position: fixed; inset: 0 0 auto; height: var(--conn-h); z-index: 2000; display: flex; align-items: center; gap: 12px; box-sizing: border-box; padding: 8px 16px;
+  background: var(--bg); color: var(--fg); border-bottom: 1px solid var(--line); font: 15px/1.5 "DM Sans", system-ui, sans-serif; }
+.conn-header .brand { display: flex; align-items: center; gap: 8px; color: inherit; font-weight: 700; font-size: 20px; line-height: 1.1; text-decoration: none; }
+.conn-header .brand img { width: 46px; height: 46px; }
+.conn-header #me { display: none; }
+.conn-header kk-site-menu { margin-left: auto; }
+@media (max-width: 1024px) { html { --conn-h: 112px; } .conn-header { flex-wrap: wrap; align-content: center; padding: 8px 12px; row-gap: 6px; } }
+@media (max-width: 700px) { .conn-header .brand img { width: 38px; height: 38px; } }

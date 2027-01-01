@@ -168,10 +168,12 @@
 <script src="/static/projects.js"></script>
 <script src="/static/site-menu.js"></script>
 <script src="/static/menu.js"></script>
+<script src="/static/pages.js"></script>
 <script src="/static/widgets.js"></script>
 <script>
 siteMenu(document.querySelector("header"));
-connMenu(document.querySelector("header"), [{label: "Map", href: "/map"}, {label: "How alarms are handled", href: "#/measures"}, {label: "Settings", href: "#/settings"}]);
+connPages(document.querySelector("header > a"));
+connMenu(document.querySelector("header"), [{label: "How alarms are handled", href: "#/measures"}, {label: "Settings", href: "#/settings"}]);
 </script>
 <script src="/static/alarms.js"></script>
 <script src="/static/standing.js"></script>

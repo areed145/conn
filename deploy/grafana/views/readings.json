@@ -11,20 +11,7 @@
     "to": "now"
   },
   "refresh": "1m",
-  "links": [
-    {
-      "title": "Conn",
-      "type": "link",
-      "url": "/web",
-      "icon": "external link",
-      "targetBlank": false,
-      "keepTime": false,
-      "includeVars": false,
-      "asDropdown": false,
-      "tags": [],
-      "tooltip": "Back to Conn"
-    }
-  ],
+  "links": [],
   "templating": {
     "list": [
       {

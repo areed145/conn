@@ -10,6 +10,7 @@ WORKDIR /usr/share/grafana
 COPY plugins /usr/share/grafana/conn-plugins
 ENV GF_SERVER_ROOT_URL="%(protocol)s://%(domain)s:%(http_port)s/charts/" \
     GF_SERVER_SERVE_FROM_SUB_PATH=true \
+    GF_USERS_DEFAULT_THEME=system \
     GF_PATHS_PLUGINS=/usr/share/grafana/conn-plugins \
     GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=opsos-conn-datasource \
     GF_PLUGINS_PREINSTALL_DISABLED=true \
