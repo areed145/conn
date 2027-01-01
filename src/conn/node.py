@@ -43,6 +43,7 @@ _STATIC = {
     "pages.js": _JS,
     "charts.js": _JS,
     "charts.css": "text/css",
+    "page.js": _JS,
     "methods.js": _JS,
     "push.js": _JS,
     "logo.svg": _SVG,
@@ -81,6 +82,11 @@ def mount_basics(app: FastAPI, health: Callable[[], dict[str, Any]]) -> None:
     @app.get("/map", response_class=HTMLResponse, include_in_schema=False)
     async def the_map() -> HTMLResponse:
         return _page("map.html")
+
+    @app.get("/page/{name}", response_class=HTMLResponse, include_in_schema=False)
+    async def other_site(name: str) -> HTMLResponse:
+        """A page of another site under Conn's header. The page finds out which one from ``/api/pages``."""
+        return _page("page.html")
 
     @app.get("/m/", response_class=HTMLResponse, include_in_schema=False)
     async def phone() -> HTMLResponse:

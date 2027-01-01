@@ -179,6 +179,21 @@ def _serve_terminal(app: FastAPI, cfg: Config, door: Door) -> bool:
     return True
 
 
+def _other_sites(cfg: Config) -> list[dict[str, Any]]:
+    groups: dict[str, list[dict[str, Any]]] = {}
+    out: list[dict[str, Any]] = []
+    for p in cfg.pages:
+        page = {"title": p.title, "url": f"/page/{p.name}", "shows": p.url, "note": p.note}
+        if p.group is None:
+            out.append(page)
+        elif p.group in groups:
+            groups[p.group].append(page)
+        else:
+            groups[p.group] = [page]
+            out.append({"title": p.group, "url": page["url"], "pages": groups[p.group]})
+    return out
+
+
 def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     c = conn or Conn(cfg)
 
@@ -257,13 +272,14 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
 
     @app.get("/api/pages")
     async def pages(who: Looking) -> list[dict[str, Any]]:
-        """What the header of every page leads to: Conn's own pages, then the views of its Grafana, a group for each of their
-        folders. Each has a ``title`` and a ``url``; a group of several has them in ``pages``."""
+        """What the header of every page leads to: Conn's own pages, the views of its Grafana in a group for each folder, and the
+        pages of other sites in the config. Each has a ``title`` and a ``url``; a group of several has them in ``pages``. One of
+        another site has its address in ``shows``, and its ``note``."""
         own = {"Work": "/web", "Alarms": "/m/#/alarms", "Places": "/m/#/places", "Map": "/map"}
         if terminal:
             own["Terminal"] = "/"
         listed = await views_of.listed() if views_of else []
-        return [*({"title": title, "url": url} for title, url in own.items()), *listed]
+        return [*({"title": title, "url": url} for title, url in own.items()), *listed, *_other_sites(cfg)]
 
     @app.get("/api/projects")
     async def projects(who: Looking) -> list[dict[str, Any]]:
