@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Charts beside the work (#315): a thing's page and an open case's have up to three charts of the last day from Conn's own Grafana, for any project and with
+  nothing to set up. A reading in alarm has one to itself, with its limits. Build the image in `deploy/grafana` again: until then there are none.
 - Conn's terminal console shows a project's label too, in the line and the list of the project picker (areed145/relay#798).
 - A project goes by what people call it (#309): the web page, the map, the phone's page and the settings show its `label` in Lattice. `GET /api/projects` has it, and
   the namespace stays what Conn asks and keeps.
