@@ -153,6 +153,9 @@
   .widget { padding: 0; overflow: hidden; } .widget h2 { margin: 0; padding: 14px 16px 10px; }
   .widget h2 { display: flex; justify-content: space-between; gap: 12px; } .widget h2 a { color: var(--accent); font-size: 13px; font-weight: 400; text-decoration: none; text-transform: none; letter-spacing: 0; }
   .widget iframe { display: block; width: 100%; height: 320px; border: 0; }
+  /* thing-charts.js */
+  #charts-of { height: var(--charts, 0px); } #charts { position: absolute; width: min(516px, calc(100vw - 680px)); box-sizing: border-box; } #charts[hidden] { display: none; }
+  #charts > h2 { margin-top: 20px; } #charts .widget a { flex: none; } #charts .widget iframe { height: 220px; } body.beside main { margin-left: max(0px, calc(50vw - 590px)); } body.beside #charts { padding-right: 16px; }
   .note { color: var(--muted); padding: 16px 0; }
   .err { color: var(--warn); font-size: 14px; }
   #toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
@@ -182,6 +185,7 @@ connMenu(document.querySelector("header"), [{label: "How alarms are handled", hr
 <script src="/static/standing.js"></script>
 <script src="/static/limits.js"></script>
 <script src="/static/documents.js"></script>
+<script src="/static/thing-charts.js"></script>
 <script src="/static/forms.js"></script>
 <script src="/static/commands.js"></script>
 <script src="/static/processes.js"></script>
@@ -616,8 +620,9 @@ async function caseView(id) {
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    ${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}<div id="papers-of"></div>${timeline(v.timeline)}${errors(v.errors)}`;
+    ${open && (c.entities || []).length ? chartsPlace(c.entities[0]) : ""}${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}<div id="papers-of"></div>${timeline(v.timeline)}${errors(v.errors)}`;
   if ((c.entities || []).length) drawPapers(c.entities[0], true);
+  if (open && (c.entities || []).length) drawCharts(c.entities[0], c.site);
   if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");

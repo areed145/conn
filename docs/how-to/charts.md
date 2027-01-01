@@ -35,6 +35,17 @@ It takes up to 500 MB of memory and publishes no port. Take the variable out to 
 **Readings** shows the readings of one thing in Lattice, a chart for each unit. Type in **Thing** to look for another. Before you type it offers what `trends` in
 [the config](../reference/configuration.md) has, or the first things Lattice gives. Sigint gives the last 31 days.
 
+## Charts beside the work
+
+A thing's page and an open case's page have up to three charts of the last day, without anything to set up. On a wide screen they are beside the page, and on a
+phone under its buttons. A case's are of the first thing it is about.
+
+- A reading in alarm, or past a limit, has a chart to itself, first, with its alarms' limits as dashed lines.
+- The others share a chart for each unit, six at most. What moved lately comes first, then what an alarm watches.
+- **Open** has the thing in **Readings**.
+
+There are none when Sigint has no number for the thing, or when the image beside Conn is older than this: build it again after you update Conn.
+
 ## Add your own
 
 A view is a dashboard as a JSON file. Mount the folder that has yours at `/etc/grafana/site`; a folder in it is a group in Conn's header, with a list of its views.
@@ -51,6 +62,8 @@ Its queries go to the data source `conn`, of the type `opsos-conn-datasource`, a
 |---|---|
 | `"tags": ["lake/sensor.chest_freezer_temperature"]` | Those readings, as Sigint names them |
 | `"thing": "ha_area=lake/garage"` | What is in a thing, 12 readings at most. Also `"<namespace>|<Lattice id>"`, and with `"unit": "°F"` only the readings in that unit |
+
+A view with the tag `in-page` is only for frames, and isn't in Conn's header.
 
 A variable's query is `things <words>`, `things $__searchFilter` for one to type in, or `units <thing>`.
 

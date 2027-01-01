@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Practice (#319, areed145/relay#745), `#/practice` on the phone: take a seat at a made-up site, with an upset of your choice or a surprise, and answer it as on any day. Your own
   phone is paged for it, marked as an exercise. At the end you see what you did beside the answer key, and can start the same one again. `practice` in the config names the
   sites' simulators; without it nothing changes. `GET` and `POST /api/practice`, `POST /api/practice/{site}/hand` and `/leave` are new, and so is the action `end_on_call`.
+- Charts beside the work (#315): a thing's page and an open case's have up to three charts of the last day from Conn's own Grafana, for any project and with
+  nothing to set up. A reading in alarm has one to itself, with its limits. Build the image in `deploy/grafana` again: until then there are none.
 - Conn's terminal console shows a project's label too, in the line and the list of the project picker (areed145/relay#798).
 - A project goes by what people call it (#309): the web page, the map, the phone's page and the settings show its `label` in Lattice. `GET /api/projects` has it, and
   the namespace stays what Conn asks and keeps.

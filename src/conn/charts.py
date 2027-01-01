@@ -36,6 +36,7 @@ _KEPT_BACK = _HOP | {"authorization", "cookie", "content-length", "x-api-key", "
 HEADER = ('<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">'
           '<link rel="stylesheet" href="/static/charts.css">') + "".join(
     f'<script src="/static/{name}.js"></script>' for name in ("site-menu", "menu", "pages", "charts"))
+IN_PAGE = "in-page"  # the tag of a view that is only for frames in Conn's own pages
 LISTED = 30  # seconds the list of views is kept, as long as Grafana takes to see a changed file
 _NOT_BACK = _HOP | {"set-cookie", "x-frame-options", "content-security-policy"}
 
@@ -55,7 +56,8 @@ class Views:
             async with httpx.AsyncClient(timeout=2, transport=self.transport) as client:
                 got = await client.get(f"{self.base}{AT}/api/search", params={"type": "dash-db", "limit": 200})
             groups: dict[str, list[dict[str, str]]] = {"Charts": []}
-            for v in sorted(got.raise_for_status().json(), key=lambda v: (v.get("folderTitle", ""), v["title"])):
+            rows = [v for v in got.raise_for_status().json() if IN_PAGE not in (v.get("tags") or [])]
+            for v in sorted(rows, key=lambda v: (v.get("folderTitle", ""), v["title"])):
                 view = {"title": str(v["title"]), "url": f"{AT}/d/{quote(v['uid'], safe='')}"}
                 groups.setdefault(v.get("folderTitle") or "Charts", []).append(view)
             self.groups = [_group(title, views) for title, views in groups.items() if views] or [_group("Charts", [])]

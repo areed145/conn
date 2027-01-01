@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 from collections.abc import Callable
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +29,7 @@ class Grafana:
         self.asked: list[httpx.Request] = []
         self.down = False
         self.page = b"<p>views</p>"
-        self.views: list[dict[str, str]] = []
+        self.views: list[dict[str, Any]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if self.down:
@@ -234,7 +235,9 @@ def test_a_page_has_the_header_and_a_frame_does_not(cfg: Config, conn: Conn, ask
 
 
 def test_the_header_lists_the_pages_and_the_views(cfg: Config, conn: Conn, ask: Ask, grafana: Grafana) -> None:
-    grafana.views = [{"uid": "lights", "title": "Lights", "folderTitle": "House"}, {"uid": "readings", "title": "Readings"},
+    grafana.views = [{"uid": "lights", "title": "Lights", "folderTitle": "House"},
+                     {"uid": "readings", "title": "Readings", "tags": []},
+                     {"uid": "one-chart", "title": "One chart", "tags": ["in-page"]},  # only for frames in Conn's pages
                      {"uid": "a b", "title": "Live", "folderTitle": "House"},
                      {"uid": "power", "title": "Power", "folderTitle": "Energy"}]
     c = ask(cfg, conn)
@@ -262,3 +265,39 @@ def test_every_page_has_the_header(cfg: Config, conn: Conn, page: str) -> None:
     assert "connPages(" in c.get(page).text
     cfg.http.token = "secret"
     assert TestClient(create_app(cfg, conn)).get("/api/pages").status_code == 401
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_reading_in_alarm_has_the_first_chart_to_itself() -> None:
+    script = """
+      const r = (tag, unit, stands, more) => ({tag, unit, stands, now: 1, watched: [], ...more});
+      const rows = [r("suction", "F"), r("flow", "m3"), r("moved", "psi", "moved"), r("hot", "F", "alert"), r("oil", "F"),
+                    r("pump", null, null, {states: ["off", "on"]}), r("old", "V", null, {now: null}), r("speed", "rpm")];
+      console.log(JSON.stringify(chartsOf(rows).map((c) => c.map((x) => x.tag))));
+    """
+    own = files("conn").joinpath("static/thing-charts.js").read_text()
+    got = subprocess.run(["node", "-e", own + script], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(got.stdout) == [["hot"], ["moved"], ["suction", "oil"]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_chart_in_a_page_has_the_readings_it_was_given_and_their_limits() -> None:
+    script = """
+      const given = [{tag: "a", label: "discharge", stands: "alert"}, {tag: "b", label: "suction"}], asked = [];
+      const rows = ["a", "b"].map((tag) => ({tag, unit: "F", drawn: [["2027-01-01T00:00:00Z", 1, 1, 2, 1]],
+                                             limits: [{low: null, high: 275}, {low: null, high: 200, held: "start-up"}]}));
+      const answer = {ok: true, status: 200, json: async () => ({tags: rows})};
+      globalThis.fetch = async (url) => { asked.push(url.split("?")[0]); return answer; };
+      globalThis.define = (names, make) => {
+        const data = {DataSourceApi: class {}, DataSourcePlugin: class { constructor(c) { this.c = c; } },
+                      FieldType: {}, toDataFrame: (f) => f};
+        const {plugin} = make(data, {getTemplateSrv: () => ({replace: () => JSON.stringify(given)})});
+        const range = {from: new Date(Date.now() - 36e5), to: new Date()};
+        new plugin.c().query({range, targets: [{refId: "A", readings: "$readings"}]}).then((got) => console.log(JSON.stringify(
+          [asked, got.data.map((f) => [f.name, (f.fields[1].config.thresholds || {steps: []})
+            .steps.slice(1).map((s) => s.value)])])));
+      };
+    """
+    plugin = (DEPLOY / "plugins/opsos-conn-datasource/module.js").read_text()
+    got = subprocess.run(["node", "-e", script + plugin], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(got.stdout) == [["/api/trends"], [["discharge", [275]], ["suction", []]]]

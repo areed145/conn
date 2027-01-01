@@ -40,6 +40,7 @@ _STATIC = {
     "menu.js": _JS,
     "site-menu.js": _JS,
     "widgets.js": _JS,
+    "thing-charts.js": _JS,
     "pages.js": _JS,
     "charts.js": _JS,
     "charts.css": "text/css",
