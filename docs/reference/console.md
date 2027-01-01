@@ -440,6 +440,13 @@ where, what Sigint has, and the two answers: take it, which changes Sigint's ala
 with why. [Sigint keeps the answer](https://areed145.github.io/sigint/explanation/ops-os/#limits-that-documents-give), and asks again when the
 document gives another value. This is on the phone's page only.
 
+### What documents say, on the phone
+
+The page of a thing has **In documents** where Dossier has read any that name it, such as its work orders, its procedure and the equipment list,
+each in the document's own words. The last rows of a table come first. A drawing has **See it there**, which opens its page with the thing
+marked (`/m/#/paper/<version>/<page>/<thing>`), and **Show the whole page** shows where that is on the sheet. A case's page has the same about the
+first thing it is about, folded. Conn keeps none of it, and a name that Dossier isn't sure of is settled there. This is on the phone's page only.
+
 ### Alarms on the phone
 
 **Alarms**, in the list at the foot of the phone's first page (`/m/#/alarms`), lists everything that can page you or open a case, by
