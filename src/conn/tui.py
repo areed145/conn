@@ -216,6 +216,8 @@ HELP = f"""[b {ACCENT}]Keys[/]
 [b]N[/]      another project, or all of them,
          when there are several
 [b]M[/]      the map, on the highlighted row's place
+[b]W[/]      a page of another service, such as
+         charts, when some are set up
 [b].[/]      a note, on the highlighted case or
          alarm or on the shift, with a reminder
 [b]r[/]      refresh now
@@ -383,6 +385,7 @@ class ConnConsole(Picking[None]):
         Binding("left_square_bracket", "step(-1)", "tab before", show=False),
         Binding("right_square_bracket", "step(1)", "tab after", show=False),
         Binding("M", "map", "map"),
+        Binding("W", "widgets", "widgets"),
         Binding("r", "refresh", "refresh"),
         Binding("full_stop", "note", "note"),
     ]
@@ -831,6 +834,8 @@ class ConnConsole(Picking[None]):
             return "cases" in self.tabs and self.tab in ("cases", "alarms")
         if action == "map":
             return "lattice" in self.info.get("neighbors", ())
+        if action == "widgets":
+            return bool(self.info.get("widgets"))
         if action == "command":
             return self._thing() is not None
         if action == "case_of_alert":
@@ -1117,6 +1122,15 @@ class ConnConsole(Picking[None]):
             self._go_to_case(key)
         else:
             self.notify("that case is no longer open", severity="warning")
+
+    @work(group="act")
+    async def action_widgets(self) -> None:
+        """The pages that Conn's web page shows in frames. A terminal can't, so the one picked opens in a browser."""
+        if len(self.screen_stack) > 1 or not (widgets := self.info.get("widgets")):
+            return
+        at = await self.push_screen_wait(Which("Open in a browser", [Text(str(w["title"])) for w in widgets]))
+        if at is not None:
+            self.open_url(str(widgets[at].get("link") or widgets[at]["url"]).replace("{theme}", "dark"))
 
     def _row_of(self, case: str) -> str | None:
         return next((k for k, x in self.lines.get("cases", {}).items() if x.about == f"case/{case}"), None)

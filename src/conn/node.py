@@ -38,6 +38,7 @@ _STATIC = {
     "measures.js": _JS,
     "menu.js": _JS,
     "site-menu.js": _JS,
+    "widgets.js": _JS,
     "methods.js": _JS,
     "push.js": _JS,
     "logo.svg": _SVG,

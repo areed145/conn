@@ -83,6 +83,7 @@ nav:
   - How-to guides:
       - how-to/index.md
       - Add a panel: how-to/add-a-panel.md
+      - Show a page of another service: how-to/show-a-widget.md
       - Sign people in: how-to/sign-in.md
       - Open Conn from outside: how-to/outside.md
       - Get notifications from Conn: how-to/notifications.md

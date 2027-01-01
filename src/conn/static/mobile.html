@@ -147,6 +147,9 @@
   .coming { display: grid; grid-template-columns: 74px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
   main a.coming { color: inherit; } .coming:first-child { border-top: 0; } .coming svg { width: 9px; height: 9px; margin-right: 6px; } .go a[href="#/ahead"] .label { text-align: right; } .coming time { font-family: "JetBrains Mono", monospace; font-size: 15px; }
   .coming .what { overflow-wrap: anywhere; }
+  .widget { padding: 0; overflow: hidden; } .widget h2 { margin: 0; padding: 14px 16px 10px; }
+  .widget h2 { display: flex; justify-content: space-between; gap: 12px; } .widget h2 a { color: var(--accent); font-size: 13px; font-weight: 400; text-decoration: none; text-transform: none; letter-spacing: 0; }
+  .widget iframe { display: block; width: 100%; height: 320px; border: 0; }
   .note { color: var(--muted); padding: 16px 0; }
   .err { color: var(--warn); font-size: 14px; }
   #toast { position: fixed; z-index: 3; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); background: var(--surface);
@@ -165,6 +168,7 @@
 <script src="/static/projects.js"></script>
 <script src="/static/site-menu.js"></script>
 <script src="/static/menu.js"></script>
+<script src="/static/widgets.js"></script>
 <script>
 siteMenu(document.querySelector("header"));
 connMenu(document.querySelector("header"), [{label: "Map", href: "/map"}, {label: "How alarms are handled", href: "#/measures"}, {label: "Settings", href: "#/settings"}]);
@@ -531,11 +535,18 @@ async function home() {
       <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + yourWork(work.rows || [], [...open, ...rows], viewer || about.viewer || "") + (work.error && work.error !== p.error ? `<p class="err">Your work can't be shown: ${esc(work.error)}</p>` : "") +
-    `<nav class="card pieces go">${[["ahead", "The next 12 hours"], ["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["notes", "Notes and reminders"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ...((about.neighbors || []).includes("seer") ? [["methods", "Run a method"]] : []), ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
+    `<nav class="card pieces go">${[["ahead", "The next 12 hours"], ["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ...((about.widgets || []).length ? [["widgets", "Widgets"]] : []), ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["notes", "Notes and reminders"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ...((about.neighbors || []).includes("seer") ? [["methods", "Run a method"]] : []), ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
   onCallWarning(viewer || about.viewer || ""); commandsLink(); outLink(); aheadLink();
   // After the triage list, which never waits for a piece that is slow to answer; by then another page may be up.
   api("/api/panels/health").then(h => { lastPieces = pieces(h.rows); const d = document.getElementById("pieces"); if (d) d.innerHTML = lastPieces; })
     .catch(() => {});  // a Conn without that panel has no list
+}
+
+async function widgetsView() {
+  const here = turn, {widgets} = await api("/api/info");
+  if (here !== turn) return;
+  main.innerHTML = `<h1>Widgets</h1>${(widgets || []).length ? `<div id="widgets"></div>` : `<p class="note">There are none here.</p>`}`;
+  if ((widgets || []).length) drawWidgets(document.getElementById("widgets"), widgets);
 }
 
 async function caseView(id) {
@@ -702,6 +713,7 @@ async function route() {
     else if (kind === "out") await (id === "new" ? goingView() : outView());
     else if (kind === "ahead") await aheadView();
     else if (kind === "places") await placesView();
+    else if (kind === "widgets") await widgetsView();
     else if (kind === "measures") await measuresView(id);
     else if (kind === "methods") await methodsView();
     else if (kind === "method" && id) await methodView(decodeURIComponent(id));
@@ -727,7 +739,7 @@ pickProjects(() => { openPlaces = null; main.innerHTML = `<p class="note">Loadin
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
-setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #putting-off:not([hidden]), #deferring:not([hidden]), #closing:not([hidden]), #noting:not([hidden]) #note-text:not(:placeholder-shown), [id^=again-]:not([hidden]), #going-out") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures") && !location.hash.startsWith("#/method")) route(); }, 30000);
+setInterval(() => { if (!document.hidden && !typing() && !(asking && location.hash === "#/reach") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #putting-off:not([hidden]), #deferring:not([hidden]), #closing:not([hidden]), #noting:not([hidden]) #note-text:not(:placeholder-shown), [id^=again-]:not([hidden]), #going-out") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures") && location.hash !== "#/widgets" && !location.hash.startsWith("#/method")) route(); }, 30000);
 </script>
 </body>
 </html>
