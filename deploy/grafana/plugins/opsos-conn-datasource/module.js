@@ -7,7 +7,7 @@
 define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
   "use strict";
   const NO_UNIT = "no unit";
-  const LONGEST = 31 * 24;  // hours that Sigint gives
+  const LONGEST = 31 * 24;  // hours that Sigint gives at a time
   const MOST = 12;          // readings in one chart
 
   async function ask(path, params) {
@@ -79,7 +79,7 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
       const inPage = o.targets.some((t) => t.readings);
       try {
         const got = await this.read(o);
-        if (inPage) tell("");
+        if (inPage) tell("", !got.data.some((f) => f.fields[1].values.length));
         return got;
       } catch (e) {
         if (inPage) tell(String((e && e.message) || e));
@@ -89,8 +89,9 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
 
     async read(o) {
       const from = o.range.from.valueOf(), to = o.range.to.valueOf(), replace = runtime.getTemplateSrv();
-      const hours = Math.max(1, Math.ceil((Date.now() - from) / 36e5));
-      if (hours > LONGEST) throw new Error("Sigint gives the last 31 days: pick a later start");
+      const over = to < Date.now() - 6e5;  // a time that is over has all its points, however long ago
+      const hours = Math.max(1, Math.ceil(((over ? to : Date.now()) - from) / 36e5));
+      if (hours > LONGEST) throw new Error("Sigint gives 31 days at a time: pick a shorter time");
       const frames = await Promise.all(o.targets.filter((t) => !t.hide).map(async (t) => {
         const fill = (x) => replace.replace(x, o.scopedVars);
         let about = (t.tags || []).map((x) => ({tag: fill(x)}));
@@ -104,6 +105,7 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
         if (!about.length) return [];
         const p = new URLSearchParams(about.map((r) => ["tag", r.tag]));
         p.set("since", hours + "H");
+        if (over) p.set("until", new Date(to).toISOString());
         const named = new Map(about.map((r) => [r.tag, r]));
         const got = await ask("/api/trends", p);
         if (got.note && !(got.tags || []).some((r) => (r.drawn || []).length)) throw new Error(got.note);
@@ -155,9 +157,9 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
     const steps = [{value: -Infinity, color: "red"}].concat(at.map((value) => ({value, color: "red"})));
     return {thresholds: {mode: "absolute", steps}, custom: {thresholdsStyle: {mode: "dashed"}}};
   }
-  // Conn's page puts a chart that can't be drawn away, and says why in its place (static/thing-charts.js).
-  function tell(error) {
-    if (window.parent !== window) window.parent.postMessage({connChart: {error}}, location.origin);
+  // Conn's page puts a chart away that can't be drawn or has nothing in it, and says why in its place (static/thing-charts.js).
+  function tell(error, empty) {
+    if (window.parent !== window) window.parent.postMessage({connChart: {error, empty: !!empty}}, location.origin);
   }
   const suffix = (u) => (u ? "suffix: " + u : undefined);
   return {plugin: new data.DataSourcePlugin(Conn)};

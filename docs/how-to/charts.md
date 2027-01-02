@@ -37,9 +37,12 @@ It takes up to 500 MB of memory and publishes no port. Take the variable out to 
 
 ## Charts beside the work
 
-A thing's page and an open case's page have up to three charts of the last day, without anything to set up. On a wide screen they are beside the page, and on a
+A thing's page and a case's page have up to three charts of the last day, without anything to set up. On a wide screen they are beside the page, and on a
 phone under its buttons. A case's are of the first thing it is about.
 When a chart can't be drawn, one line says why in its place. It tries again each minute and comes back by itself.
+
+A closed case has the charts of its time: from a little before its alarm began to a little after it closed, with the reading that was in alarm first. They go back as far
+as the historian does, and a case that was open for longer than 30 days has its last 30.
 
 - A reading in alarm, or past a limit, has a chart to itself, first, with its alarms' limits as dashed lines.
 - One that stopped is drawn for the day before its last reading, and its title says when that was. When that is more than four weeks ago, or not known, a line

@@ -337,13 +337,14 @@ def test_the_page_puts_such_a_chart_away_and_one_line_says_why() -> None:
       const frames = [frame("Water in the gas"), frame("Temp")], line = {hidden: true};
       globalThis.location = {origin: "http://conn"};
       charted.box = {querySelector: () => line, querySelectorAll: (x) => x === "iframe" ? frames
-        : frames.map((f) => f.card).filter((c) => c.dataset.why)};
-      const say = (i, error, origin = "http://conn") =>
-        heardFromChart({origin, source: frames[i].contentWindow, data: {connChart: {error}}});
+        : frames.map((f) => f.card).filter((c) => x.includes("empty") ? c.dataset.empty : c.dataset.why)};
+      const say = (i, error, origin = "http://conn", empty = false) =>
+        heardFromChart({origin, source: frames[i].contentWindow, data: {connChart: {error, empty}}});
       const out = [], look = () => out.push([line.hidden, line.textContent, ...frames.map((f) => f.card.hidden)]);
       say(0, "nobody", "http://elsewhere"); look();
       say(0, "sigint answered 502: <html>oops"); look(); say(1, "too busy"); look();
       say(0, ""); say(1, ""); look();
+      say(0, "", undefined, true); look(); say(1, "", undefined, true); look();
       console.log(JSON.stringify(out));
     """
     own = files("conn").joinpath("static/thing-charts.js").read_text()
@@ -351,7 +352,8 @@ def test_the_page_puts_such_a_chart_away_and_one_line_says_why() -> None:
     why = " can't be drawn just now: sigint answered 502. Trying again each minute."
     assert json.loads(got.stdout) == [[True, None, False, False],
                                       [False, "“Water in the gas”" + why, True, False], [False, "The charts" + why, True, True],
-                                      [True, "", False, False]]  # fmt: skip
+                                      [True, "", False, False], [True, "", True, False],
+                                      [False, "There are no readings from this time.", True, True]]  # fmt: skip
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
@@ -419,3 +421,51 @@ def test_a_unit_with_nothing_in_the_period_has_no_chart() -> None:
     plugin = (DEPLOY / "plugins/opsos-conn-datasource/module.js").read_text()
     got = subprocess.run(["node", "-e", script + plugin], capture_output=True, text=True, check=True, timeout=30)
     assert json.loads(got.stdout) == [["F"], ["F", "min"], ["min", "no unit"]], "all of them, when none has anything"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_closed_case_has_the_charts_of_its_time() -> None:
+    """People look back at what happened once it is closed, and there was nothing to see (#355)."""
+    script = """
+      const now = Date.parse("2027-01-01T12:00:00Z"), iso = (t) => new Date(t).toISOString().slice(0, 16);
+      const c = (opened, closed, data) => ({opened, closed, data});
+      const spans = [c("2026-12-20T08:00:00Z", "2026-12-20T12:00:00Z", {started: "2026-12-20T07:40:00Z"}),
+                     c("2027-01-01T11:50:00Z", "2027-01-01T11:55:00Z"), c("2026-10-01T00:00:00Z", "2026-12-20T00:00:00Z"),
+                     c("2026-12-20T08:00:00Z", null)].map((x) => timeOf(x, now)).map((t) => t && [iso(t.from), iso(t.to)]);
+      const then = timeOf(c("2026-12-20T08:00:00Z", "2026-12-20T12:00:00Z", {monitor: "limits:wet", reading: {unit: "%"}}), now);
+      const r = (role, unit, more) => ({tag: role, role, unit, now: 1, at: "2027-01-01T11:59:00Z", ...more});
+      const rows = [r("flow", "m3", {stands: "alert"}), r("wet", "%"), r("level", "%"),
+                    r("gone", "F", {at: "2026-11-01T00:00:00Z"})];
+      const tags = (t) => chartsThen(rows, t).map((x) => x.map((y) => y.tag));
+      console.log(JSON.stringify([spans, tags(then), tags({...then, role: undefined, unit: "m3"})]));
+    """
+    own = files("conn").joinpath("static/thing-charts.js").read_text()
+    got = subprocess.run(["node", "-e", own + script], capture_output=True, text=True, check=True, timeout=30)
+    spans, limits, by_unit = json.loads(got.stdout)
+    assert spans == [["2026-12-20T06:35", "2026-12-20T13:05"], ["2027-01-01T11:20", "2027-01-01T12:00"],
+                     ["2026-11-21T00:00", "2026-12-21T00:00"], None]  # fmt: skip
+    assert limits == [["wet"], ["flow"], ["level"]]  # what it was about, and not what is in alarm now
+    assert by_unit == [["flow"], ["wet", "level"]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_time_that_is_over_is_asked_for_as_such() -> None:
+    """An hour three weeks ago was asked for as three weeks, and got one point (areed145/sigint#228)."""
+    script = """
+      const asked = [], day = 864e5;
+      globalThis.window = {};
+      globalThis.fetch = async (url) => { asked.push(new URL(url, "http://conn").searchParams);
+                                          return {ok: true, status: 200, json: async () => ({tags: []})}; };
+      globalThis.define = async (names, make) => {
+        const data = {DataSourceApi: class {}, DataSourcePlugin: class { constructor(c) { this.c = c; } }};
+        const {plugin} = make(data, {getTemplateSrv: () => ({replace: (x) => x})}), at = new plugin.c();
+        const ask = (from, to) => at.query({range: {from: new Date(from), to: new Date(to)}, targets: [{tags: ["a"]}]});
+        await ask(Date.parse("2026-01-01T00:00:00Z"), Date.parse("2026-01-01T02:00:00Z"));
+        await ask(Date.now() - day, Date.now());
+        console.log(JSON.stringify(asked.map((p) => [p.get("since"), p.get("until")])));
+      };
+    """
+    plugin = (DEPLOY / "plugins/opsos-conn-datasource/module.js").read_text()
+    got = subprocess.run(["node", "-e", script + plugin], capture_output=True, text=True, check=True, timeout=30)
+    past, now = json.loads(got.stdout)
+    assert past == ["2H", "2026-01-01T02:00:00.000Z"] and now[1] is None and now[0] in ("24H", "25H")

@@ -192,7 +192,8 @@ def test_the_page_says_what_a_hold_for_work_stops_before_and_after() -> None:
     drawCards = () => {};
     const esc = String, main = {}, errors = () => "", knownHere = () => "", values = () => "";
     const wireKnown = () => {}, putTyped = () => {}, drawNotes = () => {}, drawSecond = () => {}, drawPapers = () => {};
-    const chartsPlace = () => "", drawCharts = () => {};
+    const chartsPlace = () => "", drawCharts = () => {}, spotPlace = () => "", drawSpot = () => {};
+    const timeOf = () => null, chartsKey = (x) => x;
     const document = {getElementById: () => ({querySelector: () => ({})})}; let turn = 0, given_;
     helmHere = async () => true; const api = async () => given_;
     const v = {id: "s", name: "Lake", viewer: "adam", errors: {}, holds: [], actions: [], commands: [], inside: 214, state: []};

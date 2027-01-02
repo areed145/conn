@@ -40,6 +40,7 @@ from . import (
     reach,
     second,
     site_map,
+    spot,
     views,
     visits,
 )
@@ -379,6 +380,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         may_look(who)
         return await picture(cameras.still_of_thing(c.neighbors.as_person(who.token), target, name, transport))
 
+    @app.get("/api/thing/{target}/spot")
+    async def where_on_the_map(who: Looking, target: str) -> dict[str, Any]:
+        """Where a thing is: a small drawing of what is around it, from the shapes that Lattice has."""
+        return await one(spot.spot(c.neighbors.as_person(who.token), target))
+
     @app.get("/api/thing/{target}/documents")
     async def about_thing(who: Looking, target: str) -> dict[str, Any]:
         """What documents and records say about one thing, by document, from Dossier. ``documents`` is null without one."""
@@ -554,11 +560,12 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await asked(methods.run(await c.asking(who.token, project), name, body.inputs))
 
     @app.get("/api/trends")
-    async def past(who: Looking, tag: list[str] = Query(), since: str = "1D") -> Any:  # noqa: B008
-        """The past of some tags to chart, each with its last reading and the limits its alarms have, from Sigint."""
+    async def past(who: Looking, tag: list[str] = Query(), since: str = "1D", until: str | None = None) -> Any:  # noqa: B008
+        """The past of some tags to chart, each with its last reading and the limits its alarms have, from Sigint. ``until``
+        ends it, for a time that is over."""
         n = c.neighbors.as_person(who.token)
         try:
-            asked_for = {"tag": tag, "since": since}
+            asked_for = {"tag": tag, "since": since} | ({"until": until} if until else {})
             return await n.call("sigint", "GET", "/ops/history", params=asked_for, timeout=18)  # the console waits 20
         except NeighborError as e:
             if e.status == 404:
