@@ -15,6 +15,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A hierarchy that isn't about what contains what, such as flow, counts each thing's own readings in Places (#344), and names leave out a site that all of them are at.
 - A chart on a thing's or a case's page that can't be drawn gives way to one line that says why, and comes back once it can (#337). Build the image in `deploy/grafana` again:
   until then it stays an empty chart with a red mark.
+- A thing's page on the phone has a small drawing of where it is, with what is around it by name (#347). A tap on a shape opens that thing. A
+  thing without a place of its own, such as a sensor, is at the nearest thing it is in. `GET /api/thing/{id}/spot` is new.
+- A thing's page no longer repeats, as a list of documents, what Dossier's own cards already say, such as spare parts and work orders (#347).
 - A switch between hierarchies in Places (#330), where Lattice has several for a project, such as equipment, routes and access: on the phone by their labels, with what each
   says, and in the terminal with `h`. One shows at a time, first the one Lattice calls physical (areed145/lattice#160). They used to be one under the other, with the same field at the top of
   each. What is open is kept for each project and hierarchy. `GET /api/hierarchy` takes `hierarchy` and answers with `hierarchies`.

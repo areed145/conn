@@ -124,14 +124,17 @@ def test_conns_own_part_gives_way_to_the_card_that_says_the_same_unless_a_person
     const esc = String, when = String, errors = () => "", unfolded = new Set();
     const part = dataset => ({{dataset, innerHTML: "its own"}});
     const parts = {{"[data-own]": [part({{own: "helm:holds"}})], "[data-card]": [],
-      "[data-until]": [part({{until: "sigint:readings"}}), part({{until: "helm:past helm:waiting"}})],
+      "[data-until]": [part({{until: "sigint:readings"}}), part({{until: "helm:past helm:waiting"}}),
+        part({{until: "dossier:none dossier:*"}})],
       "[data-cards]": [part({{cards: "act"}}), part({{cards: "know"}}), part({{cards: "reference"}})]}};
     const document = {{querySelectorAll: s => parts[s]}};
     putCards({{cards: {json.dumps(got)}, errors: {{}}}}, "lt-k");
-    console.log(JSON.stringify([...parts["[data-until]"], ...parts["[data-cards]"]].map(p => p.innerHTML)));"""
+    const all = [...parts["[data-until]"], ...parts["[data-cards]"]];
+    console.log(JSON.stringify(all.map(p => p.innerHTML + (p.dataset.given || ""))));"""
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
-    readings, commands, act, know, reference = json.loads(out.stdout)
+    readings, commands, papers, act, know, reference = json.loads(out.stdout)
     assert "sigint readings" in readings and commands == "its own" and act == ""
+    assert papers == "yes", "emptied for any of the piece's cards, and a part that is drawn later knows it"
     assert "sigint trend" in know and "sigint readings" not in know
     assert '<a href="#/paper/ver_1/2/lt-k">' in reference
 
