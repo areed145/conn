@@ -139,14 +139,15 @@ async def inside(n: Neighbors, i: str) -> int | None:
 
 
 async def contents(n: Neighbors, i: str) -> list[str]:
-    """The things in a thing, all the way down in any of its namespace's hierarchies, the nearest first. Empty when Lattice can't
-    say soon enough: what is known of the thing itself doesn't wait for it."""
+    """The things in a thing, all the way down in any of its namespace's hierarchies that contain, the nearest first. Empty when
+    Lattice can't say soon enough: what is known of the thing itself doesn't wait for it."""
     if not n.has("lattice"):
         return []
     try:
         async with asyncio.timeout(WAIT):
             at = f"/api/ns/{quote((await spaces(n, [i]))[i], safe='')}"
-            names = [h["name"] for h in (await n.get("lattice", f"{at}/hierarchies"))["hierarchies"]]
+            there = (await n.get("lattice", f"{at}/hierarchies"))["hierarchies"]
+            names = [h["name"] for h in there if h.get("contains") is not False]  # else it only flows to it, say
             tree = f"{at}/entities/{quote(i, safe='')}/tree"
             whole = {"depth": DEPTH, "limit": WIDTH}
             trees = [_Tree(t, None) for t in await asyncio.gather(*(n.get("lattice", tree, hierarchy=h, **whole) for h in names))]
