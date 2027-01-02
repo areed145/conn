@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A hierarchy that isn't about what contains what, such as flow, counts each thing's own readings in Places (#344), and names leave out a site that all of them are at.
 - A chart on a thing's or a case's page that can't be drawn gives way to one line that says why, and comes back once it can (#337). Build the image in `deploy/grafana` again:
   until then it stays an empty chart with a red mark.
 - A switch between hierarchies in Places (#330), where Lattice has several for a project, such as equipment, routes and access: on the phone by their labels, with what each
