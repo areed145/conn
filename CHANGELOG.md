@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A closed case has charts too (#355), of the time it was open. So you can look back at what happened. It takes a Sigint with areed145/sigint#228.
 - Alarms that take two people to turn off (areed145/relay#748), where a site lists them in Sigint: a change that weakens one asks why and for how long, and waits beside
   the commands that wait for approval until somebody else agrees, on the phone, the web page, the map and in the terminal. While one is off or looser, its page, its
   thing's, **Shelved and put off** and the handover say who, why and until when. `GET /api/second-person`, the panel `changes` and the actions `agree_change` and
@@ -16,6 +17,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   until then it stays an empty chart with a red mark.
 - A thing's page on the phone has a small drawing of where it is, with what is around it by name (#347). A tap on a shape opens that thing. A
   thing without a place of its own, such as a sensor, is at the nearest thing it is in. `GET /api/thing/{id}/spot` is new.
+- A thing's page no longer repeats, as a list of documents, what Dossier's own cards already say, such as spare parts and work orders (#347).
 - A switch between hierarchies in Places (#330), where Lattice has several for a project, such as equipment, routes and access: on the phone by their labels, with what each
   says, and in the terminal with `h`. One shows at a time, first the one Lattice calls physical (areed145/lattice#160). They used to be one under the other, with the same field at the top of
   each. What is open is kept for each project and hierarchy. `GET /api/hierarchy` takes `hierarchy` and answers with `hierarchies`.

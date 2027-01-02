@@ -560,11 +560,12 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await asked(methods.run(await c.asking(who.token, project), name, body.inputs))
 
     @app.get("/api/trends")
-    async def past(who: Looking, tag: list[str] = Query(), since: str = "1D") -> Any:  # noqa: B008
-        """The past of some tags to chart, each with its last reading and the limits its alarms have, from Sigint."""
+    async def past(who: Looking, tag: list[str] = Query(), since: str = "1D", until: str | None = None) -> Any:  # noqa: B008
+        """The past of some tags to chart, each with its last reading and the limits its alarms have, from Sigint. ``until``
+        ends it, for a time that is over."""
         n = c.neighbors.as_person(who.token)
         try:
-            asked_for = {"tag": tag, "since": since}
+            asked_for = {"tag": tag, "since": since} | ({"until": until} if until else {})
             return await n.call("sigint", "GET", "/ops/history", params=asked_for, timeout=18)  # the console waits 20
         except NeighborError as e:
             if e.status == 404:

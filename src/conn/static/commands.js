@@ -210,7 +210,7 @@ async function thingView(id, forCase = "", noting = false, asking = "") {  // on
       It is not for remembering something, such as a part to order. For that, <a href="#/thing/${encodeURIComponent(v.id)}/note">write a note instead</a>.</p><p class="note">It is not a lock: a switch on the wall still works, so isolate it first.</p>`)}` : ""}`) : ""}
     <div id="second"></div>${chartsPlace(v.id)}<div id="notes-of"></div>${knownHere(v.known, v.knowledge_draft)}${cardsPlace("know")}${spotPlace(v.id)}
     <div data-until="helm:past helm:waiting helm:running">${v.commands.length ? `<h2>Before</h2>${v.commands.map(c => commandRow(c, verbOf(c.action))).join("")}` : ""}</div>
-    <div id="papers-of" data-until="dossier:documents"></div>${cardsPlace("reference")}${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
+    <div id="papers-of" data-until="dossier:documents dossier:*"></div>${cardsPlace("reference")}${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
   v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
     const box = document.getElementById("sure");
     box.innerHTML = `<p><b>${esc(verbOf(a.action))}: ${esc(v.name || v.id)}</b></p><p class="note">${takes(a)}${a.expected ? ` Helm then looks for ${wants(a.expected)}.` : ""}</p>

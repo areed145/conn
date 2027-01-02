@@ -1,8 +1,8 @@
 /* The cards about one thing, each from the piece that owns what it says (GET /api/cards), all drawn here in one way. Nothing here
    knows what is on them: a piece says how soon a person needs a card (its rank), and a page has a place for each rank. A part that Conn draws
-   of its own gives way to the card that says the same, which data-until names, the first in its place. Where a person does something on
-   Conn's own part, data-own names the card that it stands for, which is left out. Loaded before the page's own script, whose turn, api,
-   esc, when and unfolded it uses. */
+   of its own gives way to the card that says the same, which data-until names, the first in its place, and piece:* is any of its
+   cards. Where a person does something on Conn's own part, data-own names the card that it stands for, which is left out. Loaded before the
+   page's own script, whose turn, api, esc, when and unfolded it uses. */
 const FEW_ROWS = {act: 5, know: 5, reference: 4};
 const CARD_PAGES = {entity: "thing", case: "case", command: "command"};  // the kinds that have a page here
 const pieceName = p => p.charAt(0).toUpperCase() + p.slice(1);
@@ -34,7 +34,9 @@ function putCards({cards, errors: wrong, cut}, of) {
   all("[data-until]").forEach(at => {
     const [first, ...others] = at.dataset.until.split(" "), c = cards.find(c => cardKey(c) === first);
     if (c) placed.add(c);
-    if (c || cards.some(c => others.includes(cardKey(c)))) at.innerHTML = c ? pieceCard(c, of) : "";
+    const given = c || cards.some(c => others.includes(cardKey(c)) || others.includes(c.piece + ":*"));
+    if (given) at.innerHTML = c ? pieceCard(c, of) : "";
+    at.dataset.given = given ? "yes" : "";  // for a part that is drawn later
   });
   all("[data-cards]").forEach(at => {
     const last = at.dataset.cards === "reference";
