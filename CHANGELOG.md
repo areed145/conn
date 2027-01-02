@@ -234,6 +234,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A case's page on the phone has what to do first (#343): the reading, the response, the buttons, and the commands that Helm offers on what the case is
+  about, by name, such as **Relight: NCS-DH**. The values now and the steps come next, then the camera and the charts. Who said they are there stays at
+  the top when somebody did.
+- A value has a color only when something says that it is wrong, so a burner that is off isn't green. A case in no area doesn't mention areas, a site goes
+  by its project's label where that has one site, and a reading goes by the name that Sigint has for it. `GET /api/case/{id}` has the `actions` of each of `things`.
 - A map background can name `projects: ["*"]`, so that every project has the same ones, a new one too. The map's switch has only the backgrounds that the config names:
   **Plain** is gone (#338).
 - The header of the web page and the phone page is 64 pixels high, with a larger logo and name (#292). On a narrow phone the web page's header stays on one

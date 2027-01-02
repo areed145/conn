@@ -235,7 +235,7 @@ def page(steps: str, hash_: str = "#/", rows: list[dict[str, Any]] | None = None
     fakes = f"""
       const heard = {{}}, addEventListener = (name, f) => heard[name] = f;
       const spot = {{hidden: true, innerHTML: "", addEventListener}}, main = {{innerHTML: "", querySelectorAll: () => []}};
-      const document = {{getElementById: () => spot}}, location = {{hash: {json.dumps(hash_)}}};
+      const document = {{getElementById: () => spot, querySelectorAll: () => []}}, location = {{hash: {json.dumps(hash_)}}};
       const store = {{"conn-console-kept": {json.dumps(kept)}}};
       const localStorage = {{getItem: k => store[k], setItem: (k, x) => {{ store[k] = x; }}}};
       const esc = String, api = async () => ({json.dumps([HOME, FIELD] if rows is None else rows)});
@@ -349,3 +349,10 @@ def test_every_script_a_page_loads_is_served(two: Conn) -> None:
         scripts = re.findall(r'(?:<script src|stylesheet" href)="(/[^"]+)"', http.get(at).text)
         assert {"/static/projects.js", "/static/projects.css"} <= {s.partition("?")[0] for s in scripts}
         assert [s for s in scripts if http.get(s).status_code != 200] == []
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_a_site_goes_by_its_project_only_where_that_has_no_other() -> None:
+    rows = [HOME | {"sites": ["lake", "city"]}, FIELD | {"sites": ["northfield"], "label": "Onshore"}]
+    says = 'await projectsFirst(); return ["northfield", "lake", "elsewhere"].map(siteName);'
+    assert page(says, rows=rows) == ["Onshore", "lake", "elsewhere"]

@@ -149,7 +149,7 @@ async function commandsView() {
 }
 
 const SAYS = {set_temperature: "Set the temperature", turn_on: "Turn on", turn_off: "Turn off", lock: "Lock", unlock: "Unlock", open_cover: "Open", close_cover: "Close", open_valve: "Open", close_valve: "Close"};
-const verbOf = action => { const x = String(action).split(".").pop(); return SAYS[x] || x.replaceAll("_", " "); };
+const verbOf = action => { const x = String(action).split(".").pop(); return SAYS[x] || x.replaceAll("_", " ").replace(/^./, c => c.toUpperCase()); };
 // Your own yes is enough when Helm says so for you and this thing. Helm checks it again when you give it.
 const alone = a => a.own_approval && a.approvals_needed === 1;
 const takes = a => alone(a) ? "It runs when you tap, as asked for and approved by you." : !a.approvals_needed ? "It runs at once."
@@ -182,13 +182,17 @@ function refusals(actions) {  // why some can't be asked for now, each reason on
 
 /* From a case to what can be asked of the things it is about. What is asked for there says which case it is for. */
 const caseLink = (id, words) => `<a href="#/case/${encodeURIComponent(id)}">${words}</a>`;
-function toAsk(things, caseId) {
+const askAt = (id, caseId, action = "") => "#/thing/" + [id, caseId, action].filter(Boolean).map(encodeURIComponent).join("/");
+function toAsk(things, caseId, asked) {  // `asked` is the command its step asks for, which has a button of its own
   if (!(things || []).length) return "";
-  return `<h2>Ask for a command</h2><div class="card">${things.map(t =>
-    `<p><a href="#/thing/${encodeURIComponent(t.id)}/${encodeURIComponent(caseId)}">${esc(t.name || t.id)}</a></p>`).join("")}</div>`;
+  const name = t => bare(t.name || t.id), here = t => (t.actions || []).filter(a => !(asked && asked.target === t.id && asked.action === a.action));
+  const commands = things.flatMap(t => here(t).map(a => `<button class="wide" data-ask="${esc(askAt(t.id, caseId, a.action))}"${a.allowed ? "" : " disabled"}>${esc(verbOf(a.action))}: ${esc(name(t))}</button>`));
+  const no = things.flatMap(t => refusals(here(t)).map(r => `<p class="err">${things.length > 1 ? `${esc(name(t))}: ` : ""}${esc(r)}</p>`));
+  return `<h2>${commands.length ? "What can be done from here" : "What it is about"}</h2>${commands.length ? `<div class="actions" id="commands">${commands.join("")}</div>` : ""}${no.join("")}
+    <div class="card">${things.map(t => `<p><a href="${esc(askAt(t.id, caseId))}">Everything about ${esc(name(t))}</a></p>`).join("")}</div>`;
 }
 
-async function thingView(id, forCase = "", noting = false) {  // one thing: its last value, what can be asked of it, and what was
+async function thingView(id, forCase = "", noting = false, asking = "") {  // one thing: its last value, what can be asked of it, and what was
   const here = turn, v = await api("/api/thing/" + encodeURIComponent(id));
   const works = await helmHere() && !v.errors.helm && !v.holds.some(h => h.for_work && h.by === v.viewer);
   if (here !== turn) return;
@@ -214,7 +218,10 @@ async function thingView(id, forCase = "", noting = false) {  // one thing: its 
       <div class="actions"><button class="primary" id="yes">${esc(alone(a) || !a.approvals_needed ? verbOf(a.action) : "Ask for it")}</button><button id="no">Don't</button></div>`;
     box.hidden = false;
     box.scrollIntoView({block: "nearest"});
-    document.getElementById("no").onclick = () => { box.hidden = true; box.innerHTML = ""; };
+    document.getElementById("no").onclick = () => {
+      box.hidden = true; box.innerHTML = "";
+      if (asking) history.replaceState(null, "", askAt(v.id, forCase));  // a redraw doesn't open it again
+    };
     document.getElementById("yes").onclick = () => {
       const params = {};
       try { (a.params || []).forEach((p, i) => params[p.name] = paramValue(p, document.getElementById("param-" + i).value)); }
@@ -222,6 +229,8 @@ async function thingView(id, forCase = "", noting = false) {  // one thing: its 
       ask(v.id, a, document.getElementById("for").value.trim(), params, forCase);
     };
   });
+  const picked = v.actions.findIndex(a => a.action === asking && a.allowed);  // on the case's page: read it here, and then ask
+  if (picked >= 0) document.getElementById("do-" + picked).click();
   askLift(v.holds, v.viewer); wireKnown(v.known, v.knowledge_draft);
   if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", v.id, {on: "thing", reason}));
   if (works) askWhy("work", "", false, reason => act("hold", v.id, {on: "thing", for_work: true, reason}));

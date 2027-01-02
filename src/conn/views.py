@@ -16,7 +16,7 @@ from .hierarchy import inside
 from .names import names
 from .neighbors import NeighborError, Neighbors
 from .panels import components, cut_off, holds, marked, named, news_from, quiet_sites, real_first
-from .readings import beside, measured, readings
+from .readings import WAIT, beside, measured, readings
 from .visits import at_case
 
 
@@ -293,7 +293,8 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     (``options``), the ``queues`` somebody holds and the ``people``
     besides ``viewer`` who are on call or next, for handing a step on,
     which of several open steps are ``yours``,
-    where there is a Helm the ``things`` it is about, by name, to ask for a command on, the command its step ``asked`` Helm for
+    where there is a Helm the ``things`` it is about, by name, each with the
+    ``actions`` Helm offers on it (the first three), the command its step ``asked`` Helm for
     while nobody knows what comes of it, who said that they are there (``visits``), the lesson that Seer
     drafted from it once it is over and that nobody has accepted or
     declined yet (``lesson_draft``), the ``others`` it can be part of while it waits for triage, and, while its site is
@@ -322,13 +323,16 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
 
     about = c.get("entities") or [] if n.has("helm") else []  # to ask for a command on them
     asked = _asked(c)
-    timeline, state, (quiet, own), (on, could, there), (looked, drafted, pages), (learned, called, costs) = await asyncio.gather(
+    (
+        timeline, state, (quiet, own), (on, could, there), (looked, drafted, pages), (learned, called, costs, may)
+    ) = await asyncio.gather(
         told(), live(n, c.get("entities") or [], errors), asyncio.gather(quiet_sites(n), yours(n, c, viewer)),
         asyncio.gather(held(), rest(), at_case(n, case_id, errors)),
         asyncio.gather(investigation(n, case_id, errors), lesson_draft(n, c, errors),
                        known(n, (c.get("entities") or [])[:3], errors)),  # a flood has dozens
         asyncio.gather(lessons(n, case_id, errors), names(n, [*about, *([asked["target"]] if asked else [])]),
-                       options(n, c, errors)),
+                       options(n, c, errors),
+                       offered(n, about[:3] if c.get("state") == "open" else [], viewer)),
     )
     (roles, people), site = on, news_from(c)
     no_news = None
@@ -339,8 +343,23 @@ async def case(n: Neighbors, case_id: str, viewer: str = "") -> dict[str, Any]:
     return {"case": c, "says": standing(c), "reading": measured(c), "timeline": timeline, "state": state,
             "visits": there, "no_news": no_news, "investigation": looked, "known": pages, "lessons": learned,
             "lesson_draft": drafted, "options": costs, "yours": own,
-            "queues": roles, "people": people, "things": [{"id": i, "name": called.get(i)} for i in about], "others": could,
+            "queues": roles, "people": people, "others": could,
+            "things": [{"id": i, "name": called.get(i), "actions": may.get(i, [])} for i in about],
             "asked": asked and asked | {"name": called.get(asked["target"])}, "errors": errors}
+
+
+async def offered(n: Neighbors, things: list[str], viewer: str) -> dict[str, list[dict[str, Any]]]:
+    """What Helm lets ``viewer`` ask of each thing, so that a case can name the commands. When Helm doesn't say soon enough, the
+    page still leads to the thing."""
+
+    async def of(i: str) -> list[dict[str, Any]]:
+        try:
+            async with asyncio.timeout(WAIT):
+                return list(await n.get("helm", "/actions", target=i, **({"by": viewer} if viewer else {})))
+        except (NeighborError, TimeoutError, TypeError):
+            return []
+
+    return dict(zip(things, await asyncio.gather(*map(of, things)), strict=True))
 
 
 async def latest(n: Neighbors, entities: list[str]) -> dict[str, Any]:

@@ -551,8 +551,8 @@ def case_view(v: Row) -> RenderableType:
     for i, t in enumerate(now):
         whose = Text.assemble((str(t.get("title")), INK), (f"  {holder(t)}  ", DIM), due(t.get("due")))
         about.insert(1 + i, ("step" if not i else "and", whose))
-    if c.get("area"):
-        about.append(("area", says_area(c["area"])))
+    if c.get("area") and (area := says_area(c["area"])):
+        about.append(("area", area))
     if c.get("loss"):
         about.append(("losing", says_loss(c["loss"])))
     if c.get("impact"):
@@ -643,10 +643,10 @@ def _closed_with_it_on(c: Row) -> list[str]:
 
 
 def says_area(area: Row) -> str:
-    """The area that sent a case to who has it, or why it went where its process says."""
+    """The area that sent a case to who has it, or why its own people weren't asked. Nothing when it is in none."""
     place = area.get("name") or area.get("id")
     if why := area.get("why"):
-        return f"{f'{place}, but it' if place else 'It'} went where its process says: {why}"
+        return f"{place}. Its own people weren't asked: {why}" if place else ""
     return f"{place}, which {area.get('role')} has"
 
 
