@@ -45,6 +45,7 @@ class House:
     def __init__(self) -> None:
         self.case = {"id": "case_9", "state": "open", "opened": OPENED, "entities": ["state"]}
         self.sees: dict[str, str] = {}
+        self.network: dict[str, Any] = {}  # what Lattice says of that hierarchy
         self.asked: list[httpx.Request] = []
         self.cameras: dict[str, httpx.Response | Exception] = {}
 
@@ -64,7 +65,7 @@ class House:
             i = r.url.params["ref"]
             return httpx.Response(200, json={"entities": [i] if i in IN else []})
         if path == "/api/ns/home/hierarchies":
-            return httpx.Response(200, json={"hierarchies": [{"name": "location"}, {"name": "network"}]})
+            return httpx.Response(200, json={"hierarchies": [{"name": "location"}, {"name": "network"} | self.network]})
         i = path.split("/")[5] if path.startswith("/api/ns/home/entities/") else ""
         if path.endswith("/path"):
             if r.url.params["hierarchy"] == "network":
@@ -109,6 +110,13 @@ def test_the_one_in_the_same_room_comes_before_one_on_the_floor(house: House) ->
 
 def test_a_whole_house_and_its_network_make_nothing_near(house: House) -> None:
     c = house.conn(camera("Attic"), camera("Drive"), hierarchies=["location"])
+    assert shown(c) == []
+
+
+def test_what_flows_to_the_same_place_is_not_near(house: House) -> None:
+    c = house.conn(camera("Attic"), hierarchies=[])
+    assert shown(c) == ["Attic"], "on the same switch"
+    house.network = {"contains": False}
     assert shown(c) == []
 
 

@@ -38,7 +38,7 @@ live: {enabled: true, retry: 5}     # follow Relay's tail; see Live updates
 | `sign_in` | The OpenID Connect provider people [sign in](../how-to/sign-in.md) with: `issuer`, `client_id`, `client_secret` (leave out for a public client) and `url`, where people open Conn. Also `scopes` (`[openid, profile, groups]`), `name_claim` (`preferred_username`) and `timeout` in seconds (5). |
 | `neighbors` | The pieces Conn reads, by name. Every one is optional. `token` written as `${NAME}` is read from the environment; if it is unset, the log says so at start, and the screen says which variable is missing when the piece asks for it. `timeout` is in seconds. `sign_in: true` marks an owner that checks sign-ins itself: what a signed-in person reads and does there goes with their own sign-in, not Conn's token. |
 | `panels` | Which panels show, in order. See [Panels](../explanation/panels.md). |
-| `hierarchies` | Which of Lattice's hierarchies the `hierarchy` panel shows, in order, such as `[location]`. A namespace with nothing in any of them shows its own, such as the equipment of another site. Left out, it shows every one a namespace declares, so name them when one isn't about places (a network, say). |
+| `hierarchies` | Which of Lattice's hierarchies the `hierarchy` panel has, in order, such as `[location]`. One shows at a time, the first until a person picks another. A namespace with nothing in any of them has its own, such as the equipment of another site. Left out, it has every one a namespace declares, the one Lattice calls `physical` first: it says what is part of what. Name them when one isn't about places (a network, say). |
 | `map.backgrounds` | Pictures under the [map](console.md#the-map), such as streets or photos from above, from an outside service. None by default. See [Map backgrounds](#map-backgrounds). |
 | `trends` | What the console's [Trends](console.md#trends) starts with, for whoever has arranged nothing there: `[{entity: ha_area=lake/garage, name: Garage}, {tag: lake/sensor.outdoor_temperature, name: Outdoor}]`, 24 at most. `entity` is a Lattice reference or id, for a panel about that thing (`namespace` when it isn't the one Sigint reads). `tag` is for one reading, as Sigint has it, which `GET /api/readings` says, and `unit` is only for one that Sigint has none for. |
 | `grafana` | `url`: where Conn reaches [a Grafana of its own](../how-to/charts.md), such as `http://grafana:3000`. Conn shows it at `/charts/`. None by default |
@@ -67,7 +67,8 @@ An empty `CONN_TOKEN` is the same as an unset one: it never turns off the token 
 
 The map draws what Lattice and Dossier have, on a plain ground. A background under it comes from an outside service that serves
 tiles, and **that service sees which area is looked at**. So Conn asks nobody until its config names a service, and then only
-for the projects named with it. On a screen over all projects a background shows only when every one of them is named.
+for the projects named with it. On a screen over all projects a background shows only when every one of them is named. `["*"]` is
+every project, also one that is added later: then the map has the same backgrounds everywhere, and the service sees every place in Lattice.
 
 ```yaml
 map:
@@ -85,7 +86,7 @@ map:
       projects: [field, airfield]
 ```
 
-The first one shows until a person picks another, or none. Their browser remembers it. When it doesn't load, the map shows the next one
+The first one shows until a person picks another. Their browser remembers it, also in another project that has one of that name. When it doesn't load, the map shows the next one
 in the list and says so, so put one that you can count on last. Opening the page again, or picking one, tries it again.
 
 | Key | Default | What it is |
@@ -97,7 +98,7 @@ in the list and says so, so put one that you can count on last. Opening the page
 | `link` | | Where that text leads, such as the service's page about its license |
 | `max_zoom` | `19` | The closest it has tiles for. Closer than that, the last ones are stretched |
 | `photo` | `false` | Pictures from above: names and lines are drawn light over them |
-| `projects` | required | The projects it may be asked for: Lattice namespaces |
+| `projects` | required | The projects it may be asked for: Lattice namespaces, or `["*"]` for every one |
 
 Each service has its own terms, so read them first. OpenStreetMap's allow
 [light use in a browser](https://operations.osmfoundation.org/policies/tiles/), with its name on the map, and no downloading ahead. The

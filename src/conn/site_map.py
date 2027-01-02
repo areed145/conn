@@ -187,7 +187,7 @@ async def site_map(n: Neighbors) -> Row:
         f["properties"]["state"] = state.get(f["id"])
     project = n.only.name if n.only else None
     shown = {project} if project else set(spaces)
-    grounds = [b.model_dump(exclude={"projects"}) for b in n.cfg.map.backgrounds if shown and shown <= set(b.projects)]
+    grounds = [b.model_dump(exclude={"projects"}) for b in n.cfg.map.backgrounds if b.may_show(shown)]
     return {
         "type": "FeatureCollection", "project": project, "features": places.features, "links": places.links,
         "cases": out, "alerts": loose,

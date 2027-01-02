@@ -1,6 +1,9 @@
 /* Where things are, each with its last value (areed145/conn#54): Lattice's hierarchy and Relay's last values, as GET /api/hierarchy
-   joins them. What is open is kept in this browser tab, and everything else is read again each time. */
-let openPlaces = JSON.parse(sessionStorage.getItem("conn-places") || "null");  // ids; null: as Conn opens it
+   joins them. Where Lattice has several, such as equipment and routes, they are one at a time. What is open and which is shown are kept in this
+   browser tab for each project, and everything else is read again each time. */
+const placesKept = (() => { try { const k = JSON.parse(sessionStorage.getItem("conn-places-of")); return k && typeof k === "object" ? k : {}; } catch (e) { return {}; } })();
+const placesHere = () => placesKept[projects.here] ??= {hierarchy: "", open: {}};  // `open` has the ids by hierarchy; none: as Conn opens it
+const keepPlaces = () => { try { sessionStorage.setItem("conn-places-of", JSON.stringify(placesKept)); } catch (e) { /* this page's alone */ } };
 function since(s) { return s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)}m` : s < 172800 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`; }
 function holds(c) {  // what is inside a closed place: how many values, and what a person might look for
   const live = (c.good || 0) + (c.uncertain || 0) + (c.bad || 0);
@@ -21,22 +24,26 @@ function placeRow(r) {
     : `<div class="place" style="--deep:${r.depth}"><i class="turn"></i>${head}</div>`) + each;
 }
 async function placesView() {
-  const here = turn;
-  const p = await api("/api/hierarchy" + (openPlaces ? "?" + (openPlaces.length ? openPlaces : [""]).map(x => "open=" + encodeURIComponent(x)).join("&") : ""));
+  const here = turn, mine = placesHere(), open = mine.open[mine.hierarchy], asks = (open ? open.length ? open : [""] : []).map(x => ["open", x]);
+  if (mine.hierarchy) asks.push(["hierarchy", mine.hierarchy]);
+  const p = await api("/api/hierarchy" + (asks.length ? "?" + new URLSearchParams(asks) : ""));
   await helmHere();
   if (here !== turn) return;  // something else was opened meanwhile
   const at = document.activeElement && document.activeElement.dataset.id;
-  main.innerHTML = `<h1>Where things are</h1><p class="meta">Each thing with its last value and when it came. Many only send one when it changes.</p>
+  const ways = p.hierarchies || [], shown = ways.find(h => h.shown);
+  main.innerHTML = `<h1>Where things are</h1>${ways.length ? `<div class="ways" role="group" aria-label="Arranged by">${ways.map(h => `<button data-way="${esc(h.name)}" aria-pressed="${h.shown}">${esc(h.label)}</button>`).join("")}</div>` : ""}
+    ${shown && shown.description ? `<p class="way">${esc(shown.description)}.</p>` : ""}<p class="meta">Each thing with its last value and when it came. Many only send one when it changes.</p>
     ${p.error ? `<p class="err">${p.rows.length ? "No values now: " : ""}${esc(p.error)}</p>` : ""}
     ${p.rows.length ? `<div class="card places">${p.rows.map(placeRow).join("")}</div>` : p.error ? "" : `<p class="note">There is nothing in Lattice's hierarchies here.</p>`}`;
+  main.querySelectorAll("[data-way]").forEach(b => b.onclick = () => { mine.hierarchy = b.dataset.way; keepPlaces(); b.setAttribute("aria-busy", "true"); route(); });
   const opened = new Set(p.rows.filter(r => r.open).map(r => r.id));
   main.querySelectorAll("button.place").forEach(b => {
     if (b.dataset.id === at) b.focus({preventScroll: true});
     b.onclick = () => {
-      const now = new Set(openPlaces || opened);
+      const now = new Set(mine.open[mine.hierarchy] || opened);
       now.has(b.dataset.id) ? now.delete(b.dataset.id) : now.add(b.dataset.id);
-      openPlaces = [...now];
-      sessionStorage.setItem("conn-places", JSON.stringify(openPlaces));
+      mine.open[mine.hierarchy] = [...now];
+      keepPlaces();
       b.setAttribute("aria-busy", "true");
       route();
     };

@@ -42,6 +42,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `/`, `esc` | Show only rows with these words; clear that |
 | `N` | Another [project](#projects), or all of them, where the pieces work several |
 | `0` | Go to another piece |
+| `h` | In Places: the [next hierarchy](#where-things-are), where there are several, such as routes instead of equipment |
 | `M` | [The map](#the-map), on the place of the highlighted row |
 | `W` | [Charts](../how-to/charts.md) and [widgets](../how-to/show-a-widget.md), in a browser. Only where the config has them |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
@@ -107,9 +108,13 @@ each thing and how long ago it came. It is here and on the phone, at `/m/#/place
 | **no news** | Nothing came for so long that Relay's value has expired, or all of them for a thing that measures several. The last one still shows, in gray. Many things only send a value when it changes, so a light that stayed off says this too |
 | **no value yet** | Relay has none under this thing's Lattice id, though other things of its kind send them. When Relay has no values for anything here, everything at the end of a branch says it |
 
+Lattice can have several hierarchies of the same things: what is part of what, whose route each is on, which gate it is behind. One shows at a time, and the physical
+one is first. Above the places on the phone is a button for each, with what it says under them. The terminal has their names on the table's edge, and `h` goes to the next.
+Where there is only one, or several projects are shown together, there is no switch.
+
 A closed place counts what is inside, so a room says that one of its sensors is bad before you open it. A filter looks only at what is open. A thing with two parents, such as
-a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened until you
-close the tab.
+a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened, for each
+project and hierarchy, until you close the tab.
 
 ## Everything about one thing
 
@@ -147,8 +152,11 @@ and you can drag it, zoom it and find yourself on it.
 - **A triangle** is a person who said that they are out there, by their first letter. It is red when they are late to check in.
 - **A new case** is ringed for a few seconds, and stays marked as new in the list for two minutes.
 - **Choose a place** to have it at the top of **Needs you**: what is open there and in what is inside it, what reaches it, and who is out there.
+  A tap near it or on its name is enough: the closest thing within a finger's reach is meant. Where no thing is near, a shape of a map file, such as
+  a lease, says what it is and which file it is from.
 - **Layers** and **Needs you** fold away, and this browser keeps how you left them. On a phone both start folded.
 - **A thing's mark** is the worst that is so there. Places too small to show what is in them are one mark until you come closer.
+  Something that lies away from the place it is in always has a mark of its own.
 
     | Mark | It means |
     |---|---|
@@ -159,6 +167,7 @@ and you can drag it, zoom it and find yourself on it.
     | `?` | Everything there has gone without news |
 
 - **Layers** are switched on and off under the figures: the cases, the people, each kind of thing, what depends on what, and map files that Dossier has read, such as roads or leases.
+  On a phone, what depends on what shows only for the place or the case that you have chosen.
 - **What moves**, such as aircraft, shows as an arrow with its name and where it has just been, for each sensor that sees some. Tap one for its
   height, speed and the rest. Two sensors that see the same one make one mark. It fades when its sensor is late, and goes when the sensor is
   silent. The [properties](#what-a-sensor-sends) are the sensor's own.
