@@ -262,6 +262,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The map draws a shape of a map file only once where the shape is a thing in Lattice, such as a lease (#341).
 - The map folds a thing into the place it is in only where the two would meet. Stations and pads that Lattice had in their lease gate were all drawn as the gate, at any
   zoom, and so was an alarm there (#334). The terminal's map does the same.
 - On a phone, a tap near a thing on the map or on its name opens that thing, not the lease under it. A shape of a map file goes by its own name and says which file it is from,

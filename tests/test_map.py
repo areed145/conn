@@ -459,3 +459,8 @@ def test_a_shape_of_a_map_file_goes_by_its_own_name_and_says_which_file() -> Non
     assert named == '<b>Northfield West</b><div>Lease</div><div class="dim">From the map file leases</div>'
     assert line == '<b>WL-1</b><div>From: W-1</div><div class="dim">From the map file leases</div>'
     assert bare.startswith("<b>A shape with no name</b>")
+
+
+def test_a_shape_that_is_a_thing_on_the_map_is_drawn_once() -> None:
+    page = (STATIC / "map.js").read_text()
+    assert "!things.has(f.properties?.entity)" in page and "{filter: ownShape, style:" in page and "&& ownShape(f))" in page
