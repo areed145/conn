@@ -111,6 +111,21 @@ A closed place counts what is inside, so a room says that one of its sensors is 
 a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened until you
 close the tab.
 
+## Everything about one thing
+
+A thing's page on the phone (`/m/#/thing/<id>`), which a name in Places, on the map, in a case or in the search opens, is what every piece
+has to show about it, as cards. Each says which piece it is from, and its rows open the case or the thing that they are about. Conn keeps none of it
+and knows none of the cards: a piece that starts to offer one
+[in the shape every piece uses](https://areed145.github.io/relay/reference/cards/) has it here without a change to Conn.
+
+| Where | What is there |
+| --- | --- |
+| At the top | What needs a person: the open cases about it, and about what is in it |
+| Then | What is known: where it is, what is in it, what it is connected to, its past cases |
+| At the end | What to look up: its details, each with the source that says so, and its key in each source |
+
+A card with nothing in it isn't there. A piece that can't answer is named at the end, and the rest of the page is as it was.
+
 ## The map
 
 The first page on the web, at `/map`, on a computer and a phone: where the trouble is, what it affects, who is on it and what needs you. It fills

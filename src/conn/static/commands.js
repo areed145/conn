@@ -32,7 +32,7 @@ function askWhy(key, words, needed, send) {  // a button that opens a box for wh
     send(why);
   };
 }
-const whyBox = (key, hint, button, about = key) => `<div id="why-${key}" hidden><textarea rows="2" data-typed="${esc(about)}" aria-label="${esc(hint)}" placeholder="${esc(hint)}"></textarea>
+const whyBox = (key, hint, button, about = key, first = "") => `<div id="why-${key}" hidden>${first}<textarea rows="2" data-typed="${esc(about)}" aria-label="${esc(hint)}" placeholder="${esc(hint)}"></textarea>
   <div class="actions"><button class="primary wide">${esc(button)}</button></div></div>`;
 
 /* Lifting a hold. One for work is its person's to lift, once they are clear. Anyone else is asked how they know that nobody is
@@ -192,20 +192,20 @@ async function thingView(id, forCase = "", noting = false) {  // one thing: its 
   const here = turn, v = await api("/api/thing/" + encodeURIComponent(id));
   const works = await helmHere() && !v.errors.helm && !v.holds.some(h => h.for_work && h.by === v.viewer);
   if (here !== turn) return;
-  main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${forCase ? `<p class="note">What you ask for here is for the case. ${caseLink(forCase, "Back to it")}</p>` : ""}${values(v.state)}<div id="cameras"></div>
+  main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${forCase ? `<p class="note">What you ask for here is for the case. ${caseLink(forCase, "Back to it")}</p>` : ""}${cardsPlace("act")}${values(v.state)}<div id="cameras"></div>
     ${v.holds.map((h, i) => `<div class="card"><p class="err">${holdScope(h, v.id)}${holdWords(h)}</p>
       ${h.for_work ? `<p class="note">${workStops(v.name || v.id, v.inside)} ${untilDone(v.holds, v.viewer)}. ${GOES_ON}</p>` : ""}
       ${liftBox(h, i, v.viewer)}</div>`).join("")}
-    ${v.actions.length ? `<h2>Ask for</h2><div class="actions">${v.actions.map((a, i) => `<button id="do-${i}"${a.allowed ? "" : " disabled"}>${esc(verbOf(a.action))}</button>`).join("")}</div>
+    ${v.actions.length || works ? ownedCard("Ask for", "helm", `${v.actions.length ? `<div class="actions">${v.actions.map((a, i) => `<button id="do-${i}"${a.allowed ? "" : " disabled"}>${esc(verbOf(a.action))}</button>`).join("")}</div>
       ${refusals(v.actions).map(r => `<p class="err">${esc(r)}</p>`).join("")}
       <div id="sure" hidden class="card"></div>` : `<p class="note">There is nothing to ask of it here.</p>`}
     ${v.holds.length || !v.actions.length ? "" : `<div class="actions"><button id="pause">Pause it</button></div>${whyBox("pause", "Why? You can leave this empty", "Let nothing switch it")}`}
-    ${works ? `<div class="actions"><button id="work">I'm working on it</button></div>${whyBox("work", "What are you doing? You can leave this empty", v.inside ? `Hold it and the ${v.inside === 1 ? "1 thing" : `${v.inside} things`} in it` : v.inside === 0 ? "Hold it" : "Hold it and its parts")}
-      <p class="note">This is for when your hands are on it. ${workStops(v.name || v.id, v.inside)} you say you're done, or someone lifts it for you. ${GOES_ON}
-      It is not for remembering something, such as a part to order. For that, <a href="#/thing/${encodeURIComponent(v.id)}/note">write a note instead</a>.</p><p class="note">It is not a lock: a switch on the wall still works, so isolate it first.</p>` : ""}
-    ${chartsPlace(v.id)}<div id="notes-of"></div><div id="papers-of"></div>${knownHere(v.known, v.knowledge_draft)}
+    ${works ? `<div class="actions"><button id="work">I'm working on it</button></div>${whyBox("work", "What are you doing? You can leave this empty", v.inside ? `Hold it and the ${v.inside === 1 ? "1 thing" : `${v.inside} things`} in it` : v.inside === 0 ? "Hold it" : "Hold it and its parts",
+      "work", `<p class="note">This is for when your hands are on it. ${workStops(v.name || v.id, v.inside)} you say you're done, or someone lifts it for you. ${GOES_ON}
+      It is not for remembering something, such as a part to order. For that, <a href="#/thing/${encodeURIComponent(v.id)}/note">write a note instead</a>.</p><p class="note">It is not a lock: a switch on the wall still works, so isolate it first.</p>`)}` : ""}`) : ""}
+    ${chartsPlace(v.id)}<div id="notes-of"></div><div id="papers-of"></div>${knownHere(v.known, v.knowledge_draft)}${cardsPlace("know")}
     ${v.commands.length ? `<h2>Before</h2>${v.commands.map(c => commandRow(c, verbOf(c.action))).join("")}` : ""}
-    ${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
+    ${cardsPlace("reference")}${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
   v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
     const box = document.getElementById("sure");
     box.innerHTML = `<p><b>${esc(verbOf(a.action))}: ${esc(v.name || v.id)}</b></p><p class="note">${takes(a)}${a.expected ? ` Helm then looks for ${wants(a.expected)}.` : ""}</p>
@@ -226,6 +226,7 @@ async function thingView(id, forCase = "", noting = false) {  // one thing: its 
   if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", v.id, {on: "thing", reason}));
   if (works) askWhy("work", "", false, reason => act("hold", v.id, {on: "thing", for_work: true, reason}));
   putTyped();
+  drawCards(v.id);
   if (v.cameras) drawCameras(v.id, "thing");
   drawNotes(v.id, v.name, noting);
   drawPapers(v.id);

@@ -124,6 +124,23 @@ async def inside(n: Neighbors, i: str) -> int | None:
     return len(found[0]) if found and all(x == found[0] for x in found) else None
 
 
+async def contents(n: Neighbors, i: str) -> list[str]:
+    """The things in a thing, all the way down in any of its namespace's hierarchies, the nearest first. Empty when Lattice can't
+    say soon enough: what is known of the thing itself doesn't wait for it."""
+    if not n.has("lattice"):
+        return []
+    try:
+        async with asyncio.timeout(WAIT):
+            at = f"/api/ns/{quote((await spaces(n, [i]))[i], safe='')}"
+            names = [h["name"] for h in (await n.get("lattice", f"{at}/hierarchies"))["hierarchies"]]
+            tree = f"{at}/entities/{quote(i, safe='')}/tree"
+            whole = {"depth": DEPTH, "limit": WIDTH}
+            trees = [_Tree(t, None) for t in await asyncio.gather(*(n.get("lattice", tree, hierarchy=h, **whole) for h in names))]
+    except (NeighborError, LookupError, TypeError, AttributeError, TimeoutError):
+        return []
+    return [x for x in dict.fromkeys(x for t in trees for x in t.kind) if x != i]
+
+
 def says(counts: dict[str, int]) -> str:
     """``41 with a value, 1 bad, 2 no news, 3 no value yet``."""
     live = sum(counts.get(q, 0) for q in ("good", "uncertain", "bad"))
