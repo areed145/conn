@@ -24,23 +24,27 @@ WORST = ("bad", "uncertain", "good", "stale")
 NONE = "none"  # it is of a kind that sends values, and has none
 
 
-async def _trees(n: Neighbors, space: str) -> list[Row]:
-    """The hierarchies of a namespace that say where things are, from their tops down: those the config names, in its
-    order, or every one. So does a namespace with nothing in those: one site's names say nothing about another's."""
+async def _trees(n: Neighbors, space: str) -> list[tuple[Row, Row]]:
+    """The hierarchies of a namespace that say where things are and have something in them, each with its tree from the tops
+    down: those the config names, in its order, or every one. So does a namespace with nothing in those: one site's names say
+    nothing about another's. Of every one, those where a thing has one parent are first: they say what is part of what, and the
+    others are ways to look at it, such as a person's route."""
     at = f"/api/ns/{quote(space, safe='')}/hierarchies"
     whole, wanted = {"depth": DEPTH, "limit": WIDTH}, n.cfg.hierarchies
     if not wanted:
         try:
-            return [await n.get("lattice", f"{at}/-/tree", **whole)]  # the only one there is
+            tree = await n.get("lattice", f"{at}/-/tree", **whole)  # the only one there is
+            return [({"name": tree.get("hierarchy")} | tree, tree)] if tree["roots"] else []
         except NeighborError as e:
             if e.status != 400:
                 raise
-    names = [h["name"] for h in (await n.get("lattice", at))["hierarchies"]]
-    named = [x for x in wanted if x in names]
-    for some in (named, [x for x in names if x not in named]):
-        trees = await asyncio.gather(*(n.get("lattice", f"{at}/{quote(x, safe='')}/tree", **whole) for x in some))
-        if any(t["roots"] for t in trees):
-            return list(trees)
+    there = (await n.get("lattice", at))["hierarchies"]
+    named = [h for x in wanted for h in there if h["name"] == x]
+    others = sorted((h for h in there if h not in named), key=lambda h: h.get("single_parent") is False)
+    for some in (named, others):
+        trees = await asyncio.gather(*(n.get("lattice", f"{at}/{quote(h['name'], safe='')}/tree", **whole) for h in some))
+        if found := [(h, t) for h, t in zip(some, trees, strict=True) if t["roots"]]:
+            return found
     return []
 
 
@@ -168,9 +172,12 @@ def _rows(tree: _Tree, tops: list[Row], opened: set[str] | None) -> list[Row]:
     return out
 
 
-async def rows(n: Neighbors, opened: set[str] | None = None) -> list[Row]:
-    """The tops of every hierarchy Conn may read, and what is under each thing in ``opened`` (default: the tops). Without
-    Relay the things still show, in a :class:`Partly` that says why they have no values."""
+async def rows(n: Neighbors, opened: set[str] | None = None, hierarchy: str | None = None, choices: list[Row] | None = None
+               ) -> list[Row]:  # fmt: skip
+    """The tops of a hierarchy of each namespace that Conn may read, and what is under each thing in ``opened`` (default: the
+    tops). It is the one called ``hierarchy``, or else the namespace's first: two of them have the same things, so one under the
+    other reads as if there were two sites. ``choices`` is filled with those there are to pick from, when there are several and
+    one namespace has them all. Without Relay the things still show, in a :class:`Partly` that says why they have no values."""
     spaces = [x["name"] for x in (await n.get("lattice", "/api"))["namespaces"]]
     if n.only:
         spaces = [s for s in spaces if n.only.has_space(s)]
@@ -184,12 +191,17 @@ async def rows(n: Neighbors, opened: set[str] | None = None) -> list[Row]:
             missing = e
             return None
 
-    values, found = await asyncio.gather(last(), asyncio.gather(*(_trees(n, s) for s in spaces)))
-    trees = [(_Tree(t, values), t["roots"]) for ts in found for t in ts]
-    senders = {k for tree, _ in trees for i, k in tree.kind.items() if i in tree.values}
-    for tree, _ in trees:
+    values, every = await asyncio.gather(last(), asyncio.gather(*(_trees(n, s) for s in spaces)))
+    found = [[(h, _Tree(t, values), t["roots"]) for h, t in ts] for ts in every if ts]
+    senders = {k for ts in found for _, tree, _ in ts for i, k in tree.kind.items() if i in tree.values}
+    out: list[Row] = []
+    for ts in found:
+        shown, tree, tops = next((x for x in ts if x[0]["name"] == hierarchy), ts[0])
         tree.senders = senders
-    out = [r for tree, tops in trees for r in _rows(tree, tops, opened)]
+        out += _rows(tree, tops, opened)
+        if choices is not None and len(found) == 1 and len(ts) > 1:
+            choices += [{"name": h["name"], "label": h.get("label") or h["name"], "description": h.get("description") or None,
+                         "shown": h is shown} for h, _, _ in ts]  # fmt: skip
     if missing:
         raise Partly(str(missing), out)
     return out

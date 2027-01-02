@@ -42,6 +42,7 @@ The keys at the bottom are the ones the highlighted row takes.
 | `/`, `esc` | Show only rows with these words; clear that |
 | `N` | Another [project](#projects), or all of them, where the pieces work several |
 | `0` | Go to another piece |
+| `h` | In Places: the [next hierarchy](#where-things-are), where there are several, such as routes instead of equipment |
 | `M` | [The map](#the-map), on the place of the highlighted row |
 | `W` | [Charts](../how-to/charts.md) and [widgets](../how-to/show-a-widget.md), in a browser. Only where the config has them |
 | `r`, `?`, `q` | Refresh, show the keys, quit |
@@ -107,9 +108,13 @@ each thing and how long ago it came. It is here and on the phone, at `/m/#/place
 | **no news** | Nothing came for so long that Relay's value has expired, or all of them for a thing that measures several. The last one still shows, in gray. Many things only send a value when it changes, so a light that stayed off says this too |
 | **no value yet** | Relay has none under this thing's Lattice id, though other things of its kind send them. When Relay has no values for anything here, everything at the end of a branch says it |
 
+Lattice can have several hierarchies of the same things: what is part of what, whose route each is on, which gate it is behind. One shows at a time, and the physical
+one is first. Above the places on the phone is a button for each, with what it says under them. The terminal has their names on the table's edge, and `h` goes to the next.
+Where there is only one, or several projects are shown together, there is no switch.
+
 A closed place counts what is inside, so a room says that one of its sensors is bad before you open it. A filter looks only at what is open. A thing with two parents, such as
-a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened until you
-close the tab.
+a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened, for each
+project and hierarchy, until you close the tab.
 
 ## The map
 
