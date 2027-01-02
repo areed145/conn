@@ -158,7 +158,7 @@ def test_the_alarms_with_who_hears(c: TestClient, owners: Owners) -> None:
     assert c.get("/api/alarms/door-open").json() == {"viewer": "adam", "alarm": KEPT, "rule": RULE, "errors": {}}
     assert c.get("/api/alarms/gone").status_code == 404
     owners.answers["GET", "dispatch/api/recipients/door-open"] = httpx.Response(404, json={"detail": "no rule"})
-    assert c.get("/api/alarms/door-open").json() == {"alarm": KEPT, "rule": None, "errors": {}}
+    assert c.get("/api/alarms/door-open").json() == {"viewer": "adam", "alarm": KEPT, "rule": None, "errors": {}}
     for path in ("dispatch/api/recipients", "dispatch/api/recipients/door-open"):
         owners.answers["GET", path] = httpx.Response(500)
     assert len(c.get("/api/alarms").json()["alarms"]) == 2 and "dispatch" in c.get("/api/alarms").json()["errors"]
