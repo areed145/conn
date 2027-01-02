@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A switch between hierarchies in Places (#330), where Lattice has several for a project, such as equipment, routes and access: on the phone by their labels, with what each
+  says, and in the terminal with `h`. One shows at a time, first the one Lattice calls physical (areed145/lattice#160). They used to be one under the other, with the same field at the top of
+  each. What is open is kept for each project and hierarchy. `GET /api/hierarchy` takes `hierarchy` and answers with `hierarchies`.
+  How many things a hold stops too goes by the physical one where a project has several, and the nearest camera leaves out one that says `contains: false`, such as flow.
 - Practice says what to expect (#332): by when it starts, by when the first page comes, and that a quiet phone is normal until then. Each upset in the list shows how long its
   first page can take. It needs simulators with areed145/relay#825; with older ones the page is as before.
 - `deploy/conn.lake.yaml` lists the three cameras that look outside (areed145/relay#746), for the stills on a case. They stay off until `CAMERAS_URL` and `CAMERAS_TOKEN` are set for Conn.

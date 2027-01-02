@@ -118,6 +118,9 @@
   main .flow .add { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--accent);
                     display: grid; place-items: center; font-size: 22px; text-decoration: none; }
   .flow + .end { margin: 0; }
+  .ways { display: flex; gap: 4px; padding: 4px; margin: 10px 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .ways button { flex: 1; min-width: 0; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 15px "DM Sans", sans-serif; overflow-wrap: anywhere; cursor: pointer; }
+  .ways button[aria-pressed="true"] { background: var(--accent-soft); color: inherit; font-weight: 600; } .ways button[aria-busy] { opacity: .6; } .way { margin: 0 0 6px; }
   .places { padding: 0; overflow: hidden; }
   .place { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 8px 14px 8px calc(10px + var(--deep) * 14px);
            border: 0; border-top: 1px solid var(--line); background: none; color: var(--fg); font: 16px/1.35 "DM Sans", sans-serif; text-align: left; }
@@ -752,7 +755,7 @@ async function route() {
 }
 window.addEventListener("hashchange", route);
 fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").textContent = h.site || "").catch(() => {});
-pickProjects(() => { openPlaces = null; main.innerHTML = `<p class="note">Loading…</p>`; route(); }, () => typing());
+pickProjects(() => { main.innerHTML = `<p class="note">Loading…</p>`; route(); }, () => typing());
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
 const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
