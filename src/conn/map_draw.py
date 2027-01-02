@@ -36,6 +36,7 @@ BOX = {UP: "│", DOWN: "│", UP | DOWN: "│", LEFT: "─", RIGHT: "─", LEFT
        LEFT | RIGHT | UP: "┴", UP | DOWN | LEFT | RIGHT: "┼"}  # fmt: skip
 DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))  # braille, by row and column of the dot
 METERS = math.radians(1) * 6_371_000  # in a degree of latitude
+NEAR = (4, 2)  # cells between two marks that would meet
 ROOMY = (16, 4)  # cells an area needs before the things in it are drawn where they are
 WALLS = (6, 2)  # cells an area needs before its walls are drawn
 STRIP = 12  # things a place shows a mark each for; with more it says how many
@@ -216,14 +217,23 @@ def held_in(things: dict[str, Shape]) -> dict[str, list[str]]:
 
 
 def _shut(things: dict[str, Shape], inside: dict[str, list[str]], frame: Frame) -> dict[str, str]:
-    """Each thing that is drawn as the place it is in, because that is too small here to show it, and that place."""
+    """Each thing that is drawn as the place it is in, because that is too small here to show it, and that place. One that lies far
+    from that place is drawn where it is."""
     out: dict[str, str] = {}
+
+    def beside(i: str, into: str) -> bool:
+        (a, b, c, d), (e, f, g, h) = frame.box(things[i]), frame.box(things[into])
+        return a > e - NEAR[0] and b > f - NEAR[1] and c < g + NEAR[0] and d < h + NEAR[1]
 
     def close(i: str, into: str) -> None:
         for k in inside.get(i, []):
-            if k not in out and k != into:
+            if k in out or k == into:
+                continue
+            if beside(k, into):
                 out[k] = into
                 close(k, into)
+            else:
+                look(k)
 
     def look(i: str) -> None:
         a, b, c, d = frame.box(things[i])
