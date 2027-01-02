@@ -1,0 +1,3210 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The unified console: one screen over Lattice, Relay, Sigint, Dispatch, Helm and Seer.">
+      
+      
+      
+        <link rel="canonical" href="https://areed145.github.io/conn/reference/console/">
+      
+      
+        <link rel="prev" href="../">
+      
+      
+        <link rel="next" href="../cli/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Console - Conn</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=DM+Sans:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"DM Sans";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/brand.css">
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#console" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Conn" class="md-header__button md-logo" aria-label="Conn" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Conn
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Console
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/areed145/conn" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    areed145/conn
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../how-to/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  How-to guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../explanation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Explanation
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../project/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Project
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Conn" class="md-nav__button md-logo" aria-label="Conn" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    Conn
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/areed145/conn" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    areed145/conn
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../tutorials/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../how-to/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-to guides
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-to guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/add-a-panel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Add a panel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/charts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Draw charts with Grafana
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/show-a-widget/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Show a page of another service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/show-a-camera/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Show a camera on a case
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/practice/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Practice at a made-up site
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/sign-in/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sign people in
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/outside/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Open Conn from outside
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/notifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Get notifications from Conn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/connect-an-agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connect an agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Console
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Console
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Projects
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-things-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where things are
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#everything-about-one-thing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Everything about one thing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The map
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The map">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-a-sensor-sends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a sensor sends
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-map-in-the-terminal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The map in the terminal
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#alarms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alarms
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Alarms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-new-alarm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A new alarm
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#more-than-one-condition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        More than one condition
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#describe-it-to-seer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Describe it to Seer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#leaving-and-changing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Leaving and changing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-people-to-turn-one-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two people to turn one off
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-an-alarm-went-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why an alarm went off
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#asking-for-a-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asking for a command
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Asking for a command">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#working-on-equipment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Working on equipment
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#workflows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflows
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#trends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trends
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-browser" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the browser
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-web-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The web pages
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The web pages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#limits-in-documents-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits in documents, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-nearest-camera-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The nearest camera, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-documents-say-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What documents say, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#alarms-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alarms on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#who-is-out-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is out, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-next-12-hours-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The next 12 hours, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-a-method-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run a method, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#practice-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Practice, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-cases-are-worked-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How cases are worked, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTTP API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../explanation/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/scope/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Principle and scope
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/panels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Panels
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/measures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How alarms are handled
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Actions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/live/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Live updates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../project/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Project
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/gaps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gaps
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Projects
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-things-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where things are
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#everything-about-one-thing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Everything about one thing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The map
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The map">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-a-sensor-sends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What a sensor sends
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-map-in-the-terminal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The map in the terminal
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#alarms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alarms
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Alarms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-new-alarm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A new alarm
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#more-than-one-condition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        More than one condition
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#describe-it-to-seer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Describe it to Seer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#leaving-and-changing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Leaving and changing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-people-to-turn-one-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two people to turn one off
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-an-alarm-went-off" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why an alarm went off
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#asking-for-a-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asking for a command
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Asking for a command">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#working-on-equipment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Working on equipment
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#workflows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Workflows
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#trends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trends
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-browser" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the browser
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-web-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The web pages
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The web pages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#limits-in-documents-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits in documents, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-nearest-camera-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The nearest camera, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-documents-say-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What documents say, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#alarms-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alarms on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#who-is-out-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is out, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-next-12-hours-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The next 12 hours, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-a-method-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run a method, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#practice-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Practice, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-cases-are-worked-on-the-phone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How cases are worked, on the phone
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="console">Console<a class="headerlink" href="#console" title="Permanent link">&para;</a></h1>
+<p><code>conn serve</code> serves Conn's terminal console in the browser at <code>/</code>: open <code>http://&lt;host&gt;:8090/</code> on a computer or a phone. The
+same console opens in a shell with <code>conn</code> (see <a href="../cli/">Command line</a>). It reads Conn's own HTTP API, and sends each
+<a href="../../explanation/actions/">action</a> to the piece that owns it.</p>
+<p><img alt="Cases, with the highlighted one in full" src="../../assets/screens/terminal-cases.png" /></p>
+<p><img alt="Home, with what needs a look, every piece and the first cases" src="../../assets/screens/terminal-home.png" /></p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>Shows</th>
+<th>From the <a href="../../explanation/panels/">panels</a></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Home</strong></td>
+<td>What needs a person, each line a link to its tab, then every piece with its health, then the first rows of the other tabs that have any. What could go off is only under <strong>Alarms</strong></td>
+<td>all of them</td>
+</tr>
+<tr>
+<td><strong>Cases</strong></td>
+<td>Every open case: your own steps first, a row each and <strong>to claim</strong> while nobody has it, then handovers, cases that closed before you said what you decided, big ones that are over and ask you to look back, what waits for triage, and the rest. Who is on call is at the end. A case in full says who has its steps</td>
+<td><code>work</code>, <code>handovers</code>, <code>undecided</code>, <code>retrospectives</code>, <code>triage</code>, <code>cases</code>, <code>on_call</code></td>
+</tr>
+<tr>
+<td><strong>Alerts</strong></td>
+<td>What is in alarm now, then what cleared lately. The alerts that one set off are counted on its row (<strong>set off</strong>) and fold out under it, so a trip and the 24 alarms after it are one row. The case it is on is shown with it</td>
+<td><code>alerts</code></td>
+</tr>
+<tr>
+<td><strong>Alarms</strong></td>
+<td><a href="#alarms">Everything that can page you</a> or open a case, whether it is going off or not. There when Conn reads Sigint or Dispatch</td>
+<td>none: the pieces that own them</td>
+</tr>
+<tr>
+<td><strong>Places</strong></td>
+<td><a href="#where-things-are">Where things are</a>, with their last values. <strong>Every last value</strong> at the end opens to what Relay has from every sensor, also those Lattice doesn't know</td>
+<td><code>hierarchy</code>, <code>state</code></td>
+</tr>
+<tr>
+<td><strong>Trends</strong></td>
+<td>A panel for each <a href="#trends">thing or reading you pick</a>, with what each reading is now, what watches it and a chart of its past. There when Conn reads Sigint</td>
+<td>none: it is your own</td>
+</tr>
+<tr>
+<td><strong>Approvals</strong></td>
+<td>Commands that wait for a yes, changes that wait for a second person, then what people have on hold</td>
+<td><code>commands</code>, <code>changes</code>, <code>holds</code></td>
+</tr>
+<tr>
+<td><strong>System</strong></td>
+<td>Whether everything works, with what doesn't at the top: people whom pages don't or might not reach (each once, with their roles), sites, pieces and sources</td>
+<td><code>health</code>, <code>sites</code>, <code>sources</code></td>
+</tr>
+<tr>
+<td><strong>Seer's answers</strong></td>
+<td>Seer's latest answers</td>
+<td><code>answers</code></td>
+</tr>
+</tbody>
+</table>
+<p>A tab is there when the config has at least one of its panels. A panel from another package has a tab of its own, after these. A
+column with nothing in it isn't shown.</p>
+<p><strong>Home</strong> is the front door to Ops OS: a click or tap on a piece's name goes to that piece's
+own console. The links come from <a href="../configuration/"><code>OPS_OS_LINKS</code></a>, and <code>0</code> lists them from any tab, here and in every
+other piece's console. A hollow dot is a piece Conn has a link to and doesn't read, so it can't say whether that one is up.</p>
+<p>The highlighted row is shown in full below its table. For a case or a step that is the whole case: what to do and why
+it matters, all of its steps with who did each and what is still to come, what set off with it, the live values of what it is about, and what happened, from Relay. For a
+command it is the same from Helm.</p>
+<p>A title that begins with <strong>Exercise:</strong> is about a made-up project, such as a synthetic site beside a real house. Nothing in it is happening. It comes after everything real, however urgent it is.</p>
+<p>The keys at the bottom are the ones the highlighted row takes.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1</code> to <code>9</code>, <code>[</code> <code>]</code></td>
+<td>A tab; the one before, the one after</td>
+</tr>
+<tr>
+<td><code>↑</code> <code>↓</code>, <code>tab</code></td>
+<td>Move; to the detail, to scroll it, and back</td>
+</tr>
+<tr>
+<td><code>/</code>, <code>esc</code></td>
+<td>Show only rows with these words; clear that</td>
+</tr>
+<tr>
+<td><code>N</code></td>
+<td>Another <a href="#projects">project</a>, or all of them, where the pieces work several</td>
+</tr>
+<tr>
+<td><code>0</code></td>
+<td>Go to another piece</td>
+</tr>
+<tr>
+<td><code>h</code></td>
+<td>In Places: the <a href="#where-things-are">next hierarchy</a>, where there are several, such as routes instead of equipment</td>
+</tr>
+<tr>
+<td><code>M</code></td>
+<td><a href="#the-map">The map</a>, on the place of the highlighted row</td>
+</tr>
+<tr>
+<td><code>W</code></td>
+<td><a href="../../how-to/charts/">Charts</a> and <a href="../../how-to/show-a-widget/">widgets</a>, in a browser. Only where the config has them</td>
+</tr>
+<tr>
+<td><code>r</code>, <code>?</code>, <code>q</code></td>
+<td>Refresh, show the keys, quit</td>
+</tr>
+<tr>
+<td><code>a</code>, <code>x</code>, <code>m</code></td>
+<td>On a case to triage: accept it, decline it as a false alarm, or merge it into another</td>
+</tr>
+<tr>
+<td><code>o</code></td>
+<td>On an open case: hand off its step, whoever has it. To <code>queue:NAME</code> or <code>agent:NAME</code> it goes at once, which frees a step whose assignee is away; only who has it can offer it to a person</td>
+</tr>
+<tr>
+<td><code>e</code></td>
+<td>On a case that waits <a href="https://areed145.github.io/dispatch/explanation/cases/#until-everything-is-back">until everything is back</a>: close it now, and say why</td>
+</tr>
+<tr>
+<td><code>c</code>, <code>d</code></td>
+<td>On a step of yours: claim it, or complete it with what its form asks for. A step that asks what you decided lists its options: type one's number, or your own words and why</td>
+</tr>
+<tr>
+<td><code>v</code></td>
+<td>On a case after triage, or one that closed before you said: say <a href="https://areed145.github.io/dispatch/explanation/cases/#decisions">what you decided</a> and why. The case then shows it, with what it rests on and whether it followed the playbook</td>
+</tr>
+<tr>
+<td><code>b</code>, <code>n</code></td>
+<td>On a big case that is over: <a href="https://areed145.github.io/dispatch/explanation/cases/#retrospectives">look back on it</a>, or say that there is nothing to learn. It shows what happened, and asks for the lesson, why, and what is left to do, with <code>;</code> between two</td>
+</tr>
+<tr>
+<td><code>g</code></td>
+<td>On Cases: say which cases are big enough to ask for that. Typing what the config file says goes back to it</td>
+</tr>
+<tr>
+<td><code>a</code>, <code>x</code>, <code>w</code></td>
+<td>On a handover: accept it, decline it, or withdraw your own</td>
+</tr>
+<tr>
+<td><code>a</code>, <code>x</code>, <code>p</code>, <code>w</code></td>
+<td>On a command: approve it, reject it and say why, pause it, or withdraw your own</td>
+</tr>
+<tr>
+<td><code>l</code></td>
+<td>On something on hold: lift that, and say why. For <a href="#working-on-equipment">someone else's work</a>, say how you know that nobody is at it</td>
+</tr>
+<tr>
+<td><code>a</code></td>
+<td>On Seer's answers: ask a question</td>
+</tr>
+<tr>
+<td><code>n</code></td>
+<td>In Alarms: make <a href="#a-new-alarm">a new alarm</a></td>
+</tr>
+<tr>
+<td><code>d</code></td>
+<td>In Alarms: <a href="#describe-it-to-seer">describe an alarm to Seer</a>, which drafts it</td>
+</tr>
+<tr>
+<td><code>y</code></td>
+<td>In Cases and Alerts: <a href="#why-an-alarm-went-off">why</a>, what moved around the alarm and what moved first</td>
+</tr>
+<tr>
+<td><code>→</code>, <code>←</code>, <code>enter</code></td>
+<td>On an alert that set off others: show those under it, or fold them away</td>
+</tr>
+<tr>
+<td><code>o</code></td>
+<td>On an alert whose case is open: go to that case, to accept or work it</td>
+</tr>
+<tr>
+<td><code>s</code></td>
+<td>In Cases and Alarms: <a href="#workflows">how each kind of case is worked</a>, and change it</td>
+</tr>
+<tr>
+<td><code>e</code>, <code>o</code>, <code>u</code>, <code>l</code>, <code>x</code></td>
+<td>On an <a href="#alarms">alarm</a>: change it, turn it off or on, go back to the original, run a trial another week, remove it</td>
+</tr>
+<tr>
+<td><code>a</code></td>
+<td>On a thing in Places: <a href="#asking-for-a-command">ask for a command</a>, when you are signed in</td>
+</tr>
+<tr>
+<td><code>c</code></td>
+<td>On a thing in Places: a panel about it, or one of its readings, in <a href="#trends">Trends</a></td>
+</tr>
+<tr>
+<td><code>→</code>, <code>←</code>, <code>enter</code></td>
+<td>On a thing in <a href="#where-things-are">Places</a>: open it, close it, or whichever it isn't</td>
+</tr>
+<tr>
+<td><code>o</code>, <code>enter</code></td>
+<td>On a piece: open its console</td>
+</tr>
+</tbody>
+</table>
+<p>Each action asks before it is sent. The owner's refusal is shown in its own words, and an owner that doesn't
+answer in time is not taken for one that refused.</p>
+<p>The console redraws a panel when Relay says it changed (<a href="../../explanation/live/">Live updates</a>), and every 15 seconds.</p>
+<h2 id="projects">Projects<a class="headerlink" href="#projects" title="Permanent link">&para;</a></h2>
+<p>Where the pieces work several <a href="https://areed145.github.io/relay/ops-os/projects/">projects</a>, such as a home and an exercise about an
+oilfield, every tab shows one of them, and the line at its top says which. <code>N</code>, or a tap on that line, lists them all with how many
+cases are open in each. While you look at another, the line says so when one that is real has something open; an exercise doesn't
+call, but its count is in the list. With one project there is no line and no key.</p>
+<p>The choice is one for all of Conn. Pick a project here, on the web page, on the map, on the phone's page or in its settings
+(<code>/m/#/settings</code>), and the others show it too, now and the next time. The browser keeps it, so another browser or phone has its own, and a
+console in a shell keeps one in <code>~/.config/conn/trends.json</code> for each Conn. Until you pick one, and when the one you picked is gone, Conn
+shows the project its own site is in. A console that is already open in another tab shows the new one once you reload it.</p>
+<ul>
+<li><strong>System</strong> lists the pieces whichever project you look at, because one set of them works all.</li>
+<li>A row that says no site, and that its owner can't place, is in all of them. Nothing is ever in none.</li>
+<li>A case or a command that a link opens shows whatever project it is of. So do <strong>Trends</strong> and the search for a thing.</li>
+<li>The web page, the map and the phone's page have the project's name at the top of every page, which opens the list. An exercise's name is
+  marked, so nobody takes it for home. Picking another on a page about one thing, such as a case, goes to the first page.</li>
+</ul>
+<p>Conn asks each piece which projects it has (<code>GET /api/projects</code>, Sigint's <code>GET /ops/projects</code>) and keeps no list of its own. The web page, the map and the phone's page call each one by its <code>label</code> in Lattice, such as <em>Ocant</em> for the
+namespace <code>offshore</code>, and by the namespace where it has none. The terminal console shows the namespace.</p>
+<h2 id="where-things-are">Where things are<a class="headerlink" href="#where-things-are" title="Permanent link">&para;</a></h2>
+<p>The <code>hierarchy</code> panel is Lattice's hierarchy (a house, its floors, rooms, devices and sensors, say), with Relay's last value of
+each thing and how long ago it came. It is here and on the phone, at <code>/m/#/places</code>.</p>
+<p><img alt="Where things are, on the phone" src="../../assets/screens/phone-places.png" width="320" /></p>
+<table>
+<thead>
+<tr>
+<th>It says</th>
+<th>It means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>good</strong>, <strong>uncertain</strong>, <strong>bad</strong></td>
+<td>What Relay makes of the value, with its reason. A sensor Home Assistant calls unavailable is bad, until that expires too; one whose site is quiet, or that is later than expected, is uncertain</td>
+</tr>
+<tr>
+<td><strong>no news</strong></td>
+<td>Nothing came for so long that Relay's value has expired, or all of them for a thing that measures several. The last one still shows, in gray. Many things only send a value when it changes, so a light that stayed off says this too</td>
+</tr>
+<tr>
+<td><strong>no value yet</strong></td>
+<td>Relay has none under this thing's Lattice id, though other things of its kind send them. When Relay has no values for anything here, everything at the end of a branch says it</td>
+</tr>
+</tbody>
+</table>
+<p>Lattice can have several hierarchies of the same things: what is part of what, whose route each is on, which gate it is behind. One shows at a time, and the physical
+one is first. Above the places on the phone is a button for each, with what it says under them. The terminal has their names on the table's edge, and <code>h</code> goes to the next.
+Where there is only one, or several projects are shown together, there is no switch.</p>
+<p>A closed place counts what is inside, so a room says that one of its sensors is bad before you open it. A filter looks only at what is open. A thing with two parents, such as
+a sensor that is part of a freezer and named for the garage, is under both and counted once. The page keeps what you opened, for each
+project and hierarchy, until you close the tab.</p>
+<h2 id="everything-about-one-thing">Everything about one thing<a class="headerlink" href="#everything-about-one-thing" title="Permanent link">&para;</a></h2>
+<p>A thing's page on the phone (<code>/m/#/thing/&lt;id&gt;</code>), which a name in Places, on the map, in a case or in the search opens, is what every piece
+has to show about it, as cards. Each says which piece it is from, and its rows open the case or the thing that they are about. Conn keeps none of it
+and knows none of the cards: a piece that starts to offer one
+<a href="https://areed145.github.io/relay/reference/cards/">in the shape every piece uses</a> has it here without a change to Conn.</p>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>What is there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>At the top</td>
+<td>What needs a person: the open cases about it, and about what is in it</td>
+</tr>
+<tr>
+<td>Then</td>
+<td>What is known: where it is, what is in it, what it is connected to, its past cases</td>
+</tr>
+<tr>
+<td>At the end</td>
+<td>What to look up: its details, each with the source that says so, and its key in each source</td>
+</tr>
+</tbody>
+</table>
+<p>A card with nothing in it isn't there. A piece that can't answer is named at the end, and the rest of the page is as it was.</p>
+<h2 id="the-map">The map<a class="headerlink" href="#the-map" title="Permanent link">&para;</a></h2>
+<p>The first page on the web, at <code>/map</code>, on a computer and a phone: where the trouble is, what it affects, who is on it and what needs you. It fills
+the page, and everything else lies over it. It is a real map: things have their latitude and longitude in Lattice, as a point, a line or an area,
+and you can drag it, zoom it and find yourself on it.</p>
+<p><img alt="A made-up oilfield: the figures and the layers over the map, and what needs you beside it" src="../../assets/screens/web-map.png" /></p>
+<p><img alt="The same on a phone, with what needs you folded" src="../../assets/screens/phone-map.png" width="320" /></p>
+<ul>
+<li><strong>The figures</strong> at the top count the open cases: all, <strong>Yours</strong>, <strong>Urgent or high</strong>, <strong>Late</strong>, <strong>Nobody has it</strong> and <strong>To triage</strong>. Tap one to leave
+  only those on the map and in the list, and again for all of them. <strong>Out there</strong> counts who said that they are out, and goes to that list. It is
+  there only where a site keeps it. A <code>+</code> after a number means that it may be more: Conn asks for the steps of the 40 most urgent cases.</li>
+<li><strong>Needs you</strong> is beside the map, or a sheet at the bottom of a phone: your own work first, then commands that wait for a yes, the other open cases,
+  alerts that no case is open for and what is on hold. Each case has its number on the map, who has its next step and by when. Point at one to
+  see a ring around its place. Choose it to go there and see what it reaches.</li>
+<li><strong>A spot</strong> is an open case beside what it is about: red for urgent or high, amber for normal, blue for low. Cases that would overlap are one spot
+  with how many they are, such as <code>×12</code>, and a tap comes closer. A clock on it says that one is late.</li>
+<li><strong>A triangle</strong> is a person who said that they are out there, by their first letter. It is red when they are late to check in.</li>
+<li><strong>A new case</strong> is ringed for a few seconds, and stays marked as new in the list for two minutes.</li>
+<li><strong>Choose a place</strong> to have it at the top of <strong>Needs you</strong>: what is open there and in what is inside it, what reaches it, and who is out there.
+  A tap near it or on its name is enough: the closest thing within a finger's reach is meant. Where no thing is near, a shape of a map file, such as
+  a lease, says what it is and which file it is from.</li>
+<li><strong>Layers</strong> and <strong>Needs you</strong> fold away, and this browser keeps how you left them. On a phone both start folded.</li>
+<li>
+<p><strong>A thing's mark</strong> is the worst that is so there. Places too small to show what is in them are one mark until you come closer.
+  Something that lies away from the place it is in always has a mark of its own.</p>
+<table>
+<thead>
+<tr>
+<th>Mark</th>
+<th>It means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>▲</code> red</td>
+<td>In alarm</td>
+</tr>
+<tr>
+<td><code>△</code> red</td>
+<td>An alarm that another set off</td>
+</tr>
+<tr>
+<td><code>△</code> amber</td>
+<td>An open case reaches it</td>
+</tr>
+<tr>
+<td><code>‖</code></td>
+<td>On hold</td>
+</tr>
+<tr>
+<td><code>?</code></td>
+<td>Everything there has gone without news</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p><strong>Layers</strong> are switched on and off under the figures: the cases, the people, each kind of thing, what depends on what, and map files that Dossier has read, such as roads or leases.
+  On a phone, what depends on what shows only for the place or the case that you have chosen.</p>
+</li>
+<li><strong>What moves</strong>, such as aircraft, shows as an arrow with its name and where it has just been, for each sensor that sees some. Tap one for its
+  height, speed and the rest. Two sensors that see the same one make one mark. It fades when its sensor is late, and goes when the sensor is
+  silent. The <a href="#what-a-sensor-sends">properties</a> are the sensor's own.</li>
+<li><strong>A background</strong> of streets or photos is there only if <a href="../configuration/#map-backgrounds">your config names one</a>, because the service it
+  comes from sees which area you look at.</li>
+<li>Keys: <code>1</code> to <code>9</code> a case, <code>f</code> all of it, <code>+</code> and <code>-</code> zoom, <code>l</code> the layers, <code>w</code> what needs you, <code>esc</code> lets go.</li>
+</ul>
+<p>A thing with no place of its own, such as a gauge, counts where it is: on the nearest thing around it that has one.</p>
+<h3 id="what-a-sensor-sends">What a sensor sends<a class="headerlink" href="#what-a-sensor-sends" title="Permanent link">&para;</a></h3>
+<p>Any thing in Lattice can be a sensor: Conn draws the points in its last value in Relay, when that value's <code>attributes</code> are a GeoJSON
+FeatureCollection. These properties have a meaning on the map, and the others are listed as they are:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>What the map does with it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>track</code></td>
+<td>The sensor's own name for it, which tells it from the others</td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>The name beside the mark</td>
+</tr>
+<tr>
+<td><code>address</code></td>
+<td>What two sensors that see the same one both know it by, so that it is drawn once</td>
+</tr>
+<tr>
+<td><code>heading_deg</code></td>
+<td>Which way the arrow points, 0 being north. Without it the mark is a dot</td>
+</tr>
+<tr>
+<td><code>seen_s</code></td>
+<td>How old its place is. Of two sensors the fresher one is drawn</td>
+</tr>
+</tbody>
+</table>
+<p>A name that ends in a unit is shown with it: <code>altitude_ft</code>, <code>speed_kt</code>, <code>climb_fpm</code>.</p>
+<h3 id="the-map-in-the-terminal">The map in the terminal<a class="headerlink" href="#the-map-in-the-terminal" title="Permanent link">&para;</a></h3>
+<p><code>M</code> opens a simpler map on the highlighted row's place. The arrows go to the next thing that way, <code>tab</code> to the next
+trouble, <code>1</code> to <code>9</code> to a case, <code>+</code> and <code>-</code> zoom, <code>f</code> shows all of it, <code>enter</code> opens the case and <code>o</code> opens the real map in a browser. What moves and map files are only on the real one.</p>
+<h2 id="alarms">Alarms<a class="headerlink" href="#alarms" title="Permanent link">&para;</a></h2>
+<p><img alt="Everything that can page you, with one in full" src="../../assets/screens/terminal-alarms.png" /></p>
+<p>Everything that can page you or open a case is in one list by name, with when it goes off and who hears. What is going off now comes
+first, and the rules that say who hears come last. It doesn't matter where each
+came from: made by a person, set in Sigint's assets file or a site's setup, one of Dispatch's page rules and triggers, or Relay's watch
+on a piece of Ops OS. The highlighted one in full also has why it matters, what to do, and the steps of the case it opens. What is in
+alarm now is under <strong>Alerts</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>n</code></td>
+<td>Make <a href="#a-new-alarm">a new one</a></td>
+</tr>
+<tr>
+<td><code>e</code></td>
+<td>Change it: its limit, how long it waits, how the page is worded, who hears. What can change depends on the alarm. A door or a switch has no number to set</td>
+</tr>
+<tr>
+<td><code>o</code></td>
+<td>Turn it off or on. Off first says what else goes quiet with it. On an alarm on trial, it ends the trial and turns it on</td>
+</tr>
+<tr>
+<td><code>u</code></td>
+<td>Go back to the original. There when somebody changed it</td>
+</tr>
+<tr>
+<td><code>l</code></td>
+<td>On an alarm on trial: run it another week</td>
+</tr>
+<tr>
+<td><code>x</code></td>
+<td>On an alarm that a person made: remove it, with who hears about it</td>
+</tr>
+</tbody>
+</table>
+<p>The owner of each keeps the change, and refuses one that nobody would hear or that somebody else changed first. The form then says why
+and keeps what you typed. The site's own setup is never written over.</p>
+<h3 id="a-new-alarm">A new alarm<a class="headerlink" href="#a-new-alarm" title="Permanent link">&para;</a></h3>
+<p><img alt="The form for a new alarm" src="../../assets/screens/terminal-alarm-new.png" /></p>
+<p><code>n</code> makes an alarm. Pick what it watches by part of its name, then say when it is wrong, what that means and who hears. The page's words
+fill themselves in until you type your own. Without <strong>What to do</strong> it is a quiet page, with no sound and no case.</p>
+<p><code>enter</code> tries it on the past week and shows when it would have gone off:</p>
+<p><img alt="The past week with the limit, and the one time it would have gone off" src="../../assets/screens/terminal-alarm-try.png" /></p>
+<p>Nothing is saved until you choose there:</p>
+<ul>
+<li><strong>Turn it on.</strong> It counts from now.</li>
+<li><strong>Quiet trial for a week.</strong> It watches and nobody is told. <code>enter</code> lands here instead when the alarm couldn't be tried, or would go off
+  more than once a day.</li>
+<li><strong>Save as a draft.</strong> It does nothing until you finish it with <code>e</code>.</li>
+<li><strong>Change it.</strong> Back to the form, as you left it.</li>
+</ul>
+<h3 id="more-than-one-condition">More than one condition<a class="headerlink" href="#more-than-one-condition" title="Permanent link">&para;</a></h3>
+<p><strong>Add a condition</strong>, under when it goes off, asks for another reading and when it counts: above or below a limit, on or off, and for how
+long. It can also be when that is <em>not</em> so: a warm freezer, unless its lid is open. Each one is a line in the form, and <code>enter</code> on it changes
+it or leaves it out. With more than one, <strong>It goes off when</strong> says whether all of them have to be so or any one is enough. An alarm watches
+things in one namespace, and holds up to 12 conditions.</p>
+<p><img alt="A freezer that is too warm, unless the door is open" src="../../assets/screens/terminal-alarm-conditions.png" /></p>
+<h3 id="describe-it-to-seer">Describe it to Seer<a class="headerlink" href="#describe-it-to-seer" title="Permanent link">&para;</a></h3>
+<p><code>d</code> in Alarms, with Seer among the pieces, takes a sentence: "tell me if the front door is open for an hour while we're away". Seer turns
+it into a <a href="https://areed145.github.io/seer/explanation/drafts/">draft</a>, which opens in the same form. That can take a minute. What you didn't
+say is marked <strong>not said</strong>, what Seer chose or worded is marked <strong>Seer's guess</strong>, and a mark goes once you set the field. A condition with
+something to look at says <strong>check it</strong>. What isn't in the alarm is at the top of the form, and again before you turn it on. If Seer didn't find what to watch, you
+pick it and the rest is filled in. Seer can't turn it on. If Seer is away you keep the sentence, and <code>n</code> works without it.</p>
+<p><img alt="The form as Seer filled it in" src="../../assets/screens/terminal-alarm-seer.png" /></p>
+<h3 id="leaving-and-changing">Leaving and changing<a class="headerlink" href="#leaving-and-changing" title="Permanent link">&para;</a></h3>
+<p><code>esc</code> leaves the form, and <code>n</code> goes on where you left it, the newest first, until you close the console. A saved draft stays.</p>
+<p><code>e</code> on an alarm that a person made opens the same form, and saving it keeps the alarm on. One made over Sigint's
+API that says more than the form can show isn't changed here, because saving would lose the rest.</p>
+<h3 id="two-people-to-turn-one-off">Two people to turn one off<a class="headerlink" href="#two-people-to-turn-one-off" title="Permanent link">&para;</a></h3>
+<p>A site can list <a href="https://areed145.github.io/sigint/explanation/ops-os/">alarms that one person can't turn off</a>. On such an alarm,
+turning it off or making it looser asks why and for how long (<code>4h</code>, <code>2d</code>; empty is the longest the site allows). Nothing changes until
+somebody else agrees: the change is under <strong>Approvals</strong>, where <code>a</code> agrees and <code>x</code> turns it down or takes back your own.</p>
+<p>On the phone the same is on the alarm's page and under <strong>Commands</strong>. While the alarm is off or looser, its page, the page of its thing,
+<strong>Shelved and put off</strong> and the handover say who did it, who agreed, why and until when. Then it comes back by itself. To turn it on
+again for somebody else, say why. An alarm that a person made can be listed too: changing it to miss more, or removing it, asks why and
+waits the same way, and has no end.</p>
+<p><a href="https://areed145.github.io/dispatch/explanation/shelving/">Dispatch</a> and <a href="https://areed145.github.io/helm/explanation/policies/">Helm</a>
+have lists of their own, and what waits there is in the same place under <strong>Approvals</strong>:</p>
+<ul>
+<li>Turning a listed rule off or making it quiet, which asks why and for how long, and sending it to others.</li>
+<li>Turning on other steps for a listed workflow, which asks why. A draft is anybody's.</li>
+<li>Shelving a listed alarm, or putting it off. Whoever asked can return it at once, and anybody else says why.</li>
+<li>A site's setup that loosens any of this, or a listed policy.</li>
+</ul>
+<p>A change that waits says so when it is sent, and nothing is different until somebody else agrees. Where nothing is listed, none of this
+shows.</p>
+<h2 id="why-an-alarm-went-off">Why an alarm went off<a class="headerlink" href="#why-an-alarm-went-off" title="Permanent link">&para;</a></h2>
+<p><img alt="A freezer that warmed up, its power that had stopped before, and the garage door" src="../../assets/screens/terminal-story.png" /></p>
+<p><code>y</code> on an alert or a case shows what moved around its alarm, all on one time axis, and one sentence on what moved first. That is an order in
+time, not a cause.</p>
+<p>The reading in alarm is on top. Under it is what else moved: on the same thing, on what it is part of or depends on, in the same place, and
+on what depends on it. A reading of another thing says why it is there, and <strong>not watched</strong> means that no alarm reads it. Many alike things
+come as a row each, the first to move on top:</p>
+<p><img alt="A compressor that tripped, and the 24 wells that lost their gas" src="../../assets/screens/terminal-story-many.png" /></p>
+<p>The numbers over the charts are the moments listed under them. Moments too close to tell apart share a mark, such as 2-4.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a</code></td>
+<td>Accept the case, when it waits for triage</td>
+</tr>
+<tr>
+<td><code>w</code></td>
+<td>Make <a href="#a-new-alarm">an alarm</a> on a reading that moved and that nothing watches</td>
+</tr>
+<tr>
+<td><code>+</code></td>
+<td>Add a reading: one that Sigint looked at, or any other by name</td>
+</tr>
+<tr>
+<td><code>-</code></td>
+<td>Take out the one you added last</td>
+</tr>
+<tr>
+<td><code>r</code></td>
+<td>Ask again. While the alarm goes on it does so by itself, once a minute</td>
+</tr>
+<tr>
+<td><code>esc</code></td>
+<td>Back</td>
+</tr>
+</tbody>
+</table>
+<p><a href="https://areed145.github.io/sigint/explanation/ops-os/#explain-an-alert">Sigint</a> picks the readings, from what Lattice says is around the
+thing. It has to be one that has a historian to read. An alarm of another site's Sigint isn't explained here.</p>
+<h2 id="asking-for-a-command">Asking for a command<a class="headerlink" href="#asking-for-a-command" title="Permanent link">&para;</a></h2>
+<p><img alt="Setting a thermostat: Helm has looked at the value, and nothing is sent yet" src="../../assets/screens/terminal-ask.png" /></p>
+<p><code>a</code> on a thing in Places shows what <a href="https://areed145.github.io/helm/">Helm</a> offers you there, and why it wouldn't do some of it now. Pick
+one, read what will happen, and press its button. Enter in a field sends nothing. When a command takes a value, Helm first says what it
+would do with yours, and other values are looked at again.</p>
+<p>Then the screen follows the command until Helm says how it ended. Where your own approval is enough, <code>a</code> gives it there, and <code>x</code> withdraws a
+command that still waits. You can leave: one that waits is in Approvals, and the thing's own screen has its last few under <strong>Before</strong>.</p>
+<p><strong>Nothing is sent twice.</strong> When there is no clear answer, the request may have arrived all the same, so the screen says so and points to
+<strong>Before</strong>, where it shows if it did. After a sign-in that ran out, nothing was sent: open the console again and ask there.</p>
+<h3 id="working-on-equipment">Working on equipment<a class="headerlink" href="#working-on-equipment" title="Permanent link">&para;</a></h3>
+<p>The same screen has the holds on a thing, and three more keys:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>w</code></td>
+<td><strong>I'm working on it</strong>: nothing in Ops OS switches the thing or anything in it until you say you're done. It says how many things that are. Alarms go on</td>
+</tr>
+<tr>
+<td><code>p</code></td>
+<td>Pause it: no command to it runs until someone lifts that</td>
+</tr>
+<tr>
+<td><code>l</code></td>
+<td>Lift a hold, your own first: with more than one, Approvals has each. Your own work needs no reason. For someone else's, ask them, then say how you know that nobody is at it</td>
+</tr>
+</tbody>
+</table>
+<p>It is not a lock: a switch on the wall still works, so isolate the equipment first. Helm decides who may lift a hold, and its answer shows as
+it is. When there is no clear answer, look at what the screen says is on hold before you try again.</p>
+<p>Only a person who <a href="../../how-to/sign-in/">signed in</a> is offered this. A console with the shared token isn't, nor is one that runs with
+<code>--read-only</code> or <code>--no-approvals</code>.</p>
+<h2 id="workflows">Workflows<a class="headerlink" href="#workflows" title="Permanent link">&para;</a></h2>
+<p><img alt="A workflow with a new step in its draft" src="../../assets/screens/terminal-workflows.png" /></p>
+<p><code>s</code> in Cases or Alarms shows how each kind of case is worked: what opens it, then each step with who has it, how long they have and what
+happens when time runs out. In Cases it opens at the kind that the highlighted case is of. <code>enter</code> on a workflow goes to its steps, and
+<code>tab</code> goes back.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>e</code> or <code>enter</code></td>
+<td>Change the step: what is to be done, who does it, how long they have, and who gets it after that</td>
+</tr>
+<tr>
+<td><code>a</code></td>
+<td>Add a step after this one</td>
+</tr>
+<tr>
+<td><code>&lt;</code>, <code>&gt;</code></td>
+<td>Move the step earlier or later</td>
+</tr>
+<tr>
+<td><code>x</code></td>
+<td>Take the step out</td>
+</tr>
+<tr>
+<td><code>o</code></td>
+<td>Turn the draft on, after a question that lists what it changes</td>
+</tr>
+<tr>
+<td><code>u</code></td>
+<td>Drop the draft. Without one, go back to the site's own steps</td>
+</tr>
+<tr>
+<td><code>r</code></td>
+<td>Ask Dispatch again</td>
+</tr>
+<tr>
+<td><code>esc</code></td>
+<td>Back to the console</td>
+</tr>
+</tbody>
+</table>
+<p>Every change goes into a draft that Dispatch keeps, so nothing follows it until you turn it on. Steps that the draft changes are marked
+<strong>new</strong>, <strong>changed</strong> or <strong>moved</strong>. Under the steps is what Dispatch says of the draft: what keeps it from being turned on, and what to
+think about first, such as a role that nobody holds. Cases that are open keep the steps they have.</p>
+<p>If someone else saves in between, the form keeps what you typed and says so, and saving again adds yours to theirs. Seer's draft from a
+sentence is on the <a href="#how-cases-are-worked-on-the-phone">phone's page</a>.</p>
+<p>A step that is worked <a href="https://areed145.github.io/dispatch/explanation/processes/#several-teams-at-once">at the same time as others</a> says so, with the
+part it is in. A step added between two of those joins the part of the one before it. The parts themselves are set in the site's own file.</p>
+<h2 id="trends">Trends<a class="headerlink" href="#trends" title="Permanent link">&para;</a></h2>
+<p><img alt="Five things with their readings, what watches each and a chart of the one that matters" src="../../assets/screens/terminal-trends.png" /></p>
+<p>Each panel is about a thing you picked: a freezer, a room, a well. It lists the thing's readings and those of what is in it, each
+with its value now and how it is watched, above a chart of the last day. A panel can also be one reading.</p>
+<table>
+<thead>
+<tr>
+<th>Mark</th>
+<th>It says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Red dot</td>
+<td>An alert is open about it, or it is past its limit</td>
+</tr>
+<tr>
+<td>Yellow diamond</td>
+<td>It moved: it isn't as it was for most of the day. Sigint judges that as it does when it <a href="#why-an-alarm-went-off">explains an alarm</a></td>
+</tr>
+<tr>
+<td>Green dot</td>
+<td>An alarm or a detector watches it, and it is fine</td>
+</tr>
+<tr>
+<td>Hollow dot</td>
+<td>Nothing watches it, or what does isn't on in the mode the site is in now</td>
+</tr>
+</tbody>
+</table>
+<p>What has an alert or is past its limit comes first, then what moved, then what is watched, and the first is charted. When another
+reading gets an alert or passes its limit, the panel charts that one at the next look. The last line says how many of the readings are
+watched, or the alert about the one that is charted.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a</code></td>
+<td>Add a panel: type part of a thing's name, pick it, then all of it or one of its readings. <code>c</code> on a thing in Places does the same for that thing</td>
+</tr>
+<tr>
+<td><code>space</code></td>
+<td>Chart the thing's next reading</td>
+</tr>
+<tr>
+<td><code>p</code></td>
+<td>Pin the reading that is charted, or let go of it. A panel with pins shows only those, and one you go to with <code>enter</code> in the large view until you go to another. It says so when another of the thing's readings needs a look</td>
+</tr>
+<tr>
+<td><code>x</code></td>
+<td>Remove the panel</td>
+</tr>
+<tr>
+<td><code>&lt;</code>, <code>&gt;</code></td>
+<td>Move the panel one place earlier or later</td>
+</tr>
+<tr>
+<td><code>t</code></td>
+<td>The last hour, day or week, for all of them</td>
+</tr>
+<tr>
+<td><code>enter</code></td>
+<td>One panel over the whole screen. A thing's has all of its readings: go through them to see the past and the alarms of each, <code>p</code> pins, <code>enter</code> charts it in the panel, and <code>w</code> makes an alarm on one that nothing watches</td>
+</tr>
+<tr>
+<td>Arrows, <code>tab</code></td>
+<td>Go to another panel</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What you see</strong></p>
+<ul>
+<li><strong>How it is watched</strong> is beside each reading where there is room: "above 15" is its limit, "silence" is an alarm for when it stops
+  reporting, "trend" is one that goes by where it is heading, and "part of an alarm" is one of several conditions.</li>
+<li><strong>A room</strong> has the readings of the devices in it. A house has those of its rooms, but not of the devices in them.</li>
+<li><strong>A faint dotted line</strong> in a chart is a stretch with no readings, at the last value before it. A door or a switch only says
+  something when it changes, so it is drawn as it was left.</li>
+<li><strong>"since 14:10"</strong> under a panel is when its last reading came, if that is a while ago for the time the chart shows.</li>
+<li><strong>"alarm above 15 °F"</strong> is an alarm that goes off by that value alone. <strong>"warns before it is above"</strong> is one that goes by where the
+  trend is heading, and <strong>"part of an alarm"</strong> is one of several conditions, so being past those isn't shown as red. <strong>"not in
+  away"</strong> means that alarm doesn't apply in the mode the site is in now. Paused alarms and ones on trial have no line.</li>
+<li><strong>A limit far from the readings</strong> is only in words, because its line would flatten the chart.</li>
+<li>The charts are read again each minute, and by <code>r</code>.</li>
+</ul>
+<p><strong>Your panels are kept</strong> in your browser, for each browser apart, or in <code>~/.config/conn/trends.json</code> when you open the console
+with <code>conn</code> in a shell. Conn's server doesn't have them. The <a href="../configuration/">config</a> can say which ones a person starts with who
+hasn't arranged any. There can be 24.</p>
+<p>A Sigint without <code>GET /ops/things</code> can't say what watches a reading or what is in a room. The panels then have the thing's own
+readings and their charts, and the last line of the screen says to update it.</p>
+<p><img alt="Trends on a phone" src="../../assets/screens/terminal-trends-phone.png" width="320" /></p>
+<h2 id="in-the-browser">In the browser<a class="headerlink" href="#in-the-browser" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Addresses.</strong> Each tab has its own (<code>/#cases</code>, <code>/#system</code>), for bookmarks and links. A reload comes back to it. A panel's name
+  works too: <code>/#triage</code> opens Cases.</li>
+<li><strong>Times</strong> are in the browser's time zone.</li>
+<li><strong>On a phone,</strong> tap a tab, a row or a key in the footer, and swipe to scroll. The bar at the bottom has the keys a phone
+  lacks. <code>?fontsize=11</code> in the address fits more on the screen.</li>
+<li><strong>Sign-in.</strong> When Conn has a <code>CONN_TOKEN</code>, the page asks for it once and stays signed in for 30 days.</li>
+<li><strong>Open to anyone.</strong> <code>http.console_sign_in: false</code> skips that, for a network where everyone may look, and so does
+  having no token at all. Such a console only shows things. With <code>http.console_act: true</code> whoever opens it can also
+  accept, decline, merge, claim, complete, hand off, answer handovers and ask, all as Conn's <code>viewer</code>. It never offers to approve,
+  reject, pause or lift: for those use the web page, the phone's page, or <code>conn</code> in a shell.</li>
+<li><strong>Where people <a href="../../how-to/sign-in/">sign in</a> with a provider,</strong> the page goes through that sign-in in place of the token, and the
+  console reads and acts as that person, approvals too. When the sign-in runs out, an hour with Pocket ID, the page goes back through
+  the provider and opens the same tab again; what was typed and not sent is lost. With <code>http.console_sign_in: false</code> it stays open to
+  anyone and only shows things, and it needs a <code>CONN_TOKEN</code> to read with; without one <code>/</code> goes to the web page.</li>
+<li><strong>Behind a proxy,</strong> pass WebSockets and the <code>Host</code> header on. See <a href="../../how-to/outside/">Open Conn from outside</a>.</li>
+</ul>
+<p><img alt="The console on a phone" src="../../assets/screens/terminal-phone.png" width="320" /></p>
+<p><code>http.consoles</code> limits how many can be open at once, and <code>http.console: false</code> turns the served console off (see
+<a href="../configuration/">Configuration</a>).</p>
+<h2 id="the-web-pages">The web pages<a class="headerlink" href="#the-web-pages" title="Permanent link">&para;</a></h2>
+<p><code>/web</code> goes to <a href="#the-map">the map</a>, or to the panels where Conn reads no Lattice, since nothing says where things are there. The panels are at <code>/panels</code>, all on one page. The phone's page is at <code>/m/</code>: the triage queue, your work, and one case or
+command from a page's link. Both list the pieces with their health and a link to each.</p>
+<p>The header of each has Conn's pages, <strong>Map</strong>, <strong>Work</strong>, which is the panels, <strong>Alarms</strong>, <strong>Places</strong> and <strong>Terminal</strong>, and the views of its <a href="../../how-to/charts/">Grafana</a>, where it has one. The views and the
+map have the same. The terminal fills its page and has no header: the browser's back button leaves it.</p>
+<p>Where the config names <a href="../../how-to/show-a-widget/">widgets</a>, the web page shows them after its panels, and the phone under <strong>Widgets</strong>.</p>
+<p>Under the triage queue, <strong>Your work</strong> lists the steps you have, what is escalated or most urgent first, so a case you
+accepted stays there until it is closed, also while no step of it is yours, as while Seer has the one before. <strong>For
+anyone with your role</strong> lists the steps nobody has taken yet. <strong>Open cases</strong> has every open case, whoever has it.</p>
+<p>When several teams work a case at once, its page lists each team's step, with who has it and until when. The buttons are for your own step, and a tap
+on another moves them there. <strong>I'm on it</strong> takes a step that nobody has yet. The terminal lists the same steps, yours first.</p>
+<p>On the phone, a step that asks what you decided has a button for each of its options, and room for something else. <strong>Say what you
+decided</strong> is on any case you work, and cases that closed before you said are listed above the triage queue.</p>
+<p>A big case that is over is listed there too. Its page shows what happened, and asks for the lesson, why it happened and what is left to
+do. Any other case that has ended has <strong>Write down what you learned</strong>. The next case like it has the lesson at the top, under <strong>Learned
+before</strong>. Which cases are big is under <strong>How cases are worked</strong>, and you can change it there.</p>
+<p>A lesson that an agent says it learned waits for a person too. It is listed on the first page once the panel <code>lesson_drafts</code> is on, and opens on a page of
+its own.</p>
+<p>The page of a thing has <a href="https://areed145.github.io/seer/explanation/knowledge/">what is known about it</a> and what each statement rests on. A change that Seer
+drafted is there to accept, reword or decline, and is listed above the triage queue once the panel <code>knowledge_drafts</code> is on.</p>
+<p><img alt="A step that asks what you decided" src="../../assets/screens/phone-decision.png" width="320" /></p>
+<h3 id="limits-in-documents-on-the-phone">Limits in documents, on the phone<a class="headerlink" href="#limits-in-documents-on-the-phone" title="Permanent link">&para;</a></h3>
+<p>A drawing or a list of settings says what a reading should stay above or below, such as where a tank trips. When Dossier has read some,
+the phone's <strong>Alarms</strong> page links to them and says how many aren't as Sigint has them (<code>/m/#/document-limits</code>). A tap shows what the document says and
+where, what Sigint has, and the two answers: take it, which changes Sigint's alarm or drafts one where it has none, or leave Sigint's as it is,
+with why. <a href="https://areed145.github.io/sigint/explanation/ops-os/#limits-that-documents-give">Sigint keeps the answer</a>, and asks again when the
+document gives another value. This is on the phone's page only.</p>
+<h3 id="the-nearest-camera-on-the-phone">The nearest camera, on the phone<a class="headerlink" href="#the-nearest-camera-on-the-phone" title="Permanent link">&para;</a></h3>
+<p>Where the config lists <a href="../../how-to/show-a-camera/">cameras</a>, a case's page has <strong>Nearest camera</strong> under its buttons. It shows the picture from when the alarm went off,
+where something recorded it. <strong>See it now</strong> gets one from now, only while the case is open, and <strong>Live video</strong> or a tap on the picture opens the camera's own page. A camera that
+doesn't answer says so, and the rest of the page waits for none. This is on the phone's page only.</p>
+<p>The page of a camera itself has the same button under <strong>What it sees</strong>, where its <code>page</code> is <code>true</code> in the config.</p>
+<h3 id="what-documents-say-on-the-phone">What documents say, on the phone<a class="headerlink" href="#what-documents-say-on-the-phone" title="Permanent link">&para;</a></h3>
+<p>The page of a thing has <strong>In documents</strong> where Dossier has read any that name it, such as its work orders, its procedure and the equipment list,
+each in the document's own words. The last rows of a table come first. A drawing has <strong>See it there</strong>, which opens its page with the thing
+marked (<code>/m/#/paper/&lt;version&gt;/&lt;page&gt;/&lt;thing&gt;</code>), and <strong>Show the whole page</strong> shows where that is on the sheet. A case's page has the same about the
+first thing it is about, folded. Conn keeps none of it, and a name that Dossier isn't sure of is settled there. This is on the phone's page only.</p>
+<h3 id="alarms-on-the-phone">Alarms on the phone<a class="headerlink" href="#alarms-on-the-phone" title="Permanent link">&para;</a></h3>
+<p><strong>Alarms</strong>, in the list at the foot of the phone's first page (<code>/m/#/alarms</code>), lists everything that can page you or open a case, by
+name, with when it goes off and who hears. <strong>Going off now</strong> is on top. It can come a few seconds after the rest, since
+Sigint has to look, and the page says so while it asks or when it can't be known. The alarms come next, and it doesn't matter where each came
+from: made on this page, or set in Sigint's assets file or a site's setup. <strong>Who is told</strong> is last: Dispatch's page rules and triggers,
+each of which tells someone when it hears something. "Door opened" is one of those, and so is what turns Sigint's alarms into cases.</p>
+<p>The same alarm on four things or more, such as a limit on every well's casing pressure, is one card that opens to each of them. <strong>Find an
+alarm</strong> looks in the names, what they watch, when they go off and who hears, and shows each by itself.</p>
+<p>The pieces of Ops OS are in it too: "Sigint stopped" goes off when Sigint hasn't worked for two minutes. Relay
+<a href="https://areed145.github.io/relay/how-to/operate/#when-a-piece-stops">watches them</a>. For most, Dispatch opens a case. Relay pages
+by itself for what no case can be opened about, such as Dispatch.</p>
+<p><img alt="Everything that can page you" src="../../assets/screens/phone-alarms.png" width="320" /></p>
+<p>Tap one to change it: turn it off or on, move a limit, wait longer, word the page differently or send it to someone else. What
+can change depends on the alarm. A door or a switch has no number to set, and a trigger can only be on or off. <strong>Turn it off</strong> asks once
+more, and says what else goes quiet with it. <strong>Go back to the original</strong> takes your change away. The site's own setup is
+never written over, so sending it again keeps your change. The owner of each keeps the change, and refuses one that nobody would hear
+or that somebody else changed first.</p>
+<p><img alt="An alarm that somebody changed" src="../../assets/screens/phone-site-alarm.png" width="320" /></p>
+<p>What reaches you some other way isn't here, such as a notification that Home Assistant sends by itself.</p>
+<p><strong>New alarm</strong> asks for:</p>
+<ol>
+<li><strong>What.</strong> A thing, by name, then one of its readings if it has several, then when it's wrong: below or above a limit, falling or rising toward one,
+   on or off too long, or silent. A door is worded open or shut, and a lock locked or unlocked, for a lock of its own (<code>lock.front</code>) and
+   for a sensor on one (<code>binary_sensor.front</code>), which read the other way round. In the list, a draft on a
+   lock says on or off until it is opened to be finished. A lamp, a switch or a door that said nothing yet
+   is taken for on or off, and anything with a unit for a number; a link below changes it. The form says how much later than your time a
+   page can come, which is how often Sigint looks.</li>
+<li><strong>What it means.</strong> What the page says, why it matters, what to do, how bad it is and how long there is. With nothing to do,
+   it can only be a quiet page.</li>
+<li><strong>Who hears.</strong> A loud page, which opens a case, or a quiet one, to a role that somebody holds.</li>
+</ol>
+<p>With Seer among the pieces, the first step also has <strong>Describe it</strong>: "tell me if the front door is open for an hour while we're
+away". Seer turns that into a <a href="https://areed145.github.io/seer/explanation/drafts/">draft</a>, which opens in the same form. What you
+didn't say is marked <strong>not said</strong>, what Seer chose or worded is marked <strong>Seer's guess</strong>, and a mark goes once you set the field.
+What isn't in the alarm is listed at the top, and again before you turn it on. The marks last while the form is open. Seer can't turn the draft on: you go through the steps and do that. If Seer didn't find
+what to watch, you pick it and the rest is filled in. If Seer is away the page says so, and the form works without it.</p>
+<p><img alt="The form as Seer filled it in" src="../../assets/screens/phone-alarm-seer.png" width="320" /></p>
+<p>Then it says how often the alarm would have gone off in the past week, and when. Nothing is saved until you
+choose what to do with it:</p>
+<ul>
+<li><strong>Turn it on.</strong></li>
+<li><strong>Run a quiet trial for a week.</strong> It runs on live readings and nobody is told. Its page lists when it would have gone off, and
+  there you turn it on, run it another week, change it or remove it. It never turns itself on, even once the week is over.</li>
+<li><strong>Save as a draft</strong>, also from each step before. Sigint keeps it as far as it came, and it does nothing until you finish it.
+  While it is a draft, <strong>Watch something else</strong> changes what it is about.</li>
+</ul>
+<p>When one reading isn't enough, <strong>Add a condition</strong> joins another to it: "front door open for 10 minutes, and below 32 °F outside,
+unless the heat tape is on". The alarm goes off when all of them are so, or any. Each has its own time. The try draws every
+reading, and the alarm's page shows each condition as Sigint last saw it. A number counts for 2 hours after it was read, and a door or a switch
+until it says otherwise. A sensor that has been silent for longer neither sets the alarm off nor clears it, and the page says so.</p>
+<p><img alt="An alarm with more than one condition" src="../../assets/screens/phone-alarm-conditions.png" width="320" /></p>
+<p>An alarm that is on can't go back to a draft or a trial, because it would fall silent unseen. Until you save it, a half-made alarm
+stays in the browser tab.</p>
+<p><img alt="Trying an alarm on the past week" src="../../assets/screens/phone-alarm-try.png" width="320" /></p>
+<p><img alt="An alarm on trial" src="../../assets/screens/phone-alarm-trial.png" width="320" /></p>
+<p><strong>Only in these modes</strong> makes an alarm for some of the site's operating modes, such as motion inside while it is away. The names are the
+site's own, and are there once Relay has said which mode it is in; with none picked the alarm always counts. A thing
+with modes of its own, such as a well that is producing or in workover, has them listed apart, and so has anything that is part of it:
+the form says whose they are. In any other mode what it
+finds is kept and nobody is told, and the alarm's page says it is held back. What still goes on when the mode changes is told then.</p>
+<p><img alt="An alarm for one operating mode" src="../../assets/screens/phone-alarm-modes.png" width="320" /></p>
+<p>An alarm made over Sigint's API that says more than the form can show, such as a band with two limits or conditions within conditions, is listed and can be removed
+but not changed here. It needs <code>lattice</code>, <code>sigint</code> and <code>dispatch</code> under <code>neighbors:</code>
+(see <a href="../../explanation/actions/#an-alarm-has-two-owners">An alarm has two owners</a>).</p>
+<h3 id="who-is-out-on-the-phone">Who is out, on the phone<a class="headerlink" href="#who-is-out-on-the-phone" title="Permanent link">&para;</a></h3>
+<p>Where a site <a href="https://areed145.github.io/dispatch/explanation/visits/">keeps it</a>, <strong>Who is out</strong> (<code>/m/#/out</code>) lists who said that they are at a place, until when,
+and when they check in next. There you say that you are all right, that you have left, or that somebody else is going out, by name. Whoever hears from
+somebody else, such as on the radio, says so for them. A case says who said that they are where it is, and a step to find somebody has the same two buttons.
+The list has every project's, whichever you look at, with the real ones first. Nobody is looked for: an empty list means that nobody said so, not that nobody is there.</p>
+<p><img alt="Who is out, on the phone" src="../../assets/screens/phone-who-is-out.png" width="320" /></p>
+<h3 id="the-next-12-hours-on-the-phone">The next 12 hours, on the phone<a class="headerlink" href="#the-next-12-hours-on-the-phone" title="Permanent link">&para;</a></h3>
+<p><strong>The next 12 hours</strong> (<code>/m/#/ahead</code>) puts what is coming on one strip and in one list: a weather warning, the next change of shift, a shelved alarm that comes back, a
+repair that is due, who checks in and until when they are out, and your own reminders. What is on already comes first. Each row opens where you can do something about
+it, such as the case. The first page has the most pressing of them beside the way there: a missed check-in, then a severe warning.</p>
+<p>Conn only puts them in order. A forecast is there when Relay <a href="https://areed145.github.io/relay/explanation/bridges/#weather-warnings">takes one in</a>, and Dispatch
+knows the rest. The page says when no forecast comes in, when the last one may be out of date, and what couldn't be read, so an empty list isn't
+taken for a quiet night.</p>
+<p><img alt="The next 12 hours, on the phone" src="../../assets/screens/phone-next-12-hours.png" width="320" /></p>
+<h3 id="run-a-method-on-the-phone">Run a method, on the phone<a class="headerlink" href="#run-a-method-on-the-phone" title="Permanent link">&para;</a></h3>
+<p>With Seer among the pieces, <strong>Run a method</strong> (<code>/m/#/methods</code>) lists the
+<a href="https://areed145.github.io/seer/explanation/methods/">calculations</a> that the chosen project is offered, such as whether the deicing
+fluid lasts. Pick one, find each reading by the name of its thing, and say from when to read it. The page shows from when to when
+there are readings, and the last one, before you run anything. What you leave empty under <strong>More you can say</strong> is Seer's own default.</p>
+<p>The answer is a sentence, then its range, how it was worked out and what that assumes, and the readings it used. When there is too
+little to go on, it says what is missing instead. No model is asked, and nothing is changed or kept: the form stays in this browser
+tab only. Conn reads the readings with your own access, so nobody gets an answer from readings they may not see.</p>
+<p><img alt="A method's answer, on the phone" src="../../assets/screens/phone-method.png" width="320" /></p>
+<h3 id="practice-on-the-phone">Practice, on the phone<a class="headerlink" href="#practice-on-the-phone" title="Permanent link">&para;</a></h3>
+<p>Where a made-up site's simulator is in the config, <strong>Practice</strong> (<code>/m/#/practice</code>) lets you <a href="../../how-to/practice/">take a seat there</a>,
+answer what goes wrong, and see how it went beside the answer key.</p>
+<p><img alt="How a practice went, on the phone" src="../../assets/screens/phone-practice.png" width="320" /></p>
+<h3 id="how-cases-are-worked-on-the-phone">How cases are worked, on the phone<a class="headerlink" href="#how-cases-are-worked-on-the-phone" title="Permanent link">&para;</a></h3>
+<p><code>/m/#/measures</code>, <strong>How alarms are handled</strong> on the phone, shows <a href="../../explanation/measures/">how the last day, week or month went</a>.</p>
+<p><code>/m/#/processes</code> lists the processes a person may change, and each is drawn from top to bottom: who has each step, for how long, and
+what happens when time runs out. Tap a step to change it, or <strong>+</strong> to add one. Changes go into a
+<a href="https://areed145.github.io/dispatch/explanation/processes/#changing-one-on-a-screen">draft</a> in Dispatch, which no case follows until
+you turn it on.</p>
+<p>With Seer among the pieces, <strong>Describe a change</strong> is under the picture: "after the first step, have ops check the house within 30
+minutes". Seer turns that into the <a href="https://areed145.github.io/seer/explanation/drafts/#how-cases-are-worked">draft</a>, and the picture
+shows what is new or changed. What you didn't say is marked <strong>not said</strong>, what Seer chose is marked <strong>Seer's guess</strong>, and what no step can say is listed at the top. A step's marks go once you save it,
+and all of them when the page is reloaded. Another sentence adds to Seer's draft. Once you change the draft yourself it is yours, and Seer leaves it alone
+until you turn it on or drop it. Seer can't turn one on. Whoever may use this screen can have Seer write a draft; turning it on takes the same right as
+changing a step by hand.</p>
+<p><img alt="Two sentences as a draft of the steps" src="../../assets/screens/phone-process-seer.png" width="320" /></p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../" class="md-footer__link md-footer__link--prev" aria-label="Previous: Reference">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Reference
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../cli/" class="md-footer__link md-footer__link--next" aria-label="Next: Command line">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Command line
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.indexes", "navigation.footer", "content.code.copy", "content.tabs.link", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/vendor/svg-pan-zoom.min.js"></script>
+      
+        <script src="../../javascripts/diagrams.js"></script>
+      
+    
+<script>
+  (function () {
+    var title = document.querySelector(".md-header__title");
+    if (!title || document.querySelector(".ar-home")) return;
+    var a = document.createElement("a");
+    a.className = "ar-home";
+    a.href = "https://areed145.github.io/";
+    a.title = "All of areed145's projects";
+    a.innerHTML = '<img src="https://areed145.github.io/assets/avatar.png" alt="" width="20" height="20"><span>All projects</span>';
+    title.after(a);
+  })();
+</script>
+
+  </body>
+</html>
