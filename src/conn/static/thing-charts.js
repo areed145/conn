@@ -43,29 +43,41 @@ function placeCharts() {
   document.body.style.setProperty("--charts", wide ? "0px" : box.offsetHeight + "px");
 }
 const chartsPlace = of => `<div id="charts-of" data-of="${esc(of)}"></div>`;
-/* `site` is the one a case is of, which says which project its thing is in. */
-async function drawCharts(entity, site = "") {
+/* A frame says whether its chart could be drawn (the plug-in in deploy/grafana). One that couldn't is put away, and a line says why.
+   It asks again each minute, and comes back once it can. */
+function heardFromChart(e) {
+  const says = e.origin === location.origin && e.data && e.data.connChart, {box} = charted;
+  const frame = says && box && [...box.querySelectorAll("iframe")].find(f => f.contentWindow === e.source);
+  if (!frame) return;
+  const card = frame.closest("section"), line = box.querySelector(".cant");
+  card.hidden = !!says.error;
+  if (says.error) card.dataset.why = says.error; else delete card.dataset.why;
+  const away = [...box.querySelectorAll("section[data-why]")];
+  line.hidden = !away.length;
+  line.textContent = cantDraw(away.map(x => [x.querySelector("iframe").title, x.dataset.why]), box.querySelectorAll("iframe").length);
+}
+/* `away` has the title and the reason of each, and `all` is how many charts there are. A proxy's error page is no reason to read. */
+function cantDraw(away, all) {
+  if (!away.length) return "";
+  const why = away[0][1].split("<")[0].replace(/[\s:]+$/, "");
+  const what = away.length === all ? (all > 1 ? "The charts" : "The chart") : away.map(([title]) => `“${title}”`).join(" and ");
+  return `${what} can't be drawn just now: ${why}. Trying again each minute.`;
+}
+async function drawCharts(entity) {
   if (charted.of === entity) return placeCharts();
   if (!charted.box) {
     charted.box = Object.assign(document.createElement("aside"), {id: "charts", hidden: true});
     main.after(charted.box);
+    addEventListener("message", heardFromChart);
     new MutationObserver(placeCharts).observe(main, {childList: true});
     const sizes = new ResizeObserver(placeCharts);
     [main, charted.box, document.body].forEach(e => sizes.observe(e));
   }
   charted.of = entity; charted.box.replaceChildren();
   if (!await canChart()) return;
-  if (!projects.rows.length) await readProjects();
-  const own = projects.rows.find(p => p.own), of = projects.rows.find(p => (p.sites || []).includes(site)) || projects.rows.find(p => p.name === projects.here) || own;
-  let found = [], silent = [], space = "";
-  for (const p of new Set([of, own])) {  // a link can open a thing of this node's own while another project is shown
-    space = p ? p.name : "";
-    const got = await api(`/api/trends/things?entity=${encodeURIComponent(entity)}${space ? "&namespace=" + encodeURIComponent(space) : ""}`).catch(() => null);
-    if (!got) { if (charted.of === entity) charted.of = ""; return; }  // tried again when the page is next drawn
-    const readings = (got.things[0] || {}).readings || [];
-    found = chartsOf(readings); silent = silentOf(readings);
-    if (found.length || silent.length) break;
-  }
+  const got = await api(`/api/trends/things?entity=${encodeURIComponent(entity)}`).catch(() => null);
+  if (!got) { if (charted.of === entity) charted.of = ""; return; }  // tried again when the page is next drawn
+  const readings = (got.things[0] || {}).readings || [], found = chartsOf(readings), silent = silentOf(readings);
   if (charted.of !== entity || !(found.length || silent.length)) return;  // moved on, or there is nothing to draw
   const into = document.createElement("div"), head = document.createElement("h2");
   head.textContent = found.some(rows => !quietSince(rows[0])) ? "Last 24 hours" : "Readings";
@@ -73,8 +85,9 @@ async function drawCharts(entity, site = "") {
   const from = rows => stopped(rows) ? {from: Date.parse(stopped(rows)) - DAY, to: Date.parse(stopped(rows)) + DAY / 4} : {};
   drawWidgets(into, found.map(rows => ({title: chartTitle(rows) + (stopped(rows) ? `, last heard ${when(stopped(rows))}` : ""),
     url: "/charts/d-solo/one-chart/x?" + new URLSearchParams({panelId: 1, ...from(rows), "var-readings": JSON.stringify(rows.map(r => ({tag: r.tag, label: r.label, thing: rows.some(x => x.thing !== rows[0].thing) ? r.thing : "", unit: r.unit, stands: r.stands})))}) + "&hideLogo=true&theme={theme}",
-    link: "/charts/d/readings?" + new URLSearchParams({"var-thing": `${space}|${entity}`, ...from(rows)})})));
+    link: "/charts/d/readings?" + new URLSearchParams({"var-thing": `${got.namespace || ""}|${entity}`, ...from(rows)})})));
   const says = silent.map(r => Object.assign(document.createElement("p"), {className: "err", textContent: silence(r)}));
-  charted.box.replaceChildren(head, ...says, into);
+  const cant = Object.assign(document.createElement("p"), {className: "note cant", hidden: true});
+  charted.box.replaceChildren(head, ...says, cant, into);
   placeCharts();
 }
