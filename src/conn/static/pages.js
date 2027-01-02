@@ -30,8 +30,8 @@ button::after { content: ""; width: 5px; height: 5px; margin: -3px 2px 0 8px; bo
     return e;
   }
   // The phone's page holds several of them, told apart by what follows the #.
-  const phone = (hash) => /^#\/(alarm|make|site-alarm|rule)/.test(hash) ? "/m/#/alarms" : /^#\/(place|thing)/.test(hash) ? "/m/#/places"
-    : /^#\/(settings|measures)/.test(hash) ? "" : "/panels";
+  const phone = (hash) => /^#\/(alarm|make|site-alarm|rule)/.test(hash) ? "/m/#/alarms" : /^#\/place/.test(hash) ? "/m/#/places"
+    : /^#\/(settings|measures|thing)/.test(hash) ? "" : "/panels";
   function here(url) {
     const at = location.pathname;
     if (at === "/m/") return phone(location.hash) === url;
