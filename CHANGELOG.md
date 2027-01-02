@@ -251,6 +251,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The lake's config names no hierarchy any more (#363), so Places at the homes has the network beside the location, which stays first.
 - A case's page on the phone has what to do first (#343): the reading, the response, the buttons, and the commands that Helm offers on what the case is
   about, by name, such as **Relight: NCS-DH**. The values now and the steps come next, then the camera and the charts. Who said they are there stays at
   the top when somebody did.
