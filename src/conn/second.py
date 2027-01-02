@@ -79,11 +79,23 @@ async def on_the_map(n: Neighbors) -> list[Row]:
     """What waits, for a screen that doesn't wait for Sigint: it has plenty without this."""
     try:
         async with asyncio.timeout(SOON):
-            return await Changes().rows(n, "")
+            found = await _waiting(n)
     except TimeoutError as e:
         if n.lists_alarms.some:
             raise NeighborError("sigint did not answer in time") from e
         return []
+    return [w | {"title": title(w)} for w in found]
+
+
+async def _waiting(n: Neighbors) -> list[Row]:
+    try:
+        found = list(await n.get("sigint", "/ops/waiting-changes"))
+    except NeighborError as e:
+        if e.status == 404 or not n.lists_alarms.some:  # one older than this, or with no such list: nothing is missing
+            return []
+        raise
+    n.lists_alarms.some = n.lists_alarms.some or bool(found)
+    return found
 
 
 class Changes:
@@ -95,13 +107,7 @@ class Changes:
     watches = ["sigint.*.alarm_change.>"]
 
     async def rows(self, n: Neighbors, viewer: str) -> list[Row]:
-        try:
-            found = list(await n.get("sigint", "/ops/waiting-changes"))
-        except NeighborError as e:
-            if e.status == 404 or not n.lists_alarms.some:  # one older than this, or with no such list: nothing is missing
-                return []
-            raise
-        n.lists_alarms.some = n.lists_alarms.some or bool(found)
+        found = await _waiting(n)
         try:
             names = called(await n.get("sigint", "/ops/site-alarms")) if found else {}
         except NeighborError:  # Sigint's own name for it says enough

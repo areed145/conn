@@ -383,6 +383,11 @@ async def send(d: Row, call: Call, look: Look) -> Row | None:
         one["open"] = False
         await _said_no(d, e, v, call, look)
         return None
+    if saved.get("asked"):  # it waits for a second person, so the alarm that is on still goes to who heard about it
+        one["open"], new = False, bool(one["rule"]) and not _same_rule(one["rule"], d.get("wasRule"))
+        left = await _put_back(d, call, look)
+        says = ". Who hears stays as it was: change that once it is agreed" if new and not left else left
+        return dict(saved) | {"waits": f"It waits: somebody else has to agree{says}"}
     d["tries"] = None
     return dict(saved)
 

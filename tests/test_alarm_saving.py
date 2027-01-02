@@ -313,6 +313,23 @@ async def test_why_who_hears_was_lost_is_told(way: Way) -> None:
 
 
 @both
+async def test_who_hears_stays_while_the_change_waits_for_a_second_person(way: Way) -> None:
+    kept, d = begun(True)
+    was, whys = json.loads(json.dumps(kept.alarm)), list[Any]()
+
+    async def call(action: str, alarm_id: str, f: Row) -> Any:
+        if action == "save_alarm" and not f.get("dry_run"):
+            whys.append(f.get("why"))
+            return {"asked": True, "changed": False}
+        return await kept.call(action, alarm_id, f)
+
+    before = kept.hears()
+    got = await way.save(d | {"to": "owner", "why": "Too early"}, call, kept.look, "on")
+    assert got["saved"]["waits"].startswith("It waits: somebody else has to agree. Who hears stays as it was")
+    assert whys == ["Too early"] and kept.hears() == before == "ben" and kept.alarm == was
+
+
+@both
 async def test_a_trial_keeps_who_would_hear_and_is_the_same_when_sent_again(way: Way) -> None:
     kept, d = begun(False)
     kept.never.append("save_alarm")

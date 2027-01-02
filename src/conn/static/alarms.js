@@ -688,7 +688,7 @@ async function save(d, stage, newest) {
   const other = () => draft && draft !== d;  // one that was started meanwhile
   try {
     const {id, saved, lost} = await turnOn(d, stage);
-    toast(stage === "draft" ? lost ? `Draft saved, but not who hears: ${lost}` : "Draft saved" : saved.asked ? "It waits: somebody else has to agree" : saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet"
+    toast(stage === "draft" ? lost ? `Draft saved, but not who hears: ${lost}` : "Draft saved" : saved.waits ? saved.waits : saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet"
       : stage === "trial" ? "On trial: nobody is told" : d.was && d.stage === "on" ? "Saved" : "It's on");
     to = "#/alarm/" + encodeURIComponent(id);
   } catch (e) {
