@@ -121,6 +121,7 @@ async function processView(name) {
     ${gone.length ? `<div class="card"><p><span class="label">Taken out</span>${gone.map(s => esc(titleOf(s))).join(", ")}</p></div>` : ""}
     ${d && d.problems.length ? `<div class="card"><p class="err"><b>It can't be turned on yet.</b><br>${d.problems.map(esc).join("<br>")}</p></div>` : ""}
     ${d && d.warnings.length ? `<div class="card"><p class="err">${d.warnings.map(esc).join("<br>")}</p></div>` : ""}
+    ${p.second_person && (d || p.changed) ? field("Why", `<textarea id="why-steps" data-typed="why other steps" rows="2" maxlength="500"></textarea>`) + `<p class="note">It takes two people to change these steps. Until somebody else agrees they stay as they are.</p>` : ""}
     <div class="actions">${d ? `<button class="primary wide" id="turn-on" ${d.problems.length ? "disabled" : ""}>Turn it on</button><button class="wide" id="drop">Drop the draft</button>`
       : p.changed ? `<button class="wide" id="restore">Go back to the site's own steps</button>` : ""}</div>${errors(v.errors)}
     ${describes ? field(d ? "Describe another change" : "Describe a change", `<textarea id="said" rows="3" maxlength="2000" placeholder="After the first step, have ops check the house within 30 minutes">${esc(unsent[name] || "")}</textarea>
@@ -128,8 +129,10 @@ async function processView(name) {
     <p class="note"><a href="#/processes">How other cases are worked</a></p>`;
   const on = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; };
   const send_ = async (b, action, fields, said) => {
+    const box = document.getElementById("why-steps"), why = box ? box.value.trim() : "";
+    if (box && !fields.draft && !why) return toast("Say why: whoever agrees has to know");
     b.disabled = true;
-    try { await send(action, name, {...fields, version: p.version}); toast(said); } catch (e) { toast(e.message); }
+    try { const got = await send(action, name, {...fields, version: p.version, ...(why ? {why} : {})}); toast(got && got.asked ? IT_WAITS : said); } catch (e) { toast(e.message); }
     if (location.hash === processLink(name)) route();
   };
   const sure = (words, f) => { let asked = false; return e => { if (asked) return f(e.target); asked = true; e.target.textContent = words; }; };

@@ -76,6 +76,12 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "test_reach": ("relay", "/api/reach/{id}/test"),
     "confirm_reach": ("relay", "/api/reach/{id}/arrived"),
 }
+# The changes that wait for a second person.
+CHANGES = {"sigint": "/ops/waiting-changes", "dispatch": "/waiting-changes", "helm": "/waiting-changes"}
+# What one person may not be able to do alone. The owner needs why, and for a while until when. ``override`` ends what
+# somebody else asked for, who is told.
+TWO = ("change_rule", "restore_rule", "restore_alarm", "save_alarm", "remove_alarm", "save_recipient", "remove_recipient",
+       "save_process", "restore_process", "resume_case", "return_alarm")  # fmt: skip
 OWN = ("save_reach", "clear_reach", "test_reach", "confirm_reach")  # on the viewer, whatever the target: nobody changes another's
 # What an owner keeps under an id is put there or taken away; everything else is a POST. Both name the version they change.
 METHODS = {"save_alarm": "PUT", "remove_alarm": "DELETE", "save_recipient": "PUT", "remove_recipient": "DELETE",
@@ -92,12 +98,13 @@ HOLDS = {"command": "command_id", "thing": "target", "site": "site"}
 KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "process", "save_reach": "reach",
         "change_alarm": "change", "change_rule": "change", "change_piece": "change",
         "change_retrospective_rule": "rule"}
+BESIDE = ("why", "until", "override")
 
 
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     if action in ("accept_case", "accept_handover", "withdraw_handover", "resume_case", "return_alarm",
                   "finish_note"):
-        return {"person": viewer}
+        return {"person": viewer} | (_two(fields) if action in TWO else {})
     if action in ("decline_case", "decline_handover", "skip_retrospective"):
         return {"by": viewer, "reason": str(fields.get("reason", ""))}
     if action in ("shelve_case", "shelve_alarm", "defer_case"):
@@ -125,7 +132,7 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {"by": viewer} | ({"until": fields["until"]} if fields.get("until") else {})
     if action == "end_visit":
         return {"by": viewer}
-    if action in ("agree_change", "turn_down_change"):  # Sigint says who may, and when a no needs its reason
+    if action in ("agree_change", "turn_down_change"):  # its owner says who may, and when a no needs its reason
         return {"by": viewer, "why": str(fields.get("why") or "")}
     if action == "merge_case":
         if not fields.get("into"):
@@ -202,6 +209,12 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _two(given: dict[str, Any]) -> dict[str, Any]:
+    """What goes along with something that can take two people. An owner that has no list of those takes no notice."""
+    out: dict[str, Any] = {k: str(given[k]) for k in ("why", "until") if given.get(k)}
+    return out | ({"override": True} if given.get("override") is True else {})
+
+
 async def of_case(n: Neighbors, case_id: Any) -> dict[str, str]:
     """What ties a command to the case it was asked for: the case, and the correlation its other messages carry. A case that
     Dispatch doesn't know is refused. When Dispatch doesn't answer, the command still names its case."""
@@ -221,6 +234,11 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
     if action not in ACTIONS:
         raise LookupError(f"no action {action!r} (have: {', '.join(ACTIONS)})")
     neighbor, path = ACTIONS[action]
+    if action in ("agree_change", "turn_down_change"):  # each owner decides about its own
+        neighbor = str(fields.get("owner") or neighbor)
+        if neighbor not in CHANGES:
+            raise ValueError(f"fields.owner is {', '.join(CHANGES)}: whose change it is")
+        path = path.replace(CHANGES["sigint"], CHANGES[neighbor])
     if action in OWN:
         target = viewer
     if "{id}" in path:
@@ -234,13 +252,14 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
     if action in METHODS:
         query = {k: fields[k] for k in ("version", "dry_run", "draft") if fields.get(k) is not None}
         query["by"] = viewer
-        if action in ("restore_alarm", "save_alarm", "remove_alarm") and fields.get("why"):  # one that takes two people
-            query["why"] = str(fields["why"])
-        if action == "restore_alarm" and fields.get("override") is True:  # that somebody else turned off
-            query["override"] = True
         kept = KEPT.get(action)
         if kept and not isinstance(fields.get(kept), dict):
             raise ValueError(f"{action} needs fields.{kept}")
+        if action == "change_rule":  # a form sends these with the change, as it does for an alarm
+            change = dict(fields["change"])
+            fields = fields | {k: change.pop(k) for k in BESIDE if k in change} | {"change": change}
+        if action in TWO:
+            query |= _two(fields)
         if not kept and "version" not in query:
             raise ValueError(f"{action} needs fields.version: the one to take away")
         more: dict[str, Any] = {"json": fields[kept]} if kept else {}

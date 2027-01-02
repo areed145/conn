@@ -307,8 +307,8 @@ async function alarmView(id) {
     e.target.disabled = true;
     try {
       const why = g.second_person ? document.getElementById("why-gone").value.trim() : "", got = await takeAway(id, g, v.rule, send, why);
-      if (got && got.asked) { toast("It waits: somebody else has to agree"); return route(); }
-      toast("Removed"); location.hash = "#/alarms";
+      if (got && got.asked && !got.removed) { toast(IT_WAITS); return route(); }
+      toast(got && got.removed ? "Removed. Who heard about it stays until somebody else agrees" : "Removed"); location.hash = "#/alarms";
     } catch (err) { toast(err.message); route(); }
   });
 }
@@ -349,7 +349,10 @@ async function takeAway(id, alarm, rule, call = send, why = "") {
     catch (e) { if (e.status !== 422) throw e; }  // a rule that reaches nobody any more can still go
   const got = await call("remove_alarm", id, {version: alarm.version, ...(why ? {why} : {})});
   if (got && got.asked) return got;  // it waits for a second person and is still on, so who hears stays too
-  if (rule) await call("remove_recipient", id, {version: rule.version});
+  if (rule) {
+    const gone = await call("remove_recipient", id, {version: rule.version, ...(why ? {why} : {})});
+    if (gone && gone.asked) return {asked: true, removed: true};
+  }
 }
 
 const readings = (entity, space) => api(`/api/readings?entity=${encodeURIComponent(entity)}` + (space ? `&namespace=${encodeURIComponent(space)}` : ""));
@@ -660,6 +663,7 @@ async function tryIt(d, newest) {
   try { mind = (await send("save_recipient", d.id || idOf(a.summary), {rule, version: d.ruleVersion, dry_run: true})).warnings || []; }
   catch (e) { if (e.status !== 409) mind = [e.message]; }
   if (!newest()) return;
+  d.two = d.two || mind.some(x => /two people/.test(x));  // who hears about it is on Dispatch's list
   const n = v ? v.times.length : 0, all = v ? v.conditions ? v.conditions.map(c => c.readings) : [v.readings] : [];
   const r = v && {...v.readings, count: all.reduce((k, x) => k + x.count, 0), first: all.map(x => x.first).filter(Boolean).sort()[0]};
   const days = r && r.first ? Math.min(7, Math.ceil((new Date(v.until) - new Date(r.first)) / 864e5)) : 0;

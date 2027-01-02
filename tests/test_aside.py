@@ -86,12 +86,12 @@ def test_nothing_is_set_aside_without_an_end_and_a_reason(web: TestClient, dispa
 
 
 def test_the_list_and_the_panel(web: TestClient, dispatch: Dispatch) -> None:
-    assert web.get("/api/aside").json() == {"site": "home", "shelved": [SHELVED, OUT], "deferrals": [DEFERRED]}
+    assert web.get("/api/aside").json() == {"site": "home", "viewer": "adam", "shelved": [SHELVED, OUT], "deferrals": [DEFERRED]}
     panel = web.get("/api/panels/aside").json()
     assert [(r["title"], r["what"], r["until"]) for r in panel["rows"]] == [  # an alarm out of service is part of its repair
         ("Sensor is dead", "repair put off", DEFERRED["due"]), ("Front door <open>", "shelved", SHELVED["until"])]  # fmt: skip
     dispatch.old = True
-    assert web.get("/api/aside").json() == {"site": "home", "shelved": None, "deferrals": None}
+    assert web.get("/api/aside").json() == {"site": "home", "viewer": "adam", "shelved": None, "deferrals": None}
     assert web.get("/api/panels/aside").json()["rows"] == [] and web.get("/api/panels/aside").json()["error"] is None
     dispatch.down = {"dispatch"}
     assert web.get("/api/aside").status_code == 502

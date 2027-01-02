@@ -286,7 +286,10 @@ def _rule(r: Row, v: Row) -> list[RenderableType]:
             ("how it is worked", W.wordy(r["process"]) if r.get("process") else ""),
             ("with their own steps", ", ".join(W.wordy(x) for x in r.get("alarms") or {})),
             ("the page says", W.filled(r.get("title"))), ("under it", W.filled(r.get("message"))),
-            ("the original", was if r.get("change") else ""), ("alarms", W.upper(says) if heard else ""),
+            ("the original", was if r.get("change") else ""),
+            ("off or quiet" if r.get("weakened") else "", W.says_tag(W.rule_tag(r), clock) if r.get("weakened") else ""),
+            ("to turn it off", "two people have to want it" if r.get("second_person") else ""),
+            ("alarms", W.upper(says) if heard else ""),
             ("comes from", f"{r['site']}'s setup" if r.get("site") else "Dispatch's config file"),
         ),
         *(_steps([r], {}, v) if r["kind"] == "trigger" and r.get("on") else []),
@@ -383,8 +386,8 @@ def change_of(of: Row, now: Row) -> Row:
 
 
 def second_asks(of: Row, what: str, me: str) -> list[tuple[str, str, bool]]:
-    """What else to ask about an alarm that takes two people: Sigint needs why it is weakened, and why somebody else's change
-    is taken back."""
+    """What else to ask about an alarm that takes two people: its owner needs why it is weakened, and why somebody
+    else's change is taken back. A rule of Dispatch's is the same."""
     if not of.get("second_person") or what not in ("change", "off", "on", "restore", "remove"):
         return []
     if what in ("on", "restore"):
@@ -458,7 +461,9 @@ async def take_away(server: Server, of: Row, why: Row | None = None) -> str:
         return "it waits: somebody else has to agree"
     if rule:
         try:
-            await server.act("remove_recipient", of["id"], {"version": rule["version"]})
+            gone = await server.act("remove_recipient", of["id"], {"version": rule["version"]} | (why or {}))
+            if (gone or {}).get("asked"):
+                return "the alarm is removed. Who heard about it stays until somebody else agrees"
         except Unreachable as e:
             return f"the alarm is removed, but who hears about it is still kept in Dispatch: {e}"
     return "removed"

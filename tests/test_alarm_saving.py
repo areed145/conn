@@ -330,6 +330,26 @@ async def test_who_hears_stays_while_the_change_waits_for_a_second_person(way: W
 
 
 @both
+@pytest.mark.parametrize("sigint_too", [False, True])
+async def test_who_hears_can_wait_for_a_second_person(way: Way, sigint_too: bool) -> None:
+    kept, d = begun(True)
+    whys = list[Any]()
+
+    async def call(action: str, alarm_id: str, f: Row) -> Any:
+        if action == "save_recipient" and not f.get("dry_run"):
+            whys.append(f.get("why"))
+            return {"asked": True}
+        if action == "save_alarm" and not f.get("dry_run") and sigint_too:
+            return {"asked": True, "changed": False}
+        return await kept.call(action, alarm_id, f)
+
+    got = await way.save(d | {"to": "owner", "why": "Ben is away"}, call, kept.look, "on")
+    says = got["saved"]["waits"]
+    assert whys == ["Ben is away"] and kept.hears() == "ben"
+    assert says == "It waits: somebody else has to agree. So does who hears about it" if sigint_too else "It's saved" in says
+
+
+@both
 async def test_a_trial_keeps_who_would_hear_and_is_the_same_when_sent_again(way: Way) -> None:
     kept, d = begun(False)
     kept.never.append("save_alarm")

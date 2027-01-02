@@ -83,7 +83,7 @@ def test_what_waits_and_what_is_off_of_all_or_one_thing(web: TestClient, sigint:
     other = web.get("/api/second-person", params={"entity": "ent_X"}).json()
     assert (other["waiting"], other["weakened"]) == ([], [])
     sigint.old = True
-    assert web.get("/api/second-person").json() == {"viewer": "adam", "waiting": None, "weakened": None, "errors": {}}
+    assert web.get("/api/second-person").json() == {"viewer": "adam", "waiting": [], "weakened": None, "errors": {}}
 
 
 def test_a_site_without_a_list_reads_no_more_and_shows_no_error(web: TestClient, sigint: Sigint) -> None:
@@ -116,7 +116,7 @@ def test_the_panel_goes_along_with_the_commands(web: TestClient, sigint: Sigint)
     assert web.get("/api/panels/changes").json()["rows"][0]["title"] == "Turn off Bedroom is cold"
     sigint.old = True
     assert web.get("/api/panels/changes").json() | {"columns": []} == {
-        "name": "changes", "title": "Alarm changes waiting", "columns": [], "rows": [], "error": None}  # fmt: skip
+        "name": "changes", "title": "Waiting for a second person", "columns": [], "rows": [], "error": None}  # fmt: skip
 
 
 def test_an_answer_goes_to_sigint_as_the_viewers(web: TestClient, sigint: Sigint) -> None:
@@ -191,6 +191,122 @@ async def test_who_hears_stays_while_a_removal_waits() -> None:
     of = {"id": "door", "version": 1, "rule": {"rule": {}, "version": 1}}
     assert "waits" in await alarms_tab.take_away(Server(), of, {"why": "Gone"})  # type: ignore[arg-type]
     assert sent == ["save_recipient", "remove_alarm"]
+
+    class Gone(Server):
+        async def act(self, action: str, target: str, fields: dict[str, Any]) -> Any:
+            return {"asked": True} if action == "remove_recipient" and fields["why"] == "Gone" else {}
+
+    assert "stays until somebody else agrees" in await alarms_tab.take_away(Gone(), of, {"why": "Gone"})  # type: ignore[arg-type]
+
+
+SHELVES = {"id": "change_2", "what": "shelve", "target": "gas", "title": "Shelve gas", "alarms": [{"id": "gas", "name": "gas"}],
+           "site": "lake", "role": None, "by": "kate", "at": "2026-12-20T08:00:00Z", "why": "Painting",
+           "until": "2026-12-20T12:00:00Z", "lapses": "2026-12-21T08:00:00Z", "agreed": [], "needs": 1}  # fmt: skip
+SETUP = {"id": "change_3", "what": "setup", "target": "lake", "title": "Loosen the setup of lake",
+         "does": ["valves takes 0 approvals", "b"], "site": "lake", "role": None, "by": "kate",
+         "at": "2026-12-20T08:00:00Z", "why": "Too slow",
+         "lapses": "2026-12-21T08:00:00Z", "agreed": [], "needs": 1}  # fmt: skip
+QUIET = {"id": "page:gas-alarms", "name": "gas-alarms", "site": "lake", "on": False, "second_person": True, "longest": "24h",
+         "weakened": {k: x for k, x in TAG.items() if k != "how"}}  # fmt: skip
+
+
+class Three:
+    """Sigint, Dispatch and Helm, each with something that waits."""
+
+    def __init__(self) -> None:
+        self.down: set[str] = set()
+        self.calls: list[tuple[str, str, dict[str, str], Any]] = []
+        self.lists: dict[str, Any] = {
+            "sigint/ops/waiting-changes": [WAITS], "sigint/ops/site-alarms": [LISTED], "dispatch/waiting-changes": [SHELVES],
+            "dispatch/api/standing-rules": [QUIET, {"id": "page:b", "name": "b", "on": False}], "helm/waiting-changes": [SETUP],
+        }  # fmt: skip
+
+    def __call__(self, r: httpx.Request) -> httpx.Response:
+        at = f"{r.url.host}{r.url.path}"
+        if r.url.host in self.down:
+            return httpx.Response(500, text="busy")
+        if r.method != "GET":
+            self.calls.append((r.method, at, dict(r.url.params), json.loads(r.content) if r.content else None))
+            return httpx.Response(202, json={"asked": True})
+        return httpx.Response(200, json=self.lists[at]) if at in self.lists else httpx.Response(404, json={"detail": "Not Found"})
+
+
+@pytest.fixture
+def three() -> Three:
+    return Three()
+
+
+@pytest.fixture
+def all_of_them(three: Three) -> TestClient:
+    cfg = Config.model_validate({"site": "lake", "viewer": "adam", "panels": ["commands"], "live": {"enabled": False},
+                                 "neighbors": {n: {"url": f"http://{n}"} for n in ("sigint", "dispatch", "helm")}})  # fmt: skip
+    return TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(three)))))
+
+
+def test_what_waits_at_each_piece_is_one_list(all_of_them: TestClient, three: Three) -> None:
+    got = all_of_them.get("/api/second-person").json()
+    assert [(w["owner"], w["title"]) for w in got["waiting"]] == [
+        ("sigint", "Turn off Bedroom is cold"), ("dispatch", "Shelve gas"), ("helm", "Loosen the setup of lake")]  # fmt: skip
+    assert [(g["kind"], g["title"], g["weakened"]["how"]) for g in got["weakened"]] == [
+        ("alarm", "Bedroom is cold", "off"), ("rule", "Gas alarms", "off")]  # fmt: skip
+    one = all_of_them.get("/api/second-person", params={"entity": "ent_B"}).json()
+    assert [len(one[k]) for k in ("waiting", "weakened")] == [1, 1], "a rule is about no thing"
+    three.down = {"helm"}  # what the others have still shows
+    panel = all_of_them.get("/api/panels/changes").json()
+    assert [r["owner"] for r in panel["rows"]] == ["sigint", "dispatch"] and "helm" in panel["error"]
+    assert list(all_of_them.get("/api/second-person").json()["errors"]) == ["helm"]
+
+
+def test_one_that_never_listed_anything_misses_nothing(all_of_them: TestClient, three: Three) -> None:
+    three.down = {"dispatch", "helm", "sigint"}
+    assert all_of_them.get("/api/second-person").json()["errors"] == {}
+    assert all_of_them.get("/api/panels/changes").json()["error"] is None
+
+
+def test_an_answer_goes_to_the_one_whose_change_it_is(all_of_them: TestClient, three: Three) -> None:
+    def act(action: str, target: str, **fields: Any) -> Any:
+        r = all_of_them.post("/api/act", json={"action": action, "target": target, "fields": fields})
+        return three.calls[-1] if r.status_code == 200 else r.status_code
+
+    assert act("agree_change", "change_2", owner="dispatch")[1] == "dispatch/waiting-changes/change_2/agree"
+    assert act("turn_down_change", "change_3", owner="helm", why="No")[1::2] == (
+        "helm/waiting-changes/change_3/turn-down", {"by": "adam", "why": "No"})  # fmt: skip
+    assert act("agree_change", "change_1")[1] == "sigint/ops/waiting-changes/change_1/agree"
+    assert act("agree_change", "x", owner="relay") in (400, 422)
+    two = {"why": "Painting", "until": "2026-12-20T12:00:00Z", "override": True}
+    for given in (two | {"change": {"on": False}}, {"change": {"on": False} | two}):  # as the terminal and the phone send it
+        sent = act("change_rule", "page:gas", version=1, **given)
+        assert sent[2:] == ({"version": "1", "by": "adam", **two, "override": "true"}, {"on": False})
+    assert act("change_rule", "page:gas", version=1, change={"on": False})[2:] == ({"version": "1", "by": "adam"}, {"on": False})
+    assert act("save_process", "gas", version=1, process={}, why="Two steps")[2]["why"] == "Two steps"
+    assert act("resume_case", "case_1", why="Done", override=True)[3] == {"person": "adam", "why": "Done", "override": True}
+    assert act("return_alarm", "shelved_1")[3] == {"person": "adam"}
+
+
+def test_the_terminal_says_what_became_of_a_rule() -> None:
+    from conn.alarm_words import rule_tag, says_tag
+
+    assert says_tag(rule_tag(QUIET), str).startswith("Off by kate, agreed by sam")
+    assert says_tag(rule_tag(QUIET | {"on": True}), str).startswith("Without a sound by kate")
+    assert [x[0] for x in alarms_tab.second_asks(QUIET, "on", "adam")] == ["why"]
+
+
+@needs_node
+def test_bringing_back_what_two_agreed_on_asks_somebody_else_why() -> None:
+    assert NODE
+    script = f"""let turn = 0; const said = [], sent = [], toast = x => said.push(x), esc = x => x;
+      const box = {{value: "", setAttribute() {{}}, focus() {{}}}}, document = {{createElement: () => box}};
+      {(STATIC / "second.js").read_text()}
+      const button = () => ({{parentElement: {{before() {{}}}}}}), x = {{by: "kate", agreed_by: ["sam"]}};
+      for (const [of, me] of [[x, "Kate"], [{{by: "kate"}}, "adam"]]) {{
+        const b = button(); endsIt(b, of, me, f => sent.push(f)); b.onclick(); }}
+      const b = button(); endsIt(b, x, "adam", f => sent.push(f)); b.onclick(); b.onclick(); box.value = " Done "; b.onclick();
+      console.log(JSON.stringify([said, sent, sayTag(tagOf({json.dumps(QUIET | {"on": True})}))]))"""
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr[-500:]
+    said, sent, tag = json.loads(out.stdout)
+    assert said == ["Say why"] and sent == [{}, {}, {"why": "Done", "override": True}]
+    assert tag == "Without a sound by kate, agreed by sam"
 
 
 @needs_node
