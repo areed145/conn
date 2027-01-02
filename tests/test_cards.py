@@ -149,7 +149,8 @@ def test_a_card_that_is_still_being_read_is_asked_for_again_while_its_page_is_op
     script = (STATIC / "cards.js").read_text() + """
     const document = {querySelectorAll: () => []}, errors = () => "", unfolded = new Set(), waits = [];
     let turn = 1, asked = 0, left = 2, go = [];
-    const card = again => ({piece: "sigint", id: "no-readings", title: "Readings", rank: "know", rows: [{text: "Still"}], ...(again && {again})});
+    const card = again => ({piece: "sigint", id: "no-readings", title: "Readings", rank: "know", rows: [{text: "Still"}],
+      ...(again && {again})});
     const api = async () => { asked++; return {cards: [card(left-- > 0 ? 2 : 0), card(0)], errors: {}}; };
     globalThis.setTimeout = (f, ms) => { waits.push(ms); go.push(f); };
     const run = async () => { await drawCards("lt-k"); while (go.length) { go.shift()(); await new Promise(setImmediate); } };
@@ -161,7 +162,7 @@ def test_a_card_that_is_still_being_read_is_asked_for_again_while_its_page_is_op
       console.log(JSON.stringify(out));
     })();"""
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
-    assert json.loads(out.stdout) == [[3, [2000, 2000]], 5, 1], "until it is there, five times at most, and not for a page left behind"
+    assert json.loads(out.stdout) == [[3, [2000, 2000]], 5, 1], "until it is there, five times at most, on its own page"
 
 
 def test_the_page_of_a_thing_has_a_place_for_each_rank_and_isnt_places(web: TestClient) -> None:
