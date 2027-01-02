@@ -69,6 +69,7 @@ class Pieces:
         self.spaces: dict[str, dict[str, Row]] = {"home": {"location": TREE}}
         self.state: list[Row] = STATE
         self.down: set[str] = set()
+        self.about: dict[str, Row] = {}  # what each hierarchy's label and description are, by its name
 
     def __call__(self, r: httpx.Request) -> httpx.Response:
         if r.url.host in self.down:
@@ -80,7 +81,7 @@ class Pieces:
         _, _, _, space, _, *rest = r.url.path.split("/")
         found = self.spaces[space]
         if not rest:
-            return httpx.Response(200, json={"hierarchies": [{"name": x} for x in found]})
+            return httpx.Response(200, json={"hierarchies": [{"name": x, **self.about.get(x, {})} for x in found]})
         if rest[0] == "-" and len(found) != 1:
             return httpx.Response(400, json={"error": "which hierarchy?"})
         return httpx.Response(200, json=found[rest[0]] if rest[0] != "-" else next(iter(found.values())))
@@ -191,17 +192,81 @@ def test_home_shows_the_things_and_why_they_have_no_values() -> None:
     assert "Lake House" in said.get() and "relay did not answer" in said.get()
 
 
-def test_every_hierarchy_of_every_namespace(web: TestClient, pieces: Pieces) -> None:
-    pieces.spaces = {"empty": {}, "two": {"a": {"roots": [node("x", "site", "X")]}, "b": {"roots": [node("y", "site", "Y")]}}}
-    assert list(rows(web)) == ["x", "y"]
+def a_field(pieces: Pieces) -> None:
+    """One field in two hierarchies: a pumper's route, where a thing may be on several, and what is part of what."""
+    well = node("w1", "well", "Well 1")
+    pieces.spaces = {"oil": {"routes": {"roots": [node("field", "field", "Field", node("r7", "route", "Route 7", well))]},
+                             "equipment": {"roots": [node("field", "field", "Field", well)]},
+                             "unused": {"roots": []}}}  # fmt: skip
+    pieces.about = {"routes": {"label": "Routes", "description": "What is on each route", "single_parent": False},
+                    "equipment": {"label": "Equipment", "single_parent": True}}  # fmt: skip
+
+
+def test_one_hierarchy_at_a_time_and_which_others_there_are(web: TestClient, pieces: Pieces) -> None:
+    """Three of them one under the other were the same field three times, with nothing to tell them apart (#330)."""
+    a_field(pieces)
+    got = web.get("/api/hierarchy").json()
+    assert [r["place"] for r in got["rows"]] == ["field", "field/w1"]  # what is part of what is first, and its top is open
+    assert got["hierarchies"] == [
+        {"name": "equipment", "label": "Equipment", "description": None, "shown": True},
+        {"name": "routes", "label": "Routes", "description": "What is on each route", "shown": False}]  # fmt: skip
+    assert web.get("/api/panels/hierarchy").json()["hierarchies"] == got["hierarchies"]
+    got = web.get("/api/hierarchy", params={"hierarchy": "routes"}).json()
+    assert [r["place"] for r in got["rows"]] == ["field", "field/r7"]
+    assert [h["name"] for h in got["hierarchies"] if h["shown"]] == ["routes"]
+    gone = web.get("/api/hierarchy", params={"hierarchy": "of another project"}).json()
+    assert [h["name"] for h in gone["hierarchies"] if h["shown"]] == ["equipment"]
+
+
+def test_the_one_lattice_calls_physical_is_first(web: TestClient, pieces: Pieces) -> None:
+    a_field(pieces)
+    pieces.about["routes"]["physical"] = True
+    assert [h["name"] for h in web.get("/api/hierarchy").json()["hierarchies"]] == ["routes", "equipment"]
+
+
+def test_no_choice_of_one_hierarchy_or_over_several_namespaces(web: TestClient, pieces: Pieces) -> None:
+    assert web.get("/api/hierarchy").json()["hierarchies"] == []
+    pieces.spaces = {"empty": {}, "two": {"a": {"roots": [node("x", "site", "X")]}, "b": {"roots": [node("y", "site", "Y")]}},
+                     "one": {"c": {"roots": [node("z", "site", "Z")]}}}  # fmt: skip
+    got = web.get("/api/hierarchy").json()
+    assert ([r["place"] for r in got["rows"]], got["hierarchies"]) == (["x", "z"], [])
+
+
+async def test_the_console_goes_to_the_next_hierarchy(pieces: Pieces) -> None:
+    a_field(pieces)
+    app = ConnConsole(Server("http://conn", None, None, httpx.ASGITransport(app=start(pieces))), splash=False, tab="hierarchy")
+    async with app.run_test(size=(120, 50)) as p:
+
+        async def until(*names: str) -> str:
+            table = app.query_one("#places-rows", DataTable)
+            for _ in range(100):
+                await p.pause(0.05)
+                said = [str(table.get_cell_at((i, 0))).strip() for i in range(table.row_count)]
+                if said == list(names):
+                    break
+            assert said == list(names)
+            return str(table.border_title)
+
+        for _ in range(100):
+            await p.pause(0.05)
+            if app.info and app.tab == "places" and app.query_one("#places-rows", DataTable).row_count:
+                break
+        title = await until("▾ Field", "Well 1")
+        assert "Equipment" in title and "Routes" in title
+        await p.press("h")
+        await until("▾ Field", "▸ Route 7")
+        await p.press("h")
+        await until("▾ Field", "Well 1")
 
 
 def test_only_the_hierarchies_the_config_names(pieces: Pieces) -> None:
     net = {"roots": [node("internet", "device", "Internet")]}
     pieces.spaces = {"home": {"network": net, "location": TREE}, "empty": {}}
     assert "internet" in rows(TestClient(start(pieces)))
+    pieces.about = {"network": {"single_parent": False}}
+    assert "internet" not in rows(TestClient(start(pieces)))
     assert list(rows(TestClient(start(pieces, ["location"])), "")) == ["hewie", "lake"]
-    assert list(rows(TestClient(start(pieces, ["location", "network"])), "")) == ["hewie", "lake", "internet"]
+    assert list(rows(TestClient(start(pieces, ["location", "network"])), "")) == ["hewie", "lake"]  # the first it names
 
 
 def test_a_namespace_with_none_of_those_shows_its_own(pieces: Pieces) -> None:

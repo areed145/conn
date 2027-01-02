@@ -47,8 +47,8 @@ that person's own sign-in and checks it itself, so it doesn't have to take Conn'
 | `cancel_command` | Helm `POST /commands/{id}/cancel` | `{"by": viewer, "note": fields.note}`: its owner takes it back |
 | `hold` | Helm `POST /holds` | `{"command_id" \| "target" \| "site": target, "by": viewer, "reason": fields.reason}`: `fields.on` says what it stops: `command` (the default), `thing` (every command to that Lattice id) or `site`. `fields.for_work` with `thing` adds `"for_work": true`: the viewer is [working on it](https://areed145.github.io/helm/explanation/commands/#holds-for-work-on-equipment), so its parts are held too and it is theirs to lift. With a Helm too old for that, the answer is a 422 that says what is held. Anyone may |
 | `lift_hold` | Helm `POST /holds/{id}/lift` | `{"by": viewer, "reason": fields.reason}`: `reason` is needed, and Helm lets only an approver. A hold for work is lifted by whoever placed it. An approver lifts someone else's with `fields.override: true`, which goes along |
-| `save_alarm` | Sigint `PUT /ops/alarms/{id}` | `fields.alarm`, with `fields.version` (the one it changes) and `fields.dry_run` in the query |
-| `remove_alarm` | Sigint `DELETE /ops/alarms/{id}` | `fields.version` in the query |
+| `save_alarm` | Sigint `PUT /ops/alarms/{id}` | `fields.alarm`, with `fields.version` (the one it changes), `fields.dry_run` and, for one that takes two people to weaken, `fields.why` in the query |
+| `remove_alarm` | Sigint `DELETE /ops/alarms/{id}` | `fields.version` in the query, and `fields.why` for one that takes two people |
 | `save_recipient` | Dispatch `PUT /api/recipients/{id}` | `fields.rule`, with `fields.version`, `fields.dry_run` and `by=viewer` in the query |
 | `remove_recipient` | Dispatch `DELETE /api/recipients/{id}` | `fields.version` and `by=viewer` in the query |
 | `change_alarm` | Sigint `PUT /ops/site-alarms/{id}` | `fields.change`: what a person changes about an alarm the site came with (`{"on", "low", "high", "on_delay", "silent_after", "horizon", "summary"}`), with `fields.version`, `fields.dry_run` and `by=viewer` in the query |

@@ -344,6 +344,7 @@ def pane_for(title: str, name: str, tab: Tab, tid: str) -> TabPane:
     if name == "places":
         keys.append(Binding("a", "app.command", "ask for"))
         keys.append(Binding("c", "app.chart", "chart"))
+        keys.append(Binding("h", "app.next_hierarchy", "arrange"))
     if name in ("cases", "alerts"):
         keys.append(Binding("y", "app.explain", "why"))
     if name == "alerts":
@@ -429,6 +430,7 @@ class ConnConsole(Picking[None]):
         self.shown: dict[str, str] = {}  # the row each detail shows, by its key
         self.latest: tuple[str, list[Row], float] | None = None  # the last case's latest values, and when they were read
         self.opened: set[str] | None = None  # what is open in the hierarchy, by id; None: as Conn opens it
+        self.hierarchy: str | None = None  # the one that was picked of a namespace's several; None: its first
         self.stale: set[str] = set()  # panels Conn says have changed since they were read
 
     # -- layout --
@@ -602,7 +604,7 @@ class ConnConsole(Picking[None]):
                 if shown != self.project:  # another was picked meanwhile, and that is being read
                     return
                 got = {p["name"]: p for p in overview}
-                if self.opened is not None and "hierarchy" in got:  # the overview doesn't know what is open there
+                if (self.opened is not None or self.hierarchy) and "hierarchy" in got:  # the overview doesn't know which
                     got["hierarchy"] = await self._places()
                 gone = {"rows": [], "error": "this Conn no longer has this panel"}
                 self.panels = {name: p if name == ALARMS else got.get(name, p | gone) for name, p in self.panels.items()}
@@ -611,14 +613,14 @@ class ConnConsole(Picking[None]):
             else:
                 panels = self.layout[name].panels
                 self.stale.difference_update(panels)
-                asked = self.opened
+                asked = self.opened, self.hierarchy
                 read = await asyncio.gather(*(self._panel(p) for p in panels))
                 if name == "system":
                     self.on_call = await self._who_is_on_call("dispatch" in self.info.get("neighbors", ()))
                 if shown != self.project:
                     return
                 fresh: dict[str, Row] = dict(zip(panels, read, strict=True))
-                if asked != self.opened:  # something was opened meanwhile, and that is being read
+                if asked != (self.opened, self.hierarchy):  # something was opened or picked meanwhile, and that is being read
                     fresh.pop("hierarchy", None)
                 self.panels |= fresh
                 self._sort(name)
@@ -638,7 +640,7 @@ class ConnConsole(Picking[None]):
         if why := self.shelf.save_project(self.project):
             self.notify(why, severity="warning", markup=False)
         self.panels = {name: p | {"rows": [], "error": None} for name, p in self.panels.items()}
-        self.on_call, self.opened = [], None
+        self.on_call, self.opened, self.hierarchy = [], None, None
         self._sort()
         self._redraw()
         self._summary()
@@ -647,7 +649,7 @@ class ConnConsole(Picking[None]):
     async def _panel(self, name: str) -> Any:
         """One panel. When Conn can't give it, its last rows and why, so that the tab's other panels go on."""
         try:
-            if name == "hierarchy" and self.opened is not None:
+            if name == "hierarchy":
                 return await self._places()
             if name == ALARMS:
                 return await alarms_tab.read(self.server, self.of_project)
@@ -664,8 +666,10 @@ class ConnConsole(Picking[None]):
         return []
 
     async def _places(self) -> Any:
-        """The hierarchy with what is open here."""
-        return await self.server.get("/api/hierarchy", open=sorted(self.opened or ()) or [""], **self.of_project)
+        """The hierarchy that was picked, with what is open here."""
+        picked = {"hierarchy": self.hierarchy} if self.hierarchy else {}
+        opened = {} if self.opened is None else {"open": sorted(self.opened) or [""]}
+        return await self.server.get("/api/hierarchy", **opened, **picked, **self.of_project)
 
     @work(exclusive=True, group="follow")
     async def follow(self) -> None:
@@ -710,6 +714,8 @@ class ConnConsole(Picking[None]):
         top = t.scroll_y
         with self.batch_update(), t.prevent(DataTable.RowHighlighted):
             t.clear(columns=True)
+            if name == "places":
+                t.border_title = self._arranged()
             t.add_columns(*(C.label(c) for c in columns))
             for k, r in rows.items():
                 t.add_row(*(drawn(c, r) for c in columns), key=k)
@@ -845,6 +851,8 @@ class ConnConsole(Picking[None]):
             return bool(self.info.get("charts") or self.info.get("widgets"))
         if action == "command":
             return self._thing() is not None
+        if action == "next_hierarchy":
+            return bool(self._hierarchies())
         if action == "case_of_alert":
             return self._case_line() is not None
         if action == "fold":
@@ -1294,6 +1302,13 @@ class ConnConsole(Picking[None]):
         if self.tab != tab or len(self.screen_stack) > 1:  # they went on to something else
             self._half_made(seers)
             return
+        if draft.get("two"):
+            asks = [("why", "why, if it is to miss more than now", False)]
+            about = "Such a change waits until somebody else agrees. A stricter one is made at once."
+            said = await self.push_screen_wait(Ask("It takes two people to weaken this alarm", about, "go on", asks))
+            if said is None:
+                return
+            draft["why"] = said.get("why") or ""
         saved = await self.push_screen_wait(alarm_maker.Maker(server, draft, hears, modes))
         if not alarm_id:
             self._made(draft)
@@ -1352,6 +1367,7 @@ class ConnConsole(Picking[None]):
 
         async def change(now: Row) -> Any:
             if of.get("second_person") and what == "change":
+                said_why.clear()  # what was typed before Sigint said no
                 said_why.update(alarms_tab.second_said(of, what, me, {k: now.pop(k) for k in ("why", "for") if k in now}))
             fields = {"version": of["version"], "change": alarms_tab.change_of(of, now) | {"on": what != "off" and (
                 what == "on" or bool(of.get("on")))} | said_why}  # fmt: skip
@@ -1399,7 +1415,7 @@ class ConnConsole(Picking[None]):
             said_why.update(alarms_tab.second_said(of, what, me, got))
             said, asked = f"done: {says}", True
             if what == "remove":
-                said = await alarms_tab.take_away(self.server, of)
+                said = await alarms_tab.take_away(self.server, of, said_why)
             elif row["kind"] == alarms_tab.MADE:
                 said = await alarms_tab.decide(self.server, of, what == "on")
             elif what == "restore":
@@ -1435,6 +1451,26 @@ class ConnConsole(Picking[None]):
             self.action_open_piece()
 
     # -- the hierarchy --
+    def _hierarchies(self) -> list[Row]:
+        """Those there are to pick from: none where there is only one."""
+        return list((self.panels.get("hierarchy") or {}).get("hierarchies") or [])
+
+    def _arranged(self) -> Text | None:
+        """Which hierarchy the table shows, and the others."""
+        if not (there := self._hierarchies()):
+            return None
+        return Text("  ").join(Text(str(h["label"]), style=f"bold reverse {ACCENT}" if h["shown"] else DIM) for h in there)
+
+    def action_next_hierarchy(self) -> None:
+        """Show the same things by the next hierarchy, such as by route."""
+        names = [str(h["name"]) for h in self._hierarchies()]
+        if not names:
+            return
+        now = self.hierarchy or next(str(h["name"]) for h in self._hierarchies() if h["shown"])
+        self.hierarchy = names[(names.index(now) + 1) % len(names)] if now in names else names[0]
+        self.opened = None
+        self.poll(now=True)
+
     def action_open_place(self, want: bool | None = None, key: str = "") -> None:
         """Open or close the highlighted thing; None does whichever it isn't. Closing one that is shut goes to its parent."""
         table, rows = self._table("places"), self._visible("places")

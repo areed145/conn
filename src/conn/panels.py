@@ -457,20 +457,23 @@ def components(entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class Hierarchy:
-    """Where things are, each with its last value. ``opened`` is what a person has open; without it, the tops are."""
+    """Where things are, each with its last value. ``opened`` is what a person has open; without it, the tops are. ``hierarchy``
+    is the one they picked of a namespace's several, and ``choices`` those there are, once the rows are read."""
 
     name, title = "hierarchy", "Where things are"
     needs: str | None = "lattice"
     columns = ["name", "value", "quality", "age_s"]
     watches = ["lattice.*.entity.>", "relay.*.source.>", *SITE_CHANGES]
 
-    def __init__(self, opened: set[str] | None = None) -> None:
-        self.opened = opened
+    def __init__(self, opened: set[str] | None = None, hierarchy: str | None = None) -> None:
+        self.opened, self.hierarchy = opened, hierarchy
+        self.choices: list[dict[str, Any]] | None = None
 
     async def rows(self, n: Neighbors, viewer: str) -> list[dict[str, Any]]:
         from .hierarchy import rows  # it draws its values as the panels here do
 
-        return await rows(n, self.opened)
+        self.choices = []
+        return await rows(n, self.opened, self.hierarchy, self.choices)
 
 
 def given(command: dict[str, Any]) -> str | None:
@@ -586,4 +589,6 @@ async def render(panel: Panel, n: Neighbors, viewer: str) -> dict[str, Any]:
         out["error"] = str(e)
     if n.only and not getattr(panel, "every_project", False):
         out["rows"] = n.only.of(out["rows"])
+    if isinstance(panel, Hierarchy):
+        out["hierarchies"] = panel.choices or []
     return out

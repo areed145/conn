@@ -496,11 +496,13 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return await measures(c.neighbors.as_person(who.token), days)
 
     @app.get("/api/hierarchy")
-    async def hierarchy(who: Looking, open: list[str] | None = Query(None), project: Project = None) -> dict[str, Any]:  # noqa: B008
+    async def hierarchy(who: Looking, open: list[str] | None = Query(None), hierarchy: str | None = None,  # noqa: B008
+                        project: Project = None) -> dict[str, Any]:  # fmt: skip
         """Where things are, from Lattice, each with its last value, from Relay: the tops, and what is under each id in
-        ``open``. Without it the tops are open; ``open=`` alone closes everything. A panel, as ``/api/panels/{name}`` has it."""
+        ``open``. Without it the tops are open; ``open=`` alone closes everything. A panel, as ``/api/panels/{name}`` has it, with
+        the ``hierarchies`` to pick from: ``hierarchy`` is the one to show."""
         opened = None if open is None else {x for x in open if x}
-        return await render(Hierarchy(opened), await c.asking(who.token, project), who.name or cfg.viewer)
+        return await render(Hierarchy(opened, hierarchy), await c.asking(who.token, project), who.name or cfg.viewer)
 
     @app.get("/api/map")
     async def on_the_map(who: Looking, project: Project = None) -> dict[str, Any]:
@@ -636,7 +638,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     @app.get("/api/alarms/{alarm_id}")
     async def alarm(who: Looking, alarm_id: str) -> Any:
         """One alarm from Sigint, with who hears about it, from Dispatch."""
-        return await asked(alarms.one(c.neighbors.as_person(who.token), alarm_id))
+        return {"viewer": who.name or cfg.viewer} | await asked(alarms.one(c.neighbors.as_person(who.token), alarm_id))
 
     @app.get("/api/alarms/{alarm_id}/rule")
     async def rule_of(who: Looking, alarm_id: str) -> Any:

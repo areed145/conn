@@ -42,8 +42,9 @@ class NoPicture(Exception):
 async def _up(n: Neighbors, space: str, i: str) -> tuple[Spots, set[str]]:
     """What a thing is in, itself first, and which of those are the top: a whole house or field says nothing of what is near."""
     at = f"/api/ns/{quote(space, safe='')}"
-    names = [h["name"] for h in (await n.get("lattice", f"{at}/hierarchies"))["hierarchies"]]
-    names = [x for x in n.cfg.hierarchies if x in names] or names
+    there = (await n.get("lattice", f"{at}/hierarchies"))["hierarchies"]
+    named = {h["name"] for h in there}
+    names = [x for x in n.cfg.hierarchies if x in named] or [h["name"] for h in there if h.get("contains") is not False]
     spots, tops = {i: 0}, set()
     for got in await asyncio.gather(*(n.get("lattice", f"{at}/entities/{quote(i, safe='')}/path", hierarchy=x) for x in names)):
         for path in got["paths"]:

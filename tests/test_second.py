@@ -44,17 +44,22 @@ class Sigint:
     """A Sigint with an alarm that takes two people, unless it is ``old``."""
 
     def __init__(self) -> None:
-        self.old = False
+        self.old = self.down = False
+        self.waits = [WAITS]
+        self.asked: list[str] = []
         self.calls: list[tuple[str, str, dict[str, str], Any]] = []
 
     def __call__(self, r: httpx.Request) -> httpx.Response:
         path = r.url.raw_path.decode().partition("?")[0]
+        self.asked.append(path)
         if r.method != "GET":
             self.calls.append((r.method, path, dict(r.url.params), json.loads(r.content) if r.content else None))
             return httpx.Response(202, json={"asked": True})
+        if self.down and path == "/ops/site-alarms":
+            return httpx.Response(500, text="busy")
         lists: dict[str, Any] = {"/ops/site-alarms": [LISTED, SITE_ALARM | {"weakened": TAG, "second_person": False}]}
         if not self.old:
-            lists["/ops/waiting-changes"] = [WAITS]
+            lists["/ops/waiting-changes"] = self.waits
         return httpx.Response(200, json=lists[path]) if path in lists else httpx.Response(404, json={"detail": "Not Found"})
 
 
@@ -81,6 +86,31 @@ def test_what_waits_and_what_is_off_of_all_or_one_thing(web: TestClient, sigint:
     assert web.get("/api/second-person").json() == {"viewer": "adam", "waiting": None, "weakened": None, "errors": {}}
 
 
+def test_a_site_without_a_list_reads_no_more_and_shows_no_error(web: TestClient, sigint: Sigint) -> None:
+    sigint.waits, sigint.down = [], True
+    assert web.get("/api/second-person").json()["errors"] == {}, "nothing is known to be listed, so nothing is missing"
+    sigint.old = True
+    sigint.asked.clear()
+    web.get("/api/second-person")
+    assert sigint.asked == ["/ops/waiting-changes"], "one without the route is asked no more"
+
+
+def test_its_alarms_are_read_once_in_a_while_without_a_list(web: TestClient, sigint: Sigint, monkeypatch: Any) -> None:
+    sigint.waits = []
+    monkeypatch.setitem(LISTED, "second_person", False)
+    for _ in range(3):
+        assert web.get("/api/second-person").json()["weakened"] == []
+    assert sigint.asked.count("/ops/site-alarms") == 1
+
+
+def test_what_waits_shows_when_its_names_cant_be_read(web: TestClient, sigint: Sigint) -> None:
+    sigint.down = True
+    got = web.get("/api/panels/changes").json()
+    assert got["error"] is None and [r["title"] for r in got["rows"]] == ["Turn off Bedroom is cold"]
+    got = web.get("/api/second-person").json()
+    assert len(got["waiting"]) == 1 and "sigint" in got["errors"]
+
+
 def test_the_panel_goes_along_with_the_commands(web: TestClient, sigint: Sigint) -> None:
     assert web.get("/api/info").json()["panels"] == ["commands", "changes", "holds"]
     assert web.get("/api/panels/changes").json()["rows"][0]["title"] == "Turn off Bedroom is cold"
@@ -99,6 +129,8 @@ def test_an_answer_goes_to_sigint_as_the_viewers(web: TestClient, sigint: Sigint
         "/ops/waiting-changes/change_1/turn-down", {}, {"by": "adam", "why": "No"})  # fmt: skip
     back = act("restore_alarm", "a:b", version=2, why="It works again", override=True)
     assert back[2] == {"version": "2", "by": "adam", "why": "It works again", "override": "true"}
+    assert act("remove_alarm", "door", version=2, why="Gone")[2] == {"version": "2", "by": "adam", "why": "Gone"}
+    assert act("save_alarm", "door", version=2, alarm={}, why="Too early")[2]["why"] == "Too early"
     assert act("restore_alarm", "a:b", version=2)[2] == {"version": "2", "by": "adam"}
 
 
@@ -117,6 +149,7 @@ def test_the_terminal_asks_for_what_sigint_needs() -> None:
     assert alarms_tab.second_asks(SITE_ALARM, "off", "adam") == [] == alarms_tab.second_asks(LISTED, "on", "Kate")
     assert alarms_tab.second_asks(LISTED, "restore", "adam")[0][0] == "why"
     assert alarms_tab.second_said(LISTED, "restore", "adam", {"why": "Back"}) == {"why": "Back", "override": True}
+    assert alarms_tab.second_said(LISTED, "change", "adam", {"why": "Back"}) == {"why": "Back", "override": True}
     got = alarms_tab.second_said(on, "off", "adam", {"why": "x", "for": "4 hours"})
     assert got["why"] == "x" and re.fullmatch(r"[\d-]+T[\d:]+Z", got["until"])
     with pytest.raises(Refused, match="4h or 2d"):
@@ -145,6 +178,19 @@ def _title(g: dict[str, Any]) -> str:
     from conn.alarm_words import site_title
 
     return site_title(g)
+
+
+async def test_who_hears_stays_while_a_removal_waits() -> None:
+    sent: list[str] = []
+
+    class Server:
+        async def act(self, action: str, target: str, fields: dict[str, Any]) -> Any:
+            sent.append(action)
+            return {"asked": True} if action == "remove_alarm" else {}
+
+    of = {"id": "door", "version": 1, "rule": {"rule": {}, "version": 1}}
+    assert "waits" in await alarms_tab.take_away(Server(), of, {"why": "Gone"})  # type: ignore[arg-type]
+    assert sent == ["save_recipient", "remove_alarm"]
 
 
 @needs_node

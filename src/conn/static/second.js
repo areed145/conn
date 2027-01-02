@@ -52,5 +52,6 @@ function secondSaid(g, me, back = false) {
   if (!g.second_person) return {};
   const why = document.getElementById("why-weaker").value.trim(), hours = document.getElementById("weaker-for").value;
   if (back) return g.weakened && !sameName(g.weakened.by, me) ? {why, override: true} : why ? {why} : {};
-  return {...(why ? {why} : {}), ...(hours ? {until: new Date(Date.now() + hours * 3600e3).toISOString()} : {})};
+  const theirs = g.weakened && !sameName(g.weakened.by, me);  // a stricter one takes theirs back
+  return {...(why ? {why} : {}), ...(theirs ? {override: true} : {}), ...(hours ? {until: new Date(Date.now() + hours * 3600e3).toISOString()} : {})};
 }

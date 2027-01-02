@@ -7,12 +7,15 @@ when. Conn shows them beside the commands that wait for approval, and forwards a
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
 
 from .alarm_words import readable, site_title
 from .neighbors import NeighborError, Neighbors
 
 Row = dict[str, Any]
+SOON = 2.0  # seconds
+AGAIN = 300.0  # seconds before a Sigint that lists no alarm is asked for all of its alarms again: they can be hundreds
 WORDS = {"low": "low limit", "high": "high limit", "on_delay": "delay", "silent_after": "silent after", "horizon": "looks ahead",
          "summary": "text"}  # fmt: skip
 
@@ -40,32 +43,47 @@ def title(w: Row, names: dict[str, str] | None = None) -> str:
 async def listing(n: Neighbors, entity: str | None = None) -> Row:
     """``waiting``, the changes that somebody else has to agree to, and ``weakened``, the alarms that take two people and are off
     or looser now, each with who, why and until when. Only those about the thing ``entity``, when given. Both are empty
-    without such a list, and null from a Sigint that is too old to have one."""
-    errors: dict[str, str] = {}
-
-    async def ask(path: str) -> list[Row] | None:
-        try:
-            return list(await n.get("sigint", path))
-        except NeighborError as e:
-            if e.status != 404:
-                errors["sigint"] = str(e)
-            return None
-
+    without such a list, and null from a Sigint that is too old to have one. What Sigint can't say is an error only where it is
+    known to list some: elsewhere nothing is missing."""
+    nothing: Row = {"waiting": None, "weakened": None, "errors": {}}
     if not n.has("sigint"):
-        return {"waiting": None, "weakened": None, "errors": errors}
-    waiting, alarms = await asyncio.gather(ask("/ops/waiting-changes"), ask("/ops/site-alarms"))
+        return nothing
+    lists, errors = n.lists_alarms, dict[str, str]()
+    try:
+        rows = list(await n.get("sigint", "/ops/waiting-changes"))
+    except NeighborError as e:
+        return nothing | {"errors": {"sigint": str(e)} if e.status != 404 and lists.some else {}}
+    alarms: list[Row] | None = []
+    if rows or lists.some or time.monotonic() >= lists.ask_at:
+        try:
+            alarms = list(await n.get("sigint", "/ops/site-alarms"))
+            lists.some = any(g.get("second_person") for g in alarms)
+            lists.ask_at = time.monotonic() + AGAIN
+        except NeighborError as e:
+            alarms = None
+            if rows or lists.some:
+                errors["sigint"] = str(e)
     names = called(alarms or [])
-    if waiting is not None:
-        rows = n.only.of(waiting) if n.only else waiting
-        waiting = [w | {"title": title(w, names)} for w in rows
-                   if entity is None or any(a.get("entity") == entity for a in w.get("alarms") or [])]  # fmt: skip
+    waiting = [w | {"title": title(w, names)} for w in (n.only.of(rows) if n.only else rows)
+               if entity is None or any(a.get("entity") == entity for a in w.get("alarms") or [])]  # fmt: skip
     weakened = None
-    if waiting is not None and alarms is not None:
+    if alarms is not None:
         weak = [g for g in alarms if g.get("second_person") and g.get("weakened") and entity in (None, g.get("entity"))]
         weakened = [{k: g.get(k) for k in ("id", "name", "entity", "site", "priority", "weakened")}
                     | {"title": names[g["id"]]}
                     for g in (n.only.of(weak) if n.only else weak)]  # fmt: skip
     return {"waiting": waiting, "weakened": weakened, "errors": errors}
+
+
+async def on_the_map(n: Neighbors) -> list[Row]:
+    """What waits, for a screen that doesn't wait for Sigint: it has plenty without this."""
+    try:
+        async with asyncio.timeout(SOON):
+            return await Changes().rows(n, "")
+    except TimeoutError as e:
+        if n.lists_alarms.some:
+            raise NeighborError("sigint did not answer in time") from e
+        return []
 
 
 class Changes:
@@ -79,12 +97,16 @@ class Changes:
     async def rows(self, n: Neighbors, viewer: str) -> list[Row]:
         try:
             found = list(await n.get("sigint", "/ops/waiting-changes"))
-            names = called(await n.get("sigint", "/ops/site-alarms")) if found else {}
-            return [w | {"title": title(w, names)} for w in found]
         except NeighborError as e:
-            if e.status == 404:  # a Sigint older than this
+            if e.status == 404 or not n.lists_alarms.some:  # one older than this, or with no such list: nothing is missing
                 return []
             raise
+        n.lists_alarms.some = n.lists_alarms.some or bool(found)
+        try:
+            names = called(await n.get("sigint", "/ops/site-alarms")) if found else {}
+        except NeighborError:  # Sigint's own name for it says enough
+            names = {}
+        return [w | {"title": title(w, names)} for w in found]
 
 
 def with_changes(panels: list[str], sigint: bool) -> list[str]:

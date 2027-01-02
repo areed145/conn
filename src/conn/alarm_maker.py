@@ -435,6 +435,8 @@ def saved_says(got: Row, changed: bool) -> str:
     """What became of it, for a person."""
     if got["stage"] == "draft":
         return f"draft saved, but not who hears: {got['lost']}" if got["lost"] else "draft saved"
+    if got["saved"].get("asked"):
+        return "it waits: somebody else has to agree"
     if got["saved"].get("status") not in (None, "active"):
         return "saved, but it isn't watching yet"
     return "on trial: nobody is told" if got["stage"] == "trial" else "saved" if changed else "it's on"

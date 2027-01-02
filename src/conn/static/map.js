@@ -73,8 +73,56 @@ function middle(t) {  // a line's is on it, an area's in the middle of its bound
 }
 const isArea = t => t.geometry.type.endsWith("Polygon"), isLine = t => t.geometry.type.endsWith("LineString");
 function descendants(id) { const out = []; for (const k of inside.get(id) || []) out.push(k, ...descendants(k)); return out; }
+/* Whether the first lies on the second here, or so near that their marks would meet. What is far from the place it is in is never folded into it. */
+function beside(a, b) {
+  const [p, q] = [a, b].map(t => L.bounds(corners(t.geometry.coordinates).map(c => map.latLngToContainerPoint(c))));
+  return p.min.x > q.min.x - 24 && p.min.y > q.min.y - 24 && p.max.x < q.max.x + 24 && p.max.y < q.max.y + 24;
+}
 const ROOMY = 70;  // pixels an area needs before the things in it are drawn where they are
 const onScreen = t => { const b = L.latLngBounds(corners(t.geometry.coordinates)), a = map.latLngToContainerPoint(b.getNorthWest()), z = map.latLngToContainerPoint(b.getSouthEast()); return Math.max(z.x - a.x, z.y - a.y); };
+
+/* What a tap means. A finger covers far more than a dot, so the closest that is drawn within reach of it is meant, also by its name. An area
+   that the tap is in gives way to what lies near the tap in it, the more so the larger it is, and the smallest of several is meant. */
+const reachOf = e => (e.pointerType ? e.pointerType !== "mouse" : matchMedia("(pointer: coarse)").matches) ? 24 : 6;  // pixels
+function nearest(p, targets, reach) {
+  const far = (a, b) => {  // from p to the line from a to b
+    const dx = b.x - a.x, dy = b.y - a.y, long = dx * dx + dy * dy, t = long ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / long)) : 0;
+    return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+  };
+  const edge = path => path.length === 1 ? far(path[0], path[0]) : Math.min(...path.slice(1).map((b, i) => far(path[i], b)));
+  const around = path => path.reduce((odd, b, i) => { const a = path.at(i - 1); return (a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x ? !odd : odd; }, false);
+  let best = null, least = Infinity, size = Infinity;
+  for (const t of targets) {
+    const xs = t.paths.flat().map(q => q.x), ys = t.paths.flat().map(q => q.y), wide = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    const within = t.as === "area" && t.paths.filter(around).length % 2 === 1, d = within ? 0 : Math.min(...t.paths.map(edge)) - (t.radius || 0);
+    if (d > reach) continue;
+    const score = within ? Math.min(reach, wide / 4) : t.as === "area" ? reach + d : t.as === "point" ? d - 8 : d;
+    if (score < least || score === least && wide < size) [best, least, size] = [t, score, wide];
+  }
+  return best;
+}
+const onPaper = (c, out = []) => {  // the paths of a geometry, in pixels
+  if (typeof c[0] === "number") out.push([map.latLngToContainerPoint([c[1], c[0]])]);
+  else if (typeof c[0]?.[0] === "number") out.push(c.map(x => map.latLngToContainerPoint([x[1], x[0]])));
+  else c.forEach(x => onPaper(x, out));
+  return out;
+};
+const sortOf = g => g.type.endsWith("Polygon") ? "area" : g.type.endsWith("LineString") ? "line" : "point";
+let drawn = [], labels = [];  // what can be tapped: each thing as it is drawn, and its name
+function tapped(e) {
+  if (!data) return;
+  const p = e.containerPoint, reach = reachOf(e.originalEvent);
+  const name = labels.map(({id, x, y, w, h}) => ({id, as: "area", paths: [[{x, y}, {x: x + w, y}, {x: x + w, y: y + h}, {x, y: y + h}]]}));
+  const hit = nearest(p, [...drawn.map(({id, mark}) => {
+    const t = things.get(id);
+    return mark ? {id, as: "point", radius: mark, paths: [[map.latLngToContainerPoint(middle(t))]]} : {id, as: sortOf(t.geometry), paths: onPaper(t.geometry.coordinates)};
+  }), ...name], reach);
+  if (hit) return show(hit.id);
+  const shape = nearest(p, data.layers.filter(l => files[l.id] && !hidden.has("file:" + l.id))
+    .flatMap(l => files[l.id].features.filter(f => f.geometry?.coordinates?.length && ownShape(f)).map(f => ({l, f, as: sortOf(f.geometry), paths: onPaper(f.geometry.coordinates)}))), reach);
+  if (shape) pop(e.latlng, aboutShape(shape.f.properties || {}, shape.l));
+}
+map.on("click", tapped);
 
 /* A mark that can be tapped, or reached with Tab and opened with Enter. */
 function mark(where, cls, html, size, title, onPick, above = 0) {
@@ -87,27 +135,29 @@ function draw() {
   if (!data) return;
   under.clearLayers(); shapes.clearLayers(); marks.clearLayers();
   const line = at("map").classList.contains("photo") ? "#ffffff" : css("--shape"), no = css("--no"), warn = css("--warn"), accent = css("--accent");
+  drawn = []; labels = [];
   const seen = t => !hidden.has("kind:" + t.properties.kind);
   data.layers.forEach((l, i) => { if (files[l.id] && !hidden.has("file:" + l.id)) drawFile(files[l.id], css(tint(i))); });
 
   // things too close together to tell apart are drawn as the place that they are in, with the worst that is so of them
   const shut = new Map();
-  for (const [id, t] of things) if (!shut.has(id) && inside.has(id) && onScreen(t) < ROOMY) for (const k of descendants(id)) shut.set(k, id);
+  for (const [id, t] of things) if (!shut.has(id) && inside.has(id) && onScreen(t) < ROOMY) for (const k of descendants(id)) if (beside(things.get(k), t)) shut.set(k, id);
   const as = id => { let i = id; while (shut.has(i)) i = shut.get(i); return i; };
   const holds = new Map();
   for (const [k] of shut) holds.set(as(k), [...(holds.get(as(k)) || []), k]);
   const color = s => s === "alarm" || s === "set_off" ? no : s === "reached" || s === "hold" ? warn : line;
 
+  const c = shown().find(c => c.id === picked);
   if (!hidden.has("links")) {
-    const done = new Set();
+    // on a phone they would cover the map, so only those of what is picked are there
+    const done = new Set(), of = phone.matches && new Set([...(place ? [place, ...descendants(place)] : []), ...(c ? c.at : [])].map(as));
     for (const [a, b] of data.links) {
       const [x, y] = [as(a), as(b)], key = x + y;
-      if (x === y || done.has(key) || !things.has(x) || !things.has(y) || !seen(things.get(x)) || !seen(things.get(y))) continue;
+      if (x === y || done.has(key) || !things.has(x) || !things.has(y) || !seen(things.get(x)) || !seen(things.get(y)) || of && !of.has(x) && !of.has(y)) continue;
       done.add(key);
       L.polyline([middle(things.get(x)), middle(things.get(y))], {color: line, weight: 1, opacity: .5, dashArray: "2 5", interactive: false}).addTo(under);
     }
   }
-  const c = shown().find(c => c.id === picked);
   if (c && c.at.length) {
     const from = as(c.at[0]);
     for (const to of new Set(c.reaches.map(as))) if (to !== from) L.polyline([middle(things.get(from)), middle(things.get(to))], {color: warn, weight: 2.5, opacity: .85, dashArray: "7 6", interactive: false}).addTo(under);
@@ -121,16 +171,19 @@ function draw() {
     const small = isArea(t) && onScreen(t) < 26, ringed = id === place;
     if (isLine(t) || (isArea(t) && !small)) {
       const style = {color: ringed ? accent : color(state), weight: isLine(t) ? 5 : 2, fillOpacity: state === "alarm" ? .22 : .08, opacity: .95};
-      L.geoJSON(t, {style}).on("click", open).addTo(shapes);
+      L.geoJSON(t, {style}).addTo(shapes);
+      drawn.push({id});
       if (state) mark(middle(t), "mark " + state, STATES[state][0], 22, title, open, 100);
       names.push([RANK[state], t, isArea(t) && onScreen(t) >= ROOMY ? "top" : "middle"]);
     } else if (isArea(t) || within.length) {
       const sick = within.filter(k => things.get(k).properties.state).length;
       mark(middle(t), `square ${state}${ringed ? " picked" : ""}`, sick || (state ? STATES[state][0] : ""), 24, sick ? `${title}; ${sick} of the ${within.length} things in it` : title, open, 200 - RANK[state] * 20);
+      drawn.push({id, mark: 12});
       names.push([RANK[state], t, "point"]);
     } else {
       if (state) mark(middle(t), "mark " + state, STATES[state][0], 24, title, open, 200 - RANK[state] * 20);
-      else L.circleMarker(middle(t), {radius: 4.5, color: ringed ? accent : line, weight: ringed ? 3 : 1.5, fillColor: css("--surface"), fillOpacity: 1}).on("click", open).addTo(shapes);
+      else L.circleMarker(middle(t), {radius: 4.5, color: ringed ? accent : line, weight: ringed ? 3 : 1.5, fillColor: css("--surface"), fillOpacity: 1}).addTo(shapes);
+      drawn.push({id, mark: state ? 12 : 4.5});
       names.push([RANK[state], t, "point"]);
     }
   }
@@ -205,21 +258,25 @@ function drawNames(names, taken) {
     const tries = how === "top" ? [[0, 0]] : how === "middle" ? [[0, -14], [0, 14]] : [[0, 20], [-w / 2 - 14, 0], [0, -20], [w / 2 + 14, 0]];
     const spot = tries.map(([x, y]) => ({x: p.x + x - w / 2, y: p.y + y - h / 2, w, h})).find(b => !hit(b) && !points.some(q => q !== p && q.x > b.x - 6 && q.x < b.x + w + 6 && q.y > b.y - 5 && q.y < b.y + h + 5));
     if (!spot) continue;
-    taken.push(spot); n++;
+    taken.push(spot); labels.push({id: t.id, ...spot}); n++;
     L.marker(map.containerPointToLatLng([spot.x + w / 2, spot.y + h / 2]), {icon: L.divIcon({className: `name${rank < RANK[""] ? " loud" : ""}`, html: `<span>${esc(text)}</span>`, iconSize: [w, h]}), interactive: false, keyboard: false}).addTo(marks);
   }
 }
 
 /* What a map file holds that isn't a thing: roads, pipelines, lease lines. Dossier says where in the file each came from. */
 const tint = i => `--file-${i % 4 + 1}`;  // each file a color of its own; red and amber are only for what is wrong
+const ownShape = f => !things.has(f.properties?.entity);  // Dossier knows some as things, and Lattice's shape is drawn for those
 function drawFile(file, color) {
-  L.geoJSON(file, {style: f => ({color, weight: f.geometry.type.endsWith("Polygon") ? 1.5 : 2.5, opacity: .75, fillOpacity: .03, dashArray: f.geometry.type.endsWith("Polygon") ? "6 5" : null}),
-    pointToLayer: (f, p) => L.circleMarker(p, {radius: 3, color, weight: 1}),
-    onEachFeature: (f, l) => l.on("click", e => {
-      L.DomEvent.stop(e);
-      const p = f.properties || {}, rows = Object.entries(p).filter(([k, v]) => v !== null && v !== "" && typeof v !== "object" && !["fact_id", "entity", "name", "cite"].includes(k));
-      pop(e.latlng, `<b>${esc(p.name || "Not a thing in Lattice")}</b>${rows.map(([k, v]) => `<div>${esc(words(k))}: ${esc(v)}</div>`).join("")}${p.cite ? `<div class="late">${esc(p.cite)}</div>` : ""}`);
-    })}).addTo(under);
+  L.geoJSON(file, {filter: ownShape, style: f => ({color, weight: f.geometry.type.endsWith("Polygon") ? 1.5 : 2.5, opacity: .75, fillOpacity: .03, dashArray: f.geometry.type.endsWith("Polygon") ? "6 5" : null}),
+    pointToLayer: (f, p) => L.circleMarker(p, {radius: 3, color, weight: 1})}).addTo(under);
+}
+
+/* A shape goes by its own name, which a file keeps under a word of its own, such as LEASE: Dossier's cite ends in it. */
+function aboutShape(p, layer) {
+  const facts = Object.entries(p).filter(([k, v]) => v !== null && v !== "" && typeof v !== "object" && !["fact_id", "entity", "cite"].includes(k));
+  const own = facts.find(([k]) => k === "name") || facts.find(([, v]) => String(p.cite || "").endsWith(" " + v)) || facts.find(([k]) => k.toLowerCase() === "name");
+  const say = k => words(k.replace(/_+$/, "").toLowerCase()), what = own && own[0].toLowerCase() !== "name" ? say(own[0]) : "";
+  return `<b>${esc(own ? own[1] : "A shape with no name")}</b>${what ? `<div>${esc(what)}</div>` : ""}${facts.filter(f => f !== own).map(([k, v]) => `<div>${esc(say(k))}: ${esc(v)}</div>`).join("")}<div class="dim">From the map file ${esc(layer.name)}</div>`;
 }
 
 /* -- what moves: what a sensor sees now, such as aircraft (areed145/conn#254). None of it is a thing in Lattice, and Conn knows no kind
@@ -457,9 +514,9 @@ const isDark = () => { const t = document.documentElement.dataset.theme; return 
 const failed = new Set();  // the backgrounds that gave no picture since the page opened
 function grounds() {
   const some = data.backgrounds, wanted = localStorage.getItem("conn-map-ground"), works = some.filter(g => !failed.has(g.name));
-  const name = wanted === "" ? "" : (works.find(g => g.name === wanted) || works[0] || some.find(g => g.name === wanted) || some[0] || {name: ""}).name;
-  at("grounds").hidden = !some.length;
-  at("grounds").innerHTML = some.length ? [...some.map(g => g.name), ""].map(x => `<button data-ground="${esc(x)}" aria-pressed="${x === name}">${esc(x || "Plain")}</button>`).join("") : "";
+  const name = (works.find(g => g.name === wanted) || works[0] || some.find(g => g.name === wanted) || some[0] || {name: ""}).name;
+  at("grounds").hidden = some.length < 2;
+  at("grounds").innerHTML = some.length ? some.map(g => g.name).map(x => `<button data-ground="${esc(x)}" aria-pressed="${x === name}">${esc(x)}</button>`).join("") : "";
   const g = some.find(g => g.name === name), was = at("map").classList.contains("photo"), photo = !!(g && g.photo);
   at("map").classList.toggle("photo", photo);
   if (was !== photo) draw();  // lines are lighter over a photo

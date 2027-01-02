@@ -155,7 +155,7 @@ def test_the_modes_an_alarm_can_apply_in(c: TestClient, owners: Owners) -> None:
 def test_the_alarms_with_who_hears(c: TestClient, owners: Owners) -> None:
     got = c.get("/api/alarms").json()
     assert [(a["id"], a["rule"] and a["rule"]["rule"]["to"]) for a in got["alarms"]] == [("door-open", "owner"), ("other", None)]
-    assert c.get("/api/alarms/door-open").json() == {"alarm": KEPT, "rule": RULE, "errors": {}}
+    assert c.get("/api/alarms/door-open").json() == {"viewer": "adam", "alarm": KEPT, "rule": RULE, "errors": {}}
     assert c.get("/api/alarms/gone").status_code == 404
     owners.answers["GET", "dispatch/api/recipients/door-open"] = httpx.Response(404, json={"detail": "no rule"})
     assert c.get("/api/alarms/door-open").json() == {"alarm": KEPT, "rule": None, "errors": {}}

@@ -17,7 +17,7 @@ from urllib.parse import quote
 from .hierarchy import last_values
 from .neighbors import NeighborError, Neighbors
 from .panels import EXERCISE, Commands, holds, latest_alerts, name_alerts, open_cases, quiet_sites, said_by
-from .second import Changes
+from .second import on_the_map
 from .visits import out_now
 
 Row = dict[str, Any]
@@ -138,7 +138,7 @@ async def site_map(n: Neighbors) -> Row:
         ask("dispatch", _cases(n), []), ask("relay", _alerts(n), []), ask("helm", holds(n), []),
         ask("helm", Commands().rows(n, ""), []), ask("dispatch", out_now(n), None),
         ask("relay", last_values(n), {}), quiet_sites(n), ask("dossier", _layers(n), []),
-        ask("sigint", Changes().rows(n, ""), []),
+        ask("sigint", on_the_map(n), []),
     )  # fmt: skip
     cases, rows, held, waiting, visits, values, quiet, layers, changes = told_by
     if n.only:
@@ -191,7 +191,7 @@ async def site_map(n: Neighbors) -> Row:
         f["properties"]["state"] = state.get(f["id"])
     project = n.only.name if n.only else None
     shown = {project} if project else set(spaces)
-    grounds = [b.model_dump(exclude={"projects"}) for b in n.cfg.map.backgrounds if shown and shown <= set(b.projects)]
+    grounds = [b.model_dump(exclude={"projects"}) for b in n.cfg.map.backgrounds if b.may_show(shown)]
     return {
         "type": "FeatureCollection", "project": project, "features": places.features, "links": places.links,
         "cases": out, "alerts": loose,

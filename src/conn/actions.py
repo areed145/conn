@@ -234,9 +234,10 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
     if action in METHODS:
         query = {k: fields[k] for k in ("version", "dry_run", "draft") if fields.get(k) is not None}
         query["by"] = viewer
-        if action == "restore_alarm":  # for one that somebody else turned off, on a list that takes two people
-            query |= {"why": str(fields["why"])} if fields.get("why") else {}
-            query |= {"override": True} if fields.get("override") is True else {}
+        if action in ("restore_alarm", "save_alarm", "remove_alarm") and fields.get("why"):  # one that takes two people
+            query["why"] = str(fields["why"])
+        if action == "restore_alarm" and fields.get("override") is True:  # that somebody else turned off
+            query["override"] = True
         kept = KEPT.get(action)
         if kept and not isinstance(fields.get(kept), dict):
             raise ValueError(f"{action} needs fields.{kept}")

@@ -111,7 +111,7 @@ const modesOf = a => Array.isArray(a.modes) ? a.modes.filter(m => m && typeof m 
 /* An alarm as a draft to change, or null when it says more than this form can show (a band, or a trend's own window). */
 function draftOf(got, rule) {
   const a = got.alarm, l = a.limit, f = a.forecast;
-  const d = {name: bare(got.name), site: got.site, unit: got.unit || "", tag: got.tag, id: got.id, version: got.version, stage: got.stage || "on", was: a, role: a.role, ruleVersion: rule ? rule.version : null,
+  const d = {name: bare(got.name), site: got.site, unit: got.unit || "", tag: got.tag, id: got.id, version: got.version, stage: got.stage || "on", two: !!got.second_person, was: a, role: a.role, ruleVersion: rule ? rule.version : null,
     summary: a.summary || "", consequence: a.consequence || "", response: a.response || "", severity: levelOf(a) || (got.stage === "draft" ? null : "major"), within: a.respond_within || "", modes: modesOf(a),
     to: rule ? rule.rule.to : null, trigger: rule ? rule.rule.trigger : null, quiet: rule ? rule.rule.quiet : false};
   if (a.silent_after) Object.assign(d, {kind: "silent", lasting: a.silent_after});
@@ -278,11 +278,13 @@ async function alarmView(id) {
     ${g.status === "active" && !g.unsure && !g.suppressed && modesOf(a).length && g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}
     ${g.status === "active" || unfinished ? "" : `<div class="card"><p class="err">${g.status === "paused" ? "Paused" : partly(g) ? "Only partly watching" : "Not watching"}${g.note ? ": " + esc(g.note) : ""}</p></div>`}
     <div class="card">${facts.map(([k, x]) => `<p class="said"><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>${unfinished ? "" : nowCard(g)}${errors(v.errors)}
+    ${g.second_person ? `<div class="card"><p><b>It takes two people to remove this or make it looser</b></p><label class="label" for="why-gone">Why, to remove it</label><textarea id="why-gone" data-typed="why gone" rows="2" maxlength="500"></textarea></div><div id="changes"></div>` : ""}
     ${change || v.errors.sigint ? "" : `<p class="note">${unfinished ? "This form can't finish it" : "It says more than this form can show"}, so change it through Sigint's API.</p>`}
     ${v.errors.dispatch ? "" : `<div class="actions">${trial ? `<button class="primary wide" id="live">Turn it on</button><button class="wide" id="longer">Run the trial another week</button>` : ""}
       ${change ? `<button class="${trial ? "" : "primary "}wide" id="change">${unfinished ? "Finish it" : "Change it"}</button>` : ""}<button class="wide" id="remove">Remove it</button></div>`}<div id="shelf"></div><div id="notes-of"></div>
     <p class="note"><a href="#/alarms">All alarms</a></p>`;
   if (g.stage !== "draft" && !trial && !v.errors.sigint) sayGoing(g.asset, null);
+  if (g.second_person && g.waiting) drawChanges(document.getElementById("changes"), [{title: "This change waits", ...g.waiting}], v.viewer);
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   on("change", () => { draft = change; keep(); location.hash = "#/make/what"; });
   const decide = (alarm, said) => async e => {
@@ -303,7 +305,11 @@ async function alarmView(id) {
   on("remove", async e => {
     if (!sure) { sure = true; e.target.textContent = unfinished ? "Remove the draft" : trial ? "Remove it, and what it listed" : "Remove it: nobody is told any more"; return; }
     e.target.disabled = true;
-    try { await takeAway(id, g, v.rule); toast("Removed"); location.hash = "#/alarms"; } catch (err) { toast(err.message); route(); }
+    try {
+      const why = g.second_person ? document.getElementById("why-gone").value.trim() : "", got = await takeAway(id, g, v.rule, send, why);
+      if (got && got.asked) { toast("It waits: somebody else has to agree"); return route(); }
+      toast("Removed"); location.hash = "#/alarms";
+    } catch (err) { toast(err.message); route(); }
   });
 }
 
@@ -338,10 +344,11 @@ function timesCard(times) {
 
 /* Dispatch is asked whether this person may, while nothing has changed. Then the alarm goes before who hears about it, so it is
    never on without them. */
-async function takeAway(id, alarm, rule, call = send) {
+async function takeAway(id, alarm, rule, call = send, why = "") {
   if (rule) try { await call("save_recipient", id, {rule: rule.rule, version: rule.version, dry_run: true}); }
     catch (e) { if (e.status !== 422) throw e; }  // a rule that reaches nobody any more can still go
-  await call("remove_alarm", id, {version: alarm.version});
+  const got = await call("remove_alarm", id, {version: alarm.version, ...(why ? {why} : {})});
+  if (got && got.asked) return got;  // it waits for a second person and is still on, so who hears stays too
   if (rule) await call("remove_recipient", id, {version: rule.version});
 }
 
@@ -662,6 +669,7 @@ async function tryIt(d, newest) {
       ${timesCard(v.times)}
       <p class="note">Nothing was sent. ${r.count ? days < 7 ? `There were readings for only the last ${days === 1 ? "day" : days + " days"}.` : "" : "No reading came in the past week."}${(d.modes || []).length ? ` This counts every mode; it will only go off in ${esc(d.modes.join(" or "))}.` : ""}</p>`
       : `<p class="err">It couldn't be tried: ${esc(why)}</p>`}
+    ${d.two ? field("Why, if it misses more than now", `<textarea data-keep="why" rows="2" maxlength="500">${esc(d.why || "")}</textarea>`) + `<p class="note">Such a change waits until somebody else agrees. A stricter one is made at once.</p>` : ""}
     ${leftOut(d)}<p class="err" id="unsure" hidden></p>${mind.map(x => `<p class="err">${esc(x)}</p>`).join("")}
     <div class="actions"><button class="primary wide" id="on">${d.was && d.stage === "on" ? "Save the change" : "Turn it on"}</button>
       ${d.was && d.stage === "on" ? "" : `<button class="wide" id="trial">Run a quiet trial for a week<span class="label">it runs for real, and nobody is told</span></button>`}${later(d)}<button class="wide" id="back">Change it</button></div>`;
@@ -680,7 +688,7 @@ async function save(d, stage, newest) {
   const other = () => draft && draft !== d;  // one that was started meanwhile
   try {
     const {id, saved, lost} = await turnOn(d, stage);
-    toast(stage === "draft" ? lost ? `Draft saved, but not who hears: ${lost}` : "Draft saved" : saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet"
+    toast(stage === "draft" ? lost ? `Draft saved, but not who hears: ${lost}` : "Draft saved" : saved.asked ? "It waits: somebody else has to agree" : saved.status && saved.status !== "active" ? "Saved, but it isn't watching yet"
       : stage === "trial" ? "On trial: nobody is told" : d.was && d.stage === "on" ? "Saved" : "It's on");
     to = "#/alarm/" + encodeURIComponent(id);
   } catch (e) {

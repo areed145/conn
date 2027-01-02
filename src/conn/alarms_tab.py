@@ -385,10 +385,12 @@ def change_of(of: Row, now: Row) -> Row:
 def second_asks(of: Row, what: str, me: str) -> list[tuple[str, str, bool]]:
     """What else to ask about an alarm that takes two people: Sigint needs why it is weakened, and why somebody else's change
     is taken back."""
-    if not of.get("second_person") or what not in ("change", "off", "on", "restore"):
+    if not of.get("second_person") or what not in ("change", "off", "on", "restore", "remove"):
         return []
     if what in ("on", "restore"):
         return [("why", "why you turn it on for them", True)] if _anothers(of, me) else []
+    if what == "remove":  # for good, so there is no end to it
+        return [("why", "why it can go", True)]
     off = what == "off"
     return [("why", "why it can be off" if off else "needed to make it looser", off),
             ("for", f"such as 4h; empty is {W.lasts(of.get('longest'))}, the longest", False)]  # fmt: skip
@@ -404,6 +406,8 @@ def second_said(of: Row, what: str, me: str, got: Mapping[str, str]) -> Row:
     out: Row = {"why": why} if (why := str(got.get("why") or "").strip()) else {}
     if what in ("on", "restore"):
         return out | ({"override": True} if of.get("second_person") and _anothers(of, me) else {})
+    if what == "change" and _anothers(of, me):  # a stricter one takes theirs back
+        out["override"] = True
     if took := str(got.get("for") or "").strip():
         m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(min|h|d)\w*", took, re.IGNORECASE)
         if not m:
@@ -439,7 +443,7 @@ def takes(row: Row, v: Row, allowed: set[str]) -> dict[str, str]:
     return {k: a for k, a in found.items() if a in allowed}
 
 
-async def take_away(server: Server, of: Row) -> str:
+async def take_away(server: Server, of: Row, why: Row | None = None) -> str:
     """Dispatch is asked whether this person may, while nothing has changed. Then the alarm goes before who hears about it, so it
     is never on without them. Gives what became of it."""
     rule = of.get("rule")
@@ -449,7 +453,9 @@ async def take_away(server: Server, of: Row) -> str:
         except Unreachable as e:
             if e.status != 422:  # a rule that reaches nobody any more can still go
                 raise
-    await server.act("remove_alarm", of["id"], {"version": of["version"]})
+    got = await server.act("remove_alarm", of["id"], {"version": of["version"]} | (why or {}))
+    if (got or {}).get("asked"):  # it is still on, so who hears stays too
+        return "it waits: somebody else has to agree"
     if rule:
         try:
             await server.act("remove_recipient", of["id"], {"version": rule["version"]})
