@@ -79,6 +79,79 @@ def test_a_part_says_by_name_what_is_worked_on(phone: TestClient, fake: Fake, mo
     assert v["holds"] == []
 
 
+def test_what_was_checked_before_a_restart_goes_to_helm(phone: TestClient, fake: Fake) -> None:
+    assert act(phone, "approve_command", "cmd_1", checked=["clear", "cause"]).status_code == 200
+    assert fake.calls[-1][3] == {"by": "adam", "note": "", "checked": ["clear", "cause"]}
+    act(phone, "request_command", "ent_PUMP", action="pump.start", reason="reset", checked=["clear"], key="k1")
+    assert (fake.calls[-1][3]["checked"], fake.calls[-1][3]["key"]) == (["clear"], "k1")
+    act(phone, "reject_command", "cmd_1", note="no", checked=["clear"])
+    assert "checked" not in fake.calls[-1][3]
+    assert act(phone, "approve_command", "cmd_1", checked="clear").status_code == 422
+
+
+def test_the_phone_says_who_is_still_needed_to_lift_a_hold() -> None:
+    script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
+    const esc = String, two = {id: "h", target: "t", by: "kate", for_work: true, two_to_override: true};
+    const first = {...two, override_asked: {by: "bob", reason: "kate left"}};
+    console.log(JSON.stringify([needsTwo({...two, two_to_override: undefined}, "adam"), needsTwo(two, "kate"),
+      needsTwo(two, "adam"), needsTwo(first, "adam"), needsTwo(first, "bob"),
+      needsTwo(first, "kate")].map(x => x.replace(/<[^>]*>/g, ""))));"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(out.stdout) == [
+        "", "", "It takes two people to lift this for kate.",
+        "bob says nobody is there: kate left. If you say so too, it comes off.",
+        "You say nobody is there: kate left. It stays on until somebody else who may says so too.",
+        "bob says nobody is there: kate left. Tell them if you are."]  # fmt: skip
+
+
+def test_the_phone_sends_a_restart_only_with_every_check() -> None:
+    script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
+    const esc = String, upperFirst = s => s[0].toUpperCase() + s.slice(1), said = [], toast = x => said.push(x);
+    const r = {because: "Helm isn't what stopped it", people: 2,
+      checks: [{id: "clear", says: "All clear"}, {id: "cause", says: "Known"}]};
+    let boxes = [{checked: true, dataset: {check: "clear"}}, {checked: false, dataset: {check: "cause"}}];
+    const document = {querySelectorAll: () => boxes};
+    const some = ticked(r, "ask"); boxes[1].checked = true;
+    console.log(JSON.stringify([some, ticked(r, "ask"), said, restartWords(r).includes("a yes from two people who may"),
+      alone({own_approval: true, approvals_needed: 1, restart: r})]));"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(out.stdout) == [None, ["clear", "cause"], ["First be sure: Known"], True, False]
+
+
+def test_what_can_be_asked_from_a_case_is_asked_with_the_case(phone: TestClient, monkeypatch: Any, fake: Fake) -> None:
+    asked, answers = [], fake.__class__.__call__
+
+    def seen(self: Fake, req: httpx.Request) -> httpx.Response:
+        asked.extend([dict(req.url.params)] if req.url.path == "/actions" else [])
+        return answers(self, req)
+
+    monkeypatch.setattr(fake.__class__, "__call__", seen)
+    phone.get("/api/thing/ent_PUMP", params={"case": "case_1"})
+    phone.get("/api/thing/ent_PUMP")
+    assert [a.get("case_id") for a in asked] == ["case_1", None]
+
+
+def test_a_restart_that_was_not_sent_keeps_what_was_typed() -> None:
+    page = (Path(conn.__file__).parent / "static" / "mobile.html").read_text()
+    typing = next(line for line in page.splitlines() if line.startswith("const typing = "))
+    script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
+    let acting = false, turn = 0, drawn = 0, fields = [];
+    const buttons = [{disabled: false}, {disabled: true}], toast = () => {}, route = () => { drawn++; };
+    const document = {activeElement: null, querySelectorAll: q => q === ".actions button" ? buttons : fields};
+    const api = async () => { throw new Error("helm did not answer"); };
+    const box = checked => ({type: "checkbox", value: "on", defaultValue: "", checked, defaultChecked: false, dataset: {}});
+    """ + typing + """
+    (async () => {
+      await ask("t", {action: "x.start", restart: {}}, "why", {}, "", ["clear"]);
+      const kept = [drawn, buttons.map(b => b.disabled)];
+      await ask("t", {action: "x.start"}, "");
+      const plain = typing(); fields = [box(false)]; const none = typing(); fields = [box(true)];
+      console.log(JSON.stringify([kept, drawn, plain, none, typing()]));
+    })();"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(out.stdout) == [[0, [False, True]], 1, False, False, True]
+
+
 def test_a_hold_for_work_is_lifted_by_its_person_or_said_to_be_overridden(phone: TestClient, fake: Fake) -> None:
     assert act(phone, "lift_hold", "hold_1", reason="clear", override=True).status_code == 200
     assert fake.calls[-1][3] == {"by": "adam", "reason": "clear", "override": True}

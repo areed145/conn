@@ -21,8 +21,25 @@ from textual.widgets import Button, Footer, Input, OptionList, Select, Static
 from textual.widgets.option_list import Option
 
 from . import holding
-from .console import ACCENT, BAD, CANVAS, DIM, INK, LINE, WARN, Refused, Row, Server, Unreachable, clock, command_view, on_hold
-from .forms import Ask, Paper
+from .console import (
+    ACCENT,
+    BAD,
+    CANVAS,
+    DIM,
+    INK,
+    LINE,
+    WARN,
+    Refused,
+    Row,
+    Server,
+    Unreachable,
+    asked_to_lift,
+    clock,
+    command_view,
+    on_hold,
+    starts_again,
+)  # fmt: skip
+from .forms import Ask, Paper, boxes, unchecked
 
 SAYS = {
     "set_temperature": "Set the temperature", "turn_on": "Turn on", "turn_off": "Turn off", "lock": "Lock", "unlock": "Unlock",
@@ -47,7 +64,7 @@ def param_name(name: str) -> str:
 
 def alone(a: Row) -> bool:
     """Whether the person's own yes is enough, as Helm says it of them and this thing. It checks again when they give it."""
-    return bool(a.get("own_approval")) and a.get("approvals_needed") == 1
+    return not a.get("restart") and bool(a.get("own_approval")) and a.get("approvals_needed") == 1
 
 
 def takes(a: Row) -> str:
@@ -159,7 +176,8 @@ class EntityCommands(ModalScreen["str | None"]):
         self.called = str(v.get("name") or self.called)
         out: list[RenderableType] = [self._title()]
         out += [
-            Text(f"{holding.scope(h)} {on_hold(h)}", WARN) for h in v.get("holds") or []
+            Text("\n".join([f"{holding.scope(h)} {on_hold(h)}", *([x] if (x := asked_to_lift(h)) else [])]), WARN)
+            for h in v.get("holds") or []
         ]
         if any(h.get("for_work") for h in v.get("holds") or []):
             done = holding.until(v["holds"], str(v.get("viewer") or ""))
@@ -247,8 +265,10 @@ class EntityCommands(ModalScreen["str | None"]):
             self.sending, self.told = True, Text("sending: wait for Helm's answer", WARN)
             self.draw(self.row or {})
             try:
-                await self.server.act(action, target, fields(got))
+                answer = await self.server.act(action, target, fields(got))
                 self.told = None  # what is on hold says it
+                if holding.still_on(action, answer):
+                    self.told = Text("It stays on until somebody else who may says so too", WARN)
             except Unreachable as e:
                 if sent(e):
                     self.told = Text(f"No clear answer: {e}. It may have been done all the same: see what is on hold here.", BAD)
@@ -294,6 +314,7 @@ class Asking(Paper["str | None"]):
         super().__init__()
         self.server, self.target, self.called, self.offer = server, target, name, offer
         self.params: list[Row] = list(offer.get("params") or [])
+        self.checks: list[Row] = (offer.get("restart") or {}).get("checks") or []  # before it starts again
         self.ready: Row | None = None if self.params else {}  # the values Helm has looked at
         self.over = False  # something was sent that may have arrived
         self.settled = 0.0  # when the button takes a press again
@@ -311,7 +332,9 @@ class Asking(Paper["str | None"]):
                     now = "" if p.get("now") is None else str(p["now"])
                     yield self.row(param_name(p["name"]), self.box(at, now, hint(p)))
                     yield Static(Text(hint(p)), classes="note")
-            yield self.row("Why", self.box("reason", "", "you can leave this empty", max_length=200))
+            yield from boxes(self.checks)
+            why = "why it stopped, and what was done about it" if self.checks else "you can leave this empty"
+            yield self.row("Why", self.box("reason", "", why, max_length=200))
             yield Static(id="why")
             with Horizontal(classes="buttons"):
                 yield Button("Don't", id="no")
@@ -328,7 +351,7 @@ class Asking(Paper["str | None"]):
     @staticmethod
     def _says(a: Row) -> Text:
         looks = f" Helm then checks that it worked: {w}." if (w := wants(a.get("expected"))) else ""
-        return Text(takes(a) + looks, DIM)
+        return Text(starts_again(a["restart"]) if a.get("restart") else takes(a), DIM).append(looks)
 
     @on(Input.Changed)
     @on(Select.Changed)
@@ -367,7 +390,13 @@ class Asking(Paper["str | None"]):
         if self.ready is None or values != self.ready:
             self.look(values)
         elif monotonic() >= self.settled:
-            self.send(values, self.query_one("#reason", Input).value.strip())
+            reason = self.query_one("#reason", Input).value.strip()
+            if left := unchecked(self, self.checks):
+                self.why("\n".join(f"First be sure: {x}" for x in left))
+            elif self.checks and not reason:
+                self.why("Say why it stopped and what was done: whoever agrees has to know")
+            else:
+                self.send(values, reason)
 
     @work(group="send")
     async def look(self, values: Row) -> None:
@@ -381,6 +410,8 @@ class Asking(Paper["str | None"]):
             return
         if not seen.get("allowed"):
             return self.let_go("Helm wouldn't: " + ("; ".join(map(str, seen.get("reasons") or [])) or "it doesn't say why"))
+        if bool(seen.get("restart")) != bool(self.checks):  # it stopped or was worked on since this form was drawn
+            return self.let_go("What it takes to start it has changed. Close this and open it again.")
         now = self.offer | {k: seen[k] for k in ("approvals_needed", "expected") if k in seen}
         self.ready, self.settled = values, monotonic() + SETTLE
         self.query_one("#says", Static).update(self._says(now))
@@ -394,6 +425,7 @@ class Asking(Paper["str | None"]):
     async def send(self, values: Row, reason: str) -> None:
         self.hold("sending")
         fields = {"action": self.offer["action"], "params": values, "reason": reason}
+        fields |= {"checked": [c["id"] for c in self.checks]} if self.checks else {}
         try:
             c = await self.server.act("request_command", self.target, fields)
             got = str(c["id"])

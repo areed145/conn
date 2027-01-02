@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Starting equipment again after it tripped or was shut down (areed145/relay#866), where a site's policy in Helm asks for it: whoever asks says why it stopped, and they
+  and whoever approves each tick what they checked, such as that everybody is clear. On the phone, where the web page sends you too, and in the terminal. Somebody
+  else's hold for work says when it takes two people to lift, who was first and why. It takes a Helm with the same change, and without such a policy nothing shows.
 - On a thing's page a long list that nothing is wrong on, such as open work orders, comes after the readings (#365).
 - A piece that doesn't answer in time is asked again after five seconds, and its last cards stand in for up to ten minutes with their time (#364).
   A page that wasn't in front catches up as soon as a person comes back to it.

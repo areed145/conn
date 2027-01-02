@@ -96,6 +96,9 @@
   select { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
            padding: 10px 12px; font: 15px "DM Sans", sans-serif; margin: 6px 0; }
   .param { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; }
+  .ticks { display: grid; gap: 4px; margin: 10px 0; }
+  .tick { display: flex; gap: 12px; align-items: center; min-height: 44px; }
+  .tick input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
   #paper { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   #paper > div { position: relative; width: max(100%, 2000px); } #paper.whole > div { width: 100%; } #paper img { display: block; width: 100%; }
   #paper i { position: absolute; outline: 3px solid #d6336c; outline-offset: 4px; border-radius: 2px; }
@@ -320,7 +323,7 @@ async function act(action, target, fields = {}) {
   buttons.forEach(b => b.disabled = true);
   let got = null;
   acting = true; turn++;  // nor does a redraw that is already on its way
-  try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(got && got.asked && action !== "agree_change" ? IT_WAITS : fields.queue ? "In the queue" : DONE[action] || "Done"); }
+  try { got = await api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})}); toast(got && got.override_asked && !got.lifted_at ? "It stays on until somebody else who may says so too" : got && got.asked && action !== "agree_change" ? IT_WAITS : fields.queue ? "In the queue" : DONE[action] || "Done"); }
   catch (e) {
     toast(e.message);
     if (e.status === 401 || typed && !(e.status < 500) || location.hash === "#/handover" || action === "start_visit" || action === "handoff_task" || fields.result || fields.decision || fields.decided || fields.rule) {
@@ -777,7 +780,7 @@ fetch("/healthz").then(r => r.json()).then(h => document.getElementById("site").
 pickProjects(() => { main.innerHTML = `<p class="note">Loading…</p>`; route(); }, () => typing());
 firstPage(route);
 /* Whether a redraw would lose something. What has data-typed is put back, so it counts only while a person is at it. */
-const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && x.value !== x.defaultValue);
+const typing = () => acting || [...document.querySelectorAll("textarea, input")].some(x => x === document.activeElement || !x.dataset.typed && (x.type === "checkbox" ? x.checked !== x.defaultChecked : x.value !== x.defaultValue));
 const refresh = () => { if (!typing() && !(asking && location.hash === "#/reach") && !practicing && !(location.hash === "#/practice" && document.activeElement?.tagName === "SELECT") && !document.querySelector("#save-way, #no-push") && !document.querySelector("#save-step, #save-change, #save-big") && !(document.getElementById("said") || {}).value && !document.querySelector("#fill:not([hidden]), #into:not([hidden]) select, #saying:not([hidden]), #back-on-it:disabled, #shelving:not([hidden]), #putting-off:not([hidden]), #deferring:not([hidden]), #closing:not([hidden]), #noting:not([hidden]) #note-text:not(:placeholder-shown), [id^=again-]:not([hidden]), #going-out") && !location.hash.startsWith("#/reach/") && !location.hash.startsWith("#/make") && !location.hash.startsWith("#/measures") && location.hash !== "#/widgets" && !location.hash.startsWith("#/method")) route(); };
 let missed = false;  // a page that isn't in front stands still, and catches up when a person comes back to it
 setInterval(() => { missed = document.hidden; if (!missed) refresh(); }, 30000);

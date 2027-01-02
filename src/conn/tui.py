@@ -961,7 +961,8 @@ class ConnConsole(Picking[None]):
             if name in ("agree_change", "turn_down_change"):
                 self._send(action, target, dict(got) | {"owner": row.get("owner") or "sigint"})
             elif name != "complete_task":
-                self._send(action, target, made or dict(got))
+                done = {"checked": [c["id"] for c in again["checks"]]} if again else {}
+                self._send(action, target, (made or dict(got)) | done)
             else:
                 result = {"result": _typed(row, got)} if _form(row) else {}
                 self._send(action, target, result | ({"decision": made} if made else {}) | stays)
@@ -982,8 +983,11 @@ class ConnConsole(Picking[None]):
             options = [f"{line}\n   {says[o]}" if o in says else line
                        for line, o in zip(options, row["decision"]["options"], strict=True)]  # fmt: skip
             options += [compared["result"]["says"]] if compared else []
-        about = "\n".join([title_of(row), *C.leaves_on(left), *C.not_back(missing), *options])
-        self.push_screen(Ask(action.question, about, action.says, fields + form), answered)
+        again = row.get("restart") if name == "approve_command" else None  # then whoever approves says what they checked
+        about = "\n".join([title_of(row), *([C.starts_again(again)] if again else []), *C.leaves_on(left), *C.not_back(missing),
+                           *options])  # fmt: skip
+        checks = again["checks"] if again else None
+        self.push_screen(Ask(action.question, about, action.says, fields + form, checks=checks), answered)
 
     async def _open_steps(self, case_id: str) -> tuple[list[Row], list[str]]:
         """A case's open steps, and who could take one: whoever is on call or next, and the queues somebody holds. A step that
@@ -1238,6 +1242,7 @@ class ConnConsole(Picking[None]):
             self.notify(text, title=f"no answer: {action.says}", severity="warning", timeout=20, markup=False)
         else:
             waits = action.name not in ("agree_change", "turn_down_change") and isinstance(got, dict) and got.get("asked") is True
+            waits = waits or holding.still_on(action.name, got)
             self.notify("answered" if action.name == "ask" else f"{'it waits, somebody else has to agree' if waits else 'sent'}"
                         f": {action.says}", timeout=5)
         self.poll(now=True)

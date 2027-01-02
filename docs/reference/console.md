@@ -337,6 +337,12 @@ The same screen has the holds on a thing, and three more keys:
 | `p` | Pause it: no command to it runs until someone lifts that |
 | `l` | Lift a hold, your own first: with more than one, Approvals has each. Your own work needs no reason. For someone else's, ask them, then say how you know that nobody is at it |
 
+Where a site asks [two people](https://areed145.github.io/helm/explanation/commands/#holds-for-work-on-equipment) before somebody else's hold for work
+comes off, the first `l` leaves it on and says so. The hold then shows who was first and why, and another person's `l` lifts it.
+
+Starting equipment again after it tripped or was shut down takes more, where the site's policy says so. The form then has a box for each thing
+to be sure of, such as that everybody is clear, and asks why it stopped. Whoever approves it with `a` gets the same boxes. Nothing is sent before all are ticked.
+
 It is not a lock: a switch on the wall still works, so isolate the equipment first. Helm decides who may lift a hold, and its answer shows as
 it is. When there is no clear answer, look at what the screen says is on hold before you try again.
 
