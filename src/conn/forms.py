@@ -114,8 +114,9 @@ class Check(Horizontal):
     DEFAULT_CSS = """
     Check { height: auto; margin: 0; }
     Check > Tick { width: 5; height: 1; border: none; padding: 0; }
-    Check > Static { width: 1fr; height: auto; }
-    """
+    Check > Tick:focus { color: ACCENT; text-style: bold reverse; }
+    Check > .says { width: 1fr; height: auto; }
+    """.replace("ACCENT", ACCENT)
 
     def __init__(self, number: int, says: str) -> None:
         super().__init__()
@@ -123,7 +124,7 @@ class Check(Horizontal):
 
     def compose(self) -> ComposeResult:
         yield Tick(id=f"check-{self.number}", compact=True)
-        yield Static(Text(self.says))
+        yield Static(Text(self.says), classes="says")
 
     @on(Click)
     def _words(self, ev: Click) -> None:

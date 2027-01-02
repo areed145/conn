@@ -299,7 +299,8 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
             raise ValueError("fields.params is a map of names to values")
         return await n.post(neighbor, path, {"target": target, "action": str(fields["action"]), "params": params,
                                              "requested_by": viewer, "reason": str(fields.get("reason") or "")}
-                            | checked(fields) | await of_case(n, fields.get("case_id")))
+                            | ({"key": str(fields["key"])} if fields.get("key") else {}) | checked(fields)
+                            | await of_case(n, fields.get("case_id")))
     if action == "hold":
         scope = HOLDS.get(str(fields.get("on") or "command"))
         if scope is None or not target:

@@ -82,8 +82,8 @@ def test_a_part_says_by_name_what_is_worked_on(phone: TestClient, fake: Fake, mo
 def test_what_was_checked_before_a_restart_goes_to_helm(phone: TestClient, fake: Fake) -> None:
     assert act(phone, "approve_command", "cmd_1", checked=["clear", "cause"]).status_code == 200
     assert fake.calls[-1][3] == {"by": "adam", "note": "", "checked": ["clear", "cause"]}
-    act(phone, "request_command", "ent_PUMP", action="pump.start", reason="reset", checked=["clear"])
-    assert fake.calls[-1][3]["checked"] == ["clear"]
+    act(phone, "request_command", "ent_PUMP", action="pump.start", reason="reset", checked=["clear"], key="k1")
+    assert (fake.calls[-1][3]["checked"], fake.calls[-1][3]["key"]) == (["clear"], "k1")
     act(phone, "reject_command", "cmd_1", note="no", checked=["clear"])
     assert "checked" not in fake.calls[-1][3]
     assert act(phone, "approve_command", "cmd_1", checked="clear").status_code == 422

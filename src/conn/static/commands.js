@@ -281,10 +281,10 @@ async function ask(target, a, reason, params = {}, forCase = "", checked = []) {
   try {
     const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
     let c;
-    try { c = await send("request_command", target, {action: a.action, reason, params, ...(a.restart ? {checked} : {}), ...(forCase ? {case_id: forCase} : {})}); }
+    try { c = await send("request_command", target, {action: a.action, reason, params, ...(a.restart ? {checked, key: a.key ??= `phone ${Date.now()} ${Math.random()}`} : {}), ...(forCase ? {case_id: forCase} : {})}); }
     catch (e) {
       toast(e.message);
-      return a.restart ? buttons.forEach(b => b.disabled = false) : route();  // why it stopped is long to type again
+      return a.restart ? buttons.forEach(b => b.disabled = false) : route();  // why it stopped is long to type again, and its key asks for no second one
     }
     try { if (alone(a) && c.state === "pending" && alone(c)) await send("approve_command", c.id, {}); }
     catch (e) { toast(e.message); }  // it waits, and its page says so

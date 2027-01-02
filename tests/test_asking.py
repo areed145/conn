@@ -484,7 +484,7 @@ async def test_starting_it_again_takes_every_check_and_why(console, pieces):
         yes = s.query_one("#yes", Button)
         assert "[ ]" in str(s.query_one("#check-0", Checkbox).render())
         words = s.query(Check).last().query(Static).last()
-        assert words.size.height > 1 and words.region.right <= 44  # all of a long one can be read on a phone
+        assert words.size.height > 1 and words.region.right <= 44 and words.size.width > 25  # all can be read on a phone
         await p.click(words)
         assert s.query_one("#check-1", Checkbox).value
         s.query_one("#check-1", Checkbox).value = False
