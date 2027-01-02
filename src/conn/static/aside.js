@@ -96,7 +96,7 @@ function wireAside(c, me) {
     document.getElementById(one).scrollIntoView({block: "nearest"}); };
   const a = c.aside;
   const back = document.getElementById("resume");
-  if (back) endsIt(back, a || {}, me, also => a && a.kind === "shelved" && !a.case_id ? act("return_alarm", a.id, also) : act("resume_case", c.id, also));  // shelved on its own page
+  if (back) endsIt(back, a || c.deferral || {}, me, also => a && a.kind === "shelved" && !a.case_id ? act("return_alarm", a.id, also) : act("resume_case", c.id, also));  // shelved on its own page
   on("shelve", open("shelving", "deferring")); on("defer", open("deferring", "shelving"));
   on("anyway", open("closing"));
   on("send-anyway", () => { const why = document.getElementById("why-anyway").value.trim(); return why ? act("close_anyway", c.id, {reason: why}) : toast("Say why"); });

@@ -194,9 +194,9 @@ async def test_who_hears_stays_while_a_removal_waits() -> None:
 
     class Gone(Server):
         async def act(self, action: str, target: str, fields: dict[str, Any]) -> Any:
-            return {"asked": True} if action == "remove_recipient" and fields["why"] == "Gone" else {}
+            return {"asked": True} if action == "remove_recipient" and fields["why"] else {}
 
-    assert "stays until somebody else agrees" in await alarms_tab.take_away(Gone(), of, {"why": "Gone"})  # type: ignore[arg-type]
+    assert "stays until somebody else agrees" in await alarms_tab.take_away(Gone(), of)  # type: ignore[arg-type]
 
 
 SHELVES = {"id": "change_2", "what": "shelve", "target": "gas", "title": "Shelve gas", "alarms": [{"id": "gas", "name": "gas"}],
@@ -255,6 +255,33 @@ def test_what_waits_at_each_piece_is_one_list(all_of_them: TestClient, three: Th
     panel = all_of_them.get("/api/panels/changes").json()
     assert [r["owner"] for r in panel["rows"]] == ["sigint", "dispatch"] and "helm" in panel["error"]
     assert list(all_of_them.get("/api/second-person").json()["errors"]) == ["helm"]
+
+
+def test_a_slow_piece_hides_nothing_of_the_others_on_the_map(three: Three, monkeypatch: Any) -> None:
+    import asyncio
+
+    from conn import second
+    from conn.neighbors import Partly
+
+    cfg = Config.model_validate({"site": "lake", "neighbors": {x: {"url": f"http://{x}"} for x in ("sigint", "helm")}})
+    n, get = Neighbors(cfg, transport=httpx.MockTransport(three)), Neighbors.get
+    n.lists["helm"].some = True
+
+    async def slow(self: Neighbors, name: str, path: str, **params: Any) -> Any:
+        await asyncio.sleep(5 if name == "helm" else 0)
+        return await get(self, name, path, **params)
+
+    monkeypatch.setattr(Neighbors, "get", slow)
+    monkeypatch.setattr(second, "SOON", 0.05)
+    with pytest.raises(Partly, match="helm did not answer in time") as e:
+        asyncio.run(second.on_the_map(n))
+    assert [r["owner"] for r in e.value.rows] == ["sigint"]
+
+
+def test_a_title_has_all_that_a_setup_loosens() -> None:
+    does = ["a", "b", "c", "d"]
+    assert title(SETUP | {"owner": "helm", "title": "Change pad's setup: a; b; c and 1 more", "does": does}) == (
+        "Change pad's setup: a; b; c; d")  # fmt: skip
 
 
 def test_one_that_never_listed_anything_misses_nothing(all_of_them: TestClient, three: Three) -> None:

@@ -143,7 +143,7 @@ const ROW_ACTIONS = {
   ahead: [["open_ahead", "Open"]],
 };
 let panels = [], focus = 0, sel = -1;
-const worth = p => p.name !== "changes" || p.rows.length > 0;  // few sites have alarms that take two people
+const worth = p => p.name !== "changes" || p.rows.length > 0 || p.error;  // few sites have alarms that take two people
 let live = false, watched = new Set(), tick = 0, flushing = null;
 const pending = new Set();
 /* Where people sign in, the sign-in is in a cookie this script can't read, and a 401 goes through /login and back here. */

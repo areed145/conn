@@ -30,7 +30,8 @@ def called(alarms: list[Row]) -> dict[str, str]:
 def title(w: Row, names: dict[str, str] | None = None) -> str:
     """What a change that waits would do, in words. Dispatch and Helm have their own, and Sigint's is worded here."""
     if w.get("owner") not in (None, "sigint"):
-        return str(w.get("title") or w.get("target"))
+        said, does = str(w.get("title") or w.get("target")), w.get("does") or []
+        return f"{said.partition(':')[0]}: {'; '.join(does)}" if len(does) > 3 else said  # Helm's own stops at three
     change, what = (w.get("change") or {}), w.get("what")
     alarms = [(names or {}).get(a.get("id", "")) or str(a.get("name") or a.get("id")) for a in w.get("alarms") or []]
     named = ", ".join(alarms[:3]) + (f" and {len(alarms) - 3} more" if len(alarms) > 3 else "") or str(w.get("target"))
@@ -44,14 +45,17 @@ def title(w: Row, names: dict[str, str] | None = None) -> str:
     return f"Loosen {named}" + (f": {sets}" if sets else "")
 
 
-async def _asks(n: Neighbors, owner: str) -> tuple[list[Row], str | None]:
+async def _asks(n: Neighbors, owner: str, within: float | None = None) -> tuple[list[Row], str | None]:
     """What waits at one piece, each with its ``owner``, and why it can't be told. One that is older than this, or was never seen
     to have any, misses nothing."""
     if not n.has(owner):
         return [], None
     lists = n.lists[owner]
     try:
-        rows = [dict(w) | {"owner": owner} for w in await n.get(owner, CHANGES[owner])]
+        async with asyncio.timeout(within):
+            rows = [dict(w) | {"owner": owner} for w in await n.get(owner, CHANGES[owner])]
+    except TimeoutError:
+        return [], f"{owner} did not answer in time" if lists.some else None
     except NeighborError as e:
         lists.old = e.status == 404
         return [], str(e) if not lists.old and lists.some else None
@@ -59,8 +63,8 @@ async def _asks(n: Neighbors, owner: str) -> tuple[list[Row], str | None]:
     return rows, None
 
 
-async def _waiting(n: Neighbors) -> tuple[list[Row], dict[str, str]]:
-    got = await asyncio.gather(*(_asks(n, x) for x in CHANGES))
+async def _waiting(n: Neighbors, within: float | None = None) -> tuple[list[Row], dict[str, str]]:
+    got = await asyncio.gather(*(_asks(n, x, within) for x in CHANGES))
     return [w for rows, _ in got for w in rows], {x: e for x, (_, e) in zip(CHANGES, got, strict=True) if e}
 
 
@@ -109,13 +113,7 @@ async def _nothing() -> tuple[list[Row], None]:
 
 async def on_the_map(n: Neighbors) -> list[Row]:
     """What waits, for a screen that doesn't wait for its owners: it has plenty without this."""
-    try:
-        async with asyncio.timeout(SOON):
-            found, errors = await _waiting(n)
-    except TimeoutError as e:
-        if any(x.some for x in n.lists.values()):
-            raise NeighborError("what waits for a second person took too long") from e
-        return []
+    found, errors = await _waiting(n, SOON)
     rows = [w | {"title": title(w)} for w in found]
     if errors:
         raise Partly("; ".join(errors.values()), rows)

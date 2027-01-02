@@ -341,7 +341,9 @@ async def check(d: Row, call: Call, look: Look, stage: str = "on") -> str:
         try:
             if rule:
                 try:
-                    await call("save_recipient", alarm_id, {"rule": rule, "version": w, "dry_run": True})
+                    said = await call("save_recipient", alarm_id, {"rule": rule, "version": w, "dry_run": True}) or {}
+                    if half and any("two people" in str(x) for x in said.get("warnings") or []):  # not worth a second person yet
+                        rule, lost = None, "that takes two people, so say it when you turn it on"
                 except Unreachable as e:
                     if not half or e.status not in (403, 422):
                         raise
@@ -382,7 +384,7 @@ async def send(d: Row, call: Call, look: Look) -> Row | None:
         if not refused(e):
             raise no_answer("Sigint") from e
         one["open"] = False
-        await _said_no(d, e, v, call, look)
+        await _said_no(d, e, v, call, look, ". Who hears about it still waits for somebody else" if hears.get("asked") else "")
         return None
     if saved.get("asked"):  # it waits for a second person, so the alarm that is on still goes to who heard about it
         one["open"], new = False, bool(one["rule"]) and not _same_rule(one["rule"], d.get("wasRule"))
@@ -396,13 +398,13 @@ async def send(d: Row, call: Call, look: Look) -> Row | None:
     return dict(saved)
 
 
-async def _said_no(d: Row, e: Unreachable, version: Any, call: Call, look: Look) -> None:
+async def _said_no(d: Row, e: Unreachable, version: Any, call: Call, look: Look, also: str = "") -> None:
     """An owner refused it, for a draft that was at ``version``. Puts who hears back and tells the refusal, unless it came because
     an earlier try arrived after all: then it can be checked again."""
     left = await _put_back(d, call, look)
     if e.status == 409 and d.get("version") != version:
         return
-    if left:
+    if left := left + also:
         both = Refused(f"{e}{left}")
         both.status = e.status
         raise both

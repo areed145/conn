@@ -126,9 +126,6 @@ async def site_map(n: Neighbors) -> Row:
         except Partly as e:
             errors["second person"] = str(e)
             return e.rows
-        except NeighborError as e:
-            errors["second person"] = str(e)
-            return []
 
     async def ask(piece: str, load: Any, without: Any) -> Any:
         """What a piece says, or ``without`` when it isn't here or doesn't answer."""

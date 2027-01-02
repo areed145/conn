@@ -15,7 +15,7 @@ function changeCard(w, i, me) {
   const mine = sameName(w.by, me), has = (w.agreed || []).some(p => sameName(p, me));
   return `<div class="card"><p><b>${esc(w.title || w.target)}</b></p>
     <p class="meta"><span>asked by ${esc(w.by)}</span>${w.until ? `<span>until ${when(w.until)}</span>` : ""}<span>needs ${w.needs === 1 ? "one more person" : `${w.needs} people`}</span></p>
-    ${w.why ? `<p class="said">${esc(w.why)}</p>` : ""}${(w.does || []).length > 3 ? `<ul class="facts">${w.does.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<p class="note">Until then nothing changes. Without a yes it lapses ${when(w.lapses)}.</p>
+    ${w.why ? `<p class="said">${esc(w.why)}</p>` : ""}<p class="note">Until then nothing changes. Without a yes it lapses ${when(w.lapses)}.</p>
     <div class="actions">${mine || has ? "" : `<button class="primary" data-agree="${i}">Agree</button>`}<button data-down="${i}">${mine ? "Take it back" : "Turn it down"}</button></div>
     ${mine ? "" : `<div id="down-${i}" hidden><textarea id="why-down-${i}" data-typed="why not ${esc(w.id)}" rows="2" maxlength="500" aria-label="Why not" placeholder="Why not? ${esc(w.by)} is told"></textarea>
       <div class="actions"><button class="primary wide" data-send-down="${i}">Turn it down</button></div></div>`}</div>`;

@@ -330,6 +330,18 @@ async def test_who_hears_stays_while_the_change_waits_for_a_second_person(way: W
 
 
 @both
+async def test_a_draft_asks_no_second_person(way: Way) -> None:
+    kept, d = begun(False)
+
+    async def call(action: str, alarm_id: str, f: Row) -> Any:
+        got = await kept.call(action, alarm_id, f)
+        return {"warnings": ["it takes two people, so it waits"]} if action == "save_recipient" else got
+
+    got = await way.save(d, call, kept.look, "draft")
+    assert "takes two people" in got["lost"] and kept.hears() is None and got["saved"]["version"] == 1
+
+
+@both
 @pytest.mark.parametrize("sigint_too", [False, True])
 async def test_who_hears_can_wait_for_a_second_person(way: Way, sigint_too: bool) -> None:
     kept, d = begun(True)

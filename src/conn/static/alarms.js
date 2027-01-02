@@ -350,7 +350,7 @@ async function takeAway(id, alarm, rule, call = send, why = "") {
   const got = await call("remove_alarm", id, {version: alarm.version, ...(why ? {why} : {})});
   if (got && got.asked) return got;  // it waits for a second person and is still on, so who hears stays too
   if (rule) {
-    const gone = await call("remove_recipient", id, {version: rule.version, ...(why ? {why} : {})});
+    const gone = await call("remove_recipient", id, {version: rule.version, why: why || "Its alarm was removed"});  // it may be on Dispatch's list alone
     if (gone && gone.asked) return {asked: true, removed: true};
   }
 }

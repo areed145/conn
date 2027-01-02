@@ -391,7 +391,9 @@ def second_asks(of: Row, what: str, me: str) -> list[tuple[str, str, bool]]:
     if not of.get("second_person") or what not in ("change", "off", "on", "restore", "remove"):
         return []
     if what in ("on", "restore"):
-        return [("why", "why you turn it on for them", True)] if _anothers(of, me) else []
+        if _anothers(of, me):
+            return [("why", "why you turn it on for them", True)]
+        return [("why", "needed if the original misses more, or tells others", False)] if what == "restore" else []
     if what == "remove":  # for good, so there is no end to it
         return [("why", "why it can go", True)]
     off = what == "off"
@@ -446,6 +448,9 @@ def takes(row: Row, v: Row, allowed: set[str]) -> dict[str, str]:
     return {k: a for k, a in found.items() if a in allowed}
 
 
+REMOVED = "Its alarm was removed"  # for who hears about it, which may be on Dispatch's list alone
+
+
 async def take_away(server: Server, of: Row, why: Row | None = None) -> str:
     """Dispatch is asked whether this person may, while nothing has changed. Then the alarm goes before who hears about it, so it
     is never on without them. Gives what became of it."""
@@ -461,7 +466,8 @@ async def take_away(server: Server, of: Row, why: Row | None = None) -> str:
         return "it waits: somebody else has to agree"
     if rule:
         try:
-            gone = await server.act("remove_recipient", of["id"], {"version": rule["version"]} | (why or {}))
+            said = (why or {}).get("why") or REMOVED
+            gone = await server.act("remove_recipient", of["id"], {"version": rule["version"], "why": said})
             if (gone or {}).get("asked"):
                 return "the alarm is removed. Who heard about it stays until somebody else agrees"
         except Unreachable as e:
