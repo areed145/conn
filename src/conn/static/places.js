@@ -13,7 +13,7 @@ function holds(c) {  // what is inside a closed place: how many values, and what
 function placeRow(r) {
   const inside = r.open !== null, many = r.values.length > 1;
   const left = v => v.quality === "stale" ? `no news for ${since(v.age_s)}` : `${since(v.age_s)} ago`;
-  const notes = [inside && holds(r.counts), r.quality === "none" && "no value yet",
+  const notes = [holds(r.counts), r.quality === "none" && "no value yet",
     ...(many ? [] : r.values.map(v => esc(left(v)) + (v.why ? ` · <span class="q-uncertain">${esc(v.why)}</span>` : "")))].filter(Boolean);
   const one = v => `<b class="q-${esc(v.quality)}">${esc(v.value)}</b>`;
   const name = !inside && r.id && hasHelm ? `<a href="#/thing/${encodeURIComponent(r.id)}">${esc(r.name)}</a>` : esc(r.name);  // what can be asked of it

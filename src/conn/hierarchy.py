@@ -75,6 +75,17 @@ class _Tree:
         self.values = values or {}
         self.known = values is not None
         self.senders: set[str] = set()  # the kinds that send values, in any hierarchy: rows() fills it in
+        self.readings: dict[str, dict[str, str]] = {}  # a thing's own, each with its quality, where they aren't in this tree
+
+    def read_from(self, physical: _Tree) -> None:
+        """What flows to what has the wells and not their readings, so those come from where they are part of the well, all the
+        way down. What is in this tree itself, such as a jacket under a field, has its own."""
+        for i in self.kind:
+            inside = [x["id"] for x in physical.under.get(i, []) if x["id"] not in self.kind]
+            for thing in inside:  # grows as it goes
+                inside += [x["id"] for x in physical.under.get(thing, []) if x["id"] not in self.kind and x["id"] not in inside]
+            if got := {x: q for x in inside if (q := physical.quality(x))}:
+                self.readings[i] = got
 
     def holds(self, i: str) -> bool:
         return bool(self.under.get(i) or self.more.get(i))
@@ -84,17 +95,18 @@ class _Tree:
         if got := {str(v["quality"]) for v in self.values.get(i, [])}:
             return next((q for q in WORST if q in got), "uncertain")
         sends = self.kind[i] in self.senders or not self.senders
-        return NONE if self.known and sends and not self.holds(i) else None
+        return NONE if self.known and sends and not self.holds(i) and i not in self.readings else None
 
     def counts(self, i: str) -> dict[str, int]:
-        """How many things there are under this one, by the quality of their last value."""
+        """How many things there are under this one, by the quality of their last value, and its own readings from elsewhere."""
         seen, todo = {i}, [i]
         for x in todo:
             for child in self.under.get(x, []):
                 if child["id"] not in seen:
                     seen.add(child["id"])
                     todo.append(child["id"])
-        return dict(Counter(q for x in seen - {i} if (q := self.quality(x))))
+        readings = {x: q for thing in seen for x, q in self.readings.get(thing, {}).items()}
+        return dict(Counter([*(q for x in seen - {i} if (q := self.quality(x))), *readings.values()]))
 
 
 async def inside(n: Neighbors, i: str) -> int | None:
@@ -149,14 +161,18 @@ def says(counts: dict[str, int]) -> str:
 def _rows(tree: _Tree, tops: list[Row], opened: set[str] | None) -> list[Row]:
     out: list[Row] = []
 
+    sites = {str(x.get("name") or "").rpartition("/")[0] for x in tops}  # "field" when every top is such as "field/Sales"
+    site = next(iter(sites)) if len(sites) == 1 else ""
+
     def add(x: Row, above: tuple[str, ...], top: str) -> None:
         i, name = x["id"], str(x.get("name") or x["id"])
+        name = name.removeprefix(f"{site}/") if site else name
         head, _, rest = name.partition("/")
         if above and head and rest and head.lower() in top.split():  # "lake/Garage", when it is under Lake or Lake House
             name = rest
         holds, values = tree.holds(i) and i not in above, tree.values.get(i, [])
         shut = not holds or (bool(above) if opened is None else i not in opened)
-        counts = tree.counts(i) if holds else {}
+        counts = tree.counts(i) if holds or i in tree.readings else {}
         own = ", ".join(f"{v['component']} {v['value']}" if len(values) > 1 else str(v["value"]) for v in values)
         quality = tree.quality(i)
         # when it came: the newest of those that made it this good or bad
@@ -208,6 +224,10 @@ async def rows(n: Neighbors, opened: set[str] | None = None, hierarchy: str | No
     for ts in found:
         shown, tree, tops = next((x for x in ts if x[0]["name"] == hierarchy), ts[0])
         tree.senders = senders
+        physical = next((t for h, t, _ in ts if h.get("contains") is not False), None)
+        if shown.get("contains") is False and physical:
+            physical.senders = senders
+            tree.read_from(physical)
         out += _rows(tree, tops, opened)
         if choices is not None and len(found) == 1 and len(ts) > 1:
             choices += [{"name": h["name"], "label": h.get("label") or h["name"], "description": h.get("description") or None,
