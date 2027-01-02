@@ -25,6 +25,7 @@ _STATIC = {
     "options.js": _JS,
     "limits.js": _JS,
     "cameras.js": _JS,
+    "cards.js": _JS,
     "documents.js": _JS,
     "commands.js": _JS,
     "processes.js": _JS,

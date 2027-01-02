@@ -18,6 +18,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   says, and in the terminal with `h`. One shows at a time, first the one Lattice calls physical (areed145/lattice#160). They used to be one under the other, with the same field at the top of
   each. What is open is kept for each project and hierarchy. `GET /api/hierarchy` takes `hierarchy` and answers with `hierarchies`.
   How many things a hold stops too goes by the physical one where a project has several, and the nearest camera leaves out one that says `contains: false`, such as flow.
+- A thing's page shows everything the pieces have on it, as cards (areed145/relay#32): its open cases first, then where it is, what is in it, its connections and past
+  cases, and its details with the source of each. Each card comes from the piece that owns it, and a new one needs no change here. `GET /api/cards` is new. It
+  needs a Lattice and a Dispatch that have cards; without them the page is as before. The page no longer marks Places as the one that is open.
 - Practice says what to expect (#332): by when it starts, by when the first page comes, and that a quiet phone is normal until then. Each upset in the list shows how long its
   first page can take. It needs simulators with areed145/relay#825; with older ones the page is as before.
 - `deploy/conn.lake.yaml` lists the three cameras that look outside (areed145/relay#746), for the stills on a case. They stay off until `CAMERAS_URL` and `CAMERAS_TOKEN` are set for Conn.

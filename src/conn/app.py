@@ -32,6 +32,7 @@ from . import (
     alarms,
     aside,
     cameras,
+    cards,
     document_limits,
     documents,
     methods,
@@ -360,6 +361,11 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         viewer = who.name or ("" if cfg.sign_in else cfg.viewer)  # where people sign in, nobody is looking until they do
         looks = any(x.page for x in cfg.cameras)
         return await one(views.thing(c.neighbors.as_person(who.token), target, viewer)) | {"viewer": viewer, "cameras": looks}
+
+    @app.get("/api/cards")
+    async def things_cards(who: Looking, entity: str) -> dict[str, Any]:
+        """What every piece has to show about one thing, as cards in one shape, what needs a person first."""
+        return await cards.about(c.neighbors.as_person(who.token), entity)
 
     @app.get("/api/thing/{target}/cameras")
     async def thing_cameras(who: Looking, target: str) -> dict[str, Any]:

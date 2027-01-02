@@ -61,7 +61,7 @@ async function drawNotes(entity, name, open = false) {
   if (here !== turn || !spot || !spot.isConnected) return;  // moved on
   if (v.error) return void (spot.innerHTML = open ? `<p class="err">Can't get the notes: ${esc(v.error)}</p>` : "");
   if (!v.notes) return;
-  spot.innerHTML = `<h2>Notes</h2>${v.notes.map(noteCard).join("")}${noteForm("on " + (name || "it"), open)}<p class="note">A note holds nothing and silences nothing. It reminds you if you say when.</p>`;
+  spot.innerHTML = ownedCard("Notes", "dispatch", `${v.notes.map(noteCard).join("")}${noteForm("on " + (name || "it"), open)}<p class="note">A note holds nothing and silences nothing. It reminds you if you say when.</p>`);
   wireNoteForm(null, {entity, ...(name ? {entity_name: name} : {})});
   wireNotes(spot, v.notes);
   putTyped();
