@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A chart on a thing's or a case's page that can't be drawn gives way to one line that says why, and comes back once it can (#337). Build the image in `deploy/grafana` again:
+  until then it stays an empty chart with a red mark.
 - A switch between hierarchies in Places (#330), where Lattice has several for a project, such as equipment, routes and access: on the phone by their labels, with what each
   says, and in the terminal with `h`. One shows at a time, first the one Lattice calls physical (areed145/lattice#160). They used to be one under the other, with the same field at the top of
   each. What is open is kept for each project and hierarchy. `GET /api/hierarchy` takes `hierarchy` and answers with `hierarchies`.
@@ -264,6 +266,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   zoom, and so was an alarm there (#334). The terminal's map does the same.
 - On a phone, a tap near a thing on the map or on its name opens that thing, not the lease under it. A shape of a map file goes by its own name and says which file it is from,
   instead of "Not a thing in Lattice", and the dashed lines show only for what is chosen (#335).
+- A case about a thing in another project than its site's, such as a made-up field's on a home's own node, has its charts (#337). `GET /api/trends/things` without a
+  `namespace` looks where Lattice has the thing, and says which one that was.
 - **Readings** leaves out the chart of a unit with nothing in the period that is shown (#324). Build the image in `deploy/grafana` again.
 - A sensor in alarm because it stopped has a chart of its last readings on its thing's page, or a line that says when it was last heard (#322). Readings that
   changed in the last day are drawn before flat lines, and Charts opens on one, where Sigint says which did (areed145/sigint#212). Build the image in
