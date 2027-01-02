@@ -238,6 +238,7 @@ async function act(action, target) {
   const it = row.what ? `${row.what}, on hold by ${row.by}` : row.name ? `${row.name}: ${row.action}${row.with ? ` (${row.with})` : ""}` : target;
   if (action === "complete_task" && (row.decision || row.still_on)) { location.href = "/m/#/case/" + encodeURIComponent(row.case_id); return; }  // it asks what was decided, or says what is still on
   if (action === "decline_case") { const why = prompt("Why is it a false alarm?"); if (why === null) return; fields.reason = why; }
+  if (action === "approve_command" && row.restart) { location.href = "/m/#/command/" + encodeURIComponent(target); return; }  // it asks what was checked
   if (action === "approve_command" || action === "reject_command") {
     const no = action === "reject_command";
     const note = prompt(no ? `Reject ${it}. Why shouldn't it run?` : `Approve ${it}. Note (optional)`); if (note === null) return;  // Cancel: the command keeps waiting

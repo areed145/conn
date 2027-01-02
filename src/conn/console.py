@@ -177,6 +177,19 @@ def on_hold(h: Row, what: str = "") -> str:
     return f"on hold{what} by {h.get('by')}{works}" + (f": {h['reason']}" if h.get("reason") else "")
 
 
+def asked_to_lift(h: Row) -> str:
+    """Who wants to lift somebody else's hold for work, where that takes two people. Empty when nobody does."""
+    first = h.get("override_asked") or {}
+    return f"{first.get('by')} says nobody is there ({first.get('reason')}), and wants it lifted" if first else ""
+
+
+def starts_again(restart: Row) -> str:
+    """What it takes to start equipment again, as Helm says."""
+    n = restart.get("people")
+    who = "somebody else who may" if n == 1 else f"{'two' if n == 2 else n} people who may"
+    return f"This starts it again: {restart.get('because')}. It takes a yes from {who}, and nobody may be working on it."
+
+
 def holder(step: Row) -> str:
     """Who has a step, or whose queue it waits in."""
     return str(step.get("assignee") or (f"queue {step['queue']}" if step.get("queue") else "nobody"))
@@ -893,6 +906,10 @@ def command_view(v: Row) -> RenderableType:
         site = f"everything at {h['site']}" if h.get("site") else "everything to this thing"
         on = "" if h.get("command_id") else " with " + (f"{it} and its parts" if h.get("for_work") else site)
         out.append(Text(on_hold(h, on), style=WARN))
+        if first := asked_to_lift(h):
+            out.append(Text(first, style=WARN))
+    if waits and c.get("restart"):
+        out.append(Text(starts_again(c["restart"]), style=WARN))
     if waits:
         out += [Text(str(s), style=WARN) for s in checks.get("stops") or []]
         if why := (c.get("refuses") or {}).get("approve"):

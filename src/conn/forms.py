@@ -13,7 +13,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.events import DescendantFocus, Resize
 from textual.screen import ModalScreen
 from textual.widget import Widget
-from textual.widgets import Button, Input, Label, Select, Static
+from textual.widgets import Button, Checkbox, Input, Label, Select, Static
 
 from .console import ACCENT, BAD, CANVAS, DIM, INK, LINE, PANEL
 
@@ -100,9 +100,18 @@ class Paper(ModalScreen[T]):
         self.why(says)
 
 
+def boxes(checks: list[dict[str, Any]]) -> list[Checkbox]:
+    """A box for each thing that a person says they checked."""
+    return [Checkbox(Text(str(c["says"])), id=f"check-{i}", classes="check", compact=True) for i, c in enumerate(checks)]
+
+
+def unchecked(screen: ModalScreen[Any], checks: list[dict[str, Any]]) -> list[str]:
+    return [str(c["says"]) for i, c in enumerate(checks) if not screen.query_one(f"#check-{i}", Checkbox).value]
+
+
 class Ask(ModalScreen["dict[str, str] | None"]):
     """A question before anything is sent: what will happen to what, and what the owner needs to know. Gives the typed
-    fields, or None when the person thinks better of it."""
+    fields, or None when the person thinks better of it. With ``checks`` it gives them only once each is ticked."""
 
     DEFAULT_CSS = f"""
     Ask {{ align: center middle; background: {CANVAS} 60%; }}
@@ -118,8 +127,9 @@ class Ask(ModalScreen["dict[str, str] | None"]):
     BINDINGS = [Binding("escape", "cancel", "cancel")]
 
     def __init__(self, question: str, about: str, send: str, fields: list[tuple[str, str, bool]],
-                 now: dict[str, str] | None = None) -> None:
+                 now: dict[str, str] | None = None, checks: list[dict[str, Any]] | None = None) -> None:
         super().__init__()
+        self.checks = checks or []
         self.question, self.about, self.send = question, about, send
         self.fields = fields  # name, hint, whether it is needed
         self.now = now or {}  # what a field says already
@@ -128,6 +138,7 @@ class Ask(ModalScreen["dict[str, str] | None"]):
         with VerticalScroll(can_focus=False):
             yield Static(Text(self.question, style=f"bold {INK}"))
             yield Static(Text(self.about), id="what")
+            yield from boxes(self.checks)
             for i, (name, hint, _) in enumerate(self.fields):
                 if len(self.fields) > 1 or name not in hint:
                     yield Label(Text(name.replace("_", " "), style=DIM))
@@ -138,7 +149,7 @@ class Ask(ModalScreen["dict[str, str] | None"]):
                 yield Button("Cancel", id="cancel")
 
     def on_mount(self) -> None:
-        self.query(Input if self.fields else Button).first().focus()
+        self.query(Checkbox if self.checks else Input if self.fields else Button).first().focus()
 
     @on(Input.Submitted)
     @on(Button.Pressed, "#send")
@@ -147,8 +158,10 @@ class Ask(ModalScreen["dict[str, str] | None"]):
             return
         got = {name: self.query_one(f"#field-{i}", Input).value.strip() for i, (name, _, _) in enumerate(self.fields)}
         missing = [name for name, _, needed in self.fields if needed and not got[name]]
-        if missing:
-            self.query_one("#missing", Static).update(Text(f"fill in: {', '.join(missing)}"))
+        left = unchecked(self, self.checks)
+        if missing or left:
+            says = [f"fill in: {', '.join(missing)}"] if missing else []
+            self.query_one("#missing", Static).update(Text("\n".join([*(f"first be sure: {x}" for x in left), *says])))
             return
         self.dismiss({k: v for k, v in got.items() if v})
 

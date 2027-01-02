@@ -11,7 +11,7 @@ import httpx
 import pytest
 from rich.console import Console
 from textual.pilot import Pilot
-from textual.widgets import Button, Input, OptionList, Static
+from textual.widgets import Button, Checkbox, Input, OptionList, Static
 
 from conn.app import Conn, create_app
 from conn.asking import SETTLE, Asking, EntityCommands, Followed, hint, offered, takes, value_of, verb_of, wants
@@ -43,6 +43,7 @@ class Pieces:
         self.offers = [LIGHT, OFF, HEAT]
         self.command: dict[str, Any] = {}
         self.holds: list[dict[str, Any]] = []
+        self.waiting: list[dict[str, Any]] = []
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         host, path = req.url.host, req.url.path
@@ -83,6 +84,8 @@ class Pieces:
             return httpx.Response(200, json=self.command)
         if (host, path) == ("helm", "/actions"):
             return httpx.Response(200, json=self.offers)
+        if (host, path) == ("helm", "/commands") and self.waiting:
+            return httpx.Response(200, json=self.waiting if req.url.params.get("state") == "pending" else [])
         if (host, path) == ("helm", "/holds"):
             return httpx.Response(200, json=self.holds)
         if (host, path) == ("helm", "/commands/cmd_1"):
@@ -464,3 +467,61 @@ async def test_an_older_helm_that_only_paused_it_is_not_said_to_have_done_nothin
         await until(p, lambda: app.screen is s and "paused this thing alone" in " ".join(said(app, "#thing").split()))
         text = " ".join(said(app, "#thing").split())
         assert "Not done" not in text and "Nothing" not in text and "Everything to this thing is on hold by adam" in text
+
+
+# -- starting equipment again --
+AGAIN = {"because": "Helm isn't what stopped it", "people": 1, "checks": [
+    {"id": "clear", "says": "Everybody is clear of it"}, {"id": "cause", "says": "Why it stopped is known"}]}  # fmt: skip
+
+
+async def test_starting_it_again_takes_every_check_and_why(console, pieces):
+    pieces.offers = [pieces.offers[0] | {"restart": AGAIN}]
+    app = console()
+    async with app.run_test(size=(48, 40)) as p:
+        s = await form(p, app)
+        assert "starts it again" in said(app, "#says") and "somebody else who may" in " ".join(said(app, "#says").split())
+        yes = s.query_one("#yes", Button)
+        s.query_one("#check-0", Checkbox).value = True
+        yes.press()
+        await until(p, lambda: "Why it stopped is known" in said(app, "#why"))
+        s.query_one("#check-1", Checkbox).value = True
+        yes.press()
+        await until(p, lambda: "Say why it stopped" in said(app, "#why"))
+        assert pieces.sent == []
+        s.query_one("#reason", Input).value = "a stuck drain, freed"
+        yes.press()
+        await until(p, lambda: pieces.sent)
+        assert pieces.sent[0][1]["checked"] == ["clear", "cause"] and pieces.sent[0][1]["reason"] == "a stuck drain, freed"
+
+
+async def test_approving_it_says_what_was_checked(console, pieces):
+    pieces.command = {"id": "cmd_1", "target": "lt-1", "action": "unit.start", "params": {}, "requested_by": "kate",
+                      "state": "pending", "reason": "reset", "approvals_needed": 1, "restart": AGAIN, "holds": []}  # fmt: skip
+    pieces.waiting = [pieces.command]
+    app = console(panels=["commands"], tab="approvals")
+    async with app.run_test(size=(110, 40)) as p:
+        await until(p, lambda: app.tab == "approvals" and (line := app._line()) and line.panel == "commands")
+        await p.press("a")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        app.screen.query_one("#send", Button).press()
+        await until(p, lambda: "first be sure: Everybody is clear of it" in said(app, "#missing"))
+        assert pieces.sent == []
+        for box in app.screen.query(Checkbox):
+            box.value = True
+        app.screen.query_one("#send", Button).press()
+        await until(p, lambda: pieces.sent)
+        assert pieces.sent == [("/commands/cmd_1/approve", {"by": "adam", "note": "", "checked": ["clear", "cause"]})]
+
+
+async def test_the_first_of_two_to_lift_a_hold_is_told_that_it_stays_on(console, pieces):
+    pieces.holds = [KATE | {"two_to_override": True}]
+    pieces.answers["/holds/hold_7/lift"] = httpx.Response(
+        202, json=KATE | {"lifted_at": None, "override_asked": {"by": "adam", "reason": "she left"}})  # fmt: skip
+    app = console()
+    async with app.run_test(size=(110, 40)) as p:
+        s = await its_screen(p, app)
+        await p.press("l")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        assert "It takes two people" in said(app, "#what")
+        await p.press(*"left", "enter")
+        await until(p, lambda: app.screen is s and "stays on until somebody else" in said(app, "#thing"))

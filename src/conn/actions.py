@@ -101,6 +101,15 @@ KEPT = {"save_alarm": "alarm", "save_recipient": "rule", "save_process": "proces
 BESIDE = ("why", "until", "override")
 
 
+def checked(fields: dict[str, Any]) -> dict[str, Any]:
+    """The checks the viewer says they made before equipment is started again, by id. Only Helm knows whether those are all."""
+    if fields.get("checked") is None:
+        return {}
+    if not isinstance(ids := fields["checked"], list) or not all(isinstance(i, str) for i in ids):
+        raise ValueError("fields.checked is a list of the checks that were made, by id")
+    return {"checked": ids}
+
+
 def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     if action in ("accept_case", "accept_handover", "withdraw_handover", "resume_case", "return_alarm",
                   "finish_note"):
@@ -166,7 +175,7 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
     if action == "reject_command" and not str(fields.get("note") or "").strip():
         raise ValueError("reject_command needs fields.note: why it shouldn't run")
     if action in ("approve_command", "reject_command", "cancel_command"):
-        return {"by": viewer, "note": fields.get("note", "")}
+        return {"by": viewer, "note": fields.get("note", "")} | (checked(fields) if action == "approve_command" else {})
     if action == "lift_hold":
         if not str(fields.get("reason") or "").strip():
             raise ValueError("lift_hold needs fields.reason: why it is safe to go on")
@@ -290,7 +299,7 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
             raise ValueError("fields.params is a map of names to values")
         return await n.post(neighbor, path, {"target": target, "action": str(fields["action"]), "params": params,
                                              "requested_by": viewer, "reason": str(fields.get("reason") or "")}
-                            | await of_case(n, fields.get("case_id")))
+                            | checked(fields) | await of_case(n, fields.get("case_id")))
     if action == "hold":
         scope = HOLDS.get(str(fields.get("on") or "command"))
         if scope is None or not target:

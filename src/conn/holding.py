@@ -3,7 +3,7 @@ words the phone has for them. Helm decides who may, and what it refuses is shown
 
 from __future__ import annotations
 
-from .console import Row, on_hold
+from .console import Row, asked_to_lift, on_hold
 from .forms import Ask
 
 SAFE = "It is not a lock: a switch on the wall still works, so isolate it first."
@@ -62,8 +62,21 @@ def lift(h: Row, viewer: str, name: str) -> Ask:
                    [("reason", "why it is safe to go on", True)])  # fmt: skip
     if h.get("by") == viewer:
         return Ask("Are you clear of it?", about, "Lift the hold", [("reason", "anything to add, if you like", False)])
+    if h.get("two_to_override"):
+        first = h.get("override_asked") or {}
+        if first.get("by") == viewer:
+            about += "\nYou said so already. It stays on until somebody else who may lifts it too."
+        elif first:
+            about += f"\n{asked_to_lift(h)}. If you say so too, it comes off."
+        else:
+            about += "\nIt takes two people. It stays on until somebody else who may says so too."
     return Ask(f"Is nobody at it? Ask {h.get('by')} first.", about, "Lift the hold",
                [("reason", "how you know that nobody is at it", True)])  # fmt: skip
+
+
+def still_on(action: str, got: object) -> bool:
+    """Whether Helm kept a hold on that someone lifted: it waits for a second person."""
+    return action == "lift_hold" and isinstance(got, dict) and bool(got.get("override_asked")) and not got.get("lifted_at")
 
 
 def lifted(h: Row, viewer: str, got: Row) -> Row:

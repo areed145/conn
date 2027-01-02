@@ -44,9 +44,17 @@ function lifts(h, viewer) {
   return [`Lift the hold on ${what} for ${h.by}`, `Ask ${h.by} first. How do you know that nobody is at ${what} or its parts?`,
     `Nobody is at ${what} or its parts: lift the hold`, `Say how you know that nobody is at ${what}`];
 }
+/* Where a site asks two people before somebody else's hold for work comes off: who was first, and what is still needed. */
+function needsTwo(h, viewer) {
+  const first = h.override_asked;
+  if (!h.two_to_override || h.by === viewer && !first) return "";
+  if (!first) return `<p class="note">It takes two people to lift this for ${esc(h.by)}.</p>`;
+  const says = `${first.by === viewer ? "You say" : esc(first.by) + " says"} nobody is there: ${esc(first.reason)}.`;
+  return `<p class="err">${says} ${h.by === viewer ? "Tell them if you are." : first.by === viewer ? "It stays on until somebody else who may says so too." : "If you say so too, it comes off."}</p>`;
+}
 function liftBox(h, i, viewer) {
   const [button, hint, sure] = lifts(h, viewer);
-  return `<div class="actions"><button id="lift-${i}">${esc(button)}</button></div>${whyBox("lift-" + i, hint, sure, "lift " + h.id)}`;
+  return `${needsTwo(h, viewer)}<div class="actions"><button id="lift-${i}">${esc(button)}</button></div>${whyBox("lift-" + i, hint, sure, "lift " + h.id)}`;
 }
 const askLift = (holds, viewer) => holds.forEach((h, i) => {
   const words = lifts(h, viewer)[3], other = h.for_work && h.by !== viewer;
@@ -91,6 +99,18 @@ function deciding(c) {
   return rows && `<div class="card">${rows}</div>`;
 }
 
+/* Bringing equipment back after a trip, a shutdown or work on it (Helm's `restart`): who asks says why it stopped, and everybody
+   who wants it says for themselves that what Helm can't see is so. Helm looks at the holds itself. */
+const tickBoxes = (r, key) => `<div class="ticks" id="ticks-${key}">${r.checks.map((k, i) => `<label class="tick"><input type="checkbox" data-check="${esc(k.id)}" id="tick-${key}-${i}"><span>${esc(k.says)}</span></label>`).join("")}</div>`;
+function ticked(r, key) {  // those that were, or null and what is still to be said
+  const on = [...document.querySelectorAll(`#ticks-${key} input`)].filter(b => b.checked).map(b => b.dataset.check);
+  const left = r.checks.filter(k => !on.includes(k.id));
+  if (left.length) toast(`First be sure: ${left[0].says}`);
+  return left.length ? null : on;
+}
+const PEOPLE = ["", "somebody else who may", "two people who may"];
+const restartWords = r => `<p><b>This starts it again</b></p><p class="note">${esc(upperFirst(r.because))}. So it takes a yes from ${PEOPLE[r.people] || `${r.people} people who may`}, and nobody may be working on it.</p>`;
+
 async function commandView(id) {
   const here = turn, v = await api("/api/command/" + encodeURIComponent(id));
   if (here !== turn) return;
@@ -107,6 +127,7 @@ async function commandView(id) {
     ${c.reason ? `<div class="card"><p><span class="label">Why</span>${esc(c.reason)}</p></div>` : ""}
     ${c.case_id ? `<p class="note">Asked for ${caseLink(c.case_id, esc((v.case || {}).title || "a case"))}.</p>` : ""}
     ${waits ? deciding(c) : ""}
+    ${waits && c.restart ? `<div class="card" id="restart">${restartWords(c.restart)}${may ? `<p class="label">Before you say yes</p>${tickBoxes(c.restart, "yes")}` : ""}</div>` : ""}
     ${waits && no.approve ? `<p class="note" id="refused">You can't approve this: ${esc(no.approve)}.</p>` : ""}
     ${waits ? `<div class="actions">${may ? `<button class="primary" id="approve">Approve</button>` : ""}${mine ? `<button id="withdraw">Withdraw</button>` : reject ? `<button id="reject">Reject</button>` : ""}
       ${c.holds ? `<button id="pause">Pause</button>` : ""}</div>
@@ -116,7 +137,10 @@ async function commandView(id) {
   askLift(holds, v.viewer);
   if (waits) {
     const yes = document.getElementById("approve");
-    if (yes) yes.onclick = () => act("approve_command", c.id);
+    if (yes) yes.onclick = () => {
+      const checked = c.restart ? ticked(c.restart, "yes") : [];
+      if (checked) act("approve_command", c.id, c.restart ? {checked} : undefined);
+    };
     if (mine) document.getElementById("withdraw").onclick = () => act("cancel_command", c.id);
     if (reject) askWhy("reject", "Say why it shouldn't run", true, note => act("reject_command", c.id, {note}));
     if (document.getElementById("pause")) askWhy("pause", "", false, reason => act("hold", c.id, {on: "command", reason}));
@@ -152,7 +176,7 @@ async function commandsView() {
 const SAYS = {set_temperature: "Set the temperature", turn_on: "Turn on", turn_off: "Turn off", lock: "Lock", unlock: "Unlock", open_cover: "Open", close_cover: "Close", open_valve: "Open", close_valve: "Close"};
 const verbOf = action => { const x = String(action).split(".").pop(); return SAYS[x] || x.replaceAll("_", " ").replace(/^./, c => c.toUpperCase()); };
 // Your own yes is enough when Helm says so for you and this thing. Helm checks it again when you give it.
-const alone = a => a.own_approval && a.approvals_needed === 1;
+const alone = a => a.own_approval && a.approvals_needed === 1 && !a.restart;
 const takes = a => alone(a) ? "It runs when you tap, as asked for and approved by you." : !a.approvals_needed ? "It runs at once."
   : `It waits for ${a.approvals_needed === 1 ? "someone else's approval" : `${a.approvals_needed} approvals`}.`;
 
@@ -213,9 +237,10 @@ async function thingView(id, forCase = "", noting = false, asking = "") {  // on
     <div id="papers-of" data-until="dossier:documents dossier:*"></div>${cardsPlace("reference")}${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
   v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
     const box = document.getElementById("sure");
-    box.innerHTML = `<p><b>${esc(verbOf(a.action))}: ${esc(v.name || v.id)}</b></p><p class="note">${takes(a)}${a.expected ? ` Helm then looks for ${wants(a.expected)}.` : ""}</p>
+    const r = a.restart, hint = r ? "Why did it stop, and what was done about it?" : "Why? You can leave this empty";
+    box.innerHTML = `<p><b>${esc(verbOf(a.action))}: ${esc(v.name || v.id)}</b></p>${r ? restartWords(r) + tickBoxes(r, "ask") : ""}${r && !a.expected ? "" : `<p class="note">${r ? "" : takes(a)}${a.expected ? ` Helm then looks for ${wants(a.expected)}.` : ""}</p>`}
       ${(a.params || []).map(paramField).join("")}
-      <input id="for" aria-label="Why" placeholder="Why? You can leave this empty">
+      ${r ? `<textarea id="for" rows="3" aria-label="${hint}" placeholder="${hint}"></textarea>` : `<input id="for" aria-label="Why" placeholder="${hint}">`}
       <div class="actions"><button class="primary" id="yes">${esc(alone(a) || !a.approvals_needed ? verbOf(a.action) : "Ask for it")}</button><button id="no">Don't</button></div>`;
     box.hidden = false;
     box.scrollIntoView({block: "nearest"});
@@ -227,7 +252,10 @@ async function thingView(id, forCase = "", noting = false, asking = "") {  // on
       const params = {};
       try { (a.params || []).forEach((p, i) => params[p.name] = paramValue(p, document.getElementById("param-" + i).value)); }
       catch (e) { return toast(e.message); }
-      ask(v.id, a, document.getElementById("for").value.trim(), params, forCase);
+      const why = document.getElementById("for").value.trim(), checked = r ? ticked(r, "ask") : [];
+      if (!checked) return;
+      if (r && !why) return toast("Say why it stopped and what was done: whoever agrees has to know");
+      ask(v.id, a, why, params, forCase, checked);
     };
   });
   const picked = v.actions.findIndex(a => a.action === asking && a.allowed);  // on the case's page: read it here, and then ask
@@ -246,13 +274,13 @@ async function thingView(id, forCase = "", noting = false, asking = "") {  // on
 }
 // Asked for, and approved too where your own yes is enough: only if the page said so before the tap, and Helm still says it. Then its
 // page, with the proof.
-async function ask(target, a, reason, params = {}, forCase = "") {
+async function ask(target, a, reason, params = {}, forCase = "", checked = []) {
   document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
   acting = true; turn++;  // as in act: no redraw until it is answered
   try {
     const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
     let c;
-    try { c = await send("request_command", target, {action: a.action, reason, params, ...(forCase ? {case_id: forCase} : {})}); }
+    try { c = await send("request_command", target, {action: a.action, reason, params, ...(a.restart ? {checked} : {}), ...(forCase ? {case_id: forCase} : {})}); }
     catch (e) { toast(e.message); return route(); }
     try { if (alone(a) && c.state === "pending" && alone(c)) await send("approve_command", c.id, {}); }
     catch (e) { toast(e.message); }  // it waits, and its page says so
