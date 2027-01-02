@@ -17,7 +17,7 @@ function paper(d, entity) {
 async function drawPapers(entity, short = false) {
   const here = turn, v = await api(`/api/thing/${encodeURIComponent(entity)}/documents`).catch(e => ({error: e.message}));
   const at = document.getElementById("papers-of");
-  if (here !== turn || !at) return;  // moved on
+  if (here !== turn || !at || at.innerHTML.includes("card piece")) return;  // moved on, or Dossier's own card has it already
   if (v.error) return void (at.innerHTML = `<p class="err">Can't get what documents say: ${esc(v.error)}</p>`);
   if (!v.documents || !v.documents.length) return;
   const shown = v.documents.flatMap(d => d.says).length, all = v.documents.map(d => paper(d, entity)).join("");
