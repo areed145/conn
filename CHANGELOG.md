@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Alarms that take two people to turn off (areed145/relay#748), where a site lists them in Sigint: a change that weakens one asks why and for how long, and waits beside
+  the commands that wait for approval until somebody else agrees, on the phone, the web page, the map and in the terminal. While one is off or looser, its page, its
+  thing's, **Shelved and put off** and the handover say who, why and until when. `GET /api/second-person`, the panel `changes` and the actions `agree_change` and
+  `turn_down_change` are new. Without such a list nothing shows.
 - `deploy/conn.lake.yaml` lists the three cameras that look outside (areed145/relay#746), for the stills on a case. They stay off until `CAMERAS_URL` and `CAMERAS_TOKEN` are set for Conn.
 - A still from the nearest camera on a case's page (areed145/relay#746): one from when the alarm went off, where a recorder has it, and one from now when a person asks. A tap goes to
   the live video. `cameras` in the config lists those that may show, and Lattice says which is nearest. Conn keeps no picture. `GET /api/case/{id}/cameras` and

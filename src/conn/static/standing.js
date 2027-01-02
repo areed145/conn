@@ -74,7 +74,7 @@ function rowsOf(v) {
   const site = v.site.map(g => {
     const title = siteTitle(g), thing = bare(g.name), cut = thing ? title.replace(whole(thing), "$1") : title, named = cut !== title;
     const {summary, ...set} = g.settings, says = (named ? cut : title.replace(/\d+/g, "")).replace(/\s+/g, " ").replace(/^[\s:,·-]+|[\s:,·-]+$/g, "");
-    return row("site-alarm/" + encodeURIComponent(g.id), title, [text(g.settings.summary) && saysSite(g), g.on ? saysHeard(g, v) : ""], watching(g), {thing: thing || title, says, now: going(g.asset, g.monitor, now), same: [g.monitor, says, named ? "" : JSON.stringify(set)].join("\n")});
+    return row("site-alarm/" + encodeURIComponent(g.id), title, [text(g.settings.summary) && saysSite(g), g.on ? saysHeard(g, v) : ""], g.second_person && g.weakened ? watching(g) || "looser" : watching(g), {thing: thing || title, says, now: going(g.asset, g.monitor, now), same: [g.monitor, says, named ? "" : JSON.stringify(set)].join("\n")});
   });
   const rules = v.rules.map(r => row("rule/" + encodeURIComponent(r.id), wordy(r.name), [saysTitle(r), saysHearing(r)], r.on ? "" : "off", {rule: true}));
   const pieces = (v.pieces || []).map(p => row("piece/" + encodeURIComponent(p.id), p.title, [saysPiece(p), saysPieceHeard(p, v)], p.on ? "" : "off", {now: p.on && p.status === "stopped" ? "stopped now" : ""}));
@@ -118,22 +118,22 @@ function changeOf(row, now, seen) {
   return out;
 }
 /* The buttons under a form. ``what`` is the action's name: alarm or rule. */
-function wire(what, row, read) {
+function wire(what, row, read, also = () => ({})) {  // ``also`` is what goes along, for an alarm that takes two people
   const seen = read();  // as the page has it: a field may show a text a little differently than it was sent
   const on = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; }, here = location.hash;
   const go = async (button, action, fields, said) => {
     button.disabled = true;
     try {
       const got = await send(action, row.id, {version: row.version, ...fields});
-      toast(got.pending ? `Saved. It counts ${what === "piece" ? "once that site has heard" : "from Sigint's next look"}` : said);
+      toast(got.asked ? "It waits: somebody else has to agree" : got.pending ? `Saved. It counts ${what === "piece" ? "once that site has heard" : "from Sigint's next look"}` : said);
       if (location.hash === here) route();
     } catch (e) { toast(e.message); button.disabled = false; }
   };
-  const formed = turnedOn => { const now = read(); return {change: {...changeOf(row, now, seen), on: turnedOn}}; };
+  const formed = turnedOn => { const now = read(); return {change: {...changeOf(row, now, seen), on: turnedOn, ...also(turnedOn && !row.on)}}; };
   const tried = f => e => { try { f(e); } catch (err) { toast(err.message); } };
   on("save-change", tried(e => go(e.target, "change_" + what, formed(row.on), "Saved")));
   on("turn-on", tried(e => go(e.target, "change_" + what, formed(true), "It's on")));
-  on("restore", e => go(e.target, "restore_" + what, {}, "It's back to the original"));
+  on("restore", e => go(e.target, "restore_" + what, also(true), "It's back to the original"));
   let sure = false;
   on("turn-off", async e => {
     const b = e.target;
@@ -145,7 +145,7 @@ function wire(what, row, read) {
       const mind = (await send("change_" + what, row.id, {version: row.version, ...off, dry_run: true})).warnings || [];
       if (!b.isConnected) return;  // the person has moved on
       document.getElementById("mind").innerHTML = mind.map(x => `<p class="err">${esc(x.replace(/^./, c => c.toUpperCase()))}.</p>`).join("");
-      sure = true; b.textContent = "Turn it off: nobody is told any more";
+      sure = true; b.textContent = row.second_person ? "Ask to turn it off" : "Turn it off: nobody is told any more";
     } catch (err) { toast(err.message); }
     b.disabled = false;
   });
@@ -195,7 +195,8 @@ async function siteAlarmView(id) {
     ${g.note ? `<div class="card"><p class="err">${esc(g.note)}</p></div>` : ""}${g.pending ? `<div class="card"><p>The change counts from Sigint's next look.</p></div>` : ""}
     ${saidCard([["Goes off when", saysSite(g)], ["The original", g.change ? [saysSite(g, g.own), text(g.own.summary) && `“${g.own.summary}”`].filter(Boolean).join("\n") : ""], ["Watches", [bare(g.name), g.role].filter(Boolean).join(" · ")], ["Only in mode", (g.modes || []).join(", ")], ["Why it matters", g.consequence],
       ["What to do", g.response], ["Who hears", g.on ? saysHeard(g, v) : "Nobody: it is off"], ["Comes from", g.from ? `${g.from}'s setup` : "Sigint's assets file"]])}
-    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) + stepsFor(g, v, processes) : ""}<div id="shelf"></div><div id="notes-of"></div>${butRelay(v.errors)}${fields.join("")}${buttons(g, true)}`;
+    ${g.on && !v.errors.dispatch ? heardLinks(v.rules.filter(r => hears(g, r))) + stepsFor(g, v, processes) : ""}<div id="shelf"></div><div id="notes-of"></div>${butRelay(v.errors)}${fields.join("")}${secondFields(g)}${buttons(g, true)}`;
+  if (g.second_person && g.waiting) drawChanges(document.getElementById("changes"), [{title: "This change waits", ...g.waiting}], v.viewer);
   sayGoing(g.asset, g.monitor);
   if (g.on && g.record) drawShelf({alarm: g.record, title: siteTitle(g), site: g.site, about: g.entity, thing: bare(g.name), shared: true});  // one without a record has no name to shelve it by
   if (g.entity) drawNotes(g.entity, bare(g.name));
@@ -207,7 +208,7 @@ async function siteAlarmView(id) {
       now[k] = k === "low" || k === "high" ? +x : x;
     }
     return now;
-  });
+  }, back => secondSaid(g, v.viewer, back));
 }
 const heardLinks = rules => rules.length ? `<p class="note">Told through ${rules.map(r => `<a href="#/rule/${encodeURIComponent(r.id)}">${esc(wordy(r.name))}</a>`).join(", ")}</p>` : "";
 

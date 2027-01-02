@@ -36,6 +36,7 @@ from .console import (
     LINE,
     PANEL,
     WARN,
+    Refused,
     Row,
     Server,
     Unreachable,
@@ -240,6 +241,11 @@ def _site(g: Row, v: Row) -> list[RenderableType]:
         *notes,
         *_facts(
             ("goes off when", W.says_site(g)), ("the original", was if g.get("change") else ""),
+            ("off or looser" if g.get("second_person") else "", W.says_tag(g["weakened"], clock) if g.get("weakened") and
+             g.get("second_person") else ""),
+            ("to turn it off", "two people have to want it" if g.get("second_person") else ""),
+            ("waits", f"{g['waiting']['by']} asked for a change: {g['waiting'].get('why') or '-'}. See Approvals"
+             if g.get("waiting") else ""),
             ("watches", _watches(g.get("name"), g.get("role"))), ("only in mode", ", ".join(g.get("modes") or [])),
             ("why it matters", g.get("consequence")), ("what to do", g.get("response")),
             ("who hears", "Nobody: it is off" if not g.get("on") else W.says_heard(g, rules) if known else ""),
@@ -374,6 +380,37 @@ def change_of(of: Row, now: Row) -> Row:
     used = of.get("settings") or of
     kept = {k: x for k, x in (of.get("change") or {}).items() if x is not None and k != "on" and used.get(k) == x}
     return kept | now
+
+
+def second_asks(of: Row, what: str, me: str) -> list[tuple[str, str, bool]]:
+    """What else to ask about an alarm that takes two people: Sigint needs why it is weakened, and why somebody else's change
+    is taken back."""
+    if not of.get("second_person") or what not in ("change", "off", "on", "restore"):
+        return []
+    if what in ("on", "restore"):
+        return [("why", "why you turn it on for them", True)] if _anothers(of, me) else []
+    off = what == "off"
+    return [("why", "why it can be off" if off else "needed to make it looser", off),
+            ("for", f"such as 4h; empty is {W.lasts(of.get('longest'))}, the longest", False)]  # fmt: skip
+
+
+def _anothers(of: Row, me: str) -> bool:
+    by = (of.get("weakened") or {}).get("by")
+    return bool(by) and str(by).strip().casefold() != me.strip().casefold()
+
+
+def second_said(of: Row, what: str, me: str, got: Mapping[str, str]) -> Row:
+    """That, as Sigint takes it. ``Refused`` when nobody can tell for how long."""
+    out: Row = {"why": why} if (why := str(got.get("why") or "").strip()) else {}
+    if what in ("on", "restore"):
+        return out | ({"override": True} if of.get("second_person") and _anothers(of, me) else {})
+    if took := str(got.get("for") or "").strip():
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(min|h|d)\w*", took, re.IGNORECASE)
+        if not m:
+            raise Refused(f"for how long: {took!r} isn't a time such as 4h or 2d")
+        hours = float(m[1]) * {"min": 1 / 60, "h": 1, "d": 24}[m[2].lower()]
+        out["until"] = (datetime.now(UTC) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return out
 
 
 KEYS = {  # what a key does to the highlighted alarm: its key, its word in the footer, and the action its owner has for it

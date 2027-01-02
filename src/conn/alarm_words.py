@@ -240,7 +240,19 @@ def level_of(a: Row) -> str | None:
     return a.get("consequence_level") or a.get("severity")
 
 
+def says_tag(w: Row, clock: Callable[[Any], str]) -> str:
+    """The tag on an alarm that takes two people and is off or looser: who did it, who agreed, when, until when and why."""
+    agreed = w.get("agreed_by") or []
+    return ". ".join(x for x in (
+        ("Off" if w.get("how") == "off" else "Looser than the site has it") + (f" by {w['by']}" if w.get("by") else "")
+        + (f", agreed by {' and '.join(agreed)}" if agreed else ""),
+        f"Since {clock(w['at'])}" + (f", until {clock(w['until'])}" if w.get("until") else "") if w.get("at") else "",
+        str(w.get("why") or "")) if x)  # fmt: skip
+
+
 def watching(g: Row) -> str:
+    if g.get("second_person") and g.get("weakened"):
+        return "off" if not g.get("on") else "looser"
     return "off" if not g.get("on") else {"paused": "paused", "review": "not watching"}.get(str(g.get("status")), "")
 
 

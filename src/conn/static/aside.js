@@ -132,7 +132,8 @@ async function asideView() {
   main.innerHTML = `<h1>Shelved and put off</h1>${put.length || shelved.length ? `<p class="meta">Nobody is paged about these, unless one says that it still rings. Each comes back by itself.</p>` : ""}
     ${v.shelved === null ? `<p class="err">This Dispatch is too old to set anything aside. Update it first.</p>` : ""}
     ${put.length ? `<h2>Repairs put off</h2>${put.map(deferredCard).join("")}` : ""}${shelved.length ? `<h2>Alarms shelved</h2>${shelved.map(shelvedCard).join("")}` : ""}
-    ${v.shelved && !put.length && !shelved.length ? `<p class="note">Nothing is. Every alarm can ring.</p>` : ""}`;
+    ${v.shelved && !put.length && !shelved.length ? `<p class="note">Nothing is. Every alarm can ring.</p>` : ""}<div id="second"></div>`;
+  drawSecond("", false);
   main.querySelectorAll("[data-return]").forEach(b => b.onclick = () => act("return_alarm", shelved[+b.dataset.return].id));
 }
 

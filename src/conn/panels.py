@@ -21,6 +21,7 @@ from .notes import Noted
 from .plugins import available
 from .reach import on_call
 from .readings import measured
+from .second import Changes
 from .visits import Out
 
 
@@ -552,7 +553,7 @@ class Answers:
 
 BUILTIN: dict[str, type[Any]] = {
     p.name: p for p in (Health, Alerts, Triage, Work, Handovers, OnCall, Cases, Undecided, Retrospectives,
-                      SetAside, Ahead, Out, Noted, Commands, Holds, Answers, LessonDrafts, KnowledgeDrafts, State,
+                      SetAside, Ahead, Out, Noted, Commands, Changes, Holds, Answers, LessonDrafts, KnowledgeDrafts, State,
                         Hierarchy, Sources, Sites)}
 
 

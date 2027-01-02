@@ -16,7 +16,7 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 | **Alarms** | [Everything that can page you](#alarms) or open a case, whether it is going off or not. There when Conn reads Sigint or Dispatch | none: the pieces that own them |
 | **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
 | **Trends** | A panel for each [thing or reading you pick](#trends), with what each reading is now, what watches it and a chart of its past. There when Conn reads Sigint | none: it is your own |
-| **Approvals** | Commands that wait for a yes, then what people have on hold | `commands`, `holds` |
+| **Approvals** | Commands that wait for a yes, changes to alarms that wait for a second person, then what people have on hold | `commands`, `changes`, `holds` |
 | **System** | Whether everything works, with what doesn't at the top: people whom pages don't or might not reach (each once, with their roles), sites, pieces and sources | `health`, `sites`, `sources` |
 | **Seer's answers** | Seer's latest answers | `answers` |
 
@@ -239,6 +239,16 @@ pick it and the rest is filled in. Seer can't turn it on. If Seer is away you ke
 
 `e` on an alarm that a person made opens the same form, and saving it keeps the alarm on. One made over Sigint's
 API that says more than the form can show isn't changed here, because saving would lose the rest.
+
+### Two people to turn one off
+
+A site can list [alarms that one person can't turn off](https://areed145.github.io/sigint/explanation/ops-os/). On such an alarm,
+turning it off or making it looser asks why and for how long (`4h`, `2d`; empty is the longest the site allows). Nothing changes until
+somebody else agrees: the change is under **Approvals**, where `a` agrees and `x` turns it down or takes back your own.
+
+On the phone the same is on the alarm's page and under **Commands**. While the alarm is off or looser, its page, the page of its thing,
+**Shelved and put off** and the handover say who did it, who agreed, why and until when. Then it comes back by itself. To turn it on
+again for somebody else, say why. Where no alarm is listed, none of this shows.
 
 ## Why an alarm went off
 

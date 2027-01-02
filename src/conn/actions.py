@@ -61,6 +61,8 @@ ACTIONS: dict[str, tuple[str, str]] = {
     "remove_recipient": ("dispatch", "/api/recipients/{id}"),
     "change_alarm": ("sigint", "/ops/site-alarms/{id}"),
     "restore_alarm": ("sigint", "/ops/site-alarms/{id}"),
+    "agree_change": ("sigint", "/ops/waiting-changes/{id}/agree"),
+    "turn_down_change": ("sigint", "/ops/waiting-changes/{id}/turn-down"),
     "answer_limit": ("sigint", "/ops/document-limits/{id}/answer"),
     "change_rule": ("dispatch", "/api/standing-rules/{id}"),
     "restore_rule": ("dispatch", "/api/standing-rules/{id}"),
@@ -123,6 +125,8 @@ def body(action: str, viewer: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {"by": viewer} | ({"until": fields["until"]} if fields.get("until") else {})
     if action == "end_visit":
         return {"by": viewer}
+    if action in ("agree_change", "turn_down_change"):  # Sigint says who may, and when a no needs its reason
+        return {"by": viewer, "why": str(fields.get("why") or "")}
     if action == "merge_case":
         if not fields.get("into"):
             raise ValueError("merge_case needs fields.into: the case this one is part of")
@@ -230,6 +234,9 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
     if action in METHODS:
         query = {k: fields[k] for k in ("version", "dry_run", "draft") if fields.get(k) is not None}
         query["by"] = viewer
+        if action == "restore_alarm":  # for one that somebody else turned off, on a list that takes two people
+            query |= {"why": str(fields["why"])} if fields.get("why") else {}
+            query |= {"override": True} if fields.get("override") is True else {}
         kept = KEPT.get(action)
         if kept and not isinstance(fields.get(kept), dict):
             raise ValueError(f"{action} needs fields.{kept}")
@@ -239,6 +246,8 @@ async def act(n: Neighbors, action: str, viewer: str, target: str | None, fields
         if neighbor == "sigint":  # giving up before it answers would leave a person not knowing whether the alarm is on
             more["timeout"] = PATIENCE
         return await n.call(neighbor, METHODS[action], path, params=query, **more)
+    if action in ("agree_change", "turn_down_change"):  # the change is made then, so it can take as long as one
+        return await n.call(neighbor, "POST", path, json=body(action, viewer, fields), timeout=PATIENCE)
     if action == "answer_limit":  # it reads Dossier, and may save an alarm
         sent = body(action, viewer, fields)
         return await n.call(neighbor, "POST", path, params={"by": viewer}, json=sent, timeout=PATIENCE)

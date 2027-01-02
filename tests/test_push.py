@@ -570,7 +570,7 @@ def answering(steps: str) -> Any:
       const priority = none, impact = none, investigation = none, alerts = none, values = none, timeline = none;
       const errors = none, retired = none;
       const decided = none, decisionForm = none, wireDecision = none;
-      const learned = none, lookBack = none, wireLookBack = none, optionsCard = none,
+      const drawSecond = none, learned = none, lookBack = none, wireLookBack = none, optionsCard = none,
         wireOptions = none, drafted = none, wireDrafted = none, knownOfCase = none;
       const steps = none, stepForm = none, scope = none, asksFor = () => false;
       const api = async (path, o) => {
