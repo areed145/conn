@@ -27,8 +27,8 @@ NONE = "none"  # it is of a kind that sends values, and has none
 async def _trees(n: Neighbors, space: str) -> list[tuple[Row, Row]]:
     """The hierarchies of a namespace that say where things are and have something in them, each with its tree from the tops
     down: those the config names, in its order, or every one. So does a namespace with nothing in those: one site's names say
-    nothing about another's. Of every one, those where a thing has one parent are first: they say what is part of what, and the
-    others are ways to look at it, such as a person's route."""
+    nothing about another's. Of every one, the one Lattice calls physical is first: it says what is part of what, and the others
+    are ways to look at it, such as a person's route. One from before it said so has those first where a thing has one parent."""
     at = f"/api/ns/{quote(space, safe='')}/hierarchies"
     whole, wanted = {"depth": DEPTH, "limit": WIDTH}, n.cfg.hierarchies
     if not wanted:
@@ -40,7 +40,7 @@ async def _trees(n: Neighbors, space: str) -> list[tuple[Row, Row]]:
                 raise
     there = (await n.get("lattice", at))["hierarchies"]
     named = [h for x in wanted for h in there if h["name"] == x]
-    others = sorted((h for h in there if h not in named), key=lambda h: h.get("single_parent") is False)
+    others = sorted((h for h in there if h not in named), key=lambda h: (not h.get("physical"), h.get("single_parent") is False))
     for some in (named, others):
         trees = await asyncio.gather(*(n.get("lattice", f"{at}/{quote(h['name'], safe='')}/tree", **whole) for h in some))
         if found := [(h, t) for h, t in zip(some, trees, strict=True) if t["roots"]]:
@@ -100,7 +100,8 @@ class _Tree:
 async def inside(n: Neighbors, i: str) -> int | None:
     """How many things there are in a thing, all the way down: what a hold for work on it stops too. None when that can't be
     said for sure, or not soon enough: nobody should wait for a number to stop a command. Helm goes by one hierarchy, and Conn
-    doesn't know which, so where two of them have different things in it there is no number."""
+    doesn't know which, so where two that the config names have different things in it there is no number. A namespace with none
+    of those goes by its only one, or by the one Lattice calls physical."""
     if not n.has("lattice"):
         return None
 
@@ -115,14 +116,23 @@ async def inside(n: Neighbors, i: str) -> int | None:
             raise LookupError("Lattice didn't list all of them")
         return set(tree.kind) - {i}
 
+    async def own(space: str, at: str) -> set[str] | None:
+        try:
+            return await under(at)  # the only one that its namespace has
+        except NeighborError as e:
+            if e.status != 400:
+                raise
+        there = (await n.get("lattice", f"/api/ns/{quote(space, safe='')}/hierarchies"))["hierarchies"]
+        physical = next((h["name"] for h in there if h.get("physical")), None)
+        return await under(at, hierarchy=physical) if physical else None
+
     try:
         async with asyncio.timeout(WAIT):
             space = (await spaces(n, [i]))[i]
             at = f"/api/ns/{quote(space, safe='')}/entities/{quote(i, safe='')}/tree"
-            asks: list[dict[str, str]] = [{"hierarchy": h} for h in n.cfg.hierarchies] or [{}]
-            found = [x for x in await asyncio.gather(*(under(at, **ask) for ask in asks)) if x is not None]
-            if not found and n.cfg.hierarchies and (own := await under(at)) is not None:  # the only one that its namespace has
-                found = [own]
+            found = [x for x in await asyncio.gather(*(under(at, hierarchy=h) for h in n.cfg.hierarchies)) if x is not None]
+            if not found and (one := await own(space, at)) is not None:
+                found = [one]
     except (NeighborError, LookupError, TypeError, AttributeError, TimeoutError):
         return None
     return len(found[0]) if found and all(x == found[0] for x in found) else None

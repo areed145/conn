@@ -7,26 +7,39 @@ let openResult = null;  // the one a person opened stays open
 const practiceAt = (site, what) => `/api/practice/${encodeURIComponent(site)}/${what}`;
 const choiceRow = (value, text, chosen) => `<option value="${esc(value)}"${value === chosen ? " selected" : ""}>${esc(text)}</option>`;
 
+const dueAt = t => new Date(t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+/* So long in words, rounded up, as it is the longest it can be. */
+const atMost = s => s > 90 * 60 ? `${Math.ceil(s / 1800) / 2} h` : `${Math.ceil(s / 300) * 5} min`;
+const pageIn = (title, s) => s ? `${title} (first page within ${atMost(s)})` : title;
+
 function seatForm(s) {
   const p = seats[s.site] ||= {role: s.seats[0].role, upset: SURPRISE};
   const seat = s.seats.find(x => x.role === p.role) || s.seats[0];
   return `<label class="label" for="seat-${esc(s.site)}">Your seat</label><select id="seat-${esc(s.site)}" data-seat="${esc(s.site)}">${s.seats.map(x => choiceRow(x.role, x.name, seat.role)).join("")}</select>
-    <label class="label" for="upset-${esc(s.site)}">What goes wrong</label><select id="upset-${esc(s.site)}" data-upset="${esc(s.site)}">${choiceRow(SURPRISE, "Surprise me", p.upset)}${seat.upsets.map(u => choiceRow(u.name, u.title, p.upset)).join("")}</select>
+    <label class="label" for="upset-${esc(s.site)}">What goes wrong</label><select id="upset-${esc(s.site)}" data-upset="${esc(s.site)}">${choiceRow(SURPRISE, pageIn("Surprise me", seat.page_within), p.upset)}${seat.upsets.map(u => choiceRow(u.name, pageIn(u.title, u.page_within), p.upset)).join("")}</select>
     <div class="actions"><button class="primary wide" data-start="${esc(s.site)}">Take the seat</button></div>`;
 }
 function siteCard(s, seated) {
   const body = s.error ? `<p class="err">${esc(s.error)}</p>` : s.busy ? `<p class="meta">${esc(s.busy)}.</p>` : seated ? `<p class="meta">You are in a seat already.</p>` : seatForm(s);
   return `<div class="card"><p><b>${esc(s.label)}</b></p>${body}</div>`;
 }
+/* What to expect while nobody was paged yet: a quiet phone is no fault until the time the simulator gave. An older one gives none. */
+function quietCard(n, now = Date.now()) {
+  if (!n.page_by) return `<p>${n.surprise ? "Something goes wrong within 20 minutes" : "It goes wrong a few minutes after you took the seat"}. Your phone is paged when it is found.</p>`;
+  const at = dueAt(n.page_by);
+  if (now > Date.parse(n.page_by)) return `<p class="err">The first page should have come by ${at}, so something may not be working. Leave the seat, and try another one.</p>`;
+  const started = now >= Date.parse(n.starts_by);
+  return `<p><b>${started ? "It has started, and no alarm has gone off yet" : `It starts by ${dueAt(n.starts_by)}`}.</b></p>
+      <p>Your phone rings by ${at} at the latest. Until then a quiet phone is normal: as on a real day, it takes a while until something is far enough off for an alarm.</p>`;
+}
 /* While it is on: nothing here says what is wrong. The cases do, as they would on any day. */
 function seatCard(s) {
   const n = s.now, near = [...new Set(n.cases.flatMap(c => c.things))];
   const cases = n.cases.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><b>${esc(c.title)}</b><span class="label">${c.state === "open" ? "open" : "closed"}</span></a>`).join("");
-  const wait = n.surprise ? "Something goes wrong within 20 minutes. Your phone is paged when it is found" : "It goes wrong a few minutes after you took the seat. Your phone is paged when it is found";
   const names = [...near.map(t => ({id: t, name: "in your case"})), ...s.things.filter(t => !near.includes(t.id))];
   return `<h2>You are in a seat</h2><div class="card" id="seat"><p class="top"><b>${esc(n.seat)} at ${esc(s.label)}</b><span class="chip normal">exercise</span></p>
       <p class="meta"><span>${n.title ? esc(n.title) : "A surprise"}</span><span>since ${when(n.asked)}</span></p>
-      <p>${n.left ? "You left the seat. The crew goes on with it, and how it went shows here once it is over." : n.cases.length ? "Answer your cases as you would on any day. How it went shows here once all is well." : wait + "."}</p></div>
+      ${n.left ? "<p>You left the seat. The crew goes on with it, and how it went shows here once it is over.</p>" : n.cases.length ? "<p>Answer your cases as you would on any day. How it went shows here once all is well.</p>" : quietCard(n)}</div>
     ${cases}
     ${n.left ? "" : `<div class="card"><p><b>Something you do on site</b></p><p class="meta">Nobody can see what you do by hand, so say it here. Commands are asked for from the case, as always.</p>
       <label class="label" for="by-hand">What</label><select id="by-hand">${s.by_hand.map(h => choiceRow(h.name, h.title, (seats.hand || {}).what)).join("")}</select>
@@ -67,7 +80,7 @@ async function practiceView() {
     if (location.hash === "#/practice") await route();
     return true;
   };
-  const TAKEN = "You are on call there. Keep your phone near";
+  const TAKEN = "You are on call there. This page says when to expect a page";
   each("seat", "onchange", (site, b) => { seats[site] = {role: b.value, upset: SURPRISE}; route(); });
   each("upset", "onchange", (site, b) => { seats[site].upset = b.value; });
   each("start", "onclick", site => sends("/api/practice", {site, role: seats[site].role, upset: seats[site].upset || null}, TAKEN));

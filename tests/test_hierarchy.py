@@ -218,6 +218,12 @@ def test_one_hierarchy_at_a_time_and_which_others_there_are(web: TestClient, pie
     assert [h["name"] for h in gone["hierarchies"] if h["shown"]] == ["equipment"]
 
 
+def test_the_one_lattice_calls_physical_is_first(web: TestClient, pieces: Pieces) -> None:
+    a_field(pieces)
+    pieces.about["routes"]["physical"] = True
+    assert [h["name"] for h in web.get("/api/hierarchy").json()["hierarchies"]] == ["routes", "equipment"]
+
+
 def test_no_choice_of_one_hierarchy_or_over_several_namespaces(web: TestClient, pieces: Pieces) -> None:
     assert web.get("/api/hierarchy").json()["hierarchies"] == []
     pieces.spaces = {"empty": {}, "two": {"a": {"roots": [node("x", "site", "X")]}, "b": {"roots": [node("y", "site", "Y")]}},
