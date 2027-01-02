@@ -286,7 +286,7 @@ def test_an_action_says_when_conn_cant_be_reached(answer: str) -> None:
       globalThis.sessionStorage = {{removeItem() {{}}}}; globalThis.fetch = {answer};"""
     got = run(f"{fakes}{found}\n(async () => api('/api/act', {{method: 'POST'}}).catch(e => e.message))()")
     assert got.startswith("Conn can't be reached, so this may not have gone through")
-    owner = "globalThis.fetch = async () => new Response('{\"detail\": \"Dispatch timed out\"}', {status: 502});"
+    owner = 'globalThis.fetch = async () => new Response(\'{"detail": "Dispatch timed out"}\', {status: 502});'
     assert run(f"{fakes}{found}{owner}\n(async () => api('/api/act').catch(e => [e.message, e.status]))()") == [
         "Dispatch timed out",
         502,
@@ -544,7 +544,7 @@ def answering(steps: str) -> Any:
     script = TEAMS + PHONE[PHONE.index("const TYPED") : PHONE.index("function values(")]
     script += PHONE[PHONE.index("async function handoverView(") : PHONE.index("/* The way to the other pieces")]
     script += PHONE[PHONE.index("async function caseView(") : PHONE.index("async function route(")]
-    script += PHONE[PHONE.index("const typing =") : PHONE.index("setInterval(")]
+    script += PHONE[PHONE.index("const typing =") : PHONE.index("const refresh = ")]
     script += "".join((STATIC / name).read_text() for name in ("commands.js", "aside.js", "visits.js", "notes.js"))
     fakes = """
       const store = {}, said = [], sent = [], location = {hash: "#/case/7"}, DONE = {}, says = {};
@@ -640,7 +640,7 @@ def test_a_page_with_what_was_typed_still_refreshes() -> None:
 
 
 def test_the_page_isnt_drawn_again_under_a_list_that_is_open() -> None:
-    again = PHONE[PHONE.index("setInterval(() => { if (!document.hidden") :].splitlines()[0]
+    again = PHONE[PHONE.index("const refresh = ") :].splitlines()[0]
     assert "#into:not([hidden]) select" in again  # a choice lost there could merge a case into the wrong one, which stays so
 
 

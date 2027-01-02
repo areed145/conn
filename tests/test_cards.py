@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -107,10 +108,13 @@ def test_without_an_answer_from_lattice_the_others_are_still_asked(pieces: Piece
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_they_are_drawn_alike_and_link_to_what_conn_has_a_page_for() -> None:
-    script = (STATIC / "cards.js").read_text() + f"""
+    script = (
+        (STATIC / "cards.js").read_text()
+        + f"""
     const esc = s => String(s ?? "").replace(/</g, "&lt;"), when = String, unfolded = new Set(["card lt-k lattice details"]);
     console.log(JSON.stringify([{json.dumps(OPEN | {"piece": "dispatch"})}, {json.dumps(DETAILS | {"piece": "lattice"})},
       {json.dumps(FORECAST | {"piece": "weather", "rank": "know"})}].map(c => pieceCard(c, "lt-k"))));"""
+    )
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
     case, details, forecast = json.loads(out.stdout)
     assert '<a href="#/case/case_1">K-1 is &lt;hot></a>' in case and "is-bad" in case and "Dispatch" in case
@@ -125,7 +129,9 @@ def test_conns_own_part_gives_way_to_the_card_that_says_the_same_unless_a_person
 
     paper = card("dossier", "documents", "reference", to={"kind": "page", "id": "ver_1/2"})
     got = [card("helm", "holds", "act"), card("sigint", "readings", "know"), card("sigint", "trend", "know"), paper]
-    script = (STATIC / "cards.js").read_text() + f"""
+    script = (
+        (STATIC / "cards.js").read_text()
+        + f"""
     const esc = String, when = String, errors = () => "", unfolded = new Set();
     const part = dataset => ({{dataset, innerHTML: "its own"}});
     const parts = {{"[data-own]": [part({{own: "helm:holds"}})], "[data-card]": [],
@@ -136,6 +142,7 @@ def test_conns_own_part_gives_way_to_the_card_that_says_the_same_unless_a_person
     putCards({{cards: {json.dumps(got)}, errors: {{}}}}, "lt-k");
     const all = [...parts["[data-until]"], ...parts["[data-cards]"]];
     console.log(JSON.stringify(all.map(p => p.innerHTML + (p.dataset.given || ""))));"""
+    )
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
     readings, commands, papers, act, know, reference = json.loads(out.stdout)
     assert "sigint readings" in readings and commands == "its own" and act == ""
@@ -146,7 +153,9 @@ def test_conns_own_part_gives_way_to_the_card_that_says_the_same_unless_a_person
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_a_card_that_is_still_being_read_is_asked_for_again_while_its_page_is_open() -> None:
-    script = (STATIC / "cards.js").read_text() + """
+    script = (
+        (STATIC / "cards.js").read_text()
+        + """
     const document = {querySelectorAll: () => []}, errors = () => "", unfolded = new Set(), waits = [];
     let turn = 1, asked = 0, left = 2, go = [];
     const card = again => ({piece: "sigint", id: "no-readings", title: "Readings", rank: "know", rows: [{text: "Still"}],
@@ -161,8 +170,84 @@ def test_a_card_that_is_still_being_read_is_asked_for_again_while_its_page_is_op
       asked = 0; await drawCards("lt-k"); turn++; go.shift()(); out.push(asked);
       console.log(JSON.stringify(out));
     })();"""
+    )
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
     assert json.loads(out.stdout) == [[3, [2000, 2000]], 5, 1], "until it is there, five times at most, on its own page"
+
+
+def test_a_piece_that_gives_no_answer_in_time_is_worth_asking_again(pieces: Pieces) -> None:
+    def slow(r: httpx.Request) -> httpx.Response:
+        if r.url.host == "weather" and r.url.path == "/api/cards":
+            raise httpx.ReadTimeout("slow", request=r)
+        return pieces(r)
+
+    pieces.cards["dispatch"] = httpx.Response(500)
+    urls = {n: {"url": f"http://{n}"} for n in ("lattice", "dispatch", "weather")}
+    cfg = Config.model_validate({"neighbors": urls, "live": {"enabled": False}, "http": {"console": False}})
+    c = TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, httpx.MockTransport(slow)))))
+    got = c.get(AT).json()
+    assert got["late"] == ["weather"] and set(got["errors"]) == {"dispatch", "weather"}, "one that refuses will again"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_what_a_piece_said_last_stands_in_while_it_doesnt_answer() -> None:
+    script = (
+        (STATIC / "cards.js").read_text()
+        + """
+    const document = {querySelectorAll: () => []}, errors = () => "", unfolded = new Set(), waits = [];
+    let turn = 1, now = 1e12, answer;
+    Date.now = () => now;
+    globalThis.setTimeout = (f, ms) => waits.push(ms);
+    const card = (piece, id, rank, more) => ({piece, id, title: id, rank, rows: [{text: id}], ...more});
+    const api = async () => { if (!answer) throw new Error("no way through"); return answer; };
+    const ask = async (given, entity = "lt-k") => {
+      answer = given; waits.length = 0; await drawCards(entity);
+      return [cardsWere.got.cards.map(c => c.piece + ":" + c.id + (c.asOf ? "@" + Date.parse(c.asOf) / 1e3 : "")), [...waits]];
+    };
+    const late = {cards: [card("dispatch", "open", "act"), card("lattice", "details", "reference")],
+      errors: {sigint: "slow"}, late: ["sigint"]};
+    (async () => {
+      const out = [await ask(late)];
+      await ask({cards: [card("sigint", "readings", "know"), card("sigint", "moment", "know", {again: 2})], errors: {}});
+      now += 30e3; out.push(await ask(late));
+      now += 30e3; out.push(await ask(null));
+      now += 600e3; out.push(await ask(late));
+      out.push(await ask(late, "lt-other"));
+      console.log(JSON.stringify(out));
+    })();"""
+    )
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    first, kept, cut_off, old, other = json.loads(out.stdout)
+    assert first == [["dispatch:open", "lattice:details"], [5000]], "asked again by itself"
+    assert kept == [["dispatch:open", "sigint:readings@1000000000", "lattice:details"], [5000]], "in its place, with its time"
+    assert cut_off[0] == ["dispatch:open@1000000030", "sigint:readings@1000000000", "lattice:details@1000000030"]
+    assert old[0] == other[0] == ["dispatch:open", "lattice:details"], "not for ever, and not on another thing's page"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_page_that_wasnt_in_front_catches_up_when_a_person_comes_back(web: TestClient) -> None:
+    page = web.get("/m/").text
+    part = page[page.index("let missed = false;") : page.index("</script>", page.index("let missed = false;"))]
+    script = f"""
+    let tick, seen, drawn = 0; const refresh = () => drawn++, out = [];
+    const setInterval = f => tick = f, document = {{hidden: false, addEventListener: (_, f) => seen = f}};
+    {part}
+    tick(); out.push(drawn);
+    document.hidden = true; seen(); document.hidden = false; seen(); out.push(drawn);
+    document.hidden = true; seen(); tick(); tick(); out.push(drawn); document.hidden = false; seen(); seen(); out.push(drawn);
+    console.log(JSON.stringify(out));"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(out.stdout) == [1, 1, 1, 2], "once, and only when it missed something"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_no_two_scripts_of_the_phone_page_give_something_the_same_name(web: TestClient) -> None:
+    page = web.get("/m/").text  # a name given twice stops a whole script, and the page with it
+    scripts = [web.get(src).text for src in re.findall(r'<script src="([^"]+)"', page) if "/vendor/" not in src]
+    scripts += re.findall(r"<script>(.*?)</script>", page, re.S)
+    assert len(scripts) > 10
+    out = subprocess.run(["node", "--check", "-"], input="\n;".join(scripts), capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr[:400]
 
 
 def test_the_page_of_a_thing_has_a_place_for_each_rank_and_isnt_places(web: TestClient) -> None:

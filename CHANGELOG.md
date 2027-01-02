@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A piece that doesn't answer in time is asked again after five seconds, and its last cards stand in for up to ten minutes with their time (#364).
+  A page that wasn't in front catches up as soon as a person comes back to it.
 - A closed case has charts too (#355), of the time it was open. So you can look back at what happened. It takes a Sigint with areed145/sigint#228.
 - Alarms that take two people to turn off (areed145/relay#748), where a site lists them in Sigint: a change that weakens one asks why and for how long, and waits beside
   the commands that wait for approval until somebody else agrees, on the phone, the web page, the map and in the terminal. While one is off or looser, its page, its

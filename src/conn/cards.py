@@ -12,7 +12,7 @@ from typing import Any, Literal, get_args
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from .hierarchy import contents
-from .neighbors import NeighborError, Neighbors
+from .neighbors import NeighborError, Neighbors, NoAnswer
 
 Rank = Literal["act", "know", "reference"]
 RANKS = get_args(Rank)
@@ -44,13 +44,15 @@ class Card(BaseModel):
     again: int | None = Field(default=None, ge=1, le=60)  # seconds until to ask once more: the piece is still reading
 
 
-async def _of(n: Neighbors, piece: str, asked: dict[str, Any], errors: dict[str, str]) -> list[dict[str, Any]]:
+async def _of(n: Neighbors, piece: str, asked: dict[str, Any], errors: dict[str, str], late: list[str]) -> list[dict[str, Any]]:
     """One piece's cards, without those that don't fit the shape. None from a piece too old to have any."""
     try:
         got = await n.get(piece, "/api/cards", **asked)
     except NeighborError as e:
         if e.status != 404:
             errors[piece] = str(e)
+        if isinstance(e, NoAnswer):
+            late.append(piece)
         return []
     found = got.get("cards") if isinstance(got, dict) else None
     if not isinstance(found, list):
@@ -67,10 +69,12 @@ async def _of(n: Neighbors, piece: str, asked: dict[str, Any], errors: dict[str,
 
 
 async def about(n: Neighbors, entity: str) -> dict[str, Any]:
-    """Every piece's cards about a thing, what needs a person first. ``cut`` is whether more is in it than was asked about."""
+    """Every piece's cards about a thing, what needs a person first. ``cut`` is whether more is in it than was asked about, and
+    ``late`` the pieces that didn't answer, which are worth asking again in a moment."""
     errors: dict[str, str] = {}
+    late: list[str] = []
     space, things = await contents(n, entity)
     asked = {"entity": entity, "inside": things[:MOST], "namespace": space}
-    found = await asyncio.gather(*(_of(n, p, asked, errors) for p in n.cfg.neighbors))
+    found = await asyncio.gather(*(_of(n, p, asked, errors, late) for p in n.cfg.neighbors))
     cards = sorted((c for some in found for c in some), key=lambda c: RANKS.index(c["rank"]))
-    return {"id": entity, "cards": cards, "cut": len(things) > MOST, "errors": errors}
+    return {"id": entity, "cards": cards, "cut": len(things) > MOST, "errors": errors, "late": sorted(late)}

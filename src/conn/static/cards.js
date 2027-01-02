@@ -20,7 +20,7 @@ const ownedCard = (title, piece, body) => `<section class="card piece"><div clas
 function pieceCard(c, of) {
   const key = `card ${of} ${c.piece} ${c.id}`, few = FEW_ROWS[c.rank], rows = c.rows.map((r, i, all) => cardRow(r, i, all, of)), total = Math.max(c.total || 0, rows.length);
   const first = rows.length > few + 1 ? few : rows.length, rest = rows.slice(first);  // one more row takes no more room than saying so
-  return `<section class="card piece"><div class="head"><h2>${esc(c.title)}${total > first ? ` <span>${total}</span>` : ""}</h2><span>${esc(pieceName(c.piece))}</span></div>${rows.slice(0, first).join("")}
+  return `<section class="card piece"><div class="head"><h2>${esc(c.title)}${total > first ? ` <span>${total}</span>` : ""}</h2><span>${esc(pieceName(c.piece))}${c.asOf ? `, as of ${when(c.asOf)}` : ""}</span></div>${rows.slice(0, first).join("")}
     ${rest.length ? `<details data-card="${esc(key)}"${unfolded.has(key) ? " open" : ""}><summary>${rest.length} more</summary>${rest.join("")}</details>` : ""}
     ${total > rows.length ? `<p class="note">${esc(pieceName(c.piece))} has ${total - rows.length} more.</p>` : ""}</section>`;
 }
@@ -48,13 +48,21 @@ function putCards({cards, errors: wrong, cut}, of) {
   });
 }
 const TRIES = 5;  // in a row, for a card that its piece is still reading. The page asks again by itself after that, as it does for all of it
+const ASK_LATE = 5, STAND_IN = 600;  // seconds: until a piece that didn't answer is asked again, and how long its last cards stand in for it
+function withKept(got, entity) {  // what a piece said last, each with its time, while it doesn't answer. Without an answer at all, everything
+  const now = Date.now(), had = cardsWere.of === entity ? cardsWere.got.cards : [], late = got.late || [];
+  const at = c => new Date(c.asOf || cardsWere.at).getTime();
+  const kept = had.filter(c => !c.again && (got.lost || late.includes(c.piece)) && now - at(c) < STAND_IN * 1000).map(c => ({...c, asOf: new Date(at(c)).toISOString()}));
+  const rank = c => ["act", "know", "reference"].indexOf(c.rank);
+  return {...got, cards: [...got.cards, ...kept].sort((a, b) => rank(a) - rank(b))};
+}
 async function drawCards(entity, tries = TRIES) {
   const here = turn;
   if (cardsWere.of === entity) putCards(cardsWere.got, entity);
-  const got = await api("/api/cards?entity=" + encodeURIComponent(entity)).catch(e => ({cards: [], errors: {cards: e.message}}));
+  const got = await api("/api/cards?entity=" + encodeURIComponent(entity)).catch(e => ({cards: [], errors: {cards: e.message}, lost: true}));
   if (here !== turn) return;  // moved on
-  cardsWere = {of: entity, got};
-  putCards(got, entity);
-  const again = Math.min(...got.cards.map(c => c.again || Infinity));
+  cardsWere = {of: entity, got: withKept(got, entity), at: Date.now()};
+  putCards(cardsWere.got, entity);
+  const again = Math.min(...got.cards.map(c => c.again || Infinity), got.lost || (got.late || []).length ? ASK_LATE : Infinity);
   if (tries > 1 && again < Infinity) setTimeout(() => { if (here === turn) drawCards(entity, tries - 1); }, again * 1000);
 }

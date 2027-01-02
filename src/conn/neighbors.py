@@ -40,6 +40,10 @@ class NeighborError(RuntimeError):
         self.status, self.detail = status, detail
 
 
+class NoAnswer(NeighborError):
+    """A neighbor said nothing in time, or couldn't be reached: the same question may well be answered in a moment."""
+
+
 class Partly(NeighborError):
     """One neighbor answered and another it goes with didn't: the ``rows`` there are, and why they lack something."""
 
@@ -142,7 +146,7 @@ class Neighbors:
         try:
             r = await self._clients[name].request(method, path, **kw)
         except httpx.HTTPError as e:
-            raise NeighborError(f"{name} did not answer: {type(e).__name__}") from e
+            raise NoAnswer(f"{name} did not answer: {type(e).__name__}") from e
         if r.status_code == 401:
             caller = next((c.name for c in self.cfg.http.callers if person and c.token == self._person), None)
             raise NeighborError(_locked_out(name, self.cfg.neighbors[name], person, caller))
