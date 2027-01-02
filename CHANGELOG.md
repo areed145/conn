@@ -287,6 +287,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Places has its switch wherever Lattice has several hierarchies, the homes too (#361). The lake's config named only `location`, and where a config names none, a Lattice that gives the
+  physical hierarchy to a call without a name (areed145/lattice#165) was taken to have no other.
 - The map keeps its background where the service has no closer tiles, such as photos of the open sea, and stretches the last ones. A few that were missing used to turn
   the background off in every project until the page was opened again. Now it counts as failed only when nothing of it loads, for that project (#353).
 - The map draws a shape of a map file only once where the shape is a thing in Lattice, such as a lease (#341).

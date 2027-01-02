@@ -31,13 +31,6 @@ async def _trees(n: Neighbors, space: str) -> list[tuple[Row, Row]]:
     are ways to look at it, such as a person's route. One from before it said so has those first where a thing has one parent."""
     at = f"/api/ns/{quote(space, safe='')}/hierarchies"
     whole, wanted = {"depth": DEPTH, "limit": WIDTH}, n.cfg.hierarchies
-    if not wanted:
-        try:
-            tree = await n.get("lattice", f"{at}/-/tree", **whole)  # the only one there is
-            return [({"name": tree.get("hierarchy")} | tree, tree)] if tree["roots"] else []
-        except NeighborError as e:
-            if e.status != 400:
-                raise
     there = (await n.get("lattice", at))["hierarchies"]
     named = [h for x in wanted for h in there if h["name"] == x]
     others = sorted((h for h in there if h not in named), key=lambda h: (not h.get("physical"), h.get("single_parent") is False))
@@ -130,7 +123,7 @@ async def inside(n: Neighbors, i: str) -> int | None:
 
     async def own(space: str, at: str) -> set[str] | None:
         try:
-            return await under(at)  # the only one that its namespace has
+            return await under(at)  # the physical one, or from an older Lattice the only one
         except NeighborError as e:
             if e.status != 400:
                 raise

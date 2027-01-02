@@ -53,7 +53,9 @@ class Pieces(Fake):
         if host == "lattice" and path == "/api":
             spaces = [{"name": n, "label": self.labels.get(n)} for n in ("home", "field", "spare")]
             return httpx.Response(200, json={"namespaces": spaces})
-        if host == "lattice" and path.endswith("/hierarchies/-/tree"):
+        if host == "lattice" and path.endswith("/hierarchies"):
+            return httpx.Response(200, json={"hierarchies": [{"name": "location"}]})
+        if host == "lattice" and path.endswith("/hierarchies/location/tree"):
             space = path.split("/")[3]
             return httpx.Response(200, json={"roots": [{"id": f"lt-{space}", "name": space, "kind": "site"}]})
         r = super().__call__(req)

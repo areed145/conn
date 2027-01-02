@@ -82,9 +82,9 @@ class Pieces:
         found = self.spaces[space]
         if not rest:
             return httpx.Response(200, json={"hierarchies": [{"name": x, **self.about.get(x, {})} for x in found]})
-        if rest[0] == "-" and len(found) != 1:
-            return httpx.Response(400, json={"error": "which hierarchy?"})
-        return httpx.Response(200, json=found[rest[0]] if rest[0] != "-" else next(iter(found.values())))
+        if rest[0] == "-":  # the physical one, which says nothing of the others
+            return httpx.Response(200, json=next(iter(found.values())))
+        return httpx.Response(200, json=found[rest[0]])
 
 
 @pytest.fixture
