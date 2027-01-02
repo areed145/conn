@@ -20,6 +20,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   until then it stays an empty chart with a red mark.
 - A thing's page on the phone has a small drawing of where it is, with what is around it by name (#347). A tap on a shape opens that thing. A
   thing without a place of its own, such as a sensor, is at the nearest thing it is in. `GET /api/thing/{id}/spot` is new.
+- A card that its piece is still reading fills in by itself on a thing's page (#358): a card can have `again`, the seconds after which to ask once more.
 - A thing's page no longer repeats, as a list of documents, what Dossier's own cards already say, such as spare parts and work orders (#347).
 - A switch between hierarchies in Places (#330), where Lattice has several for a project, such as equipment, routes and access: on the phone by their labels, with what each
   says, and in the terminal with `h`. One shows at a time, first the one Lattice calls physical (areed145/lattice#160). They used to be one under the other, with the same field at the top of

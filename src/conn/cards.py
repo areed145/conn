@@ -41,6 +41,7 @@ class Card(BaseModel):
     rank: Rank = "know"
     rows: list[Row] = Field(min_length=1, max_length=200)
     total: int | None = None
+    again: int | None = Field(default=None, ge=1, le=60)  # seconds until to ask once more: the piece is still reading
 
 
 async def _of(n: Neighbors, piece: str, asked: dict[str, Any], errors: dict[str, str]) -> list[dict[str, Any]]:
