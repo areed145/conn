@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Practice says what to expect (#332): by when it starts, by when the first page comes, and that a quiet phone is normal until then. Each upset in the list shows how long its
+  first page can take. It needs simulators with areed145/relay#825; with older ones the page is as before.
 - `deploy/conn.lake.yaml` lists the three cameras that look outside (areed145/relay#746), for the stills on a case. They stay off until `CAMERAS_URL` and `CAMERAS_TOKEN` are set for Conn.
 - A still from the nearest camera on a case's page (areed145/relay#746): one from when the alarm went off, where a recorder has it, and one from now when a person asks. A tap goes to
   the live video. `cameras` in the config lists those that may show, and Lattice says which is nearest. Conn keeps no picture. `GET /api/case/{id}/cameras` and

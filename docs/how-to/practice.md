@@ -10,7 +10,11 @@ beside your own, whose simulator is under [`practice`](../reference/configuratio
 3. Tap **Take the seat**. You are now on call there, and nobody else is paged for that role.
 
 It goes wrong about two minutes later, or within 20 minutes for a surprise. Your phone rings once Sigint and Dispatch have found it, and the page says that
-it is an exercise. Some need longer, such as one where a storm has to come first.
+it is an exercise.
+
+**A quiet phone is normal at first.** A unit that trips is found in a few minutes. A burner that goes out takes about 20, until the gas is too wet, and a bearing that wears
+takes hours. The list shows the longest it can take for each, and once you have a seat the page says by when your phone rings at the latest. If nothing came by
+then, something isn't working, and the page says so. A surprise is one that is found within the hour, where the seat has at least two of those.
 
 ## Work it
 
