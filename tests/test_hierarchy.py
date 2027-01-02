@@ -224,6 +224,23 @@ def test_the_one_lattice_calls_physical_is_first(web: TestClient, pieces: Pieces
     assert [h["name"] for h in web.get("/api/hierarchy").json()["hierarchies"]] == ["routes", "equipment"]
 
 
+def test_flow_counts_the_readings_that_are_part_of_what_it_goes_by(web: TestClient, pieces: Pieces) -> None:
+    """What flows to what has the wells and the sales meter, and not their readings."""
+    casing, tubing = node("c", "tag", "oil/W1.casing"), node("t", "tag", "oil/W1.tubing")
+    flow = node("f", "tag", "oil/SALES.flow")
+    head = node("head", "system", "oil/W1 head", tubing)
+    well, sales = node("w1", "well", "oil/W1", casing, head), node("s", "meter", "oil/SALES", flow)
+    fed = node("s", "meter", "oil/SALES", node("l", "line", "oil/L1", node("w1", "well", "oil/W1")))
+    pieces.spaces = {"oil": {"equipment": {"roots": [node("field", "field", "Field", well, sales)]}, "flow": {"roots": [fed]}}}
+    pieces.about = {"flow": {"single_parent": False, "contains": False}, "equipment": {"physical": True}}
+    pieces.state = [state("c", p=value("812")), state("t", p=value("301", "bad")), state("f", p=value("9"))]
+    got = web.get("/api/hierarchy", params={"hierarchy": "flow", "open": ["s", "l"]}).json()["rows"]
+    assert [(r["name"], r["counts"], r["quality"]) for r in got] == [
+        ("SALES", {"good": 2, "bad": 1}, None), ("L1", {"good": 1, "bad": 1}, None),
+        ("W1", {"good": 1, "bad": 1}, None)]  # fmt: skip
+    assert got[2]["open"] is None and got[2]["value"] == "2 with a value, 1 bad"
+
+
 def test_no_choice_of_one_hierarchy_or_over_several_namespaces(web: TestClient, pieces: Pieces) -> None:
     assert web.get("/api/hierarchy").json()["hierarchies"] == []
     pieces.spaces = {"empty": {}, "two": {"a": {"roots": [node("x", "site", "X")]}, "b": {"roots": [node("y", "site", "Y")]}},

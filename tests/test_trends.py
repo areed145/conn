@@ -12,6 +12,7 @@ from urllib.parse import unquote
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from textual.events import DescendantFocus
 from textual.pilot import Pilot
 from textual.widgets import OptionList, Static
@@ -782,3 +783,28 @@ async def test_the_large_one_says_that_the_past_cant_be_read(console: Any, house
 async def test_no_more_things_at_once_than_there_are_panels(console: Any) -> None:
     with pytest.raises(Unreachable, match="at most 24"):
         await console().server.get("/api/trends/things", entity=["lt-2"] * 25)
+
+
+def test_a_things_readings_are_looked_for_where_lattice_has_it() -> None:
+    """A case about a made-up site has this node's own site, and its charts were looked for at home (#337)."""
+    asked: list[Any] = []
+    cfg = Config.model_validate({"neighbors": {n: {"url": f"http://{n}"} for n in ("sigint", "lattice")}})
+
+    def pieces(r: httpx.Request) -> httpx.Response:
+        if r.url.host == "sigint":
+            asked.append(r.url.params.get("namespace"))
+            return httpx.Response(200, json={"at": None, "note": None, "things": [{"readings": []}]})
+        if r.url.path == "/api":
+            return httpx.Response(200, json={"namespaces": [{"name": "home"}, {"name": "field"}]})
+        return httpx.Response(200, json={"name": "x"}) if r.url.path == "/api/ns/field/entities/lt-9" else httpx.Response(404)
+
+    web = TestClient(create_app(cfg, Conn(cfg, Neighbors(cfg, transport=httpx.MockTransport(pieces)))))
+
+    def where(**params: str) -> Any:
+        got = web.get("/api/trends/things", params=params)
+        return got.json()["namespace"] if got.status_code == 200 else got.text
+
+    assert where(entity="lt-9") == "field"
+    assert where(entity="lt-9", namespace="home") == "home"
+    assert where(entity="element=northfield/NCS-DH") is None and where(entity="lt-none") is None
+    assert asked == ["field", "home", None, None]

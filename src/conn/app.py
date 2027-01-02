@@ -562,10 +562,12 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     @app.get("/api/trends/things")
     async def trend_things(who: Looking, entity: list[str] = Query(max_length=24), namespace: str | None = None) -> Any:  # noqa: B008
         """Things in Lattice with the readings of what is in them, how each is watched and which stands out, from Sigint. One that
-        is too old to say gives their readings alone, with ``watched`` null."""
+        is too old to say gives their readings alone, with ``watched`` null. Without a ``namespace`` they are looked for where
+        Lattice has the first of them, and the answer says which ``namespace`` that was."""
         n = c.neighbors.as_person(who.token)
         try:
-            return await views.trend_things(n, entity, namespace)
+            space = namespace or await views.space_of(n, entity[0])
+            return {**await views.trend_things(n, entity, space), "namespace": space}
         except NeighborError as e:
             raise HTTPException(e.status or 502, str(e) if e.status is None else e.detail) from e
 
