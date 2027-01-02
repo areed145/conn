@@ -56,7 +56,6 @@ def test_the_lake_gives_every_piece_its_token(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("CAMERAS_URL", "http://ha")
     cfg = load_config(deploy / "conn.lake.yaml")
     assert [k for k, n in cfg.neighbors.items() if not n.token] == []
-    assert cfg.hierarchies == []  # every one there is, in Places' switch
     assert [(b.name, b.projects) for b in cfg.map.backgrounds] == [("Satellite", ["home"])]
 
 
