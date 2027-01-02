@@ -5,6 +5,9 @@
    page's own script, whose turn, api, esc, when and unfolded it uses. */
 const FEW_ROWS = {act: 5, know: 5, reference: 4};
 const CARD_PAGES = {entity: "thing", case: "case", command: "command"};  // the kinds that have a page here
+/* A long list on which its piece has judged nothing to be wrong waits until after the readings, in the place "list". */
+const isList = c => c.rank === "act" && Math.max(c.total || 0, c.rows.length) > FEW_ROWS.act + 1 && !c.rows.some(r => r.tone === "bad" || r.tone === "warning");
+const placeOf = c => isList(c) && document.querySelectorAll('[data-cards="list"]').length ? "list" : c.rank;
 const pieceName = p => p.charAt(0).toUpperCase() + p.slice(1);
 function cardLink({kind, id}, of) {  // the page of a drawing, as <version>/<page>, opens with the thing marked on it
   if (kind === "page") return "#/paper/" + [...id.split("/"), of].map(encodeURIComponent).join("/");
@@ -40,7 +43,7 @@ function putCards({cards, errors: wrong, cut}, of) {
   });
   all("[data-cards]").forEach(at => {
     const last = at.dataset.cards === "reference";
-    at.innerHTML = cards.filter(c => c.rank === at.dataset.cards && !placed.has(c)).map(c => pieceCard(c, of)).join("") +
+    at.innerHTML = cards.filter(c => placeOf(c) === at.dataset.cards && !placed.has(c)).map(c => pieceCard(c, of)).join("") +
       (last ? errors(wrong) + (cut ? `<p class="note">There is so much in this that not all of it was asked about.</p>` : "") : "");
   });
   all("[data-card]").forEach(d => {

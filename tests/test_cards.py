@@ -225,6 +225,27 @@ def test_what_a_piece_said_last_stands_in_while_it_doesnt_answer() -> None:
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_long_list_waits_until_after_the_readings_unless_something_on_it_is_wrong() -> None:
+    def card(i: str, n: int, **row: Any) -> dict[str, Any]:
+        return {"piece": "dossier", "id": i, "title": i, "rank": "act", "rows": [{"text": i, **row}] * n}
+
+    got = [card("alerts", 9, tone="bad"), card("orders", 25), card("permits", 3)]
+    script = (
+        (STATIC / "cards.js").read_text()
+        + f"""
+    const esc = String, when = String, errors = () => "", unfolded = new Set();
+    const parts = ["act", "list", "know"].map(cards => ({{dataset: {{cards}}, innerHTML: ""}}));
+    const document = {{querySelectorAll: s => s === "[data-cards]" ? parts : s.includes('"list"') ? [parts[1]] : []}};
+    putCards({{cards: {json.dumps(got)}, errors: {{}}}}, "lt-k");
+    console.log(JSON.stringify(parts.map(p => p.innerHTML)));"""
+    )
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    act, later, know = json.loads(out.stdout)
+    assert "alerts" in act and "permits" in act and "orders" not in act and know == ""
+    assert "orders" in later and "20 more" in later
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_a_page_that_wasnt_in_front_catches_up_when_a_person_comes_back(web: TestClient) -> None:
     page = web.get("/m/").text
     part = page[page.index("let missed = false;") : page.index("</script>", page.index("let missed = false;"))]

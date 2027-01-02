@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- On a thing's page a long list that nothing is wrong on, such as open work orders, comes after the readings (#365).
 - A piece that doesn't answer in time is asked again after five seconds, and its last cards stand in for up to ten minutes with their time (#364).
   A page that wasn't in front catches up as soon as a person comes back to it.
 - A closed case has charts too (#355), of the time it was open. So you can look back at what happened. It takes a Sigint with areed145/sigint#228.
