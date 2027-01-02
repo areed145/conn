@@ -217,8 +217,8 @@ def held_in(things: dict[str, Shape]) -> dict[str, list[str]]:
 
 
 def _shut(things: dict[str, Shape], inside: dict[str, list[str]], frame: Frame) -> dict[str, str]:
-    """Each thing that is drawn as the place it is in, because that is too small here to show it, and that place. One that lies far
-    from that place is drawn where it is."""
+    """Each thing that is drawn as the place it is in, because that is too small here to show it, and that place. One that
+    lies far from that place is drawn where it is."""
     out: dict[str, str] = {}
 
     def beside(i: str, into: str) -> bool:
