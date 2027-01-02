@@ -86,8 +86,9 @@ map:
       projects: [field, airfield]
 ```
 
-The first one shows until a person picks another. Their browser remembers it, also in another project that has one of that name. When it doesn't load, the map shows the next one
-in the list and says so, so put one that you can count on last. Opening the page again, or picking one, tries it again.
+The first one shows until a person picks another. Their browser remembers it, also in another project that has one of that name. When nothing of it loads, the map shows
+the next one in the list and says so, for that project, so put one that you can count on last. Opening the page again, changing the project or
+picking one tries it again. Where a service has no closer tile, such as photos of the open sea, the map stretches the last one it has there.
 
 | Key | Default | What it is |
 |---|---|---|

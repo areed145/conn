@@ -295,7 +295,8 @@ def test_another_project_leaves_nothing_of_the_last_one_and_a_slow_answer_still_
         place = "lake", only = "late", yours = null, loose = [], known = new Set(), fresh = new Map(), listed = "",
         things = new Map([["lake", {}]]), inside = new Map(), files = {}, sensors = [];
       let note = "", looking = 0, cleared = 0, asked = 0, most = 0, now = 0, drawn = null, last = "home";
-      const long = new Set(), ring = () => {}, moving = new Map(), tails = new Map(), layer = {clearLayers: () => cleared++};
+      const long = new Set(), ring = () => {}, moving = new Map(), tails = new Map(), failed = new Set(["Satellite"]),
+        layer = {clearLayers: () => cleared++};
       const under = layer, shapes = layer, marks = layer, movers = layer;
       const map = {closePopup() {}}, at = () => ({}), says = () => {};
       async function readIt() {
@@ -306,13 +307,13 @@ def test_another_project_leaves_nothing_of_the_last_one_and_a_slow_answer_still_
     """ + code + """
       (async () => {
         await read(); last = "field"; read(); another();
-        const left = [data, things.size, cleared, place, known, only];
+        const left = [data, things.size, cleared, place, known, only, failed.size];
         const busy = setInterval(read, 20);
         await new Promise(r => setTimeout(r, 200)); clearInterval(busy);
         console.log(JSON.stringify({left, drawn, most}));
       })();"""
     said = subprocess.run([str(NODE), "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
-    assert json.loads(said) == {"left": [None, 0, 4, None, None, "open"], "drawn": "field", "most": 2}, "one at a time"
+    assert json.loads(said) == {"left": [None, 0, 4, None, None, "open", 0], "drawn": "field", "most": 2}, "one at a time"
 
 
 # -- in characters --
@@ -464,3 +465,19 @@ def test_a_shape_of_a_map_file_goes_by_its_own_name_and_says_which_file() -> Non
 def test_a_shape_that_is_a_thing_on_the_map_is_drawn_once() -> None:
     page = (STATIC / "map.js").read_text()
     assert "!things.has(f.properties?.entity)" in page and "{filter: ownShape, style:" in page and "&& ownShape(f))" in page
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_a_missing_tile_is_cut_from_the_one_further_out() -> None:
+    """A service with no photo of the sea past some zoom answered 404, and the map dropped its photos everywhere (#353)."""
+    code = re.search(r"^function outer\(.*?^}$", (STATIC / "map.js").read_text(), re.M | re.S)
+    assert code and NODE
+    script = f"""{code.group()}
+      const at = {{x: 13, y: 6, z: 4}};
+      console.log(JSON.stringify([0, 1, 2].map(up => outer(at, up))));"""
+    got = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout)
+    assert got == [
+        {"x": 13, "y": 6, "z": 4, "larger": 1, "left": 0, "top": 0},
+        {"x": 6, "y": 3, "z": 3, "larger": 2, "left": 1, "top": 0},
+        {"x": 3, "y": 1, "z": 2, "larger": 4, "left": 1, "top": 2},
+    ]
