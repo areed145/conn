@@ -20,6 +20,7 @@ from urllib.parse import quote, urlencode
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from starlette.requests import ClientDisconnect
 
 from .node import versioned
 from .settings import GrafanaConfig
@@ -93,10 +94,13 @@ def mount_charts(app: FastAPI, cfg: GrafanaConfig, door: Door, transport: httpx.
                 return RedirectResponse(f"/login?{urlencode({'next': there})}", 303)
             raise
         body = b""
-        async for part in request.stream():
-            body += part
-            if len(body) > BODY:
-                raise HTTPException(413, "too much for a view to ask")
+        try:
+            async for part in request.stream():
+                body += part
+                if len(body) > BODY:
+                    raise HTTPException(413, "too much for a view to ask")
+        except ClientDisconnect:  # they left the page while a chart was asking: nobody reads the answer
+            return Response(status_code=499)
         # as it was sent: decoding the path and encoding it again could make another one of it
         raw = request.scope.get("raw_path") or request.url.path.encode()
         url = httpx.URL(base).copy_with(raw_path=raw.split(b"?")[0] + (b"?" + q if (q := request.scope["query_string"]) else b""))

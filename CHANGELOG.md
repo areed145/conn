@@ -288,6 +288,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Leaving a page while a chart loads no longer writes an error to the log (#367).
 - Places has its switch wherever Lattice has several hierarchies and the config names none (#361). A Lattice that gives the physical hierarchy to a call without a name
   (areed145/lattice#165) was taken to have no other.
 - The map keeps its background where the service has no closer tiles, such as photos of the open sea, and stretches the last ones. A few that were missing used to turn

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import shutil
@@ -76,6 +77,22 @@ def test_a_view_can_ask_with_a_body(cfg: Config, conn: Conn, ask: Ask, grafana: 
     assert c.post("/charts/api/ds/query", content=b"x" * 1_000_001).status_code == 413
     assert c.delete("/charts/api/dashboards/uid/x").status_code == 405
     assert len(grafana.asked) == 1
+
+
+def test_leaving_the_page_while_a_chart_asks_is_no_error(cfg: Config, conn: Conn, ask: Ask, grafana: Grafana) -> None:
+    app, sent = ask(cfg, conn).app, []
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http"}
+    scope |= {"path": "/charts/api/ds/query", "raw_path": b"/charts/api/ds/query", "query_string": b"", "root_path": ""}
+    scope |= {"headers": [(b"host", b"testserver"), (b"content-length", b"9")], "server": ("testserver", 80)}
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.disconnect"}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    asyncio.run(app(scope, receive, send))  # type: ignore[arg-type]
+    assert not grafana.asked
 
 
 def test_only_who_is_let_in_gets_there(cfg: Config, conn: Conn, ask: Ask, grafana: Grafana) -> None:
