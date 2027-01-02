@@ -240,6 +240,30 @@ def test_the_page_says_what_was_missed_and_never_which_one_a_surprise_is() -> No
     assert "A unit's shutdown" in result and "<b>A</b>" not in result and "<i>" not in result
 
 
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_while_nobody_was_paged_the_page_says_until_when_that_is_normal() -> None:
+    assert NODE
+    times = {"starts_by": "2026-12-20T18:17:00+00:00", "page_by": "2026-12-20T19:02:00+00:00"}
+    seat = {"role": "operator", "page_within": 3720, "upsets": [{"name": "wears", "title": "Wears", "page_within": 18000}]}
+    form = {"site": "north", "seats": [seat | {"name": "Operator"}]}
+    old = {"site": "south", "seats": [{"role": "r", "name": "R", "upsets": [{"name": "x", "title": "Trips"}]}]}
+    script = f"""const esc = x => String(x ?? ""), when = x => "@" + x, n = {json.dumps(NOW | times)};
+      const at = t => quietCard(n, Date.parse(t));
+      {(STATIC / "practice.js").read_text()}
+      console.log(JSON.stringify([at("2026-12-20T18:05:00Z"), at("2026-12-20T18:30:00Z"), at("2026-12-20T19:10:00Z"),
+        quietCard({json.dumps(NOW)}), seatForm({json.dumps(form)}), seatForm({json.dumps(old)})]))"""
+    env = {"TZ": "UTC", "LC_ALL": "en_US.UTF-8", "PATH": "/usr/bin:/bin"}
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30, env=env)
+    assert out.returncode == 0, out.stderr
+    before, started, late, older, new, plain = (x.replace("\u202f", " ") for x in json.loads(out.stdout))
+    assert "It starts by 6:17 PM" in before and "rings by 7:02 PM at the latest" in before and "quiet phone is normal" in before
+    assert "It has started" in started and "7:02 PM" in started and "normal" in started
+    assert "should have come by 7:02 PM" in late and "normal" not in late
+    assert "within 20 minutes" in older and "Invalid" not in older
+    assert "Surprise me (first page within 65 min)" in new and "Wears (first page within 5 h)" in new
+    assert ">Trips<" in plain and ">Surprise me<" in plain
+
+
 def test_every_script_of_the_phones_page_is_served(web: TestClient) -> None:
     page = web.get("/m/").text
     scripts = re.findall(r'<script src="([^"]+)"', page)
