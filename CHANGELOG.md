@@ -22,6 +22,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A thing's page shows everything the pieces have on it, as cards (areed145/relay#32): its open cases first, then where it is, what is in it, its connections and past
   cases, and its details with the source of each. Each card comes from the piece that owns it, and a new one needs no change here. `GET /api/cards` is new. It
   needs a Lattice and a Dispatch that have cards; without them the page is as before. The page no longer marks Places as the one that is open.
+- A part of a thing's page that Conn draws of its own gives way to the card that says the same (#351): its values to Sigint's readings, its past commands to Helm's and what
+  documents say to Dossier's. Where a person does something on Conn's own, such as lifting a hold, the card is left out. Pieces are told the `namespace` too.
 - Practice says what to expect (#332): by when it starts, by when the first page comes, and that a quiet phone is normal until then. Each upset in the list shows how long its
   first page can take. It needs simulators with areed145/relay#825; with older ones the page is as before.
 - `deploy/conn.lake.yaml` lists the three cameras that look outside (areed145/relay#746), for the stills on a case. They stay off until `CAMERAS_URL` and `CAMERAS_TOKEN` are set for Conn.
@@ -278,6 +280,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The map keeps its background where the service has no closer tiles, such as photos of the open sea, and stretches the last ones. A few that were missing used to turn
+  the background off in every project until the page was opened again. Now it counts as failed only when nothing of it loads, for that project (#353).
 - The map draws a shape of a map file only once where the shape is a thing in Lattice, such as a lease (#341).
 - The map folds a thing into the place it is in only where the two would meet. Stations and pads that Lattice had in their lease gate were all drawn as the gate, at any
   zoom, and so was an alarm there (#334). The terminal's map does the same.

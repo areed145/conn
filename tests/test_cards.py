@@ -34,11 +34,13 @@ class Pieces:
     def __init__(self) -> None:
         self.cards: dict[str, Any] = {"lattice": [DETAILS], "dispatch": [OPEN], "weather": [FORECAST]}
         self.asked: dict[str, list[str]] = {}
+        self.spaces: set[str | None] = set()
 
     def __call__(self, r: httpx.Request) -> httpx.Response:
         host, path = r.url.host, r.url.path
         if path == "/api/cards":
             self.asked[host] = r.url.params.get_list("inside")
+            self.spaces.add(r.url.params.get("namespace"))
             assert r.url.params["entity"] == "lt-k"
             got = self.cards.get(host)
             return got if isinstance(got, httpx.Response) else httpx.Response(200 if got else 404, json={"cards": got})
@@ -69,6 +71,7 @@ def test_every_piece_is_asked_and_what_needs_a_person_is_first(web: TestClient, 
     got = web.get(AT).json()
     assert [(c["piece"], c["id"]) for c in got["cards"]] == [("dispatch", "open"), ("weather", "today"), ("lattice", "details")]
     assert pieces.asked == dict.fromkeys(("lattice", "dispatch", "helm", "weather"), ["lt-location", "lt-route"])
+    assert pieces.spaces == {"field"}
     assert got["errors"] == {} and not got["cut"], "a piece without cards, such as this Helm, isn't a fault"
 
 
@@ -108,6 +111,29 @@ def test_they_are_drawn_alike_and_link_to_what_conn_has_a_page_for() -> None:
     assert '<a href="#/case/case_1">K-1 is &lt;hot></a>' in case and "is-bad" in case and "Dispatch" in case
     assert "5 more" in details and " open>" in details and "Lattice has 31 more" in details
     assert "Wind" in forecast and "<a " not in forecast
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_conns_own_part_gives_way_to_the_card_that_says_the_same_unless_a_person_acts_on_it() -> None:
+    def card(piece: str, i: str, rank: str, **to: Any) -> dict[str, Any]:
+        return {"piece": piece, "id": i, "title": f"{piece} {i}", "rank": rank, "rows": [{"text": i, **to}]}
+
+    paper = card("dossier", "documents", "reference", to={"kind": "page", "id": "ver_1/2"})
+    got = [card("helm", "holds", "act"), card("sigint", "readings", "know"), card("sigint", "trend", "know"), paper]
+    script = (STATIC / "cards.js").read_text() + f"""
+    const esc = String, when = String, errors = () => "", unfolded = new Set();
+    const part = dataset => ({{dataset, innerHTML: "its own"}});
+    const parts = {{"[data-own]": [part({{own: "helm:holds"}})], "[data-card]": [],
+      "[data-until]": [part({{until: "sigint:readings"}}), part({{until: "helm:past helm:waiting"}})],
+      "[data-cards]": [part({{cards: "act"}}), part({{cards: "know"}}), part({{cards: "reference"}})]}};
+    const document = {{querySelectorAll: s => parts[s]}};
+    putCards({{cards: {json.dumps(got)}, errors: {{}}}}, "lt-k");
+    console.log(JSON.stringify([...parts["[data-until]"], ...parts["[data-cards]"]].map(p => p.innerHTML)));"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    readings, commands, act, know, reference = json.loads(out.stdout)
+    assert "sigint readings" in readings and commands == "its own" and act == ""
+    assert "sigint trend" in know and "sigint readings" not in know
+    assert '<a href="#/paper/ver_1/2/lt-k">' in reference
 
 
 def test_the_page_of_a_thing_has_a_place_for_each_rank_and_isnt_places(web: TestClient) -> None:
