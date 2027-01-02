@@ -218,7 +218,7 @@ function toAsk(things, caseId, asked) {  // `asked` is the command its step asks
 }
 
 async function thingView(id, forCase = "", noting = false, asking = "") {  // one thing: its last value, what can be asked of it, and what was
-  const here = turn, v = await api("/api/thing/" + encodeURIComponent(id));
+  const here = turn, v = await api("/api/thing/" + encodeURIComponent(id) + (forCase ? "?case=" + encodeURIComponent(forCase) : ""));
   const works = await helmHere() && !v.errors.helm && !v.holds.some(h => h.for_work && h.by === v.viewer);
   if (here !== turn) return;
   main.innerHTML = `<h1>${esc(v.name || v.id)}</h1>${forCase ? `<p class="note">What you ask for here is for the case. ${caseLink(forCase, "Back to it")}</p>` : ""}${cardsPlace("act")}<div data-until="sigint:readings">${values(v.state)}</div>${cardsPlace("list")}<div id="cameras"></div>
@@ -275,13 +275,17 @@ async function thingView(id, forCase = "", noting = false, asking = "") {  // on
 // Asked for, and approved too where your own yes is enough: only if the page said so before the tap, and Helm still says it. Then its
 // page, with the proof.
 async function ask(target, a, reason, params = {}, forCase = "", checked = []) {
-  document.querySelectorAll(".actions button").forEach(b => b.disabled = true);
+  const buttons = [...document.querySelectorAll(".actions button")].filter(b => !b.disabled);
+  buttons.forEach(b => b.disabled = true);
   acting = true; turn++;  // as in act: no redraw until it is answered
   try {
     const send = (action, target, fields) => api("/api/act", {method: "POST", body: JSON.stringify({action, target, fields})});
     let c;
     try { c = await send("request_command", target, {action: a.action, reason, params, ...(a.restart ? {checked} : {}), ...(forCase ? {case_id: forCase} : {})}); }
-    catch (e) { toast(e.message); return route(); }
+    catch (e) {
+      toast(e.message);
+      return a.restart ? buttons.forEach(b => b.disabled = false) : route();  // why it stopped is long to type again
+    }
     try { if (alone(a) && c.state === "pending" && alone(c)) await send("approve_command", c.id, {}); }
     catch (e) { toast(e.message); }  // it waits, and its page says so
     location.hash = "#/command/" + encodeURIComponent(c.id);

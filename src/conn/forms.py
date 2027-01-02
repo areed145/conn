@@ -10,7 +10,8 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
-from textual.events import DescendantFocus, Resize
+from textual.content import Content
+from textual.events import Click, DescendantFocus, Resize
 from textual.screen import ModalScreen
 from textual.widget import Widget
 from textual.widgets import Button, Checkbox, Input, Label, Select, Static
@@ -100,9 +101,39 @@ class Paper(ModalScreen[T]):
         self.why(says)
 
 
-def boxes(checks: list[dict[str, Any]]) -> list[Checkbox]:
+class Tick(Checkbox):
+    """A box that is empty until it is ticked, not only in another color."""
+
+    def render(self) -> Content:
+        return Content("[✓]" if self.value else "[ ]")
+
+
+class Check(Horizontal):
+    """A box with its words beside it, all of them however narrow the screen is. A tap on the words ticks it too."""
+
+    DEFAULT_CSS = """
+    Check { height: auto; margin: 0; }
+    Check > Tick { width: 5; height: 1; border: none; padding: 0; }
+    Check > Static { width: 1fr; height: auto; }
+    """
+
+    def __init__(self, number: int, says: str) -> None:
+        super().__init__()
+        self.number, self.says = number, says
+
+    def compose(self) -> ComposeResult:
+        yield Tick(id=f"check-{self.number}", compact=True)
+        yield Static(Text(self.says))
+
+    @on(Click)
+    def _words(self, ev: Click) -> None:
+        if isinstance(ev.widget, Static) and not isinstance(ev.widget, Tick):
+            self.query_one(Tick).toggle()
+
+
+def boxes(checks: list[dict[str, Any]]) -> list[Check]:
     """A box for each thing that a person says they checked."""
-    return [Checkbox(Text(str(c["says"])), id=f"check-{i}", classes="check", compact=True) for i, c in enumerate(checks)]
+    return [Check(i, str(c["says"])) for i, c in enumerate(checks)]
 
 
 def unchecked(screen: ModalScreen[Any], checks: list[dict[str, Any]]) -> list[str]:

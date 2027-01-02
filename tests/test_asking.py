@@ -16,7 +16,7 @@ from textual.widgets import Button, Checkbox, Input, OptionList, Static
 from conn.app import Conn, create_app
 from conn.asking import SETTLE, Asking, EntityCommands, Followed, hint, offered, takes, value_of, verb_of, wants
 from conn.console import Server
-from conn.forms import Ask
+from conn.forms import Ask, Check
 from conn.neighbors import Neighbors
 from conn.settings import Config
 from conn.signin import Viewer
@@ -471,7 +471,8 @@ async def test_an_older_helm_that_only_paused_it_is_not_said_to_have_done_nothin
 
 # -- starting equipment again --
 AGAIN = {"because": "Helm isn't what stopped it", "people": 1, "checks": [
-    {"id": "clear", "says": "Everybody is clear of it"}, {"id": "cause", "says": "Why it stopped is known"}]}  # fmt: skip
+    {"id": "clear", "says": "Everybody is clear of it"},
+    {"id": "cause", "says": "Why it stopped is known, and what stopped it is dealt with"}]}  # fmt: skip
 
 
 async def test_starting_it_again_takes_every_check_and_why(console, pieces):
@@ -481,9 +482,15 @@ async def test_starting_it_again_takes_every_check_and_why(console, pieces):
         s = await form(p, app)
         assert "starts it again" in said(app, "#says") and "somebody else who may" in " ".join(said(app, "#says").split())
         yes = s.query_one("#yes", Button)
+        assert "[ ]" in str(s.query_one("#check-0", Checkbox).render())
+        words = s.query(Check).last().query(Static).last()
+        assert words.size.height > 1 and words.region.right <= 44  # all of a long one can be read on a phone
+        await p.click(words)
+        assert s.query_one("#check-1", Checkbox).value
+        s.query_one("#check-1", Checkbox).value = False
         s.query_one("#check-0", Checkbox).value = True
         yes.press()
-        await until(p, lambda: "Why it stopped is known" in said(app, "#why"))
+        await until(p, lambda: "First be sure: Why it stopped" in said(app, "#why"))
         s.query_one("#check-1", Checkbox).value = True
         yes.press()
         await until(p, lambda: "Say why it stopped" in said(app, "#why"))

@@ -410,6 +410,8 @@ class Asking(Paper["str | None"]):
             return
         if not seen.get("allowed"):
             return self.let_go("Helm wouldn't: " + ("; ".join(map(str, seen.get("reasons") or [])) or "it doesn't say why"))
+        if bool(seen.get("restart")) != bool(self.checks):  # it stopped or was worked on since this form was drawn
+            return self.let_go("What it takes to start it has changed. Close this and open it again.")
         now = self.offer | {k: seen[k] for k in ("approvals_needed", "expected") if k in seen}
         self.ready, self.settled = values, monotonic() + SETTLE
         self.query_one("#says", Static).update(self._says(now))

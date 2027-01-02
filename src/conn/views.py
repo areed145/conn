@@ -418,7 +418,7 @@ async def handover(n: Neighbors, viewer: str) -> dict[str, Any]:
     return {**open_now, "draft": draft, "people": takers(on_call, viewer), "roles": roles, "errors": errors}
 
 
-async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
+async def thing(n: Neighbors, target: str, viewer: str, case: str | None = None) -> dict[str, Any]:
     """One thing: its name, its live values, what a person can ask of it now as Helm answers that, what holds it, its latest
     commands, how many things are ``inside`` it, what is ``known`` about it, and how Seer would change that
     (``knowledge_draft``)."""
@@ -432,8 +432,9 @@ async def thing(n: Neighbors, target: str, viewer: str) -> dict[str, Any]:
                 errors["helm"] = str(e)
             return []
 
+    asks = {"target": target} | ({"by": viewer} if viewer else {}) | ({"case_id": case} if case else {})
     called, state, actions, last, held, (pages, change, within) = await asyncio.gather(
-        names(n, [target]), live(n, [target], errors), helm("/actions", target=target, **({"by": viewer} if viewer else {})),
+        names(n, [target]), live(n, [target], errors), helm("/actions", **asks),
         helm("/commands", target=target, limit=5), helm("/holds"),
         asyncio.gather(known(n, [target], errors), knowledge_draft(n, target, errors), inside(n, target)),
     )  # fmt: skip

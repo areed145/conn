@@ -357,11 +357,12 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         return Response(got, media_type=kind, headers=headers)
 
     @app.get("/api/thing/{target}")
-    async def thing(who: Looking, target: str) -> dict[str, Any]:
-        """One thing in Lattice: its values, what can be asked of it, and its latest commands."""
+    async def thing(who: Looking, target: str, case: str | None = None) -> dict[str, Any]:
+        """One thing in Lattice: its values, what can be asked of it (from a ``case``, if there is one), and its latest commands"""
         viewer = who.name or ("" if cfg.sign_in else cfg.viewer)  # where people sign in, nobody is looking until they do
         looks = any(x.page for x in cfg.cameras)
-        return await one(views.thing(c.neighbors.as_person(who.token), target, viewer)) | {"viewer": viewer, "cameras": looks}
+        got = await one(views.thing(c.neighbors.as_person(who.token), target, viewer, case))
+        return got | {"viewer": viewer, "cameras": looks}
 
     @app.get("/api/cards")
     async def things_cards(who: Looking, entity: str) -> dict[str, Any]:
