@@ -347,7 +347,7 @@ async function readNow(id, entities) {
   if (!at || at.dataset.of !== id || !(got.state || had)) return;
   let rows = got.state || agedNow();
   if (got.state && had && (got.errors || {}).sigint) {  // Relay's are new, and Sigint's the ones there were
-    const same = (a, b) => a.entity === b.entity && String(a.component).replaceAll("_", " ").toLowerCase() === String(b.component).toLowerCase();
+    const which = x => String(x.role || x.component).replaceAll("_", " ").toLowerCase(), same = (a, b) => a.entity === b.entity && which(a) === which(b);
     const old = agedNow().filter(v => v.from === "sigint");
     const alarms = old.filter(v => v.quality === "bad"), relay = got.state.filter(v => !alarms.some(o => same(v, o)));
     rows = [...alarms, ...relay, ...old.filter(o => o.quality !== "bad" && !relay.some(v => same(v, o)))];
@@ -355,10 +355,11 @@ async function readNow(id, entities) {
   latest = {id, rows, errors: got.errors, read: Date.now()};
   at.innerHTML = valuesNow(id, []);
 }
+/* A value is in color only when something says that it is wrong. One that came as it should can still be the trouble: a burner that is off. */
 function values(rows) {
   if (!rows.length) return "";
-  return `<h2>Now</h2><div class="card">` + rows.map(v => `<div class="val"><span>${esc(v.component)}<span class="label">${esc(v.name)} · ${ago(v.age_s)}</span></span>
-    <b class="q-${esc(v.quality)}" title="${esc(v.why || v.quality)}">${esc(v.value)}</b></div>`).join("") + `</div>`;
+  return `<h2>Now</h2><div class="card">` + rows.map(v => `<div class="val"><span>${esc(String(v.component).replace(/^./, c => c.toUpperCase()))}<span class="label">${esc(v.name)} · ${ago(v.age_s)}</span></span>
+    <b${v.quality === "good" ? "" : ` class="q-${esc(v.quality)}"`} title="${esc(v.why || v.quality)}">${esc(v.value)}</b></div>`).join("") + `</div>`;
 }
 function retired(rows) {  // what the case is about that Lattice no longer has: a person says what that means for it
   return (rows || []).length ? `<div class="card">` + rows.map(x =>
@@ -541,7 +542,7 @@ async function casesView() {
   if (here !== turn) return;
   main.innerHTML = `<h1>Open cases</h1>${p.error ? `<p class="err">${esc(p.error)}</p>` : ""}` + ((p.rows || []).map(c =>
     `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
-      <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span>${c.triage === "pending" ? "<span>waits for triage</span>" : ""}</p>
+      <p class="meta">${priority(c)}${siteLabel(c.site)}<span>opened ${when(c.opened)}</span>${c.triage === "pending" ? "<span>waits for triage</span>" : ""}</p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("") || (p.error ? "" : `<p class="note">No case is open.</p>`));
 }
 
@@ -554,10 +555,10 @@ async function home() {
   if (here !== turn) return;  // a case may have been opened from the list that was here
   const rows = p.rows || [], waiting = moving.filter(h => h.by !== viewer);
   main.innerHTML = (waiting.length ? `<h1>Offered to you</h1>${offers(waiting)}` : "") + (owed.length ? `<h1>What did you decide?</h1><p class="meta">These closed by themselves before you said.</p>` + owed.map(c =>
-    `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta"><span>${esc(c.site)}</span><span>closed ${when(c.closed)}</span></p></a>`).join("") : "") + toLookBackOn(big.filter(c => !owed.some(o => o.id === c.id))) + toCheck(drafts) + toKnow(changes) + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
+    `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p><p class="meta">${siteLabel(c.site)}<span>closed ${when(c.closed)}</span></p></a>`).join("") : "") + toLookBackOn(big.filter(c => !owed.some(o => o.id === c.id))) + toCheck(drafts) + toKnow(changes) + `<h1>To triage</h1><p class="meta">${rows.length ? "Accept what needs doing, decline false alarms." : ""}</p>` +
     (p.error ? `<p class="err">${esc(p.error)}</p>` : "") +
     (rows.length ? rows.map(c => `<a class="case card" href="#/case/${encodeURIComponent(c.id)}"><p><b>${esc(c.title)}</b></p>
-      <p class="meta">${priority(c)}<span>${esc(c.site)}</span><span>${when(c.opened)}</span></p>
+      <p class="meta">${priority(c)}${siteLabel(c.site)}<span>${when(c.opened)}</span></p>
       ${c.no_news_since ? `<p class="err">No news since ${when(c.no_news_since)}</p>` : ""}</a>`).join("")
       : `<p class="note">Nothing to triage.</p>`) + yourWork(work.rows || [], [...open, ...rows], viewer || about.viewer || "") + (work.error && work.error !== p.error ? `<p class="err">Your work can't be shown: ${esc(work.error)}</p>` : "") +
     `<nav class="card pieces go">${[["ahead", "The next 12 hours"], ["cases", "Open cases"], ["alarms", "Alarms"], ["places", "Where things are"], ["map", "Map"], ...(about.charts ? [["charts", "Charts"]] : []), ...((about.widgets || []).length ? [["widgets", "Widgets"]] : []), ["handover", "Hand over your work"], ["processes", "How cases are worked"], ["notes", "Notes and reminders"], ["aside", "Shelved and put off"], ["measures", "How alarms are handled"], ...((about.neighbors || []).includes("seer") ? [["methods", "Run a method"]] : []), ...(about.practice ? [["practice", "Practice"]] : []), ["reach", "How to reach me"], ["settings", "Settings"]].map(([to, x]) => `<a href="${to === "map" ? "/map" : to === "charts" ? about.charts : `#/${to}`}"><span>${x}</span><span class="label">›</span></a>`).join("")}</nav><div id="on-call"></div><div id="pieces">${lastPieces}</div>`;
@@ -587,12 +588,13 @@ async function caseView(id) {
   const asked = v.asked && step && v.asked.task_id === step.id ? v.asked : null;  // another team's step can be the one that asked
   // Who has the step now: a note to hand it on is for this moment, and isn't put back once it changed hands.
   const now = step ? esc([step.id, step.state, step.assignee, step.queue, step.offer && step.offer.handover_id].map(x => x || "-").join(" ")) : "";
+  const there = whoIsThere(v.visits, c, v.viewer), known = !!v.visits && (!!(v.visits.visits || []).length || !!v.visits.unsure);  // somebody may be at it: before any button
   main.innerHTML = `<h1>${esc(c.title)}</h1>
     <p class="meta">${priority(c)}<span>${esc(v.says)}</span>
-      <span>${esc(c.site)}</span><span>opened ${when(c.opened)}</span></p>
+      ${siteLabel(c.site)}<span>opened ${when(c.opened)}</span></p>
     ${open && (c.entities || []).length ? `<p class="meta"><a href="/map#case=${encodeURIComponent(c.id)}">On the map</a></p>` : ""}
     ${v.no_news ? `<div class="card"><p class="err">${noNews(v.no_news)}</p></div>` : ""}
-    ${whoIsThere(v.visits, c, v.viewer)}
+    ${known ? there : ""}
     ${asideCard(c, away)}
     ${backCard(c, away)}
     ${closedWithItOn(c)}
@@ -600,7 +602,7 @@ async function caseView(id) {
     ${open ? openSteps(c).filter(t => t.mark).map(t => `<div class="card"><p class="err">${several ? `${esc(t.title)}: ` : ""}${esc(t.mark)}</p></div>`).join("") : ""}
     ${v.reading ? `<div class="card"><p id="reading">${measured(v.reading)}</p></div>` : ""}
     ${facts.length ? `<div class="card">${facts.map(([k, x]) => `<p><span class="label">${k}</span>${esc(x)}</p>`).join("")}</div>` : ""}
-    ${open ? (up ? "" : askedFor(v.asked)) + learned(v.lessons) : ""}
+    ${open && !up ? askedFor(v.asked) : ""}
     ${open && pending && !away ? `<div id="answer"${up ? ` class="over" data-at="${esc(location.hash)}"` : ""}><div${up ? ` class="sheet" role="dialog" aria-modal="true" aria-label="Answer it"` : ""}>
         ${up ? `<div id="gist"><h2>${esc(c.title)}</h2>${tapped.how === "accept" ? `<p class="err">Your Accept on the notification didn't go through. Tap it here.</p>` : ""}${v.no_news ? `<p class="err">${noNews(v.no_news)}</p>` : ""}<p class="meta">${priority(c)}<span>opened ${when(c.opened)}</span></p>${thereLine(v.visits)}${v.reading ? `<p>${measured(v.reading)}</p>` : ""}${d.response ? `<p><span class="label">Do</span>${esc(d.response)}</p>` : ""}${askedFor(v.asked)}</div>` : ""}
         <div class="actions">
@@ -630,11 +632,13 @@ async function caseView(id) {
         <datalist id="queues">${(v.queues || []).map(q => `<option value="${esc(q)}">`).join("")}</datalist>
         <textarea id="told" data-typed="told ${now}" rows="2" placeholder="What should they know?"></textarea>
         <div class="actions"><button class="primary wide" id="send-free">Put it there</button></div></div>` : ""}
+    ${open && !away ? toAsk(v.things, c.id, v.asked) : ""}
     ${asideForms(c, away)}
     ${c.decision_owed_by ? `<div class="card"><p class="err">It closed before ${esc(c.decision_owed_by)} said what they decided.</p></div>
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
-    <div id="cameras"></div>${open && (c.entities || []).length ? chartsPlace(c.entities[0]) : ""}${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${steps(c)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${open ? toAsk(v.things, c.id) : ""}<div id="papers-of"></div>${timeline(v.timeline)}${errors(v.errors)}`;
+    <div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${steps(c)}${open ? learned(v.lessons) : ""}${known ? "" : there}
+    <div id="cameras"></div>${open && (c.entities || []).length ? chartsPlace(c.entities[0]) : ""}${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="papers-of"></div>${timeline(v.timeline)}${errors(v.errors)}`;
   if ((c.entities || []).length) { if (v.cameras) drawCameras(c.id); drawPapers(c.entities[0], true); }
   if (open && (c.entities || []).length) drawCharts(c.entities[0]);
   if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
@@ -648,6 +652,7 @@ async function caseView(id) {
     document.getElementById("gist").remove(); document.getElementById("see").parentElement.remove();
   };
   document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { picked[c.id] = b.dataset.step; route(); });
+  document.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => { location.hash = b.dataset.ask; });
   on("take", () => act("claim_task", step.id));
   wireLookBack(c); wireDrafted(v.lesson_draft); wireAside(c); wireNoteForm(c.id); if (v.visits) wireOut();
   if (up) { on("see", see); answer.onclick = e => { if (e.target === answer && answer.className) see(); }; }
@@ -732,7 +737,7 @@ async function route() {
   try {
     if (kind === "case" && id) await caseView(decodeURIComponent(id));
     else if (kind === "command" && id) await commandView(decodeURIComponent(id));
-    else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && part !== "note" ? decodeURIComponent(part) : "", part === "note");
+    else if (kind === "thing" && id) await thingView(decodeURIComponent(id), part && part !== "note" ? decodeURIComponent(part) : "", part === "note", place ? decodeURIComponent(place) : "");
     else if (kind === "lesson" && id) await lessonView(decodeURIComponent(id));
     else if (kind === "cases") await casesView();
     else if (kind === "commands") await commandsView();

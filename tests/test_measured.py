@@ -19,7 +19,7 @@ import conn
 from conn.app import Conn, create_app
 from conn.console import case_view, clock
 from conn.neighbors import Neighbors
-from conn.readings import measured
+from conn.readings import beside, measured
 from conn.settings import Config
 
 from .conftest import FREEZER, Fake
@@ -137,3 +137,10 @@ def test_a_value_in_alarm_stays_when_sigint_is_slow_the_next_time() -> None:
     assert json.loads(read) == [cold, door]
     for later, why in ((slow, " too slow"), (away, " no answer")):
         assert later.endswith(why) and json.loads(later.removesuffix(why)) == [cold | {"age_s": 35}, shut]
+
+
+def test_sigints_name_for_a_reading_doesnt_hide_that_relay_has_it_too() -> None:
+    relay = [{"entity": "dh", "component": "wet", "value": "6.4 lb/MMcf", "quality": "good"}]
+    sigint = [{"entity": "dh", "component": "Water in the gas", "role": "wet", "value": "6.4 lb/MMcf", "quality": "bad"}]
+    assert beside(relay, sigint) == sigint
+    assert beside(relay, [sigint[0] | {"quality": "good"}]) == [relay[0] | {"component": "Water in the gas", "role": "wet"}]

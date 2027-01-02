@@ -49,8 +49,13 @@ function projectsFirst() {
   projectsAsked = true;
   return wait ? asked : null;
 }
+/* A site on a page, by what people call its project where that has no other site. A page that a link opened can be drawn before the
+   projects are known, and says it once they are. */
+const siteName = site => { const p = projects.rows.find(p => (p.sites || []).includes(site)); return p && p.sites.length === 1 ? p.label || p.name : site; };
+const siteLabel = site => `<span data-site="${esc(site)}">${esc(siteName(site))}</span>`;
 let drawnProjects = "";
 function drawProjects() {
+  document.querySelectorAll("[data-site]").forEach(x => { x.textContent = siteName(x.dataset.site); });
   const at = document.getElementById("projects"), line = projectLine();
   if (line === drawnProjects) return;  // a list that is open stays open
   drawnProjects = line; at.innerHTML = line; at.hidden = !line;

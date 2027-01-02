@@ -616,4 +616,4 @@ def test_a_case_says_which_area_sent_it(cfg: Config, conn: Conn) -> None:
     v["case"]["area"] = {"id": "lt-n", "name": "North", "role": "north-pumper", "why": None}
     assert "North, which north-pumper has" in said()
     v["case"]["area"] = {"id": None, "name": None, "role": None, "why": "it is in no area"}
-    assert "It went where its process says: it is in no area" in said()
+    assert "area" not in said()  # nothing for whoever has the case to do about that

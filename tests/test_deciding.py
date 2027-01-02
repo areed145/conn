@@ -126,7 +126,8 @@ def test_a_value_that_relay_has_too_is_there_once(field: Field, monkeypatch: Any
     field.command["target"] = "lt-538b57c98d"
     monkeypatch.setattr("conn.readings.spaces", lambda n, ids: asyncio.sleep(0, {"lt-glcb": "field"}))
     field.readings = [reading("speed", 2), reading("load", 41)]
-    assert [(x["component"], x["value"]) for x in page(field, "kate")["state"]] == [("SPEED", "1"), ("load", "41 rpm")]
+    # by the name that Sigint has for it
+    assert [(x["component"], x["value"]) for x in page(field, "kate")["state"]] == [("speed", "1"), ("load", "41 rpm")]
     field.readings[0] |= {"stands": "past"}  # Relay knows nothing of limits: it would say that all is well
     assert [(x["value"], x["quality"]) for x in page(field, "kate")["state"]] == [("2 rpm", "bad"), ("41 rpm", "good")]
 

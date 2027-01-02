@@ -352,6 +352,7 @@ def test_a_value_is_asked_for_within_what_helm_said() -> None:
 def test_a_command_asked_for_from_a_case_carries_the_case(phone: TestClient, fake: Fake) -> None:
     v = phone.get("/api/case/case_9").json()
     assert [t["id"] for t in v["things"]] == v["case"]["entities"]
+    assert v["things"][0]["actions"][0]["action"] == "valve.open_valve", "as Helm offers it, to ask for it by name"
     ask = {"action": "valve.open_valve", "case_id": "case_9"}
     assert act(phone, "request_command", "ent_VALVE", **ask).status_code == 200
     assert fake.calls[-1][:3] == ("helm", "POST", "/commands")
@@ -367,18 +368,25 @@ def test_a_command_asked_for_from_a_case_carries_the_case(phone: TestClient, fak
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_a_case_links_to_what_can_be_asked_and_the_command_says_which_case() -> None:
     script = (Path(conn.__file__).parent / "static" / "commands.js").read_text() + """
-    const esc = String, document = {querySelectorAll: () => []}, location = {}, sent = [];
+    const esc = String, bare = s => String(s).split("/").pop(), document = {querySelectorAll: () => []}, location = {}, sent = [];
     let acting = false, turn = 0;
     const api = async (path, {body}) => { sent.push(JSON.parse(body).fields); return {id: "cmd_1", state: "pending"}; };
     (async () => {
       await ask("lt-1", {action: "light.turn_on"}, "", {}, "case_9");
       await ask("lt-1", {action: "light.turn_on"}, "");
       console.log(JSON.stringify([toAsk([], "case_9"), toAsk(undefined, "case_9"), toAsk([{id: "lt-1", name: null}], "case 9"),
+        toAsk([{id: "lt-1", name: "field/DH", actions: [
+          {action: "sim.relight", allowed: true}, {action: "sim.stop", allowed: true},
+          {action: "sim.vent", allowed: false, reasons: ["someone is there"]}]}], "case 9", {target: "lt-1", action: "sim.stop"}),
         sent.map(x => x.case_id ?? null)]));
     })();"""
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
-    none, missing, one, cases = json.loads(out.stdout)
-    assert (none, missing, cases) == ("", "", ["case_9", None]) and 'href="#/thing/lt-1/case%209">lt-1</a>' in one
+    none, missing, one, some, cases = json.loads(out.stdout)
+    assert '<button class="wide" data-ask="#/thing/lt-1/case%209/sim.relight">Relight: DH</button>' in some
+    assert 'sim.vent" disabled>Vent: DH</button>' in some and "Vent: someone is there" in some
+    assert "sim.stop" not in some, "its step asks for that one, with a button of its own"
+    assert (none, missing, cases) == ("", "", ["case_9", None])
+    assert 'href="#/thing/lt-1/case%209">Everything about lt-1</a>' in one
 
 
 def test_a_person_asks_for_a_command(phone: TestClient, fake: Fake) -> None:

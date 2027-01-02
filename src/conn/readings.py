@@ -50,14 +50,15 @@ def _order(x: dict[str, Any]) -> int:
 
 def beside(state: list[dict[str, Any]], more: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Relay's last values and the readings, each value once and those in alarm first. Of one both have, Sigint's says that
-    it is in alarm, and else Relay's is the newer."""
+    it is in alarm, and else Relay's is the newer. Either goes by what Sigint calls it."""
 
     def which(x: dict[str, Any]) -> tuple[Any, str]:
-        return x.get("entity"), str(x.get("component")).replace("_", " ").lower()
+        return x.get("entity"), str(x.get("role") or x.get("component")).replace("_", " ").lower()
 
     alarms = [x for x in more if x["quality"] == "bad"]
     shown = {which(x) for x in alarms}
-    relay = [x for x in state if which(x) not in shown]
+    words = {which(x): {"component": x["component"], "role": x.get("role")} for x in more}  # Relay has only its code
+    relay = [x | words.get(which(x), {}) for x in state if which(x) not in shown]
     shown |= {which(x) for x in relay}
     return [*alarms, *relay, *(x for x in more if which(x) not in shown)]
 
@@ -73,6 +74,7 @@ def _row(x: dict[str, Any]) -> dict[str, Any]:
     age = max(0.0, (datetime.now(UTC) - (at if at.tzinfo else at.replace(tzinfo=UTC))).total_seconds()) if at else None
     why = {"alert": (x.get("alert") or {}).get("summary") or "an alarm is open about it", "past": "past its limit"}
     return {"entity": x.get("entity"), "name": x.get("thing"), "component": x.get("label") or x.get("role"),
+            "role": x.get("role"),
             "value": said + ("" if unit in ("", "%") else " ") + unit, "quality": "bad" if x.get("stands") in why else "good",
             "why": why.get(str(x.get("stands"))), "time": x.get("at"), "age_s": age, "from": "sigint"}
 

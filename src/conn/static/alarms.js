@@ -102,8 +102,8 @@ function alarmOf(d) {
 }
 /* Whose mode holds an alarm back: the site's, or that of one thing, such as a well in workover. */
 const saysHeld = g => `${text(g.suppressed.of) || text(g.site)} is in mode ${text(g.suppressed.mode)}`;
-/* The area that sent a case to who has it, or why it went where its process says. */
-const saysArea = a => { const place = text(a.name) || text(a.id); return text(a.why) ? `${place ? `${place}, but it` : "It"} went where its process says: ${text(a.why)}` : `${place}, which ${text(a.role)} has`; };
+/* The area that a case is in and who has it. Nothing when it is in none: that says something of the setup, and nothing to do. */
+const saysArea = a => { const place = text(a.name) || text(a.id); return !place ? "" : text(a.why) ? `${place}. Its own people weren't asked: ${text(a.why)}` : `${place}, which ${text(a.role)} has`; };
 /* How bad it is if nobody acts: consequence_level, which was called severity (areed145/relay#403). */
 const levelOf = a => a.consequence_level || a.severity;
 /* The operating modes it applies in, none for all of them. */
