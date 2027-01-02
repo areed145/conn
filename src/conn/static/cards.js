@@ -47,11 +47,14 @@ function putCards({cards, errors: wrong, cut}, of) {
     d.ontoggle = () => d.open ? unfolded.add(d.dataset.card) : unfolded.delete(d.dataset.card);
   });
 }
-async function drawCards(entity) {
+const TRIES = 5;  // in a row, for a card that its piece is still reading. The page asks again by itself after that, as it does for all of it
+async function drawCards(entity, tries = TRIES) {
   const here = turn;
   if (cardsWere.of === entity) putCards(cardsWere.got, entity);
   const got = await api("/api/cards?entity=" + encodeURIComponent(entity)).catch(e => ({cards: [], errors: {cards: e.message}}));
   if (here !== turn) return;  // moved on
   cardsWere = {of: entity, got};
   putCards(got, entity);
+  const again = Math.min(...got.cards.map(c => c.again || Infinity));
+  if (tries > 1 && again < Infinity) setTimeout(() => { if (here === turn) drawCards(entity, tries - 1); }, again * 1000);
 }

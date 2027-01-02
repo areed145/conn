@@ -75,6 +75,11 @@ def test_every_piece_is_asked_and_what_needs_a_person_is_first(web: TestClient, 
     assert got["errors"] == {} and not got["cut"], "a piece without cards, such as this Helm, isn't a fault"
 
 
+def test_a_piece_can_say_when_to_ask_again(web: TestClient, pieces: Pieces) -> None:
+    pieces.cards["weather"] = [FORECAST | {"again": 2}]
+    assert [c.get("again") for c in web.get(AT).json()["cards"]] == [None, 2, None]
+
+
 @pytest.mark.parametrize("wrong", [httpx.Response(500, json={}), httpx.Response(200, json=[1])])
 def test_a_piece_that_fails_takes_no_other_card_with_it(web: TestClient, pieces: Pieces, wrong: httpx.Response) -> None:
     pieces.cards["dispatch"] = wrong
@@ -137,6 +142,26 @@ def test_conns_own_part_gives_way_to_the_card_that_says_the_same_unless_a_person
     assert papers == "yes", "emptied for any of the piece's cards, and a part that is drawn later knows it"
     assert "sigint trend" in know and "sigint readings" not in know
     assert '<a href="#/paper/ver_1/2/lt-k">' in reference
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_card_that_is_still_being_read_is_asked_for_again_while_its_page_is_open() -> None:
+    script = (STATIC / "cards.js").read_text() + """
+    const document = {querySelectorAll: () => []}, errors = () => "", unfolded = new Set(), waits = [];
+    let turn = 1, asked = 0, left = 2, go = [];
+    const card = again => ({piece: "sigint", id: "no-readings", title: "Readings", rank: "know", rows: [{text: "Still"}], ...(again && {again})});
+    const api = async () => { asked++; return {cards: [card(left-- > 0 ? 2 : 0), card(0)], errors: {}}; };
+    globalThis.setTimeout = (f, ms) => { waits.push(ms); go.push(f); };
+    const run = async () => { await drawCards("lt-k"); while (go.length) { go.shift()(); await new Promise(setImmediate); } };
+    (async () => {
+      const out = [];
+      await run(); out.push([asked, [...waits]]);
+      asked = 0; left = 99; await run(); out.push(asked);
+      asked = 0; await drawCards("lt-k"); turn++; go.shift()(); out.push(asked);
+      console.log(JSON.stringify(out));
+    })();"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(out.stdout) == [[3, [2000, 2000]], 5, 1], "until it is there, five times at most, and not for a page left behind"
 
 
 def test_the_page_of_a_thing_has_a_place_for_each_rank_and_isnt_places(web: TestClient) -> None:
