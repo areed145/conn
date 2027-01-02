@@ -121,7 +121,9 @@ class House:
                     ]
                 },
             )
-        if (host, path) == ("lattice", "/api/ns/home/hierarchies/-/tree"):
+        if (host, path) == ("lattice", "/api/ns/home/hierarchies"):
+            return httpx.Response(200, json={"hierarchies": [{"name": "location"}]})
+        if (host, path) == ("lattice", "/api/ns/home/hierarchies/location/tree"):
             return httpx.Response(
                 200, json={"roots": [{"id": "lt-1", "name": "lake/Chest Freezer", "kind": "device"}], "kind_info": {}}
             )
