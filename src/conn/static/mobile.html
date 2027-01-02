@@ -357,7 +357,7 @@ async function readNow(id, entities) {
 /* A value is in color only when something says that it is wrong. One that came as it should can still be the trouble: a burner that is off. */
 function values(rows) {
   if (!rows.length) return "";
-  return `<h2>Now</h2><div class="card">` + rows.map(v => `<div class="val"><span>${esc(v.component)}<span class="label">${esc(v.name)} · ${ago(v.age_s)}</span></span>
+  return `<h2>Now</h2><div class="card">` + rows.map(v => `<div class="val"><span>${esc(String(v.component).replace(/^./, c => c.toUpperCase()))}<span class="label">${esc(v.name)} · ${ago(v.age_s)}</span></span>
     <b${v.quality === "good" ? "" : ` class="q-${esc(v.quality)}"`} title="${esc(v.why || v.quality)}">${esc(v.value)}</b></div>`).join("") + `</div>`;
 }
 function retired(rows) {  // what the case is about that Lattice no longer has: a person says what that means for it
