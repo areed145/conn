@@ -200,6 +200,8 @@ def test_no_outside_service_is_asked_for_a_background_unless_the_project_is_name
     assert read(site, map={"backgrounds": [TILES | {"projects": ["airfield"]}]})["backgrounds"] == []
     shown = read(site, map={"backgrounds": [TILES | {"projects": ["field"]}]})["backgrounds"]
     assert [b["name"] for b in shown] == ["Streets"] and "projects" not in shown[0]
+    everywhere = read(site, map={"backgrounds": [TILES | {"projects": ["*"]}]})["backgrounds"]
+    assert everywhere == shown, "the same ones in every project, also in one that is new"
     spread = TILES | {"projects": ["field"], "url": "https://{s}.tiles.example/{z}/{x}/{y}", "hosts": ["a", "b"]}
     assert read(site, map={"backgrounds": [spread]})["backgrounds"][0]["hosts"] == ["a", "b"]
     apart = (spread | {"hosts": []}, spread | {"url": TILES["url"]})  # {s} and the hosts go together

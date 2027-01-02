@@ -513,9 +513,9 @@ const isDark = () => { const t = document.documentElement.dataset.theme; return 
 const failed = new Set();  // the backgrounds that gave no picture since the page opened
 function grounds() {
   const some = data.backgrounds, wanted = localStorage.getItem("conn-map-ground"), works = some.filter(g => !failed.has(g.name));
-  const name = wanted === "" ? "" : (works.find(g => g.name === wanted) || works[0] || some.find(g => g.name === wanted) || some[0] || {name: ""}).name;
-  at("grounds").hidden = !some.length;
-  at("grounds").innerHTML = some.length ? [...some.map(g => g.name), ""].map(x => `<button data-ground="${esc(x)}" aria-pressed="${x === name}">${esc(x || "Plain")}</button>`).join("") : "";
+  const name = (works.find(g => g.name === wanted) || works[0] || some.find(g => g.name === wanted) || some[0] || {name: ""}).name;
+  at("grounds").hidden = some.length < 2;
+  at("grounds").innerHTML = some.length ? some.map(g => g.name).map(x => `<button data-ground="${esc(x)}" aria-pressed="${x === name}">${esc(x)}</button>`).join("") : "";
   const g = some.find(g => g.name === name), was = at("map").classList.contains("photo"), photo = !!(g && g.photo);
   at("map").classList.toggle("photo", photo);
   if (was !== photo) draw();  // lines are lighter over a photo
