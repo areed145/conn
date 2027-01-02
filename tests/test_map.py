@@ -400,3 +400,60 @@ async def test_keys_and_a_tap_move_around_the_map(site: Site) -> None:
         await p.press("escape")
         await p.pause(0.1)
         assert not isinstance(app.screen, MapScreen)
+
+
+def test_a_pad_far_from_the_gate_that_it_is_in_is_drawn_where_it_is() -> None:
+    """Lattice said that a station is in its lease gate. A gate is a point, which is always small, so only it was drawn (#334)."""
+    far = [thing("gate", "Point", [-103.60, 31.80]), thing("station", "Polygon", square(-103.57, 31.82, 0.002), "gate"),
+           thing("pump", "Point", [-103.569, 31.821], "station"), thing("lamp", "Point", [-103.60, 31.8001], "gate")]  # fmt: skip
+    far[1]["properties"]["state"] = "alarm"
+    got = draw({"cases": [], "links": []}, flat(far), 80, 24)
+    drawn = {s.id for s in got.spots}
+    assert {"gate", "station"} <= drawn and "lamp" not in drawn, "the lamp is at the gate, and the station isn't"
+
+
+PICKS = [
+    ("a finger beside a dot, in a lease", (9, 9), 24, "cam"), ("a mouse there", (9, 9), 6, "lease"),
+    ("nothing near", (-30, 40), 24, "lease"), ("the line", (60, 90), 24, "line"),
+    ("a small pad whose line is near", (100, 52), 24, "pad"), ("outside it all", (-900, 0), 24, None),
+    ("just outside the lease", (-510, 0), 24, "lease"),
+]  # fmt: skip
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_a_finger_means_the_closest_thing_and_not_the_lease_under_it() -> None:
+    """The dot of a camera is 9 pixels wide, so a tap beside it opened the lease that it stands on (#335)."""
+    code = re.search(r"^function nearest\(.*?^}$", (STATIC / "map.js").read_text(), re.M | re.S)
+    assert code and NODE
+
+    def box(x: float, y: float, size: float) -> list[list[Row]]:
+        return [[{"x": x + a * size, "y": y + b * size} for a, b in ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0))]]
+
+    targets = [
+        {"id": "lease", "as": "area", "paths": box(-500, -500, 1000)},
+        {"id": "cam", "as": "point", "radius": 4.5, "paths": [[{"x": 0, "y": 0}]]},
+        {"id": "line", "as": "line", "paths": [[{"x": -400, "y": 80}, {"x": 400, "y": 80}]]},
+        {"id": "pad", "as": "area", "paths": box(90, 40, 30)},
+    ]  # fmt: skip
+    script = f"""{code.group()}
+      const all = {json.dumps(targets)}, taps = {json.dumps([[p, reach] for _, p, reach, _ in PICKS])};
+      console.log(JSON.stringify(taps.map(([[x, y], reach]) => nearest({{x, y}}, all, reach)?.id ?? null)));"""
+    got = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout)
+    assert dict(zip([p[0] for p in PICKS], got, strict=True)) == {p[0]: p[3] for p in PICKS}
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+def test_a_shape_of_a_map_file_goes_by_its_own_name_and_says_which_file() -> None:
+    page = (STATIC / "map.js").read_text()
+    code = re.search(r"^function aboutShape\(.*?^}$", page, re.M | re.S)
+    assert code and NODE
+    helpers = "\n".join(line for line in page.splitlines() if line.startswith(("const esc =", "const words =")))
+    lease = {"LEASE": "Northfield West", "cite": "leases, version 2, feature Northfield West"}
+    shapes = [lease, {"NAME": "WL-1", "FROM_": "W-1"}, {}]
+    script = f"""{helpers}\n{code.group()}
+      console.log(JSON.stringify({json.dumps(shapes)}.map(p => aboutShape(p, {{name: "leases"}}))));"""
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, timeout=30).stdout
+    named, line, bare = json.loads(out)
+    assert named == '<b>Northfield West</b><div>Lease</div><div class="dim">From the map file leases</div>'
+    assert line == '<b>WL-1</b><div>From: W-1</div><div class="dim">From the map file leases</div>'
+    assert bare.startswith("<b>A shape with no name</b>")

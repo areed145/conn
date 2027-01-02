@@ -132,8 +132,11 @@ and you can drag it, zoom it and find yourself on it.
 - **A triangle** is a person who said that they are out there, by their first letter. It is red when they are late to check in.
 - **A new case** is ringed for a few seconds, and stays marked as new in the list for two minutes.
 - **Choose a place** to have it at the top of **Needs you**: what is open there and in what is inside it, what reaches it, and who is out there.
+  A tap near it or on its name is enough: the closest thing within a finger's reach is meant. Where no thing is near, a shape of a map file, such as
+  a lease, says what it is and which file it is from.
 - **Layers** and **Needs you** fold away, and this browser keeps how you left them. On a phone both start folded.
 - **A thing's mark** is the worst that is so there. Places too small to show what is in them are one mark until you come closer.
+  Something that lies away from the place it is in always has a mark of its own.
 
     | Mark | It means |
     |---|---|
@@ -144,6 +147,7 @@ and you can drag it, zoom it and find yourself on it.
     | `?` | Everything there has gone without news |
 
 - **Layers** are switched on and off under the figures: the cases, the people, each kind of thing, what depends on what, and map files that Dossier has read, such as roads or leases.
+  On a phone, what depends on what shows only for the place or the case that you have chosen.
 - **What moves**, such as aircraft, shows as an arrow with its name and where it has just been, for each sensor that sees some. Tap one for its
   height, speed and the rest. Two sensors that see the same one make one mark. It fades when its sensor is late, and goes when the sensor is
   silent. The [properties](#what-a-sensor-sends) are the sensor's own.

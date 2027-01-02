@@ -256,6 +256,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The map folds a thing into the place it is in only where the two would meet. Stations and pads that Lattice had in their lease gate were all drawn as the gate, at any
+  zoom, and so was an alarm there (#334). The terminal's map does the same.
+- On a phone, a tap near a thing on the map or on its name opens that thing, not the lease under it. A shape of a map file goes by its own name and says which file it is from,
+  instead of "Not a thing in Lattice", and the dashed lines show only for what is chosen (#335).
 - **Readings** leaves out the chart of a unit with nothing in the period that is shown (#324). Build the image in `deploy/grafana` again.
 - A sensor in alarm because it stopped has a chart of its last readings on its thing's page, or a line that says when it was last heard (#322). Readings that
   changed in the last day are drawn before flat lines, and Charts opens on one, where Sigint says which did (areed145/sigint#212). Build the image in
