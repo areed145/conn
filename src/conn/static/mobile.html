@@ -580,6 +580,7 @@ async function caseView(id) {
   if (here !== turn) return;
   const c = v.case, d = c.data || {};
   const open = c.state === "open", pending = c.triage === "pending";
+  const then = open ? null : timeOf(c), charts = (c.entities || []).length > 0 && (open || !!then);  // a closed one has those of its time
   const facts = [["Do", d.response], ["Why it matters", d.consequence], ["Likely cause", d.cause],
                  ["Respond within", mins(d.respond_within_s)], ["Area", c.area && saysArea(c.area)]].filter(([, x]) => x);
   const away = !!c.copied && c.copied.reachable === false;  // Dispatch takes no answer to it until its site can be reached
@@ -638,9 +639,9 @@ async function caseView(id) {
       ${away ? "" : `<div class="actions"><button class="primary wide" id="say">Say what was decided</button></div>`}` : ""}
     <div id="saying" hidden>${decisionForm(null, "case")}<div class="actions"><button class="primary wide" id="send-say">Keep it</button></div></div>
     <div id="now" data-of="${esc(c.id)}">${open ? valuesNow(c.id, v.state) : values(v.state)}</div>${steps(c)}${open ? learned(v.lessons) : ""}${known ? "" : there}
-    <div id="cameras"></div>${open && (c.entities || []).length ? chartsPlace(c.entities[0]) : ""}${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="papers-of"></div>${timeline(v.timeline)}${errors(v.errors)}`;
+    <div id="cameras"></div>${charts ? chartsPlace(chartsKey(c.entities[0], then)) : ""}${caseNotes(c, away)}${lookBack(c)}${drafted(v.lesson_draft)}${open ? "" : learned(v.lessons)}${decided(c)}${investigation(v.investigation, c.id)}${knownOfCase(v.known)}${impact(c.impact, c.impact_truncated)}${alerts(c.alerts)}<div id="papers-of"></div>${timeline(v.timeline)}${errors(v.errors)}`;
   if ((c.entities || []).length) { if (v.cameras) drawCameras(c.id); drawPapers(c.entities[0], true); }
-  if (open && (c.entities || []).length) drawCharts(c.entities[0]);
+  if (charts) drawCharts(c.entities[0], then);
   if (open && (c.entities || []).length) readNow(c.id, c.entities.slice(0, 100));
   const on = (sel, f) => { const b = document.getElementById(sel); if (b) b.onclick = f; };
   const answer = document.getElementById("answer"), folded = document.getElementById("facts");

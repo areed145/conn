@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A closed case has charts too (#355), of the time it was open. So you can look back at what happened. It takes a Sigint with areed145/sigint#228.
 - Alarms that take two people to turn off (areed145/relay#748), where a site lists them in Sigint: a change that weakens one asks why and for how long, and waits beside
   the commands that wait for approval until somebody else agrees, on the phone, the web page, the map and in the terminal. While one is off or looser, its page, its
   thing's, **Shelved and put off** and the handover say who, why and until when. `GET /api/second-person`, the panel `changes` and the actions `agree_change` and
