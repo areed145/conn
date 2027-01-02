@@ -125,7 +125,7 @@ function wire(what, row, read, also = () => ({})) {  // ``also`` is what goes al
     button.disabled = true;
     try {
       const got = await send(action, row.id, {version: row.version, ...fields});
-      toast(got.asked ? "It waits: somebody else has to agree" : got.pending ? `Saved. It counts ${what === "piece" ? "once that site has heard" : "from Sigint's next look"}` : said);
+      toast(got.asked ? IT_WAITS : got.pending ? `Saved. It counts ${what === "piece" ? "once that site has heard" : "from Sigint's next look"}` : said);
       if (location.hash === here) route();
     } catch (e) { toast(e.message); button.disabled = false; }
   };
@@ -239,14 +239,14 @@ async function ruleView(id) {
       ["The original", r.change ? [saysHearing({...r, ...r.own}), text(r.own.title) && `“${r.own.title}”`].filter(Boolean).join("\n") : ""], ["Comes from", r.site ? `${r.site}'s setup` : "Dispatch's config file"]])}
     ${processes.some(p => p.name === r.process) ? `<p class="note"><a href="${processLink(r.process)}">See or change the steps</a></p>` : ""}
     ${heard.length ? `<p class="note">${r.kind === "trigger" ? "At least " : ""}${heard.length} alarm${heard.length === 1 ? " tells" : "s tell"} people through this.</p>` : ""}
-    ${butRelay(v.errors)}${fields.join("")}${r.can.length ? buttons(r, fields.length > 0) : `<p class="note">A plug-in decides what this hears, so it can't be changed here.</p>`}`;
+    ${butRelay(v.errors)}${fields.join("")}${r.can.length ? secondFields(r) : ""}${r.can.length ? buttons(r, fields.length > 0) : `<p class="note">A plug-in decides what this hears, so it can't be changed here.</p>`}`;
   wire("rule", r, () => {
     const now = {};
     for (const k of shown) { const x = document.getElementById("set-" + k).value; now[k] = k === "quiet" ? x === "true" : k === "message" ? x : x.trim(); }
     if ("title" in now && !now.title && r.title) throw new Error("Say what the page says.");
     if ("to" in now && !now.to) delete now.to;
     return now;
-  });
+  }, back => secondSaid(r, v.viewer, back));
 }
 
 async function pieceView(id) {

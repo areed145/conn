@@ -21,7 +21,7 @@ NODE = shutil.which("node")
 
 async def test_overview_draws_every_panel(conn: Conn, fake: Fake) -> None:
     panels = {p["name"]: p for p in await conn.overview()}
-    assert list(panels) == ["health", "alerts", "work", "cases", "commands", "answers"]
+    assert list(panels) == ["health", "alerts", "work", "cases", "commands", "changes", "answers"]
     assert all(p["error"] is None for p in panels.values())
     assert [r["piece"] for r in panels["health"]["rows"]] == ["dispatch", "helm", "relay", "seer"]
     assert panels["alerts"]["rows"][0]["summary"] == "Boiler pressure low"

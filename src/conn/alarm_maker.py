@@ -24,7 +24,7 @@ from .alarm_parts import HOW, KINDS, MOST, Condition, condition_line, kind_says,
 from .alarms_tab import times_with
 from .chart import chart, number
 from .console import BAD, DIM, GOOD, INK, WARN, Row, Server, Unreachable, cell, clock, dim, grid
-from .forms import Paper
+from .forms import Ask, Paper
 from .layout import Reading
 from .trends import Pick
 
@@ -398,6 +398,12 @@ class Maker(Paper["Row | None"]):
         finally:
             self.let_go()
         if self.is_current and (stage := await self.app.push_screen_wait(Tried(self.draft, got, why, mind))):
+            if stage != "draft" and not d.get("why") and any("two people" in x for x in mind):  # who hears is on Dispatch's list
+                asks = [("why", "why others hear of it, or it makes no sound", True)]
+                said = await self.app.push_screen_wait(Ask("Who hears waits for somebody else", "\n".join(mind), "save it", asks))
+                if said is None:
+                    return
+                d["why"] = said["why"]
             self.hold("saving")
             await self._save(stage)
 

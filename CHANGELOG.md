@@ -12,6 +12,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   the commands that wait for approval until somebody else agrees, on the phone, the web page, the map and in the terminal. While one is off or looser, its page, its
   thing's, **Shelved and put off** and the handover say who, why and until when. `GET /api/second-person`, the panel `changes` and the actions `agree_change` and
   `turn_down_change` are new. Without such a list nothing shows.
+- The same for what Dispatch and Helm list (areed145/relay#748): a rule turned off or made quiet, other recipients, new steps of a listed workflow, a listed alarm shelved or
+  put off, and a site's setup. All that waits is one list, and an answer goes to the piece whose change it is (`fields.owner`). A change that waits says so, and no
+  longer reads as done. Somebody else who returns what two people agreed on says why.
 - A hierarchy that isn't about what contains what, such as flow, counts each thing's own readings in Places (#344), and names leave out a site that all of them are at.
 - A chart on a thing's or a case's page that can't be drawn gives way to one line that says why, and comes back once it can (#337). Build the image in `deploy/grafana` again:
   until then it stays an empty chart with a red mark.

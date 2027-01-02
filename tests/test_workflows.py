@@ -125,7 +125,8 @@ class Dispatch:
         body = json.loads(r.content) if r.content else {}
         self.sent.append((r.method, q, body))
         if self.no:
-            return httpx.Response(*self.no.pop())
+            no = self.no.pop()
+            return no if isinstance(no, httpx.Response) else httpx.Response(*no)
         if int(q.get("version", self.p["version"])) != self.p["version"]:
             return httpx.Response(409, json={"detail": "it is at another version"})
         if r.method == "DELETE":
@@ -238,6 +239,22 @@ async def test_a_step_is_added_moved_taken_out_and_turned_on(console: Any, dispa
         await p.press("enter")
         await until(p, lambda: [s["name"] for s in dispatch.p["steps"]] == ["look", "fix_it", "check-the-house"])
         await until(p, lambda: not screen.p.get("draft"))
+
+
+async def test_one_that_takes_two_people_asks_why_and_says_that_it_waits(console: Any, dispatch: Dispatch) -> None:
+    app = console()
+    dispatch.p |= {"second_person": True}
+    dispatch.keep([LOOK])
+    async with app.run_test(size=(120, 45)) as p:
+        await steps(p, app)
+        dispatch.no = [httpx.Response(202, json={"asked": True})]
+        await p.press("o")
+        await until(p, lambda: isinstance(app.screen, Ask))
+        assert "until somebody else agrees" in says(app, "#what")
+        await p.press(*"less", "enter")
+        await until(p, lambda: dispatch.sent)
+        await until(p, lambda: any("it waits" in str(n.message) for n in app._notifications))
+    assert dispatch.sent[-1][1]["why"] == "less" and dispatch.sent[-1][2]["stage"] == "on"
 
 
 async def test_a_draft_dispatch_refuses_cannot_be_turned_on_and_is_dropped(console: Any, dispatch: Dispatch) -> None:

@@ -234,7 +234,7 @@ def test_the_panels_name_the_thing_and_who_paused_it(phone: TestClient, fake: Fa
     fake.holds = [HOLD | {"command_id": "cmd_1"}, HOLD | {"target": "ent_VALVE"}, HOLD | {"site": "lake"},
                   HOLD | {"target": "ent_X"}]
     monkeypatch.setitem(conftest.COMMAND, "holds", fake.holds[:1])
-    commands, holds = phone.get("/api/overview").json()
+    commands, _, holds = phone.get("/api/overview").json()  # between them, what waits for a second person
     assert (commands["rows"][0]["name"], commands["rows"][0]["on_hold"]) == ("Main loop valve", "by kate")
     assert [h["what"] for h in holds["rows"]] == ["Main loop valve: valve.set_position", "Main loop valve", "everything at lake",
                                                   "ent_X"]

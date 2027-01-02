@@ -16,7 +16,7 @@ same console opens in a shell with `conn` (see [Command line](cli.md)). It reads
 | **Alarms** | [Everything that can page you](#alarms) or open a case, whether it is going off or not. There when Conn reads Sigint or Dispatch | none: the pieces that own them |
 | **Places** | [Where things are](#where-things-are), with their last values. **Every last value** at the end opens to what Relay has from every sensor, also those Lattice doesn't know | `hierarchy`, `state` |
 | **Trends** | A panel for each [thing or reading you pick](#trends), with what each reading is now, what watches it and a chart of its past. There when Conn reads Sigint | none: it is your own |
-| **Approvals** | Commands that wait for a yes, changes to alarms that wait for a second person, then what people have on hold | `commands`, `changes`, `holds` |
+| **Approvals** | Commands that wait for a yes, changes that wait for a second person, then what people have on hold | `commands`, `changes`, `holds` |
 | **System** | Whether everything works, with what doesn't at the top: people whom pages don't or might not reach (each once, with their roles), sites, pieces and sources | `health`, `sites`, `sources` |
 | **Seer's answers** | Seer's latest answers | `answers` |
 
@@ -273,7 +273,18 @@ somebody else agrees: the change is under **Approvals**, where `a` agrees and `x
 On the phone the same is on the alarm's page and under **Commands**. While the alarm is off or looser, its page, the page of its thing,
 **Shelved and put off** and the handover say who did it, who agreed, why and until when. Then it comes back by itself. To turn it on
 again for somebody else, say why. An alarm that a person made can be listed too: changing it to miss more, or removing it, asks why and
-waits the same way, and has no end. Where no alarm is listed, none of this shows.
+waits the same way, and has no end.
+
+[Dispatch](https://areed145.github.io/dispatch/explanation/shelving/) and [Helm](https://areed145.github.io/helm/explanation/policies/)
+have lists of their own, and what waits there is in the same place under **Approvals**:
+
+- Turning a listed rule off or making it quiet, which asks why and for how long, and sending it to others.
+- Turning on other steps for a listed workflow, which asks why. A draft is anybody's.
+- Shelving a listed alarm, or putting it off. Whoever asked can return it at once, and anybody else says why.
+- A site's setup that loosens any of this, or a listed policy.
+
+A change that waits says so when it is sent, and nothing is different until somebody else agrees. Where nothing is listed, none of this
+shows.
 
 ## Why an alarm went off
 

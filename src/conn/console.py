@@ -942,7 +942,7 @@ def attention(panels: dict[str, Row], on_call: list[Row]) -> list[tuple[str, Tex
     if n := len(rows("commands")):
         out.append(("commands", Text(many(n, "command waits for approval", "commands wait for approval"), style=WARN)))
     if n := len(rows("changes")):
-        says = many(n, "change to an alarm waits for a second person", "changes to alarms wait for a second person")
+        says = many(n, "change waits for a second person", "changes wait for a second person")
         out.append(("changes", Text(says, style=WARN)))
     if n := len(rows("holds")):
         out.append(("holds", Text(many(n, "thing is on hold", "things are on hold"), style=WARN)))

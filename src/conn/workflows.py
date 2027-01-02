@@ -408,8 +408,10 @@ class Workflows(ModalScreen[None]):
         what = [f"{title_of(s)}: {mark}" for s, mark in zip(steps, marks(p), strict=True) if mark]
         what += [f"{x}: taken out" for x in gone(p)] + [upper(x) for x in p["draft"]["warnings"]]
         about = "\n".join([*what, "", "The next case follows it. Cases that are open keep the steps they have."])
-        if await self._sure(f"Turn on the new steps of “{spoken(p['name'])}”?", about.strip(), "turn it on"):
-            fields = {"process": {"steps": steps, "stage": "on"}}
+        two = bool(p.get("second_person"))  # a workflow on Dispatch's list takes two people
+        said = await self._sure(f"Turn on the new steps of “{spoken(p['name'])}”?", about.strip(), "turn it on", two)
+        if said is not None:
+            fields = {"process": {"steps": steps, "stage": "on"}} | said
             self._send("save_process", fields, "it's on: the next case follows it", p["version"])
 
     @work(group="act")
@@ -417,13 +419,20 @@ class Workflows(ModalScreen[None]):
         if (p := self.p) is None:
             return
         if p.get("draft"):
-            if await self._sure("Drop the draft?", "What was changed in it is lost.", "drop it"):
+            if await self._sure("Drop the draft?", "What was changed in it is lost.", "drop it") is not None:
                 self._send("restore_process", {"draft": True}, "dropped", p["version"])
-        elif await self._sure("Go back to the site's own steps?", "It counts from the next case on.", "go back"):
-            self._send("restore_process", {}, "the next case follows the site's own steps", p["version"])
+            return
+        two = bool(p.get("second_person"))
+        said = await self._sure("Go back to the site's own steps?", "It counts from the next case on.", "go back", two)
+        if said is not None:
+            self._send("restore_process", said, "the next case follows the site's own steps", p["version"])
 
-    async def _sure(self, question: str, about: str, send: str) -> bool:
-        return await self.app.push_screen_wait(Ask(question, about, send, [])) is not None
+    async def _sure(self, question: str, about: str, send: str, two: bool = False) -> Row | None:
+        """What goes along with a yes, or None. One that takes ``two`` people needs why."""
+        asks = [("why", "why, for whoever agrees to it", True)] if two else []
+        about = f"{about}\n\nIt waits until somebody else agrees." if two else about
+        said: Row | None = await self.app.push_screen_wait(Ask(question, about, send, asks))
+        return said
 
     @work(group="send")
     async def _send(self, action: str, fields: Row, said: str, version: int, step: str | None = None) -> None:
@@ -433,8 +442,8 @@ class Workflows(ModalScreen[None]):
         self.busy = True  # until what came of it is on the screen
         self.refresh_bindings()
         try:
-            await self.server.act(action, p["name"], fields | {"version": version})
-            self.notify(said)
+            got = await self.server.act(action, p["name"], fields | {"version": version})
+            self.notify("it waits: somebody else has to agree" if (got or {}).get("asked") else said)
         except Refused as e:
             says = "someone changed it just now: look again" if e.status == 409 else str(e)
             self.notify(says, title="not done", severity="error", timeout=12, markup=False)

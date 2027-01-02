@@ -75,17 +75,18 @@ def _locked_out(name: str, n: Neighbor, person: bool, caller: str | None = None)
 
 
 @dataclass
-class ListsAlarms:
-    """Whether Sigint was seen to list alarms that take two people to turn off, and when to look again."""
+class Lists:
+    """Whether a piece was seen to list what takes two people to change, and when to look again."""
 
     some: bool = False
     ask_at: float = 0.0
+    old: bool = False  # it has no such lists
 
 
 class Neighbors:
     def __init__(self, cfg: Config, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.cfg = cfg
-        self.lists_alarms = ListsAlarms()  # the same one in every copy
+        self.lists = {x: Lists() for x in ("sigint", "dispatch", "helm")}  # the same ones in every copy
         self._person: str | None = None
         self._made_up: str | None = None  # whose token that is, when they are one of ``http.callers`` for exercises only
         self.only: Only | None = None  # the project they are asked about; None: every one

@@ -341,7 +341,9 @@ async def check(d: Row, call: Call, look: Look, stage: str = "on") -> str:
         try:
             if rule:
                 try:
-                    await call("save_recipient", alarm_id, {"rule": rule, "version": w, "dry_run": True})
+                    said = await call("save_recipient", alarm_id, {"rule": rule, "version": w, "dry_run": True}) or {}
+                    if half and any("two people" in str(x) for x in said.get("warnings") or []):  # not worth a second person yet
+                        rule, lost = None, "that takes two people, so say it when you turn it on"
                 except Unreachable as e:
                     if not half or e.status not in (403, 422):
                         raise
@@ -364,9 +366,11 @@ async def send(d: Row, call: Call, look: Look) -> Row | None:
     """Send the last try that :func:`check` left in the draft. Gives what Sigint said, or None when an earlier try had arrived
     after all, so that it has to be checked again."""
     one, v, w = d["tries"][-1], d.get("version"), d.get("ruleVersion")
+    hears: Row = {}
+    why = {"why": d["why"]} if d.get("why") else {}  # for an alarm that takes two people to weaken
     if one["rule"]:
         try:
-            said = await call("save_recipient", d["id"], {"rule": one["rule"], "version": w}) or {}
+            hears = said = await call("save_recipient", d["id"], {"rule": one["rule"], "version": w} | why) or {}
         except Unreachable as e:
             if refused(e):
                 await _said_no(d, e, v, call, look)
@@ -375,30 +379,32 @@ async def send(d: Row, call: Call, look: Look) -> Row | None:
         d["ruleVersion"] = said.get("version") or w
     one["open"] = True
     try:
-        why = {"why": d["why"]} if d.get("why") else {}  # for an alarm that takes two people to weaken
         saved = await call("save_alarm", d["id"], {"alarm": one["alarm"], "version": v} | why) or {}
     except Unreachable as e:
         if not refused(e):
             raise no_answer("Sigint") from e
         one["open"] = False
-        await _said_no(d, e, v, call, look)
+        await _said_no(d, e, v, call, look, ". Who hears about it still waits for somebody else" if hears.get("asked") else "")
         return None
     if saved.get("asked"):  # it waits for a second person, so the alarm that is on still goes to who heard about it
         one["open"], new = False, bool(one["rule"]) and not _same_rule(one["rule"], d.get("wasRule"))
         left = await _put_back(d, call, look)
-        says = ". Who hears stays as it was: change that once it is agreed" if new and not left else left
+        says = ". So does who hears about it" if hears.get("asked") else (
+            ". Who hears stays as it was: change that once it is agreed" if new and not left else left)  # fmt: skip
         return dict(saved) | {"waits": f"It waits: somebody else has to agree{says}"}
     d["tries"] = None
+    if hears.get("asked"):
+        return dict(saved) | {"waits": "It's saved. Who hears about it stays as it was until somebody else agrees"}
     return dict(saved)
 
 
-async def _said_no(d: Row, e: Unreachable, version: Any, call: Call, look: Look) -> None:
+async def _said_no(d: Row, e: Unreachable, version: Any, call: Call, look: Look, also: str = "") -> None:
     """An owner refused it, for a draft that was at ``version``. Puts who hears back and tells the refusal, unless it came because
     an earlier try arrived after all: then it can be checked again."""
     left = await _put_back(d, call, look)
     if e.status == 409 and d.get("version") != version:
         return
-    if left:
+    if left := left + also:
         both = Refused(f"{e}{left}")
         both.status = e.status
         raise both
@@ -482,18 +488,21 @@ async def _put_back(d: Row, call: Call, look: Look) -> str:
     Gives what to say about that."""
     if not d.get("tries"):
         return ""
+    asked, why = "", {"why": d["why"]} if d.get("why") else {}
     try:
         now = await _settle(d, call, look)
         was = d.get("wasRule")
         if not _same_rule(now and now["rule"], was):
             d["back"] = True  # until its answer comes, what was there before can be this form's doing
             if was:
-                got = await call("save_recipient", d["id"], {"rule": was, "version": d["ruleVersion"]})
-                d["ruleVersion"] = got["version"]
+                got = await call("save_recipient", d["id"], {"rule": was, "version": d["ruleVersion"]} | why)
+                d["ruleVersion"] = got.get("version") or d["ruleVersion"]
             else:
-                await call("remove_recipient", d["id"], {"version": d["ruleVersion"]})
-                d["ruleVersion"] = None
+                got = await call("remove_recipient", d["id"], {"version": d["ruleVersion"]} | why)
+                d["ruleVersion"] = d["ruleVersion"] if (got or {}).get("asked") else None
             d["back"] = False
+            if (got or {}).get("asked"):  # it went to more people, and now takes two to go back
+                asked = ". Who hears about it goes back once somebody else agrees"
         if not any(t["open"] for t in d["tries"]):
             d["tries"] = None
             if d.get("version") is None:  # nothing is left of them
@@ -502,7 +511,7 @@ async def _put_back(d: Row, call: Call, look: Look) -> str:
         if getattr(x, "moved", False):
             return f". {x}"
         return ". Who hears about it couldn't be put back: check it before you leave"
-    return ""
+    return asked
 
 
 KEEPS = ("id", "version", "ruleVersion", "wasRule", "tries", "back", "until")  # of a draft, what saving it changes

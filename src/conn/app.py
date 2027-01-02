@@ -143,7 +143,7 @@ class Conn:
     def __init__(self, cfg: Config, neighbors: Neighbors | None = None, practice: Practice | None = None) -> None:
         self.cfg = cfg
         self.neighbors = neighbors or Neighbors(cfg)
-        self.panels: list[Panel] = build_panels(with_changes(cfg.panels, self.neighbors.has("sigint")))
+        self.panels: list[Panel] = build_panels(with_changes(cfg.panels, self.neighbors))
         self.live = Live(cfg.live, self.neighbors, self.panels)
         self.projects = Projects()
         self.practice = practice or Practice(cfg)
@@ -454,12 +454,12 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     @app.get("/api/aside")
     async def set_aside(who: Looking, project: Project = None) -> dict[str, Any]:
         """The shelved alarms and the repairs put off, from Dispatch. Each is null when that is too old to say."""
-        return {"site": cfg.site} | await one(aside.listing(await c.asking(who.token, project)))
+        return {"site": cfg.site, "viewer": who.name or cfg.viewer} | await one(aside.listing(await c.asking(who.token, project)))
 
     @app.get("/api/second-person")
     async def second_person(who: Looking, entity: str | None = None, project: Project = None) -> dict[str, Any]:
-        """The changes to alarms that wait for a second person, and the alarms that take two people and are off or looser now,
-        from Sigint: all, or those about the thing ``entity``. Each is null when that is too old to have them."""
+        """The changes that wait for a second person, from Sigint, Dispatch and Helm, and the alarms and rules that take two
+        people and are off or looser now: all, or those about the thing ``entity``. The latter is null when Sigint can't say."""
         return {"viewer": who.name or cfg.viewer} | await second.listing(await c.asking(who.token, project), entity)
 
     @app.get("/api/ahead")

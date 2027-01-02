@@ -15,7 +15,7 @@ from typing import Any
 from urllib.parse import quote
 
 from .hierarchy import last_values
-from .neighbors import NeighborError, Neighbors
+from .neighbors import NeighborError, Neighbors, Partly
 from .panels import EXERCISE, Commands, holds, latest_alerts, name_alerts, open_cases, quiet_sites, said_by
 from .second import on_the_map
 from .visits import out_now
@@ -115,10 +115,17 @@ async def site_map(n: Neighbors) -> Row:
     Each feature is a thing, with ``name``, ``kind``, ``in`` (the thing on the map that it is in) and ``state``, the worst
     that is so of it or of something in it that has no place of its own (:data:`WORST`, or null). ``cases`` are the open ones,
     the most urgent first and numbered (``n``), ``at`` where they are and ``reaches`` what they reach there. ``alerts`` are
-    those that no case is open for. ``waiting`` are the commands that wait for a person's yes, ``changes`` those to alarms
+    those that no case is open for. ``waiting`` are the commands that wait for a person's yes, ``changes`` those
     that wait for a second person, and ``visits`` who said that they are out, null where nobody can say. ``links`` go from a
     thing to what a failure of it reaches."""
     errors: dict[str, str] = {}
+
+    async def second() -> list[Row]:
+        try:
+            return await on_the_map(n)
+        except Partly as e:
+            errors["second person"] = str(e)
+            return e.rows
 
     async def ask(piece: str, load: Any, without: Any) -> Any:
         """What a piece says, or ``without`` when it isn't here or doesn't answer."""
@@ -138,7 +145,7 @@ async def site_map(n: Neighbors) -> Row:
         ask("dispatch", _cases(n), []), ask("relay", _alerts(n), []), ask("helm", holds(n), []),
         ask("helm", Commands().rows(n, ""), []), ask("dispatch", out_now(n), None),
         ask("relay", last_values(n), {}), quiet_sites(n), ask("dossier", _layers(n), []),
-        ask("sigint", on_the_map(n), []),
+        second(),
     )  # fmt: skip
     cases, rows, held, waiting, visits, values, quiet, layers, changes = told_by
     if n.only:

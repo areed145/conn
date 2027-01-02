@@ -35,7 +35,7 @@ from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedCont
 
 from . import alarm_draft, alarm_maker, alarm_seer, alarms_tab, asking, holding, workflows
 from . import console as C
-from .alarm_words import says_tag, upper
+from .alarm_words import rule_tag, says_tag, upper
 from .console import (
     ACCENT,
     ACCENT_SOFT,
@@ -147,7 +147,7 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
                "why, if you like"),
     ),
     "changes": (
-        Action("a", "agree_change", "agree", "Agree to this change? The alarm misses more while it holds."),
+        Action("a", "agree_change", "agree", "Agree to this change? Less is told or stopped while it holds."),
         Action("x", "turn_down_change", "turn down", "Turn this change down, or take back your own?", "why",
                "why not; your own needs none"),
     ),
@@ -179,7 +179,7 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
         "retrospectives": ("Cases", "a big case that is over"),
         "handovers": ("Cases", "a handover"), "notes": ("Cases", "a note"),
         "commands": ("Approvals", "a command"), "holds": ("Approvals", "something on hold"),
-        "changes": ("Approvals", "a change to an alarm"),
+        "changes": ("Approvals", "a change that waits for a second person"),
         "answers": ("Seer's answers", "ask, any time"),
     }  # fmt: skip
     out: list[str] = []
@@ -958,7 +958,9 @@ class ConnConsole(Picking[None]):
             made = _decision(asked, got) if asked is not None else {}  # leaves what the form asked for in got
             if made and (by := C.went_by(row, compared, str(made["decided"]))):
                 made["evidence"] = by
-            if name != "complete_task":
+            if name in ("agree_change", "turn_down_change"):
+                self._send(action, target, dict(got) | {"owner": row.get("owner") or "sigint"})
+            elif name != "complete_task":
                 self._send(action, target, made or dict(got))
             else:
                 result = {"result": _typed(row, got)} if _form(row) else {}
@@ -1228,14 +1230,16 @@ class ConnConsole(Picking[None]):
         if action.name == "ask":
             self.notify("asked; the answer shows here when Seer has it")
         try:
-            await self.server.act(action.name, target, fields)
+            got = await self.server.act(action.name, target, fields)
         except Refused as e:  # the owner's refusal, in its own words
             self.notify(str(e), title=f"not done: {action.says}", severity="error", timeout=12, markup=False)
         except Unreachable as e:  # an owner can be slow and still do it
             text = f"{e}. It may have been done all the same: look before you try again."
             self.notify(text, title=f"no answer: {action.says}", severity="warning", timeout=20, markup=False)
         else:
-            self.notify("answered" if action.name == "ask" else f"sent: {action.says}", timeout=5)
+            waits = action.name not in ("agree_change", "turn_down_change") and isinstance(got, dict) and got.get("asked") is True
+            self.notify("answered" if action.name == "ask" else f"{'it waits, somebody else has to agree' if waits else 'sent'}"
+                        f": {action.says}", timeout=5)
         self.poll(now=True)
 
     # -- alarms --
@@ -1409,7 +1413,7 @@ class ConnConsole(Picking[None]):
             if self.tab != "alarms" or len(self.screen_stack) > 1:
                 return
             if of.get("weakened") and two:
-                about.append(says_tag(of["weakened"], C.clock))
+                about.append(says_tag(of["weakened"] if of["weakened"].get("how") else rule_tag(of), C.clock))
             if (got := await self.push_screen_wait(Ask(question, "\n".join(about), says, two))) is None:
                 return
             said_why.update(alarms_tab.second_said(of, what, me, got))

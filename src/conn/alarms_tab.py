@@ -286,7 +286,10 @@ def _rule(r: Row, v: Row) -> list[RenderableType]:
             ("how it is worked", W.wordy(r["process"]) if r.get("process") else ""),
             ("with their own steps", ", ".join(W.wordy(x) for x in r.get("alarms") or {})),
             ("the page says", W.filled(r.get("title"))), ("under it", W.filled(r.get("message"))),
-            ("the original", was if r.get("change") else ""), ("alarms", W.upper(says) if heard else ""),
+            ("the original", was if r.get("change") else ""),
+            ("off or quiet" if r.get("weakened") else "", W.says_tag(W.rule_tag(r), clock) if r.get("weakened") else ""),
+            ("to turn it off", "two people have to want it" if r.get("second_person") else ""),
+            ("alarms", W.upper(says) if heard else ""),
             ("comes from", f"{r['site']}'s setup" if r.get("site") else "Dispatch's config file"),
         ),
         *(_steps([r], {}, v) if r["kind"] == "trigger" and r.get("on") else []),
@@ -383,12 +386,14 @@ def change_of(of: Row, now: Row) -> Row:
 
 
 def second_asks(of: Row, what: str, me: str) -> list[tuple[str, str, bool]]:
-    """What else to ask about an alarm that takes two people: Sigint needs why it is weakened, and why somebody else's change
-    is taken back."""
+    """What else to ask about an alarm that takes two people: its owner needs why it is weakened, and why somebody
+    else's change is taken back. A rule of Dispatch's is the same."""
     if not of.get("second_person") or what not in ("change", "off", "on", "restore", "remove"):
         return []
     if what in ("on", "restore"):
-        return [("why", "why you turn it on for them", True)] if _anothers(of, me) else []
+        if _anothers(of, me):
+            return [("why", "why you turn it on for them", True)]
+        return [("why", "needed if the original misses more, or tells others", False)] if what == "restore" else []
     if what == "remove":  # for good, so there is no end to it
         return [("why", "why it can go", True)]
     off = what == "off"
@@ -443,6 +448,9 @@ def takes(row: Row, v: Row, allowed: set[str]) -> dict[str, str]:
     return {k: a for k, a in found.items() if a in allowed}
 
 
+REMOVED = "Its alarm was removed"  # for who hears about it, which may be on Dispatch's list alone
+
+
 async def take_away(server: Server, of: Row, why: Row | None = None) -> str:
     """Dispatch is asked whether this person may, while nothing has changed. Then the alarm goes before who hears about it, so it
     is never on without them. Gives what became of it."""
@@ -458,7 +466,10 @@ async def take_away(server: Server, of: Row, why: Row | None = None) -> str:
         return "it waits: somebody else has to agree"
     if rule:
         try:
-            await server.act("remove_recipient", of["id"], {"version": rule["version"]})
+            said = (why or {}).get("why") or REMOVED
+            gone = await server.act("remove_recipient", of["id"], {"version": rule["version"], "why": said})
+            if (gone or {}).get("asked"):
+                return "the alarm is removed. Who heard about it stays until somebody else agrees"
         except Unreachable as e:
             return f"the alarm is removed, but who hears about it is still kept in Dispatch: {e}"
     return "removed"
