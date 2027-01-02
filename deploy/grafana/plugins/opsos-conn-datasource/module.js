@@ -76,6 +76,18 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
 
   class Conn extends data.DataSourceApi {
     async query(o) {
+      const inPage = o.targets.some((t) => t.readings);
+      try {
+        const got = await this.read(o);
+        if (inPage) tell("");
+        return got;
+      } catch (e) {
+        if (inPage) tell(String((e && e.message) || e));
+        throw e;
+      }
+    }
+
+    async read(o) {
       const from = o.range.from.valueOf(), to = o.range.to.valueOf(), replace = runtime.getTemplateSrv();
       const hours = Math.max(1, Math.ceil((Date.now() - from) / 36e5));
       if (hours > LONGEST) throw new Error("Sigint gives the last 31 days: pick a later start");
@@ -93,7 +105,9 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
         const p = new URLSearchParams(about.map((r) => ["tag", r.tag]));
         p.set("since", hours + "H");
         const named = new Map(about.map((r) => [r.tag, r]));
-        return ((await ask("/api/trends", p)).tags || []).map((r) => {
+        const got = await ask("/api/trends", p);
+        if (got.note && !(got.tags || []).some((r) => (r.drawn || []).length)) throw new Error(got.note);
+        return (got.tags || []).map((r) => {
           const rows = (r.drawn || []).map((d) => [Date.parse(d[0]), d[3]]).filter((d) => d[0] <= to), it = named.get(r.tag) || {};
           const name = it.label ? (it.thing ? it.thing + " " + it.label : it.label) : r.tag.split("/").pop();
           return data.toDataFrame({refId: t.refId, name, fields: [
@@ -140,6 +154,10 @@ define(["@grafana/data", "@grafana/runtime"], function (data, runtime) {
     if (!at.length || (of > 1 && it.stands !== "alert" && it.stands !== "past")) return {};
     const steps = [{value: -Infinity, color: "red"}].concat(at.map((value) => ({value, color: "red"})));
     return {thresholds: {mode: "absolute", steps}, custom: {thresholdsStyle: {mode: "dashed"}}};
+  }
+  // Conn's page puts a chart that can't be drawn away, and says why in its place (static/thing-charts.js).
+  function tell(error) {
+    if (window.parent !== window) window.parent.postMessage({connChart: {error}}, location.origin);
   }
   const suffix = (u) => (u ? "suffix: " + u : undefined);
   return {plugin: new data.DataSourcePlugin(Conn)};

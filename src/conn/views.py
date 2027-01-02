@@ -8,12 +8,13 @@ neighbor that is missing or down empties only its part, named in ``errors``. Con
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
 from .hierarchy import inside
-from .names import names
+from .names import names, spaces
 from .neighbors import NeighborError, Neighbors
 from .panels import components, cut_off, holds, marked, named, news_from, quiet_sites, real_first
 from .readings import WAIT, beside, measured, readings
@@ -517,6 +518,16 @@ async def command(n: Neighbors, command_id: str, viewer: str = "") -> dict[str, 
     name = named(c, called)
     return {"command": _held(c, called), "name": name, "timeline": timeline, "state": beside(state, more), "case": case_of,
             "errors": errors}
+
+
+async def space_of(n: Neighbors, entity: str) -> str | None:
+    """The namespace that Lattice has a thing in. None for a reference such as ``element=...``, which can be in several, and when
+    Lattice can't say."""
+    if "=" in entity or not n.has("lattice"):
+        return None
+    with contextlib.suppress(NeighborError, LookupError, TypeError):
+        return (await spaces(n, [entity])).get(entity)
+    return None
 
 
 async def trend_things(n: Neighbors, entities: list[str], namespace: str | None) -> Any:
