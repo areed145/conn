@@ -511,7 +511,33 @@ phone.addEventListener("change", setFolds); setFolds();
 
 /* -- the background: only what the config allows for this project, and none until one is allowed -- */
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
-const failed = new Set();  // the backgrounds that gave no picture since the page opened
+const failed = new Set();  // the backgrounds that gave no picture at all for this project
+/* The tile so many levels further out that a tile lies in, how much larger it is then, and where in it the tile lies. */
+function outer({x, y, z}, up) {
+  const larger = 2 ** up;
+  return {x: Math.floor(x / larger), y: Math.floor(y / larger), z: z - up, larger, left: x % larger, top: y % larger};
+}
+/* Tiles that show the closest picture there is. A service can lack the last zooms of some places, such as the open sea, and then answers 404. */
+const OUT = 8, AGAIN = 60000;  // levels to look further out, and how long one that is missing isn't asked for again
+const Ground = L.TileLayer.extend({
+  createTile(coords, done) {
+    const tile = document.createElement("div"), img = tile.appendChild(new Image()), size = this.getTileSize(), missing = this.missing ??= new Map();
+    let up = -1, key = "";
+    const next = () => {
+      const t = outer(coords, ++up);
+      if (up > OUT || t.z < 0) { tile.complete = true; img.remove(); return done(new Error("no picture"), tile); }
+      key = `${t.z}/${t.x}/${t.y}`;
+      if (missing.get(key) > Date.now() - AGAIN) return next();
+      Object.assign(img.style, {position: "absolute", width: size.x * t.larger + "px", height: size.y * t.larger + "px", left: -t.left * size.x + "px", top: -t.top * size.y + "px"});
+      img.src = L.Util.template(this._url, {...this.options, x: t.x, y: t.y, z: t.z, s: this._getSubdomain(t)});
+    };
+    tile.style.overflow = "hidden"; img.alt = "";
+    img.onload = () => { tile.complete = true; done(null, tile); };
+    img.onerror = () => { missing.set(key, Date.now()); next(); };
+    setTimeout(next);  // done is for after this has returned
+    return tile;
+  },
+});
 function grounds() {
   const some = data.backgrounds, wanted = localStorage.getItem("conn-map-ground"), works = some.filter(g => !failed.has(g.name));
   const name = (works.find(g => g.name === wanted) || works[0] || some.find(g => g.name === wanted) || some[0] || {name: ""}).name;
@@ -520,16 +546,17 @@ function grounds() {
   const g = some.find(g => g.name === name), was = at("map").classList.contains("photo"), photo = !!(g && g.photo);
   at("map").classList.toggle("photo", photo);
   if (was !== photo) draw();  // lines are lighter over a photo
-  if ((ground && ground.key) === (g && g.url)) return;
+  const key = g && `${data.project} ${g.url}`;
+  if ((ground && ground.key) === key) return;
   if (ground) ground.remove();
   ground = null;
   if (!g) return;
-  ground = L.tileLayer(g.url, {subdomains: g.hosts || [], maxZoom: 22, maxNativeZoom: g.max_zoom, attribution: /^https?:/.test(g.link || "") ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.attribution)}</a>` : esc(g.attribution), className: g.photo ? "photo-ground" : isDark() ? "dark-ground" : ""});
-  ground.key = g.url; ground.called = g.name;
+  ground = new Ground(g.url, {subdomains: g.hosts || [], maxZoom: 22, maxNativeZoom: g.max_zoom, attribution: /^https?:/.test(g.link || "") ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.attribution)}</a>` : esc(g.attribution), className: g.photo ? "photo-ground" : isDark() ? "dark-ground" : ""});
+  ground.key = key; ground.called = g.name;
   const mine = ground, instead = some.find(x => x !== g && !failed.has(x.name));
   let came = false, missed = 0;
-  ground.on("tileload", () => { if (mine === ground) { came = true; missed = 0; } }).on("tileerror", () => {
-    if (mine !== ground || ++missed < (came ? 12 : 3)) return;  // in a row: one that is missing isn't a service that is away
+  ground.on("tileload", () => { came = true; }).on("tileerror", () => {
+    if (mine !== ground || came || ++missed < 3) return;  // one that gave any picture here isn't away
     failed.add(g.name);
     if (instead) grounds();
     says();
@@ -557,7 +584,7 @@ async function read() {
 }
 /* Another project: nothing of the last one stays, not on the map either, whatever the answer is and however long it takes. */
 function another() {
-  looking++; reading = null; once_more = false;
+  looking++; reading = null; once_more = false; failed.clear();
   data = picked = place = known = null; only = "open"; yours = null; loose = []; fresh = new Map(); long.clear(); ring([]); fitted = ""; things = new Map(); inside = new Map(); files = {}; sensors = [];
   moving.clear(); tails.clear();
   for (const layer of [under, shapes, marks, movers]) layer.clearLayers();

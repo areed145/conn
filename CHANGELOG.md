@@ -277,6 +277,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The map keeps its background where the service has no closer tiles, such as photos of the open sea, and stretches the last ones. A few that were missing used to turn
+  the background off in every project until the page was opened again. Now it counts as failed only when nothing of it loads, for that project (#353).
 - The map draws a shape of a map file only once where the shape is a thing in Lattice, such as a lease (#341).
 - The map folds a thing into the place it is in only where the two would meet. Stations and pads that Lattice had in their lease gate were all drawn as the gate, at any
   zoom, and so was an alarm there (#334). The terminal's map does the same.
