@@ -208,6 +208,9 @@ class Background(Model):
     """A picture under the map, from an outside service that serves tiles. It learns which area is looked at, so it is only asked
     for the projects named here."""
 
+    def may_show(self, projects: set[str]) -> bool:
+        return bool(projects) and ("*" in self.projects or projects <= set(self.projects))
+
     name: str = Field(examples=["Streets"])
     url: str = Field(pattern=r"^https?://", examples=["https://tile.openstreetmap.org/{z}/{x}/{y}.png"])
     hosts: list[str] = Field(default_factory=list, description="What {s} in the url stands for, for a service on several hosts")
@@ -215,7 +218,7 @@ class Background(Model):
     link: str | None = Field(None, pattern=r"^https?://", description="Where its attribution leads")
     max_zoom: int = Field(19, ge=1, le=24, description="The closest it has tiles for")
     photo: bool = Field(False, description="It is pictures from above, so names and lines are drawn light over it")
-    projects: list[str] = Field(min_length=1, description="The Lattice namespaces it may be asked for")
+    projects: list[str] = Field(min_length=1, description='The Lattice namespaces it may be asked for, or "*" for every one')
 
     @field_validator("url")
     @classmethod

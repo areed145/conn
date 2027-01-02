@@ -231,6 +231,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A map background can name `projects: ["*"]`, so that every project has the same ones, a new one too. The map's switch has only the backgrounds that the config names:
+  **Plain** is gone (#338).
 - The header of the web page and the phone page is 64 pixels high, with a larger logo and name (#292). On a narrow phone the web page's header stays on one
   row: it leaves out the site's name, how often it polls and the link to areed145's projects.
 - The roadmap page leaves what runs at the lake to Relay's roadmap, which keeps it for every piece (areed145/relay#653).
