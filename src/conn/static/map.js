@@ -119,7 +119,7 @@ function tapped(e) {
   }), ...name], reach);
   if (hit) return show(hit.id);
   const shape = nearest(p, data.layers.filter(l => files[l.id] && !hidden.has("file:" + l.id))
-    .flatMap(l => files[l.id].features.filter(f => f.geometry?.coordinates?.length).map(f => ({l, f, as: sortOf(f.geometry), paths: onPaper(f.geometry.coordinates)}))), reach);
+    .flatMap(l => files[l.id].features.filter(f => f.geometry?.coordinates?.length && ownShape(f)).map(f => ({l, f, as: sortOf(f.geometry), paths: onPaper(f.geometry.coordinates)}))), reach);
   if (shape) pop(e.latlng, aboutShape(shape.f.properties || {}, shape.l));
 }
 map.on("click", tapped);
@@ -265,8 +265,9 @@ function drawNames(names, taken) {
 
 /* What a map file holds that isn't a thing: roads, pipelines, lease lines. Dossier says where in the file each came from. */
 const tint = i => `--file-${i % 4 + 1}`;  // each file a color of its own; red and amber are only for what is wrong
+const ownShape = f => !things.has(f.properties?.entity);  // Dossier knows some as things, and Lattice's shape is drawn for those
 function drawFile(file, color) {
-  L.geoJSON(file, {style: f => ({color, weight: f.geometry.type.endsWith("Polygon") ? 1.5 : 2.5, opacity: .75, fillOpacity: .03, dashArray: f.geometry.type.endsWith("Polygon") ? "6 5" : null}),
+  L.geoJSON(file, {filter: ownShape, style: f => ({color, weight: f.geometry.type.endsWith("Polygon") ? 1.5 : 2.5, opacity: .75, fillOpacity: .03, dashArray: f.geometry.type.endsWith("Polygon") ? "6 5" : null}),
     pointToLayer: (f, p) => L.circleMarker(p, {radius: 3, color, weight: 1})}).addTo(under);
 }
 

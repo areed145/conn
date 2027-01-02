@@ -286,7 +286,9 @@ def test_a_chart_in_a_page_has_the_readings_it_was_given_and_their_limits() -> N
       const given = [{tag: "a", label: "discharge", stands: "alert"}, {tag: "b", label: "suction"}], asked = [];
       const rows = ["a", "b"].map((tag) => ({tag, unit: "F", drawn: [["2027-01-01T00:00:00Z", 1, 1, 2, 1]],
                                              limits: [{low: null, high: 275}, {low: null, high: 200, held: "start-up"}]}));
-      const answer = {ok: true, status: 200, json: async () => ({tags: rows})};
+      const answer = {ok: true, status: 200, json: async () => ({tags: rows})}, told = [];
+      globalThis.window = {parent: {postMessage: (x, to) => told.push([x.connChart.error, to])}};
+      globalThis.location = {origin: "http://conn"};
       globalThis.fetch = async (url) => { asked.push(url.split("?")[0]); return answer; };
       globalThis.define = (names, make) => {
         const data = {DataSourceApi: class {}, DataSourcePlugin: class { constructor(c) { this.c = c; } },
@@ -295,12 +297,61 @@ def test_a_chart_in_a_page_has_the_readings_it_was_given_and_their_limits() -> N
         const range = {from: new Date(Date.now() - 36e5), to: new Date()};
         new plugin.c().query({range, targets: [{refId: "A", readings: "$readings"}]}).then((got) => console.log(JSON.stringify(
           [asked, got.data.map((f) => [f.name, (f.fields[1].config.thresholds || {steps: []})
-            .steps.slice(1).map((s) => s.value)])])));
+            .steps.slice(1).map((s) => s.value)]), told])));
       };
     """
     plugin = (DEPLOY / "plugins/opsos-conn-datasource/module.js").read_text()
     got = subprocess.run(["node", "-e", script + plugin], capture_output=True, text=True, check=True, timeout=30)
-    assert json.loads(got.stdout) == [["/api/trends"], [["discharge", [275]], ["suction", []]]]
+    assert json.loads(got.stdout) == [["/api/trends"], [["discharge", [275]], ["suction", []]], [["", "http://conn"]]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_chart_in_a_page_says_why_it_could_not_be_drawn() -> None:
+    """A case had two empty charts with a red mark, and nothing in words (#337)."""
+    script = """
+      const told = [], range = {from: new Date(Date.now() - 36e5), to: new Date()};
+      globalThis.window = {parent: {postMessage: (x) => told.push(x.connChart.error)}};
+      globalThis.location = {origin: "http://conn"};
+      const answers = [{ok: false, status: 503, json: async () => ({detail: "others are reading the past"})},
+                       {ok: true, status: 200,
+                        json: async () => ({note: "the historian can't be read", tags: [{tag: "a", drawn: []}]})}];
+      globalThis.fetch = async () => answers.shift();
+      globalThis.define = async (names, make) => {
+        const data = {DataSourceApi: class {}, DataSourcePlugin: class { constructor(c) { this.c = c; } }};
+        const conn = new (make(data, {getTemplateSrv: () => ({replace: () => '[{"tag": "a"}]'})}).plugin.c)();
+        for (const _ of [1, 2]) await conn.query({range, targets: [{readings: "$readings"}]}).catch(() => 0);
+        console.log(JSON.stringify(told));
+      };
+    """
+    plugin = (DEPLOY / "plugins/opsos-conn-datasource/module.js").read_text()
+    got = subprocess.run(["node", "-e", script + plugin], capture_output=True, text=True, check=True, timeout=30)
+    assert json.loads(got.stdout) == ["others are reading the past", "the historian can't be read"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_page_puts_such_a_chart_away_and_one_line_says_why() -> None:
+    script = """
+      const frame = (title) => { const f = {title, contentWindow: {}};
+                                 f.card = {dataset: {}, hidden: false, querySelector: () => f};
+                                 f.closest = () => f.card; return f; };
+      const frames = [frame("Water in the gas"), frame("Temp")], line = {hidden: true};
+      globalThis.location = {origin: "http://conn"};
+      charted.box = {querySelector: () => line, querySelectorAll: (x) => x === "iframe" ? frames
+        : frames.map((f) => f.card).filter((c) => c.dataset.why)};
+      const say = (i, error, origin = "http://conn") =>
+        heardFromChart({origin, source: frames[i].contentWindow, data: {connChart: {error}}});
+      const out = [], look = () => out.push([line.hidden, line.textContent, ...frames.map((f) => f.card.hidden)]);
+      say(0, "nobody", "http://elsewhere"); look();
+      say(0, "sigint answered 502: <html>oops"); look(); say(1, "too busy"); look();
+      say(0, ""); say(1, ""); look();
+      console.log(JSON.stringify(out));
+    """
+    own = files("conn").joinpath("static/thing-charts.js").read_text()
+    got = subprocess.run(["node", "-e", own + script], capture_output=True, text=True, check=True, timeout=30)
+    why = " can't be drawn just now: sigint answered 502. Trying again each minute."
+    assert json.loads(got.stdout) == [[True, None, False, False],
+                                      [False, "“Water in the gas”" + why, True, False], [False, "The charts" + why, True, True],
+                                      [True, "", False, False]]  # fmt: skip
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
