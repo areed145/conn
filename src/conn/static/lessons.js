@@ -82,7 +82,7 @@ const toCheck = rows => !rows.length ? "" : `<h1>Is this a lesson?</h1><p class=
 const restsOn = (rows, doubts = {}) => `<ul class="facts">${rows.map(e => `<li class="label">${esc(e.text)}${doubts[e.key] ? ` <span class="err">${esc(doubts[e.key])}</span>` : ""}</li>`).join("")}</ul>`;
 const inDoubt = s => Object.keys(s.doubts || {}).length > 0;
 function knownHere(page, draft) {
-  const says = !page ? "" : `<h2>What is known</h2><div class="card seer">${page.statements.map((s, i) => `<p>${esc(s.text)}</p>${inDoubt(s)
+  const says = !page ? "" : `<h2>What is known</h2><div class="card seer" data-own="seer:known">${page.statements.map((s, i) => `<p>${esc(s.text)}</p>${inDoubt(s)
     ? `<p class="err">Look at this again: it rests on something that no longer holds.</p>${restsOn(s.evidence, s.doubts)}<div class="actions"><button class="wide" id="holds-${i}">It still holds</button></div>`
     : `<details id="known-${i}" ${unfolded.has(`known-${i}`) ? "open" : ""}><summary>What it rests on</summary>${restsOn(s.evidence)}</details>`}`).join("")}
     <p class="label">${esc(page.by)}, ${when(page.updated)}</p></div>`;

@@ -1,7 +1,7 @@
 """The cards about one thing: each from the piece that owns what it says, all in the one shape of Relay's docs/reference/cards.md.
 
-Conn asks every piece in its config the same question, ``GET /api/cards?entity=<id>&inside=<id>``, and puts the cards in order. It
-knows nothing of what is on them, so a new card, or a new piece, shows up here with no change to Conn.
+Conn asks every piece in its config the same question, ``GET /api/cards?entity=<id>&inside=<id>&namespace=<name>``, and puts the
+cards in order. It knows nothing of what is on them, so a new card, or a new piece, shows up here with no change to Conn.
 """
 
 from __future__ import annotations
@@ -43,10 +43,10 @@ class Card(BaseModel):
     total: int | None = None
 
 
-async def _of(n: Neighbors, piece: str, entity: str, inside: list[str], errors: dict[str, str]) -> list[dict[str, Any]]:
+async def _of(n: Neighbors, piece: str, asked: dict[str, Any], errors: dict[str, str]) -> list[dict[str, Any]]:
     """One piece's cards, without those that don't fit the shape. None from a piece too old to have any."""
     try:
-        got = await n.get(piece, "/api/cards", entity=entity, inside=inside)
+        got = await n.get(piece, "/api/cards", **asked)
     except NeighborError as e:
         if e.status != 404:
             errors[piece] = str(e)
@@ -68,7 +68,8 @@ async def _of(n: Neighbors, piece: str, entity: str, inside: list[str], errors: 
 async def about(n: Neighbors, entity: str) -> dict[str, Any]:
     """Every piece's cards about a thing, what needs a person first. ``cut`` is whether more is in it than was asked about."""
     errors: dict[str, str] = {}
-    things = await contents(n, entity)
-    found = await asyncio.gather(*(_of(n, p, entity, things[:MOST], errors) for p in n.cfg.neighbors))
+    space, things = await contents(n, entity)
+    asked = {"entity": entity, "inside": things[:MOST], "namespace": space}
+    found = await asyncio.gather(*(_of(n, p, asked, errors) for p in n.cfg.neighbors))
     cards = sorted((c for some in found for c in some), key=lambda c: RANKS.index(c["rank"]))
     return {"id": entity, "cards": cards, "cut": len(things) > MOST, "errors": errors}
