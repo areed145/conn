@@ -162,7 +162,8 @@ def draft_of(got: Row, rule: Row | None) -> Row | None:
     d: Row = {
         "name": W.bare(got.get("name")), "site": got.get("site"), "unit": got.get("unit") or "",
         "tag": got.get("tag"), "id": got["id"],
-        "version": got["version"], "stage": got.get("stage") or "on", "was": a, "role": a.get("role"),
+        "version": got["version"], "stage": got.get("stage") or "on", "was": a,
+        "two": bool(got.get("second_person")), "role": a.get("role"),
         "ruleVersion": rule["version"] if rule else None, "summary": a.get("summary") or "",
         "consequence": a.get("consequence") or "", "response": a.get("response") or "",
         "severity": W.level_of(a) or (None if got.get("stage") == "draft" else "major"),
@@ -374,13 +375,19 @@ async def send(d: Row, call: Call, look: Look) -> Row | None:
         d["ruleVersion"] = said.get("version") or w
     one["open"] = True
     try:
-        saved = await call("save_alarm", d["id"], {"alarm": one["alarm"], "version": v}) or {}
+        why = {"why": d["why"]} if d.get("why") else {}  # for an alarm that takes two people to weaken
+        saved = await call("save_alarm", d["id"], {"alarm": one["alarm"], "version": v} | why) or {}
     except Unreachable as e:
         if not refused(e):
             raise no_answer("Sigint") from e
         one["open"] = False
         await _said_no(d, e, v, call, look)
         return None
+    if saved.get("asked"):  # it waits for a second person, so the alarm that is on still goes to who heard about it
+        one["open"], new = False, bool(one["rule"]) and not _same_rule(one["rule"], d.get("wasRule"))
+        left = await _put_back(d, call, look)
+        says = ". Who hears stays as it was: change that once it is agreed" if new and not left else left
+        return dict(saved) | {"waits": f"It waits: somebody else has to agree{says}"}
     d["tries"] = None
     return dict(saved)
 

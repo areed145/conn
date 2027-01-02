@@ -35,7 +35,7 @@ from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedCont
 
 from . import alarm_draft, alarm_maker, alarm_seer, alarms_tab, asking, holding, workflows
 from . import console as C
-from .alarm_words import upper
+from .alarm_words import says_tag, upper
 from .console import (
     ACCENT,
     ACCENT_SOFT,
@@ -146,6 +146,11 @@ ACTIONS: dict[str, tuple[Action, ...]] = {
         Action("p", "hold", "pause", "Pause this command? It can't run until someone who may approve it lifts that.", "reason",
                "why, if you like"),
     ),
+    "changes": (
+        Action("a", "agree_change", "agree", "Agree to this change? The alarm misses more while it holds."),
+        Action("x", "turn_down_change", "turn down", "Turn this change down, or take back your own?", "why",
+               "why not; your own needs none"),
+    ),
     "holds": (
         Action("l", "lift_hold", "lift", "Lift this hold? A command still needs its approvals.", "reason",
                "why it is safe to go on", True),
@@ -161,7 +166,8 @@ LEARNED = [
     ("why_it_happened", "as far as you know", False),
     ("left_to_do", "each becomes a case for you; put ; between two", False),
 ]
-APPROVALS = {"approve_command", "reject_command", "cancel_command", "request_command", "hold", "lift_hold"}
+APPROVALS = {"approve_command", "reject_command", "cancel_command", "request_command", "hold", "lift_hold",
+             "agree_change", "turn_down_change"}
 
 
 def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: set[str], explains: bool = True,
@@ -173,6 +179,7 @@ def help_for(tabs: list[str], actions: Callable[[str], list[Action]], allowed: s
         "retrospectives": ("Cases", "a big case that is over"),
         "handovers": ("Cases", "a handover"), "notes": ("Cases", "a note"),
         "commands": ("Approvals", "a command"), "holds": ("Approvals", "something on hold"),
+        "changes": ("Approvals", "a change to an alarm"),
         "answers": ("Seer's answers", "ask, any time"),
     }  # fmt: skip
     out: list[str] = []
@@ -1295,6 +1302,13 @@ class ConnConsole(Picking[None]):
         if self.tab != tab or len(self.screen_stack) > 1:  # they went on to something else
             self._half_made(seers)
             return
+        if draft.get("two"):
+            asks = [("why", "why, if it is to miss more than now", False)]
+            about = "Such a change waits until somebody else agrees. A stricter one is made at once."
+            said = await self.push_screen_wait(Ask("It takes two people to weaken this alarm", about, "go on", asks))
+            if said is None:
+                return
+            draft["why"] = said.get("why") or ""
         saved = await self.push_screen_wait(alarm_maker.Maker(server, draft, hears, modes))
         if not alarm_id:
             self._made(draft)
@@ -1341,12 +1355,22 @@ class ConnConsole(Picking[None]):
         asked = False  # whether the owner was asked to change it
         maybe = "It may have been done all the same: look before you try again."
 
+        me = str(self.info.get("person") or self.server.viewer or self.info.get("viewer") or "")
+        two = alarms_tab.second_asks(of, what, me)  # for an alarm that takes two people to turn off
+
         def later(got: Any) -> str:
+            if (got or {}).get("asked"):
+                return ": it waits, somebody else has to agree"
             return ": it counts in a moment" if (got or {}).get("pending") else ""
 
+        said_why: Row = {}
+
         async def change(now: Row) -> Any:
+            if of.get("second_person") and what == "change":
+                said_why.clear()  # what was typed before Sigint said no
+                said_why.update(alarms_tab.second_said(of, what, me, {k: now.pop(k) for k in ("why", "for") if k in now}))
             fields = {"version": of["version"], "change": alarms_tab.change_of(of, now) | {"on": what != "off" and (
-                what == "on" or bool(of.get("on")))}}  # fmt: skip
+                what == "on" or bool(of.get("on")))} | said_why}  # fmt: skip
             return await self.server.act(action, of["id"], fields)
 
         try:
@@ -1356,6 +1380,7 @@ class ConnConsole(Picking[None]):
                     site = {"site": of["site"]} if of.get("site") else {}
                     roles = (await self.server.get("/api/hears", **site))["roles"]
                 asks = alarms_tab.fields_of(row["kind"], of, roles)
+                asks += [alarms_tab.Ask(name, name, "", note=hint) for name, hint, _ in two]
 
                 async def send(now: Row) -> str | None:
                     try:
@@ -1383,15 +1408,18 @@ class ConnConsole(Picking[None]):
                 about += [upper(str(x)) + "." for x in (mind or {}).get("warnings") or []]
             if self.tab != "alarms" or len(self.screen_stack) > 1:
                 return
-            if await self.push_screen_wait(Ask(question, "\n".join(about), says, [])) is None:
+            if of.get("weakened") and two:
+                about.append(says_tag(of["weakened"], C.clock))
+            if (got := await self.push_screen_wait(Ask(question, "\n".join(about), says, two))) is None:
                 return
+            said_why.update(alarms_tab.second_said(of, what, me, got))
             said, asked = f"done: {says}", True
             if what == "remove":
-                said = await alarms_tab.take_away(self.server, of)
+                said = await alarms_tab.take_away(self.server, of, said_why)
             elif row["kind"] == alarms_tab.MADE:
                 said = await alarms_tab.decide(self.server, of, what == "on")
             elif what == "restore":
-                said += later(await self.server.act(action, of["id"], {"version": of["version"]}))
+                said += later(await self.server.act(action, of["id"], {"version": of["version"]} | said_why))
             else:
                 said += later(await change({}))
             self.notify(said, timeout=5 if len(said) < 60 else 20, markup=False)

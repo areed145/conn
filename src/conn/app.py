@@ -38,6 +38,7 @@ from . import (
     methods,
     processes,
     reach,
+    second,
     site_map,
     views,
     visits,
@@ -52,6 +53,7 @@ from .node import mount_basics
 from .notes import listing as note_listing
 from .panels import Hierarchy, Panel, build_panels, render
 from .practice import Practice
+from .second import with_changes
 from .settings import Config
 from .signin import Door, Looking, Viewer, mount_sign_in
 
@@ -140,7 +142,7 @@ class Conn:
     def __init__(self, cfg: Config, neighbors: Neighbors | None = None, practice: Practice | None = None) -> None:
         self.cfg = cfg
         self.neighbors = neighbors or Neighbors(cfg)
-        self.panels: list[Panel] = build_panels(cfg.panels)
+        self.panels: list[Panel] = build_panels(with_changes(cfg.panels, self.neighbors.has("sigint")))
         self.live = Live(cfg.live, self.neighbors, self.panels)
         self.projects = Projects()
         self.practice = practice or Practice(cfg)
@@ -448,6 +450,12 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
         """The shelved alarms and the repairs put off, from Dispatch. Each is null when that is too old to say."""
         return {"site": cfg.site} | await one(aside.listing(await c.asking(who.token, project)))
 
+    @app.get("/api/second-person")
+    async def second_person(who: Looking, entity: str | None = None, project: Project = None) -> dict[str, Any]:
+        """The changes to alarms that wait for a second person, and the alarms that take two people and are off or looser now,
+        from Sigint: all, or those about the thing ``entity``. Each is null when that is too old to have them."""
+        return {"viewer": who.name or cfg.viewer} | await second.listing(await c.asking(who.token, project), entity)
+
     @app.get("/api/ahead")
     async def coming(
         who: Looking,
@@ -613,7 +621,8 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     async def came_with(who: Looking, project: Project = None) -> Any:
         """What else can reach a person: the alarms a site came with, from Sigint, Dispatch's page rules and triggers, and
         Relay's watches on the pieces."""
-        return await asked(alarms.came_with(await c.asking(who.token, project)))
+        got: dict[str, Any] = await asked(alarms.came_with(await c.asking(who.token, project)))
+        return {"viewer": who.name or cfg.viewer} | got
 
     @app.get("/api/going-off")
     async def going_off(who: Looking) -> Any:
@@ -637,7 +646,7 @@ def create_app(cfg: Config, conn: Conn | None = None, *, transport: httpx.AsyncB
     @app.get("/api/alarms/{alarm_id}")
     async def alarm(who: Looking, alarm_id: str) -> Any:
         """One alarm from Sigint, with who hears about it, from Dispatch."""
-        return await asked(alarms.one(c.neighbors.as_person(who.token), alarm_id))
+        return {"viewer": who.name or cfg.viewer} | await asked(alarms.one(c.neighbors.as_person(who.token), alarm_id))
 
     @app.get("/api/alarms/{alarm_id}/rule")
     async def rule_of(who: Looking, alarm_id: str) -> Any:

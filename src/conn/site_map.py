@@ -17,6 +17,7 @@ from urllib.parse import quote
 from .hierarchy import last_values
 from .neighbors import NeighborError, Neighbors
 from .panels import EXERCISE, Commands, holds, latest_alerts, name_alerts, open_cases, quiet_sites, said_by
+from .second import on_the_map
 from .visits import out_now
 
 Row = dict[str, Any]
@@ -114,8 +115,9 @@ async def site_map(n: Neighbors) -> Row:
     Each feature is a thing, with ``name``, ``kind``, ``in`` (the thing on the map that it is in) and ``state``, the worst
     that is so of it or of something in it that has no place of its own (:data:`WORST`, or null). ``cases`` are the open ones,
     the most urgent first and numbered (``n``), ``at`` where they are and ``reaches`` what they reach there. ``alerts`` are
-    those that no case is open for. ``waiting`` are the commands that wait for a person's yes, and ``visits`` who said that they
-    are out, null where nobody can say. ``links`` go from a thing to what a failure of it reaches."""
+    those that no case is open for. ``waiting`` are the commands that wait for a person's yes, ``changes`` those to alarms
+    that wait for a second person, and ``visits`` who said that they are out, null where nobody can say. ``links`` go from a
+    thing to what a failure of it reaches."""
     errors: dict[str, str] = {}
 
     async def ask(piece: str, load: Any, without: Any) -> Any:
@@ -136,10 +138,12 @@ async def site_map(n: Neighbors) -> Row:
         ask("dispatch", _cases(n), []), ask("relay", _alerts(n), []), ask("helm", holds(n), []),
         ask("helm", Commands().rows(n, ""), []), ask("dispatch", out_now(n), None),
         ask("relay", last_values(n), {}), quiet_sites(n), ask("dossier", _layers(n), []),
+        ask("sigint", on_the_map(n), []),
     )  # fmt: skip
-    cases, rows, held, waiting, visits, values, quiet, layers = told_by
+    cases, rows, held, waiting, visits, values, quiet, layers, changes = told_by
     if n.only:
         rows, held, waiting = n.only.of(rows), n.only.of(held or []), n.only.of(waiting)
+        changes = n.only.of(changes)
         visits = visits and n.only.of(visits)
         quiet = {s: at for s, at in quiet.items() if n.only.has_site(s)}
     causes = [r for r in rows if r["state"] == "open"]
@@ -193,6 +197,7 @@ async def site_map(n: Neighbors) -> Row:
         "cases": out, "alerts": loose,
         "holds": [{"what": h["what"], "by": h.get("by"), "at": places.at([h.get("target")])} for h in held or []],
         "waiting": [{k: c.get(k) for k in WAITS} | {"at": places.at([c.get("target")])} for c in waiting],
+        "changes": [{k: w.get(k) for k in ("id", "title", "by", "why", "at")} for w in changes],
         "visits": visits and [{k: v.get(k) for k in VISIT} | {"at": places.at([v["place"]]),
                                "person": f"{EXERCISE if v.get('exercise') else ''}{v['person']}"} for v in visits],
         "quiet": [{"site": s, "since": at} for s, at in quiet.items()], "layers": layers, "backgrounds": grounds,

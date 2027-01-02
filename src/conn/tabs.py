@@ -207,6 +207,10 @@ def approvals(got: Rows, _: bool) -> list[Line]:
         )
         out.append(Line("commands", c, {"what": title_of(c), "state": says, "by": c.get("requested_by"),
                                         "reason": c.get("reason")}, (("commands", c),)))  # fmt: skip
+    for w in got.get("changes", []):
+        needs = Text("needs one more person" if w.get("needs") == 1 else f"needs {w.get('needs')} people", style=WARN)
+        out.append(Line("changes", w, w | {"what": w.get("title"), "state": needs, "by": w.get("by"),
+                                           "reason": w.get("why"), "since": w.get("at")}, (("changes", w),)))  # fmt: skip
     for h in got.get("holds", []):
         out.append(Line("holds", h, h | {"what": h.get("what"), "state": Text("on hold", style=BAD), "since": h.get("at")},
                         (("holds", h),)))  # fmt: skip
@@ -264,7 +268,7 @@ JOINED: dict[str, Tab] = {
     "alerts": Tab("Alerts", ("alerts",), few=("summary", "set_off", "state", "time"), lines=alerts),
     "alarms": Tab("Alarms", (ALARMS,), ("title", "goes_off", "who_hears", "state"), ("state", "title"), alarms),
     "places": Tab("Places", ("hierarchy", "state"), ("name", "value", "quality", "age_s"), ("name", "value"), places),
-    "approvals": Tab("Approvals", ("commands", "holds"), ("what", "state", "by", "reason", "since"),
+    "approvals": Tab("Approvals", ("commands", "changes", "holds"), ("what", "state", "by", "reason", "since"),
                      ("what", "state"), approvals),
     "system": Tab("System", ("health", "sites", "sources"), ("kind", "name", "state", "since", "why", "site"),
                   ("name", "state", "why"), system),

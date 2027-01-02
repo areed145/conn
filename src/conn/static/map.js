@@ -440,10 +440,10 @@ function list() {
   const caseOf = id => `/m/#/case/${encodeURIComponent(id)}`, all = only === "open", own = cases.filter(isYours), rest = cases.filter(c => !isYours(c));
   const other = all ? [...data.alerts.map(a => row("▲", a.title, a.reading, a.at)), ...data.holds.map(h => row("‖", h.what, h.by ? `on hold by ${h.by}` : "on hold", h.at))] : [];
   const extra = all ? loose.map(t => row("•", t.case || t.title, `<span>${esc(t.case ? t.title : "")}</span>${due(t.due)}`, [], t.case_id ? caseOf(t.case_id) : "/panels")) : [];
-  const yes = all ? data.waiting.map(w => row("?", `${words(w.action)}: ${w.name || ""}`, esc([w.requested_by && `asked for by ${w.requested_by}`, w.reason].filter(Boolean).join(" · ")), w.at, `/m/#/command/${encodeURIComponent(w.id)}`)) : [];
+  const yes = all ? data.waiting.map(w => row("?", `${words(w.action)}: ${w.name || ""}`, esc([w.requested_by && `asked for by ${w.requested_by}`, w.reason].filter(Boolean).join(" · ")), w.at, `/m/#/command/${encodeURIComponent(w.id)}`)).concat((data.changes || []).map(w => row("?", w.title, esc([`asked for by ${w.by}`, w.why].filter(Boolean).join(" · ")), [], "/m/#/commands"))) : [];
   const missing = Object.entries(data.errors).map(([piece, why]) => `<p class="note err">${esc(words(piece))}'s part is missing: ${esc(why)}</p>`).join("");
   const none = data.errors.dispatch ? "" : !data.cases.length ? `<h2>Open cases</h2><p class="note">None. ${data.features.length ? "Nothing here needs you." : ""}</p>` : !cases.length ? `<p class="note">None of the ${data.cases.length} open cases.</p>` : "";
-  const waits = data.cases.filter(isYours).length + loose.length + data.waiting.length;
+  const waits = data.cases.filter(isYours).length + loose.length + data.waiting.length + (data.changes || []).length;
   at("needs-n").textContent = waits || "";
   const html = placeCard() + missing + part("own", "Your work", [...own.map(caseRow), ...extra]) + part("yes", "Waiting for a yes", yes) + part("rest", own.length || yes.length ? "Other open cases" : "Open cases", rest.map(caseRow)) + none +
     part("other", "Also", other) + (data.problems.length ? `<p class="note">${data.problems.length} place${data.problems.length > 1 ? "s" : ""} in Lattice can't be read: ${esc(data.problems.slice(0, 3).map(p => `${short(p.name)} (${p.why})`).join("; "))}</p>` : "");

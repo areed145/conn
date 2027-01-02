@@ -7,6 +7,7 @@ import copy
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -73,9 +74,18 @@ def _locked_out(name: str, n: Neighbor, person: bool, caller: str | None = None)
     return f"{name} answered 401: it needs a token, so set neighbors.{name}.token in Conn's config"
 
 
+@dataclass
+class ListsAlarms:
+    """Whether Sigint was seen to list alarms that take two people to turn off, and when to look again."""
+
+    some: bool = False
+    ask_at: float = 0.0
+
+
 class Neighbors:
     def __init__(self, cfg: Config, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.cfg = cfg
+        self.lists_alarms = ListsAlarms()  # the same one in every copy
         self._person: str | None = None
         self._made_up: str | None = None  # whose token that is, when they are one of ``http.callers`` for exercises only
         self.only: Only | None = None  # the project they are asked about; None: every one

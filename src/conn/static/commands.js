@@ -138,12 +138,13 @@ async function commandsView() {
     ${v.holds.length ? `<h2>On hold</h2>` + v.holds.map((h, i) => `<div class="card"><p><b>${esc(h.what)}</b></p>
       <p class="meta"><span>${holdWords(h)}</span><span>${when(h.at)}</span></p>
       ${liftBox(h, i, v.viewer)}</div>`).join("") : ""}
-    <h2>Waiting for approval</h2>${v.waiting.map(c => commandRow(c, called(c))).join("") || `<p class="note">Nothing is waiting.</p>`}
+    <h2>Waiting for approval</h2>${v.waiting.map(c => commandRow(c, called(c))).join("") || `<p class="note">Nothing is waiting.</p>`}<div id="second"></div>
     ${free.length ? `<h2>Stop everything</h2>${free.map((s, i) => `<div class="actions"><button class="wide" id="site-${i}">Pause everything at ${esc(s)}</button></div>
       ${whyBox("site-" + i, "Why? You can leave this empty", "Pause it", "pause " + s)}`).join("")}<p class="note">No command to anything there runs until an approver lifts it.</p>` : ""}
     ${v.recent.length ? `<h2>Before</h2>${v.recent.map(c => commandRow(c, called(c))).join("")}` : ""}
     ${errors(v.errors)}`;
   askLift(v.holds, v.viewer);
+  drawSecond();
   free.forEach((s, i) => askWhy("site-" + i, "", false, reason => act("hold", s, {on: "site", reason})));
   putTyped();
 }
@@ -203,7 +204,7 @@ async function thingView(id, forCase = "", noting = false) {  // one thing: its 
     ${works ? `<div class="actions"><button id="work">I'm working on it</button></div>${whyBox("work", "What are you doing? You can leave this empty", v.inside ? `Hold it and the ${v.inside === 1 ? "1 thing" : `${v.inside} things`} in it` : v.inside === 0 ? "Hold it" : "Hold it and its parts",
       "work", `<p class="note">This is for when your hands are on it. ${workStops(v.name || v.id, v.inside)} you say you're done, or someone lifts it for you. ${GOES_ON}
       It is not for remembering something, such as a part to order. For that, <a href="#/thing/${encodeURIComponent(v.id)}/note">write a note instead</a>.</p><p class="note">It is not a lock: a switch on the wall still works, so isolate it first.</p>`)}` : ""}`) : ""}
-    ${chartsPlace(v.id)}<div id="notes-of"></div><div id="papers-of"></div>${knownHere(v.known, v.knowledge_draft)}${cardsPlace("know")}
+    <div id="second"></div>${chartsPlace(v.id)}<div id="notes-of"></div><div id="papers-of"></div>${knownHere(v.known, v.knowledge_draft)}${cardsPlace("know")}
     ${v.commands.length ? `<h2>Before</h2>${v.commands.map(c => commandRow(c, verbOf(c.action))).join("")}` : ""}
     ${cardsPlace("reference")}${errors(v.errors)}<p class="note">${esc(v.id)}</p>`;
   v.actions.forEach((a, i) => document.getElementById("do-" + i).onclick = () => {
@@ -228,6 +229,7 @@ async function thingView(id, forCase = "", noting = false) {  // one thing: its 
   putTyped();
   drawCards(v.id);
   if (v.cameras) drawCameras(v.id, "thing");
+  drawSecond(v.id);
   drawNotes(v.id, v.name, noting);
   drawPapers(v.id);
   drawCharts(v.id);

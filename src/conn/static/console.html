@@ -136,12 +136,14 @@ const ROW_ACTIONS = {
   handovers: [["open_handover", "Open"]],
   hierarchy: [["open_places", "Open"]],
   commands: [["approve_command", "Approve"], ["reject_command", "Reject"], ["cancel_command", "Withdraw"], ["hold", "Pause"]],
+  changes: [["agree_change", "Agree"], ["turn_down_change", "Turn down"]],
   holds: [["lift_hold", "Lift"]],
   aside: [["open_aside", "Open"]],
   visits: [["open_out", "Open"]],
   ahead: [["open_ahead", "Open"]],
 };
 let panels = [], focus = 0, sel = -1;
+const worth = p => p.name !== "changes" || p.rows.length > 0;  // few sites have alarms that take two people
 let live = false, watched = new Set(), tick = 0, flushing = null;
 const pending = new Set();
 /* Where people sign in, the sign-in is in a cookie this script can't read, and a 401 goes through /login and back here. */
@@ -242,6 +244,8 @@ async function act(action, target) {
     if (no && !note.trim()) return toast("Not rejected: say why");
     fields.note = note;
   }
+  if (action === "agree_change" && !confirm(`${row.title}? ${row.by} asked for it${row.why ? `: ${row.why}` : ""}`)) return;
+  if (action === "turn_down_change") { const why = prompt(`Turn this down: ${row.title}. Why? (Leave it empty to take back your own)`); if (why === null) return; fields.why = why; }
   if (action === "cancel_command" && !confirm(`Withdraw ${it}? It has to be asked for again.`)) return;
   if (action === "hold") { const why = prompt(`Pause ${it}? Say why, if you like.`); if (why === null) return; fields.reason = why; }
   if (action === "lift_hold" && row.for_work) { location.href = "/m/#/commands"; return; }  // it asks who is clear of the equipment
@@ -264,6 +268,7 @@ async function flush() {
   const names = [...pending]; pending.clear();
   const here = projects.here, got = await Promise.all(names.map(n => api("/api/panels/" + encodeURIComponent(n)).catch(() => null)));
   if (here !== projects.here) return;  // another was picked meanwhile, and load() reads that
+  if (got.some(p => p && worth(p) !== panels.some(x => x.name === p.name))) return load();  // one that comes or goes
   got.forEach(p => { const i = p ? panels.findIndex(x => x.name === p.name) : -1; if (i >= 0) panels[i] = p; });
   draw();
   got.forEach(p => { const c = p && document.querySelector(`.card[data-name="${CSS.escape(p.name)}"]`);
@@ -305,7 +310,7 @@ async function follow() {
 async function load() {
   await readProjects();
   const here = projects.here;
-  try { const got = await api("/api/overview"); if (here !== projects.here) return; panels = got; } catch (e) { document.getElementById("grid").innerHTML = `<div class="note err">${esc(e.message)}</div>`; return; }
+  try { const got = await api("/api/overview"); if (here !== projects.here) return; panels = got.filter(worth); } catch (e) { document.getElementById("grid").innerHTML = `<div class="note err">${esc(e.message)}</div>`; return; }
   draw();
 }
 document.addEventListener("keydown", e => {

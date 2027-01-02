@@ -191,7 +191,7 @@ def test_the_page_says_what_a_hold_for_work_stops_before_and_after() -> None:
     script = "".join((Path(conn.__file__).parent / "static" / x).read_text() for x in ("commands.js", "cards.js")) + """
     drawCards = () => {};
     const esc = String, main = {}, errors = () => "", knownHere = () => "", values = () => "";
-    const wireKnown = () => {}, putTyped = () => {}, drawNotes = () => {}, drawPapers = () => {};
+    const wireKnown = () => {}, putTyped = () => {}, drawNotes = () => {}, drawSecond = () => {}, drawPapers = () => {};
     const chartsPlace = () => "", drawCharts = () => {};
     const document = {getElementById: () => ({querySelector: () => ({})})}; let turn = 0, given_;
     helmHere = async () => true; const api = async () => given_;
