@@ -45,7 +45,8 @@ class Pieces:
         said = {
             "/api": {"namespaces": [{"name": "field"}]},
             "/api/ns/field/entities/lt-k": {"id": "lt-k", "name": "K-1"},
-            "/api/ns/field/hierarchies": {"hierarchies": [{"name": "location"}, {"name": "route"}]},
+            "/api/ns/field/hierarchies": {"hierarchies": [
+                {"name": "location"}, {"name": "route", "contains": True}, {"name": "flow", "contains": False}]},
             "/api/ns/field/entities/lt-k/tree": {"roots": [{"id": "lt-k", "kind": "unit", "children": [
                 {"id": f"lt-{r.url.params.get('hierarchy')}", "kind": "tag", "children": []}]}]},
         }  # fmt: skip
